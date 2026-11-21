@@ -12,7 +12,7 @@
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        30%{?dist}
+Release:        31%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -115,6 +115,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-31
+- A Printers section: add and manage printers, the print queue, and the printer icon and notification settings
+
 * Thu Nov 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-30
 - Keep running when the system bus drops the connection
 - Dock/Panel > Appearance: Avoid the camera notch (Automatic, Always, Never)

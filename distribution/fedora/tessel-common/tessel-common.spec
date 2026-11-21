@@ -10,7 +10,7 @@
 
 Name:           tessel-common
 Version:        0.1.0
-Release:        19%{?dist}
+Release:        20%{?dist}
 Summary:        Tessel desktop: translations, logo and system defaults
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -62,6 +62,9 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/security/tessel-login-faillock.conf
 
 %changelog
+* Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-20
+- Translations for the printer manager
+
 * Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-19
 - Translations for running programs from Files and the desktop
 - Translations for copies to removable devices

@@ -12,7 +12,7 @@
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        14%{?dist}
+Release:        15%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -100,6 +100,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-15
+- A Printers item in the system tray: shown while printing or when a printer needs attention, opens the print queue
+- The window preview's mute and close buttons are the same size, aligned and easier to see; an application without sound shows no speaker
+
 * Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-14
 - On a MacBook with a camera notch, a top bar shows its middle items (time/date, weather) after More apps and before the session buttons
 
