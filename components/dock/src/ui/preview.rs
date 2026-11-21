@@ -127,6 +127,20 @@ pub struct WindowPreview<W: WindowRecord + 'static> {
     this: Weak<WindowPreview<W>>,
 }
 
+/// The close and mute controls in a tile's corner: one size, one row.
+const CONTROL_SIZE: i32 = 24;
+const CONTROL_ICON: i32 = 16;
+const CONTROL_GAP: i32 = 4;
+
+/// Places a corner control `slot` places in from the tile's top end corner.
+fn corner_control(button: &gtk::Button, slot: i32) {
+    button.set_size_request(CONTROL_SIZE, CONTROL_SIZE);
+    button.set_halign(gtk::Align::End);
+    button.set_valign(gtk::Align::Start);
+    button.set_margin_end(CONTROL_GAP + slot * (CONTROL_SIZE + CONTROL_GAP));
+    button.set_margin_top(CONTROL_GAP);
+}
+
 impl<W: WindowRecord + 'static> WindowPreview<W> {
     pub fn new(host: Weak<dyn PreviewHost<W>>) -> Rc<Self> {
         Rc::new_cyclic(|this| WindowPreview {
@@ -291,9 +305,9 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
         // Reserve space for the independent close control so it never
         // overlaps the application icon or abbreviated window title.
         if horizontal {
-            content.set_margin_top(16);
+            content.set_margin_top(CONTROL_SIZE + CONTROL_GAP);
         } else {
-            content.set_margin_end(50);
+            content.set_margin_end(2 * (CONTROL_SIZE + CONTROL_GAP) + CONTROL_GAP);
         }
         let app_image = icon_image(None, 32);
         pack(&content, &app_image, false);
@@ -314,11 +328,9 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
         });
         let close = gtk::Button::new();
         close.add_css_class("tessel-dock-window-close");
-        close.set_child(Some(&named_image("window-close-symbolic", 12)));
-        close.set_halign(gtk::Align::End);
-        close.set_valign(gtk::Align::Start);
-        close.set_margin_end(2);
-        close.set_margin_top(2);
+        close.add_css_class("close");
+        close.set_child(Some(&named_image("window-close-symbolic", CONTROL_ICON)));
+        corner_control(&close, 0);
         close.set_tooltip_text(Some(&tr!("Close window")));
         let (this, id) = (self.this.clone(), window_id.to_owned());
         close.connect_clicked(move |_| {
@@ -330,11 +342,8 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
         close.set_can_target(true);
         let mute = gtk::Button::new();
         mute.add_css_class("tessel-dock-window-close");
-        mute.set_child(Some(&named_image("audio-volume-high-symbolic", 12)));
-        mute.set_halign(gtk::Align::End);
-        mute.set_valign(gtk::Align::Start);
-        mute.set_margin_end(30);
-        mute.set_margin_top(2);
+        mute.set_child(Some(&named_image("audio-volume-high-symbolic", CONTROL_ICON)));
+        corner_control(&mute, 1);
         let (this, id) = (self.this.clone(), window_id.to_owned());
         mute.connect_clicked(move |_| {
             if let Some(this) = this.upgrade() {

@@ -543,6 +543,9 @@ pub fn mute_tooltip(available: bool, muted: bool) -> &'static str {
 
 /// `update_mute_button(button, available, muted, tr)`.
 pub fn update_mute_button(button: &gtk::Button, available: bool, muted: bool) {
+    // An application without playback gets no speaker at all: a greyed-out one
+    // reads as a control that is hard to see rather than one that is absent.
+    button.set_visible(available);
     button.set_sensitive(available);
     if let Some(image) = button.child().and_downcast::<gtk::Image>() {
         image.set_icon_name(Some(if muted { "audio-volume-muted-symbolic" } else { "audio-volume-high-symbolic" }));

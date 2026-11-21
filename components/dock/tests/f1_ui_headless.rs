@@ -1095,6 +1095,15 @@ fn preview_refresh_mute_and_stale(monitor: &gdk::Monitor) -> Result<(), String> 
     let rows: Vec<_> = preview.rows().values().cloned().collect();
     let audio = fake.audio.borrow().clone().unwrap();
     ensure!(rows.iter().all(|r| r.mute_button.is_sensitive()), "playback available");
+    // Mute and close are one size and share one row in the tile's corner.
+    for row in &rows {
+        let (mx, my) = translate(&row.mute_button, &row.tile, 0.0, 0.0).unwrap();
+        let (cx, cy) = translate(&row.close_button, &row.tile, 0.0, 0.0).unwrap();
+        let size = |b: &gtk::Button| (b.width(), b.height());
+        ensure!(row.mute_button.is_visible() && size(&row.mute_button) == size(&row.close_button) && size(&row.close_button) == (24, 24),
+                "control sizes {:?} {:?}", size(&row.mute_button), size(&row.close_button));
+        ensure!(my == cy && mx + row.mute_button.width() as f64 <= cx, "controls in one row: mute {mx},{my} close {cx},{cy}");
+    }
     ensure!(rows[0].mute_button.tooltip_text().as_deref() == Some("Mute application"), "mute tooltip");
     rows[0].mute_button.emit_clicked();
     ensure!(fake.history.borrow().is_empty(), "mute never activates or closes: {:?}", fake.history.borrow());
