@@ -5,12 +5,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 10377456d9f305469c213d3f7e4a1e734ee65e20}
+%{!?commit:%global commit 5fc15f74357c093e4da1c711452dc1fb936c3c2b}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-common
 Version:        0.1.0
-Release:        20%{?dist}
+Release:        21%{?dist}
 Summary:        Tessel desktop: translations, logo and system defaults
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -65,6 +65,9 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/security/tessel-login-faillock.conf
 
 %changelog
+* Sat Nov 21 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-21
+- Coffee cup icons for Keep Awake
+
 * Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-20
 - Translations for the printer manager
 

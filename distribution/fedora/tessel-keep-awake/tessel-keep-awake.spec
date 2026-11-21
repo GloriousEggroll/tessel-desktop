@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit d9045793147414369c5aaaacca11d8002fbbbadc}
-%{!?vendorlock:%global vendorlock ace8d23feae6}
+%{!?commit:%global commit 5fc15f74357c093e4da1c711452dc1fb936c3c2b}
+%{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-keep-awake
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Tessel Keep Awake idle inhibitor
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -73,6 +73,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-keep-awake.service
 %{_userunitdir}/tessel-keep-awake.service
 
 %changelog
+* Sat Nov 21 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- The popup uses the coffee cup icon
+
 * Thu Nov 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - Keep running when the system bus drops the connection
 

@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 10377456d9f305469c213d3f7e4a1e734ee65e20}
+%{!?commit:%global commit 5fc15f74357c093e4da1c711452dc1fb936c3c2b}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        15%{?dist}
+Release:        16%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -100,6 +100,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Sat Nov 21 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-16
+- Keep Awake shows a coffee cup that stays the same size on and off
+
 * Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-15
 - A Printers item in the system tray: shown while printing or when a printer needs attention, opens the print queue
 - The window preview's mute and close buttons are the same size, aligned and easier to see; an application without sound shows no speaker
