@@ -70,22 +70,22 @@ use super::media::MediaControls;
 use super::tray::{ExpanderOptions, StatusTray, TrayExpander, TrayOptions};
 
 /// `INDICATORS` = DEFAULT_APPS names in order.
-pub const INDICATORS: [&str; 14] = ["idle_inhibitor", "screen_record", "notifications", "power", "battery", "capslock",
-    "bluetooth", "tiling", "keyboard", "network", "discovery", "audio", "brightness", "showdesktop"];
+pub const INDICATORS: [&str; 15] = ["idle_inhibitor", "screen_record", "notifications", "power", "battery", "capslock",
+    "bluetooth", "tiling", "keyboard", "network", "discovery", "printers", "audio", "brightness", "showdesktop"];
 
-pub const DEFAULTS: [(&str, &str); 15] = [
+pub const DEFAULTS: [(&str, &str); 16] = [
     ("idle_inhibitor", "\u{f070}"), ("screen_record", "\u{f03d}"), ("capslock", "⇪"), ("power", "\u{f135}"),
     ("media", "\u{f001}"), ("discovery", "\u{f1e0}"), ("brightness", "\u{f108}"), ("battery", "\u{f244}"),
     ("network", "\u{f6ff}"), ("bluetooth", "\u{f294}"), ("audio", "\u{f028}"), ("notifications", "\u{f0f3}"),
-    ("tiling", "▦"), ("keyboard", "\u{f11c}"), ("weather", "…"),
+    ("tiling", "▦"), ("keyboard", "\u{f11c}"), ("weather", "…"), ("printers", "\u{f02f}"),
 ];
 
-pub const TITLES: [(&str, &str); 16] = [
+pub const TITLES: [(&str, &str); 17] = [
     ("idle_inhibitor", "Keep Awake"), ("screen_record", "Screen Record"), ("media", "Media"),
     ("discovery", "Discover Network Devices"), ("notifications", "Notifications"), ("power", "Power"),
     ("battery", "Battery"), ("bluetooth", "Bluetooth"), ("network", "Network"), ("audio", "Audio"),
     ("brightness", "Displays"), ("showdesktop", "Minimize / restore windows"), ("capslock", "Caps Lock"),
-    ("tiling", "Window Tiling"), ("keyboard", "On-screen Keyboard"), ("weather", "Weather"),
+    ("tiling", "Window Tiling"), ("keyboard", "On-screen Keyboard"), ("weather", "Weather"), ("printers", "Printers"),
 ];
 
 /// Text indicators keep their label; every other status uses a themed icon.
@@ -226,6 +226,15 @@ pub fn status_icon_names(name: &str, text: &str, classes: &BTreeSet<String>) -> 
                 owned(&["notifications-disabled-symbolic", "preferences-system-notifications-symbolic"])
             } else {
                 owned(&["preferences-system-notifications-symbolic", "notification-symbolic"])
+            }
+        }
+        "printers" => {
+            if any(&["attention", "offline"]) {
+                owned(&["printer-error-symbolic", "printer-warning-symbolic", "printer-symbolic"])
+            } else if has("printing") {
+                owned(&["printer-printing-symbolic", "printer-symbolic"])
+            } else {
+                owned(&["printer-symbolic"])
             }
         }
         "idle_inhibitor" => {
@@ -1542,6 +1551,23 @@ mod tests {
         assert_eq!(default_glyph("showdesktop"), "\u{f111}");
         assert_eq!(default_glyph("weather"), "…");
         assert_eq!(INDICATORS.to_vec(), DEFAULT_APPS.iter().map(|(name, _)| *name).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn printers_icons_follow_printing_attention_and_offline() {
+        let printer = ["printer-symbolic"];
+        let error = ["printer-error-symbolic", "printer-warning-symbolic", "printer-symbolic"];
+        assert_eq!(status_icon_names("printers", "\u{f02f}", &set(&[])), printer);
+        assert_eq!(status_icon_names("printers", "", &set(&["idle"])), printer);
+        assert_eq!(status_icon_names("printers", "\u{f02f}", &set(&["printing"])), ["printer-printing-symbolic", "printer-symbolic"]);
+        assert_eq!(status_icon_names("printers", "\u{f02f}", &set(&["attention"])), error);
+        assert_eq!(status_icon_names("printers", "\u{f02f}", &set(&["offline"])), error);
+        assert_eq!(status_icon_names("printers", "\u{f02f}", &set(&["printing", "attention"])), error, "a problem wins over printing");
+        assert_eq!(default_glyph("printers"), "\u{f02f}");
+        assert_eq!(title_source("printers"), "Printers");
+        let order: Vec<&str> = INDICATORS.to_vec();
+        let at = order.iter().position(|name| *name == "printers").unwrap();
+        assert_eq!((order[at - 1], order[at + 1]), ("discovery", "audio"));
     }
 
     #[test]

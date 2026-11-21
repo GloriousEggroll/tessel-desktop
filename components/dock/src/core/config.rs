@@ -79,6 +79,7 @@ pub const DEFAULT_APPS: &[(&str, &str)] = &[
     ("keyboard", "On-screen Keyboard"),
     ("network", "Network"),
     ("discovery", "Discover Network Devices"),
+    ("printers", "Printers"),
     ("audio", "Sound"),
     ("brightness", "Displays"),
     ("showdesktop", "Minimize / restore windows"),

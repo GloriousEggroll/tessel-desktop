@@ -66,6 +66,8 @@ struct Fixture {
     discovery_changed: Rc<RefCell<Option<Notify>>>,
     /// Every media status service created, with the callback it publishes through.
     media: Rc<RefCell<Vec<(Rc<FakeClient>, Rc<dyn Fn(Status)>)>>>,
+    /// What `Services::printers_installed` answers (installed by default).
+    printers_installed: Rc<Cell<bool>>,
 }
 
 impl Fixture {
@@ -87,6 +89,7 @@ impl Fixture {
             job as Rc<dyn StatusJob>
         });
         let media: Rc<RefCell<Vec<(Rc<FakeClient>, Rc<dyn Fn(Status)>)>>> = Rc::default();
+        let printers_installed = Rc::new(Cell::new(true));
         let (k, d, dc, m) = (keep_awake.clone(), discovery.clone(), discovery_changed.clone(), media.clone());
         let services = Services {
             keep_awake: Rc::new(move |_changed| k.clone() as Rc<dyn KeepAwakeSource>),
@@ -99,12 +102,13 @@ impl Fixture {
             }),
             bluetooth: Rc::new(NoBluetooth),
             tessel_capture_exists: Rc::new(|| false),
+            printers_installed: { let p = printers_installed.clone(); Rc::new(move || p.get()) },
         };
         let (e, c) = (errors.clone(), changed.clone());
         let backend = StatusBackend::new(move || c.set(c.get() + 1), Some(Box::new(move |error: &str| e.borrow_mut().push(error.into()))),
             StatusOptions { program: Rc::new(|name| std::path::Path::new("/test bin").join(name)), job_factory: factory, scheduler: scheduler.clone(), services, on_show_desktop: None,
                            media: media_enabled });
-        Self { backend, scheduler, created, errors, changed, keep_awake, discovery, discovery_changed, media }
+        Self { backend, scheduler, created, errors, changed, keep_awake, discovery, discovery_changed, media, printers_installed }
     }
 
     fn job(&self, name: &str) -> Rc<FakeJob> {
@@ -149,12 +153,14 @@ fn start_has_one_shared_fixed_monitor_per_status_and_does_not_launch_apps() {
     let f = Fixture::new();
     f.backend.start();
     f.backend.start();
-    assert_eq!(f.created.borrow().len(), 10);
-    assert_eq!(f.backend.job_names().len(), 10);
+    assert_eq!(f.created.borrow().len(), 11);
+    assert_eq!(f.backend.job_names().len(), 11);
     assert_eq!(f.job("notifications").command, ["/test bin/tessel-notifications-status"]);
     assert_eq!(f.job("network").command, ["/test bin/tessel-network-status"]);
     assert_eq!(f.job("capslock").command, ["/test bin/tessel-capslock-status"]);
     assert_eq!(f.job("keyboard").command, ["/test bin/tessel-keyboard-status"]);
+    assert_eq!(f.job("printers").command, ["/test bin/tessel-printers-status"]);
+    assert!(f.job("printers").options.stream);
     assert_eq!(f.job("weather").command, ["/test bin/tessel-weather-status", "--watch"]);
     assert!(f.job("weather").options.stream);
     assert!(f.job("audio").options == JobOptions { stream: false, timeout: 10000 });
@@ -404,7 +410,7 @@ fn close_cancels_all_monitors_timers_and_ignores_late_results() {
     f.backend.refresh(None);
     assert_eq!(f.status("battery")["text"], "before");
     assert!(f.errors.borrow().is_empty());
-    assert_eq!(f.created.borrow().len(), 10);
+    assert_eq!(f.created.borrow().len(), 11);
 }
 
 #[test]
@@ -598,4 +604,45 @@ fn media_switch_starts_and_stops_the_service_live_and_repeatedly() {
     f.backend.close();
     f.backend.set_media_enabled(true);
     assert_eq!(f.media.borrow().len(), 3, "a closed backend never starts media again");
+}
+
+#[test]
+fn printers_follow_the_stream_visibility_and_counts() {
+    let f = Fixture::new();
+    assert_eq!(f.status("printers")["tooltip"], "Printers: waiting for status");
+    f.backend.start();
+    let job = f.job("printers");
+    job.line(json!({"text": "", "tooltip": "Printers: 2 jobs", "class": ["printing"], "visible": true, "jobs": 2, "printers": 1}));
+    let status = f.status("printers");
+    assert_eq!(status["visible"], true);
+    assert_eq!(status["text"], "\u{f02f}", "an empty text keeps the print glyph");
+    assert_eq!(classes(&status), ["printing"]);
+    assert_eq!((status["jobs"].clone(), status["printers"].clone()), (json!(2), json!(1)));
+    assert_eq!(status["tooltip"], "Printers: 2 jobs");
+    job.line(json!({"text": "", "tooltip": "No printers", "class": [], "visible": false, "jobs": 0, "printers": 0}));
+    assert_eq!(f.status("printers")["visible"], false);
+    // A line without `visible` is shown, like the other streams.
+    job.line(json!({"text": "", "class": "offline"}));
+    assert_eq!(f.status("printers")["visible"], true);
+    assert!(f.status("printers").get("jobs").is_none());
+    assert!(f.errors.borrow().is_empty());
+}
+
+#[test]
+fn printers_not_installed_are_hidden_without_a_stream_or_error() {
+    let f = Fixture::new();
+    f.printers_installed.set(false);
+    f.backend.start();
+    assert!(!f.backend.job_names().contains(&"printers".to_owned()));
+    assert!(!f.created.borrow().iter().any(|job| job.command.iter().any(|a| a.ends_with("tessel-printers-status"))));
+    assert_eq!(f.status("printers")["visible"], false);
+    assert!(f.errors.borrow().is_empty());
+    // Looked for again later: once installed, the stream starts.
+    let recheck = f.backend.source("printers").expect("a recheck timer");
+    assert_eq!(f.delay(recheck), PRINTERS_RECHECK_MS);
+    f.printers_installed.set(true);
+    f.scheduler.fire(recheck);
+    assert_eq!(f.job("printers").command, ["/test bin/tessel-printers-status"]);
+    f.job("printers").line(json!({"text": "", "visible": true, "printers": 1, "jobs": 0}));
+    assert_eq!(f.status("printers")["visible"], true);
 }

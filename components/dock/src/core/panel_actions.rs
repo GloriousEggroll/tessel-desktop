@@ -23,6 +23,7 @@ pub const APPLICATIONS: &[(&str, &str)] = &[
     ("battery", "tessel-battery"),
     ("network", "tessel-network"),
     ("discovery", "tessel-network-discovery"),
+    ("printers", "tessel-printers"),
     ("bluetooth", "tessel-bluetooth"),
     ("tiling", "tessel-tiling"),
     ("keyboard", "tessel-keyboard"),
@@ -267,6 +268,15 @@ mod tests {
         let entry = "/fixture/tessel-network-discovery";
         assert_eq!(cmd("discovery", false, "left", 50, "/fixture"), v(&[entry, "--popup", "--popup-edge", "left", "--popup-offset", "50"]));
         assert_eq!(cmd("discovery", true, "top", 42, "/fixture"), v(&[entry, "--popup", "--popup-edge", "top", "--popup-offset", "42"]));
+    }
+
+    #[test]
+    fn printers_click_opens_the_popup_and_settings_open_the_manager() {
+        let entry = "/fixture/tessel-printers";
+        for edge in ["top", "bottom", "left", "right"] {
+            assert_eq!(cmd("printers", false, edge, 50, "/fixture"), v(&[entry, "--popup", "--popup-edge", edge, "--popup-offset", "50"]));
+            assert_eq!(cmd("printers", true, edge, 50, "/fixture"), v(&[entry, "--settings"]));
+        }
     }
 
     #[test]

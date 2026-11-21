@@ -33,7 +33,7 @@ const BIN: &str = env!("CARGO_BIN_EXE_tessel-dock");
 const FAKE_PROGRAMS: &[&str] = &[
     "tessel-power-status", "tessel-battery-status", "tessel-brightness-status", "tessel-network-status",
     "tessel-capslock-status", "tessel-notifications-status", "tessel-weather-status", "tessel-keyboard-status",
-    "tessel-tiling-status", "tessel-keep-awake", "tessel-capture", "tessel-settings", "tessel-system-monitor",
+    "tessel-tiling-status", "tessel-printers-status", "tessel-printers", "tessel-keep-awake", "tessel-capture", "tessel-settings", "tessel-system-monitor",
     "tessel-dock-launch",
 ];
 /// labwc lays the private outputs out as HEADLESS-2 (0,0) then HEADLESS-1 (1280,0).

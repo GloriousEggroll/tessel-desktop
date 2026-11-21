@@ -88,6 +88,21 @@ fn default_app_visibility_defaults_empty_and_custom_round_trip() {
     assert_eq!(from(json!({"always_visible_apps": ["media", "audio"]})).always_visible_apps, s(&["audio"]));
 }
 
+/// Printers is a system tray applet: it can be kept always visible, and a
+/// saved config from before it existed loads unchanged (the applet then sits
+/// behind More apps, as it does by default).
+#[test]
+fn printers_is_a_tray_applet_behind_more_apps_by_default() {
+    let names: Vec<&str> = DEFAULT_APPS.iter().map(|(name, _)| *name).collect();
+    let at = names.iter().position(|name| *name == "printers").unwrap();
+    assert_eq!((names[at - 1], names[at + 1]), ("discovery", "audio"));
+    assert_eq!(DEFAULT_APPS[at].1, "Printers");
+    assert!(!ALWAYS_VISIBLE_APPS.contains(&"printers"));
+    assert_eq!(from(json!({"always_visible_apps": ["printers", "audio"]})).always_visible_apps, s(&["printers", "audio"]));
+    let old = from(json!({"version": 1, "always_visible_apps": ["idle_inhibitor", "bluetooth", "audio"]}));
+    assert_eq!(old.always_visible_apps, s(&["idle_inhibitor", "bluetooth", "audio"]));
+}
+
 #[test]
 fn always_show_tray_persists_and_monitor_choices_do_not_alias() {
     let dir = TempDir::new();

@@ -1436,7 +1436,7 @@ fn visible_apps(panel: &DockIndicators) -> BTreeSet<String> {
 /// The fake dock has no scrolling: keep an expanded tray shorter than the
 /// output (one hidden applet, no workspaces).
 fn compact_status(app: &FakeApp) {
-    for name in ["notifications", "power", "battery", "bluetooth", "tiling", "keyboard", "network", "discovery"] {
+    for name in ["notifications", "power", "battery", "bluetooth", "tiling", "keyboard", "network", "discovery", "printers"] {
         app.status_set(name, "visible", json!(false));
     }
     app.workspaces.replace(Vec::new());
@@ -1596,6 +1596,8 @@ fn indicators_clicks_offsets_and_record_presets() -> TestResult {
         ("idle_inhibitor", "left", "panel-action idle_inhibitor".to_string()),
         ("idle_inhibitor", "right", format!("panel-open idle_inhibitor settings=true edge=top offset={offset}")),
         ("network", "left", format!("panel-open network settings=false edge=top offset={offset}")),
+        ("printers", "left", format!("panel-open printers settings=false edge=top offset={offset}")),
+        ("printers", "right", format!("panel-open printers settings=true edge=top offset={offset}")),
     ] {
         let button = panel.button(name).unwrap();
         ensure!(button.is_mapped(), "{name}");
@@ -1782,6 +1784,24 @@ fn status_visuals_and_vpn_badge() -> TestResult {
     panel.refresh();
     ensure!(panel.status_visible("capslock") == Some(false));
     ensure!(!panel.button("capslock").unwrap().get_visible());
+    // Printers: the themed icon follows its classes; visible=false hides it
+    // even with More apps open.
+    panel.set_apps_expanded(true);
+    let printers = panel.status_button("printers").unwrap();
+    for (classes, icon) in [(json!(["idle"]), "printer-symbolic"), (json!(["printing"]), "printer-printing-symbolic"),
+                            (json!(["offline"]), "printer-error-symbolic"), (json!(["attention", "printing"]), "printer-error-symbolic")] {
+        app.status_set("printers", "classes", classes.clone());
+        app.status_set("printers", "visible", json!(true));
+        panel.refresh();
+        ensure!(panel.status_visible("printers") == Some(true) && printers.button.get_visible(), "printers {classes}");
+        if theme.has_icon(icon) {
+            ensure!(printers.shown_icon() == icon && printers.icon.get_visible(), "printers {classes}: {:?}", printers.shown_icon());
+        }
+    }
+    app.status_set("printers", "visible", json!(false));
+    panel.refresh();
+    ensure!(panel.status_visible("printers") == Some(false) && !printers.button.get_visible(), "printers hidden");
+    panel.set_apps_expanded(false);
     // The weather group availability follows its status.
     app.status_set("weather", "visible", json!(false));
     panel.refresh();
@@ -2183,7 +2203,7 @@ fn proof_screenshots() -> TestResult {
     let css = format!("{}\n.tessel-dock-proof {{ background: #2b2b30; color: #eeeeee; padding: 4px; }}", tessel_dock::appearance::style::CSS);
     tessel_gtk::utils::add_css(&css, Some(&display), gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     let app = default_apps_setup();
-    for name in ["notifications", "power", "keyboard", "discovery", "tiling"] {
+    for name in ["notifications", "power", "keyboard", "discovery", "printers", "tiling"] {
         app.status_set(name, "visible", json!(false));
     }
     app.workspaces.replace(Vec::new());
@@ -2350,7 +2370,7 @@ fn font_free_tray_shots() -> TestResult {
         for theme_name in ["Adwaita", "Papirus-Dark"] {
             settings.set_gtk_icon_theme_name(Some(theme_name));
             let app = default_apps_setup();
-            for name in ["notifications", "power", "keyboard", "discovery", "tiling", "capslock"] {
+            for name in ["notifications", "power", "keyboard", "discovery", "printers", "tiling", "capslock"] {
                 app.status_set(name, "visible", json!(false));
             }
             app.workspaces.replace(Vec::new());

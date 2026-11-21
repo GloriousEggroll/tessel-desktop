@@ -7,7 +7,9 @@
 //!   `Services::real()`); `.start()`, `.close()`.
 //! - `.status() -> Map<name, indicator>` / `.get(name)`; indicator objects are
 //!   Python's dicts: `{"text","tooltip","classes":[..],"class":[..],"visible"}` (+ `"state"`
-//!   for screen_record; media has the MediaStatus keys; discovery adds nothing beyond `visible`).
+//!   for screen_record; media has the MediaStatus keys; discovery adds nothing beyond `visible`;
+//!   printers keeps its stream's `visible` and adds `jobs`/`printers` counts, and is hidden
+//!   without a stream while `Services::printers_installed` is false).
 //! - `.refresh(Some(name))` / `.refresh(None)`, `.action(name) -> bool` (`idle_inhibitor`,
 //!   `showdesktop`, `media-previous|toggle|next`), `.set_show_desktop(bool)`,
 //!   `.set_on_show_desktop(cb)`, `.audio_scroll(step)`, `.media_icon()`.
@@ -34,20 +36,21 @@ use tessel_core::tr;
 pub type Status = Map<String, Value>;
 
 /// `ICONS` in Python dict order (refresh order).
-pub const ICONS: [(&str, &str); 16] = [
+pub const ICONS: [(&str, &str); 17] = [
     ("power", "\u{f135}"), ("battery", "\u{f244}"), ("brightness", "\u{f108}"), ("media", "\u{f001}"),
     ("discovery", "\u{f1e0}"), ("network", "\u{f6ff}"), ("capslock", ""), ("bluetooth", "\u{f294}"),
     ("audio", "\u{f028}"), ("weather", "\u{f0c2}"), ("idle_inhibitor", "\u{f070}"), ("showdesktop", "\u{f2d2}"),
     ("notifications", "\u{f0f3}"), ("screen_record", "\u{f03d}"), ("keyboard", "\u{f11c}"), ("tiling", "▦"),
+    ("printers", "\u{f02f}"),
 ];
 
 /// Status name → the Tessel program that streams it as JSON lines.
-pub const STREAMS: [(&str, &str); 9] = [
+pub const STREAMS: [(&str, &str); 10] = [
     ("power", "tessel-power-status"), ("battery", "tessel-battery-status"),
     ("brightness", "tessel-brightness-status"), ("network", "tessel-network-status"),
     ("capslock", "tessel-capslock-status"), ("notifications", "tessel-notifications-status"),
     ("weather", "tessel-weather-status"), ("keyboard", "tessel-keyboard-status"),
-    ("tiling", "tessel-tiling-status"),
+    ("tiling", "tessel-tiling-status"), ("printers", "tessel-printers-status"),
 ];
 
 pub fn icon(name: &str) -> &'static str {
@@ -78,6 +81,7 @@ pub fn status_title(name: &str) -> String {
     match name {
         "discovery" => tr!("Discover Network Devices"),
         "brightness" => tr!("Displays"),
+        "printers" => tr!("Printers"),
         _ => py_title(&name.replace('_', " ")),
     }
 }
@@ -135,6 +139,26 @@ pub fn indicator(value: &Value, hide_empty: bool) -> Result<Status, String> {
 
 fn valid_icon_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 128 && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+/// How often the dock looks for tessel-printers again while it is not installed.
+pub const PRINTERS_RECHECK_MS: u32 = 30000;
+
+/// A tessel-printers-status line: the indicator plus its `visible` (false =
+/// hidden, like discovery when not installed) and the `jobs`/`printers`
+/// counts; an empty `text` keeps the print glyph for themes without a printer icon.
+pub fn printers_status(line: &Value, mut value: Status) -> Status {
+    if value.get("text").and_then(Value::as_str) == Some("") {
+        value.insert("text".into(), Value::String(icon("printers").into()));
+    }
+    let visible = line.get("visible").is_none_or(tessel_core::pyjson::truthy);
+    value.insert("visible".into(), Value::Bool(visible));
+    for key in ["jobs", "printers"] {
+        if let Some(count) = line.get(key).and_then(Value::as_u64) {
+            value.insert(key.into(), count.into());
+        }
+    }
+    value
 }
 
 /// `wpctl get-volume` line → indicator.
@@ -225,6 +249,9 @@ pub struct Services {
     pub media: Rc<dyn Fn(Rc<dyn Fn(Status)>) -> Rc<dyn MediaSource>>,
     pub bluetooth: Rc<dyn BluetoothReader>,
     pub tessel_capture_exists: Rc<dyn Fn() -> bool>,
+    /// tessel-printers (and its status stream) is installed; without it the
+    /// Printers applet is hidden and no stream is started.
+    pub printers_installed: Rc<dyn Fn() -> bool>,
 }
 
 struct RealKeepAwake(tessel_core::service_settings::SettingsClient);
@@ -334,6 +361,9 @@ impl Services {
             }),
             bluetooth: Rc::new(SystemBluetooth::default()),
             tessel_capture_exists: Rc::new(|| installed(&tessel_core::paths::program("tessel-capture"))),
+            printers_installed: Rc::new(|| {
+                ["tessel-printers-status", "tessel-printers"].iter().all(|name| installed(&tessel_core::paths::program(name)))
+            }),
         }
     }
 }
@@ -590,6 +620,12 @@ impl StatusBackend {
             self.cancel_timer(key);
             if key == "bluetooth" {
                 self.refresh_bluetooth();
+            } else if key == "printers" && !(self.0.services.printers_installed)() {
+                // Not installed: hidden, no stream, no error; looked for again later.
+                let mut value = unavailable(key, status_title(key));
+                value.insert("visible".into(), Value::Bool(false));
+                self.set(key, value);
+                self.later(key, PRINTERS_RECHECK_MS, |backend| backend.refresh(Some("printers")));
             } else if let Some(path) = stream(key) {
                 let mut command = vec![(self.0.program)(path).to_string_lossy().into_owned()];
                 if key == "weather" {
@@ -680,7 +716,8 @@ impl StatusBackend {
                 audio_status(text)?
             } else {
                 let parsed: Value = serde_json::from_str(text).map_err(|error| python_json_error(text, &error))?;
-                indicator(&parsed, key == "capslock")?
+                let value = indicator(&parsed, key == "capslock")?;
+                if key == "printers" { printers_status(&parsed, value) } else { value }
             };
             got.set(true);
             backend.set(&key, value);
