@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Printers
+Comment=Manage printers and the print queue
+Exec=@LIBDIR@/tessel-printers
+Icon=printer
+Terminal=false
+Categories=Settings;HardwareSettings;Printing;
+Keywords=Printer;Print;Queue;Jobs;CUPS;Ink;Toner;
+StartupNotify=true

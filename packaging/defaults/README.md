@@ -54,3 +54,4 @@ unless it was chosen in Global Settings. The replacement is the theme chosen in 
 Papirus-Dark.
 
 When adding a new suite-wide default, add its file here and a row to this table.
+| Printers settings | none shipped (built in) | Defaults live in code (`components/printers/src/settings.rs`): the panel's printer icon shows while something is printing or a printer needs attention (`tray_icon` = `auto`), and notifications for finished documents and for printers needing attention are on. `~/.config/tessel/printers/settings.json` is written only when the user changes a setting (Printers, or Global Settings > Printers). |
