@@ -31,6 +31,8 @@ pub const STYLE: &str = "
 .pictures-window gridview child:selected, .pictures-window listview row:selected {
  background: alpha(@theme_selected_bg_color,.28); border-radius: 8px; }
 .pictures-window .status { padding: 6px 12px; }
+.pictures-window .selection-bar { padding: 6px; border-radius: 10px; background: alpha(@theme_bg_color,.92);
+ border: 1px solid alpha(@theme_fg_color,.18); }
 .pictures-window .edit-bar { padding: 6px 12px; background: alpha(@theme_selected_bg_color,.15); }
 .pictures-window .tools { padding: 12px; border-left: 1px solid alpha(@theme_fg_color,.12); }
 .pictures-window .tools button.edit-tool {
@@ -62,7 +64,7 @@ pub fn shortcuts() -> Vec<ShortcutSection> {
             Shortcut::new("F5", "Start or stop slideshow"), Shortcut::new("Escape", "Leave fullscreen or stop slideshow")]),
         ("Editing".into(), vec![Shortcut::new("<Control>z", "Undo"), Shortcut::any(&["<Control><Shift>z", "<Control>y"], "Redo"),
             Shortcut::new("<Control>r", "Rotate right"), Shortcut::new("<Control><Shift>r", "Rotate left"),
-            Shortcut::new("<Shift>c", "Crop"), Shortcut::new("<Shift>r", "Resize…")]),
+            Shortcut::new("<Shift>c", "Crop"), Shortcut::new("Return", "Apply selection"), Shortcut::new("<Shift>r", "Resize…")]),
     ]
 }
 
@@ -122,6 +124,8 @@ pub struct Widgets {
     pub zoom_bar: gtk::Box,
     pub animation_button: gtk::Button,
     pub selection_label: gtk::Label,
+    /// Apply and Cancel, shown over the picture while a crop or red-eye selection exists.
+    pub selection_bar: gtk::Box,
     pub thumb_store: gio::ListStore,
     pub thumb_selection: gtk::SingleSelection,
     pub strip: gtk::ListView,
@@ -144,6 +148,7 @@ pub struct Widgets {
 pub struct Inner {
     pub w: Widgets,
     pub closed: Cell<bool>,
+    syncing_selection: Cell<bool>,
     pub busy: Cell<bool>,
     pub doc: RefCell<Option<SharedDoc>>,
     doc_info: RefCell<Option<DocInfo>>,
@@ -388,7 +393,22 @@ impl PicturesWindow {
         let image_scroll = gtk::ScrolledWindow::builder().hexpand(true).vexpand(true).build();
         let canvas = PictureCanvas::new(&image_scroll);
         image_scroll.set_child(Some(&canvas.area));
-        view_stack.add_named(&image_scroll, Some("image"));
+        // The edit panel scrolls, so its own Apply button can be out of sight:
+        // the selection's actions sit on the picture, next to the selection.
+        let image_overlay = gtk::Overlay::new();
+        image_overlay.set_child(Some(&image_scroll));
+        let selection_bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).halign(gtk::Align::Center)
+            .valign(gtk::Align::End).margin_bottom(16).visible(false).build();
+        selection_bar.add_css_class("selection-bar");
+        let apply_on_picture = gtk::Button::with_label(&tr!("Apply selection"));
+        apply_on_picture.add_css_class("suggested-action");
+        apply_on_picture.set_tooltip_text(Some("Enter"));
+        let cancel_on_picture = gtk::Button::with_label(&tr!("Cancel"));
+        cancel_on_picture.set_tooltip_text(Some("Esc"));
+        selection_bar.append(&apply_on_picture);
+        selection_bar.append(&cancel_on_picture);
+        image_overlay.add_overlay(&selection_bar);
+        view_stack.add_named(&image_overlay, Some("image"));
         let video = gtk::Video::builder().autoplay(false).loop_(false).hexpand(true).vexpand(true).build();
         // A large video in a small window is drawn far below its size; see plain_scale.
         view_stack.add_named(&tessel_gtk::plain_scale::PlainScaleBin::new(&video), Some("video"));
@@ -501,11 +521,11 @@ impl PicturesWindow {
             w: Widgets {
                 window: window.clone(), toolbar: header.clone(), header, caption, browse_button, previous, next, undo_button, redo_button,
                 slide_button, menu_button, edit_bar, sidebar, info, comment_button, stack, search, sort, thumbnail_size, location, store,
-                selection, grid, view_stack, image_scroll, canvas, video, zoom_bar, animation_button, selection_label, thumb_store,
+                selection, grid, view_stack, image_scroll, canvas, video, zoom_bar, animation_button, selection_label, selection_bar, thumb_store,
                 thumb_selection, strip, thumb_scroll, tools, crop_button, tool, crop_ratio, selection_options, coordinates,
                 annotation_options, annotation_color, annotation_width, annotation_text, status_row, spinner, status,
             },
-            closed: Cell::new(false), busy: Cell::new(false), doc: RefCell::new(None), doc_info: RefCell::new(None),
+            closed: Cell::new(false), syncing_selection: Cell::new(false), busy: Cell::new(false), doc: RefCell::new(None), doc_info: RefCell::new(None),
             current_path: RefCell::new(None), entries: RefCell::new(Vec::new()), folder: RefCell::new(folder),
             generation: Cell::new(0), last_trashed: RefCell::new(Vec::new()), confirm: RefCell::new(None),
             executor: Pool::new("pictures", 1), thumbnail_executor: Pool::new("picture-thumbnails", 2),
@@ -598,6 +618,11 @@ impl PicturesWindow {
         this.tool.connect_selected_notify({ let f = weak!(this, |w| w.tool_changed()); move |_| f() });
         this.crop_ratio.connect_selected_notify({ let f = weak!(this, |w| w.update_ratio()); move |_| f() });
         apply_selection.connect_clicked({ let f = weak!(this, |w| w.apply_selection()); move |_| f() });
+        apply_on_picture.connect_clicked({ let f = weak!(this, |w| w.apply_selection()); move |_| f() });
+        cancel_on_picture.connect_clicked({ let f = weak!(this, |w| w.set_edit_tool("pan")); move |_| f() });
+        for coordinate in &this.coordinates {
+            coordinate.connect_value_changed({ let f = weak!(this, |w| w.coordinates_changed()); move |_| f() });
+        }
         choose_stamp.connect_clicked({ let f = weak!(this, |w| w.choose_stamp()); move |_| f() });
 
         for (_, name) in MENU {
@@ -618,7 +643,10 @@ impl PicturesWindow {
         navigation.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(&this.0);
         navigation.connect_key_pressed(move |_, key, _, modifiers| {
-            let handled = weak.upgrade().is_some_and(|i| PicturesWindow(i).navigation_key(key, modifiers));
+            let handled = weak.upgrade().is_some_and(|i| {
+                let window = PicturesWindow(i);
+                window.selection_key(key, modifiers) || window.navigation_key(key, modifiers)
+            });
             if handled { glib::Propagation::Stop } else { glib::Propagation::Proceed }
         });
         window.add_controller(navigation);
@@ -965,6 +993,7 @@ impl PicturesWindow {
                       w.set_doc(None);
                       w.current_path.replace(None);
                       w.canvas.clear();
+                      w.update_selection_bar();
                       let count = entries.iter().filter(|e| !e.folder).count();
                       w.folder.replace(target.clone());
                       w.entries.replace(entries);
@@ -1091,6 +1120,7 @@ impl PicturesWindow {
             w.video.set_file(None::<&gio::File>);
             if video {
                 w.canvas.clear();
+                w.update_selection_bar();
                 w.video.set_file(Some(&gio::File::for_path(&path)));
                 w.view_stack.set_visible_child_name("video");
                 w.info.set_text(&format!("{name}\n\n{}\n{}", tr!("Video"), path.parent().unwrap_or(Path::new("/")).display()));
@@ -1129,6 +1159,7 @@ impl PicturesWindow {
         let doc = doc.lock().unwrap();
         self.current_path.replace(Some(doc.path.clone()));
         self.canvas.set_image(&doc.image);
+        self.update_selection_bar();
         let name = doc.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         self.caption.set_text(&name);
         self.window.set_title(Some(&format!("{}{}", if doc.dirty() { "• " } else { "" }, tr!("{name} — Pictures", name = name.as_str()))));
@@ -1348,6 +1379,7 @@ impl PicturesWindow {
                 Ok((pixels, delay)) => {
                     if !window.closed.get() && window.animation_playing.get() && generation == window.animation_generation.get() {
                         window.canvas.set_image(&pixels);
+                        window.update_selection_bar();
                         window.displayed_frame.set(index);
                         window.animation_index.set((index + 1) % info.frames);
                         window.schedule_animation(delay);
@@ -1398,6 +1430,52 @@ impl PicturesWindow {
         self.crop_ratio.set_visible(kind == "crop");
         self.annotation_options.set_visible(!matches!(kind, "pan" | "crop" | "red-eye"));
         self.update_ratio();
+        self.update_selection_bar();
+    }
+
+    /// A crop or red-eye selection that covers at least one pixel.
+    pub fn selection_ready(&self) -> bool {
+        matches!(self.canvas.tool().as_str(), "crop" | "red-eye")
+            && self.canvas.rectangle.get().is_some_and(|[_, _, width, height]| width >= 1.0 && height >= 1.0)
+    }
+
+    pub fn update_selection_bar(&self) {
+        self.selection_bar.set_visible(self.selection_ready());
+    }
+
+    /// Typed coordinates move the selection on the picture.
+    fn coordinates_changed(&self) {
+        if self.syncing_selection.get() || !matches!(self.canvas.tool().as_str(), "crop" | "red-eye") || !self.canvas.has_image() {
+            return;
+        }
+        self.canvas.set_selection([0, 1, 2, 3].map(|i| self.coordinates[i].value()));
+        self.update_selection_bar();
+    }
+
+    /// Enter applies the selection, from the picture or from a coordinate field.
+    pub fn selection_key(&self, key: gdk::Key, modifiers: gdk::ModifierType) -> bool {
+        if !matches!(key, gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter)
+            || modifiers.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK)
+            || self.stack.visible_child_name().as_deref() != Some("view") {
+            return false;
+        }
+        let on_selection = match GtkWindowExt::focus(&self.window) {
+            None => true,
+            Some(focus) => focus == self.canvas.area.clone().upcast::<gtk::Widget>() || focus.is_ancestor(&self.image_scroll)
+                || self.coordinates.iter().any(|c| focus.is_ancestor(c)),
+        };
+        if !on_selection {
+            return false;
+        }
+        // A number still being typed counts.
+        for coordinate in &self.coordinates {
+            coordinate.update();
+        }
+        if !self.selection_ready() {
+            return false;
+        }
+        self.apply_selection();
+        true
     }
 
     fn update_ratio(&self) {
@@ -1406,9 +1484,12 @@ impl PicturesWindow {
     }
 
     fn selection_changed(&self, rectangle: [f64; 4]) {
+        self.syncing_selection.set(true);
         for (widget, value) in self.coordinates.iter().zip(rectangle) {
             widget.set_value(value.round_ties_even());
         }
+        self.syncing_selection.set(false);
+        self.update_selection_bar();
         self.selection_label.set_text(&tr!("{width} × {height} pixels", width = rectangle[2].round_ties_even() as i64,
                                            height = rectangle[3].round_ties_even() as i64));
     }
@@ -1765,6 +1846,7 @@ impl PicturesWindow {
         }
         self.video.set_file(None::<&gio::File>);
         self.canvas.clear();
+        self.update_selection_bar();
         self.thumbnails.borrow_mut().clear();
         self.doc.replace(None);
         self.doc_info.replace(None);

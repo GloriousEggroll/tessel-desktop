@@ -170,6 +170,16 @@ impl PictureCanvas {
         self.area.queue_draw();
     }
 
+    /// Places the selection from picture coordinates, kept inside the picture.
+    pub fn set_selection(&self, [x, y, width, height]: Rectangle) {
+        let (iw, ih) = self.image_size.get();
+        let (x, y) = (x.clamp(0.0, iw as f64), y.clamp(0.0, ih as f64));
+        let (width, height) = (width.clamp(0.0, iw as f64 - x), height.clamp(0.0, ih as f64 - y));
+        self.rectangle.set(Some([x, y, width, height]));
+        self.points.replace(vec![(x, y), (x + width, y + height)]);
+        self.area.queue_draw();
+    }
+
     fn point(&self, x: f64, y: f64) -> (f64, f64) {
         let (w, h) = self.image_size.get();
         let (ox, oy) = self.offset.get();

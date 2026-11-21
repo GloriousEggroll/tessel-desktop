@@ -196,12 +196,41 @@ fn crop_button_and_annotation_switching(app: &PicturesApp) {
     assert_eq!(w.canvas.tool(), "crop");
     assert!(w.selection_options.is_visible());
     assert!(!w.annotation_options.is_visible());
+    // Nothing is selected yet: no actions on the picture, and Enter is not taken.
+    w.canvas.area.grab_focus();
+    assert!(!w.selection_bar.is_visible());
+    assert!(!w.selection_key(gdk::Key::Return, gdk::ModifierType::empty()));
     for (widget, value) in w.coordinates.iter().zip([20.0, 30.0, 300.0, 200.0]) {
         widget.set_value(value);
     }
-    w.apply_selection();
+    // A selection shows Apply and Cancel over the picture, and Enter applies it.
+    assert_eq!(w.canvas.rectangle.get(), Some([20.0, 30.0, 300.0, 200.0]));
+    assert!(wait(|| w.selection_bar.is_mapped()));
+    assert!(w.selection_key(gdk::Key::Return, gdk::ModifierType::empty()));
     assert!(case.idle());
     assert_eq!(case.size(), (300, 200));
+    assert!(!w.selection_bar.is_visible());
+    // Enter from a coordinate field applies too, and Escape drops the selection.
+    for (widget, value) in w.coordinates.iter().zip([10.0, 10.0, 100.0, 50.0]) {
+        widget.set_value(value);
+    }
+    w.coordinates[2].grab_focus();
+    assert!(w.selection_key(gdk::Key::KP_Enter, gdk::ModifierType::empty()));
+    assert!(case.idle());
+    assert_eq!(case.size(), (100, 50));
+    w.undo(false);
+    assert!(case.idle());
+    assert_eq!(case.size(), (300, 200));
+    for (widget, value) in w.coordinates.iter().zip([10.0, 10.0, 100.0, 50.0]) {
+        widget.set_value(value);
+    }
+    w.coordinates[2].set_value(101.0);
+    assert!(w.selection_bar.is_visible());
+    w.canvas.area.grab_focus();
+    w.key_pressed(gdk::Key::Escape, gdk::ModifierType::empty());
+    assert!(!w.selection_bar.is_visible());
+    assert_eq!(case.size(), (300, 200));
+    w.crop_button.emit_clicked();
     w.undo(false);
     assert!(case.idle());
     assert_eq!(case.size(), (800, 500));

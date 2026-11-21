@@ -61,6 +61,8 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 5. A failure writing settings.json is shown in the status bar (Python raised inside the GTK callback).
 6. The document lives behind `Arc<Mutex<…>>`; the UI reads a cached summary (`DocInfo`) so it never blocks on a worker.
 
+7. Beyond the Python viewer: while a crop or red-eye selection exists, Apply selection and Cancel are shown over the picture (the edit panel scrolls, so its own Apply button can be out of sight); Enter applies the selection from the picture or a coordinate field, and typed coordinates move the selection.
+
 ## Gaps ❌
 - Installer/launcher swap (`/usr/local/bin/tessel-pictures`, .desktop) is not part of the crate.
 - Python's optional `PICTURES_UI_SCREENSHOT` path is honoured by the Rust UI test, but no documentation screenshot is produced.
