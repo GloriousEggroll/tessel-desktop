@@ -248,6 +248,7 @@ pub struct Fakes {
     pub policy: RefCell<Option<Rc<FakePolicy>>>,
     pub notifications: RefCell<Option<Rc<FakeNotifications>>>,
     pub language: RefCell<Option<Arc<FakeLanguage>>>,
+    pub printers: RefCell<Option<Arc<tessel_printers::testing::FakeBackend>>>,
     pub saved_modes: Rc<RefCell<Vec<String>>>,
     /// Commands System Information started.
     pub launched: Rc<RefCell<Vec<Vec<String>>>>,
@@ -326,6 +327,19 @@ pub fn factories(fakes: &Rc<Fakes>, scratch: &Path) -> Factories {
         k.language.replace(Some(fake.clone()));
         fake
     }));
+    let k = fakes.clone();
+    f.printers = Some(Box::new(move || {
+        let fake = Arc::new(tessel_printers::testing::FakeBackend::with_user("alice"));
+        let mut office = tessel_printers::Printer::named("Office");
+        office.description = "Office printer".into();
+        office.is_default = true;
+        fake.insert_printer(office);
+        fake.add_printer_named("Lab");
+        fake.add_job("Office", "report.pdf", "alice", tessel_printers::JobState::Pending);
+        k.printers.replace(Some(fake.clone()));
+        fake
+    }));
+    f.printers_settings_path = Some(scratch.join("printers/settings.json"));
     f.weather_store = Some(Arc::new(tessel_weather::backend::ConfigStore::new(Some(scratch.join("weather/config.json")))));
     f.weather_services = Some(tessel_weather::settings::Services {
         search: Some(Arc::new(|_query: &str| Ok(Vec::new()))),
@@ -1144,6 +1158,49 @@ fn test_search_targets_match_settings_search(fx: &Fx) {
     }
 }
 
+/// Printers: the tessel-printers manager embedded on a FakeBackend (never
+/// CUPS); it polls only while shown and stops for good when the page closes.
+fn test_printers_page_embeds_the_manager_and_stops_polling(fx: &Fx) {
+    let page = fx.page("printers");
+    let view = controller::<PrintersPage>(&page);
+    let manager = view.manager.clone();
+    let fake = fx.fakes.printers.borrow().clone().expect("fake print system");
+    check!(manager.window.is_none() && manager.host.as_ref() == Some(&fx.host.window.clone().upcast()));
+    check!(wait(|| manager.printer_rows.borrow().len() == 2), "printers listed");
+    let names: Vec<String> = manager.printer_rows.borrow().iter().map(|r| r.title.text().to_string()).collect();
+    check!(names == ["Office printer", "Lab"], "{names:?}");
+    check!(manager.printer_rows.borrow()[0].badge.is_visible());
+    check!(manager.queue.rows.borrow().len() == 1);
+    check!(manager.store.active() && manager.store.polling());
+    for key in ["printers", "add", "queue", "default", "tray_icon", "notify_finished", "notify_problems"] {
+        check!(page.search_targets.borrow().contains_key(key), "{key}");
+    }
+    // Settings are written at once.
+    manager.notify_finished.set_active(false);
+    let path = fx.factories.printers_settings_path.clone().unwrap();
+    check!(!tessel_printers::settings::load_from(&path).notify_finished);
+    // Actions reach the backend.
+    let row = manager.printer_rows.borrow()[1].row.clone();
+    manager.printer_list.select_row(Some(&row));
+    manager.details.pause.emit_clicked();
+    check!(wait(|| fake.calls().iter().any(|c| c == "pause_printer Lab")), "{:?}", fake.calls());
+    // Dialogs belong to the Global Settings window; leaving the page closes them.
+    let dialog = manager.open_add();
+    check!(dialog.window().transient_for() == Some(fx.host.window.clone().upcast()));
+    page.deactivate();
+    check!(dialog.closed());
+    check!(!manager.store.active());
+    check!(wait(|| !manager.store.polling()), "no polling while the page is not shown");
+    page.activate();
+    check!(wait(|| manager.store.active() || manager.root.is_mapped()));
+    page.close();
+    check!(manager.closed() && !manager.store.active());
+    check!(wait(|| !manager.store.polling()), "a poll still running when the page closed is dropped");
+    let (polls, calls) = (manager.store.polls(), fake.calls().len());
+    settle(2.5);
+    check!(manager.store.polls() == polls && fake.calls().len() == calls, "polling stopped on cleanup");
+}
+
 /// test_global_ui: every page shares one lifecycle; network has one header
 /// above its tabs; tessel-keep-awake has no popup chrome and a shared footer.
 fn test_multiple_embedded_applets_and_language_share_one_lifecycle(fx: &Fx) {
@@ -1182,7 +1239,7 @@ fn test_multiple_embedded_applets_and_language_share_one_lifecycle(fx: &Fx) {
 
 fn test_unknown_section_is_an_error(fx: &Fx) {
     check!(build_page_with("displays", &fx.dyn_host, &fx.factories).is_err());
-    check!(SECTIONS.len() == 15);
+    check!(SECTIONS.len() == 16);
 }
 
 // --------------------------------------------------------------------- main
@@ -1213,6 +1270,7 @@ const TESTS: &[Test] = &[
      test_passwords_page_lists_copies_and_deletes_tessel_keyring_entries),
     ("system_info_page_reads_the_fake_root_and_copies_plain_text",
      test_system_info_page_reads_the_fake_root_and_copies_plain_text),
+    ("printers_page_embeds_the_manager_and_stops_polling", test_printers_page_embeds_the_manager_and_stops_polling),
     ("multiple_embedded_applets_and_language_share_one_lifecycle",
      test_multiple_embedded_applets_and_language_share_one_lifecycle),
     ("unknown_section_is_an_error", test_unknown_section_is_an_error),

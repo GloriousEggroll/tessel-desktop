@@ -3,7 +3,7 @@ name = "tessel-printers"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Printers and print queue manager (CUPS backend, monitor, dock status stream)."
+description = "Printers and print queue manager (CUPS backend, monitor, dock status stream, GTK4 UI)."
 build = "build.rs"
 
 [lib]
@@ -14,18 +14,29 @@ path = "src/lib.rs"
 name = "tessel-printers"
 path = "src/main.rs"
 
+# Compiles the backend modules itself (no GTK linked); their unit tests run with the lib.
 [[bin]]
 name = "tessel-printers-status"
 path = "src/bin/tessel-printers-status.rs"
+test = false
 
 [dependencies]
 tessel-core.workspace = true
+tessel-gtk.workspace = true
 glib.workspace = true
 gio.workspace = true
 serde_json.workspace = true
 libc.workspace = true
+gtk.workspace = true
 
 [[test]]
 name = "private_cupsd"
 path = "tests/private_cupsd.rs"
+harness = false
+
+# GTK checks: run only through tests/run_headless.sh (private nested labwc and
+# bus, FakeBackend); under plain `cargo test` they skip.
+[[test]]
+name = "ui_headless"
+path = "tests/ui_headless.rs"
 harness = false

@@ -1,6 +1,6 @@
 //! Global Settings pages that host the desktop applets' own controls
 //! (applet_pages.py, weather_page.py, language_page.py, capture_page.py), plus the
-//! Rust-only Archive Manager, Clipboard, Passwords and System Information pages.
+//! Rust-only Printers, Archive Manager, Clipboard, Passwords and System Information pages.
 //!
 //! Each page owns only its display subscriptions: persistent power policy,
 //! idle inhibition, notifications and Bluetooth stay in their resident
@@ -28,6 +28,7 @@ mod network;
 mod notifications;
 mod passwords;
 mod power;
+mod printers;
 mod system_info;
 mod weather;
 
@@ -47,18 +48,19 @@ pub use network::{NetworkPage, FACADE_ID as NETWORK_FACADE_ID};
 pub use notifications::NotificationsPage;
 pub use passwords::PasswordsPage;
 pub use power::PowerPage;
+pub use printers::PrintersPage;
 pub use system_info::{SystemInfo, SystemInfoPage, VERSION as TESSEL_VERSION};
 pub use weather::WeatherPage;
 
 /// Sections built here, in the order of `applet_pages.BUILDERS` followed by
 /// the stand-alone page modules.
-pub const SECTIONS: &[&str] = &["audio", "bluetooth", "network", "power", "battery", "keepawake", "notifications",
-                                 "datetime", "weather", "language", "capture", "archive", "clipboard", "passwords",
-                                 "systeminfo"];
+pub const SECTIONS: &[&str] = &["audio", "bluetooth", "network", "printers", "power", "battery", "keepawake",
+                                 "notifications", "datetime", "weather", "language", "capture", "archive", "clipboard",
+                                 "passwords", "systeminfo"];
 
 /// `applet_pages.BUILDERS` keys (the sections `applet_pages.build_page` accepts).
-pub const APPLET_SECTIONS: &[&str] = &["audio", "bluetooth", "network", "power", "battery", "datetime", "keepawake",
-                                       "notifications"];
+pub const APPLET_SECTIONS: &[&str] = &["audio", "bluetooth", "network", "printers", "power", "battery", "datetime",
+                                       "keepawake", "notifications"];
 
 pub type Changed = Rc<dyn Fn()>;
 pub type Failed = Rc<dyn Fn(&str)>;
@@ -77,6 +79,10 @@ pub struct Factories {
     pub bluetooth: Option<Box<dyn Fn() -> Result<Rc<tessel_bluetooth::backend::Bt>, String>>>,
     /// Services handed to the embedded Bluetooth UI (receive-mode storage…).
     pub bluetooth_services: Option<tessel_bluetooth::manager::Services>,
+    /// The print system of the Printers page (default: CUPS with the password dialog).
+    pub printers: Option<Box<dyn Fn() -> Arc<dyn tessel_printers::PrintBackend>>>,
+    /// The Printers settings file (default `~/.config/tessel/printers/settings.json`).
+    pub printers_settings_path: Option<PathBuf>,
     /// `factories["network"](changed, error)`.
     pub network: Option<Box<dyn Fn(Changed, Failed) -> tessel_network::backend::NetworkBackend>>,
     /// `factories["keepawake"](changed)`.
@@ -121,6 +127,7 @@ pub fn build_page_with(section: &str, host: &Host, factories: &Factories) -> Res
         "audio" => audio::build(host, factories),
         "bluetooth" => bluetooth::build(host, factories),
         "network" => network::build(host, factories),
+        "printers" => printers::build(host, factories),
         "power" => power::build(host, factories),
         "battery" => battery::build(host, factories),
         "datetime" => datetime::build(host, factories),
@@ -149,7 +156,7 @@ mod tests {
 
     #[test]
     fn sections_cover_every_builder_once() {
-        assert_eq!(SECTIONS, &["audio", "bluetooth", "network", "power", "battery", "keepawake", "notifications",
+        assert_eq!(SECTIONS, &["audio", "bluetooth", "network", "printers", "power", "battery", "keepawake", "notifications",
                                "datetime", "weather", "language", "capture", "archive", "clipboard", "passwords",
                                "systeminfo"]);
         let mut unique = SECTIONS.to_vec();
@@ -157,7 +164,7 @@ mod tests {
         unique.dedup();
         assert_eq!(unique.len(), SECTIONS.len());
         assert!(APPLET_SECTIONS.iter().all(|s| SECTIONS.contains(s)));
-        assert_eq!(APPLET_SECTIONS.len(), 8);
+        assert_eq!(APPLET_SECTIONS.len(), 9);
     }
 
     #[test]

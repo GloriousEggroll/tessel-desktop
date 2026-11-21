@@ -1,9 +1,14 @@
 # tessel-printers — library API (for the UI and the dock)
 
-Crate `tessel-printers`, lib `tessel_printers`, bins `tessel-printers` (UI;
-placeholder for now) and `tessel-printers-status` (dock status stream).
-Dependencies: tessel-core, glib, gio, serde_json, libc; links `libcups` (2.4).
-No GTK in this crate.
+Crate `tessel-printers`, lib `tessel_printers`, bins `tessel-printers` (the
+GTK4 manager window and tray popup, see "UI" below) and
+`tessel-printers-status` (dock status stream).
+Dependencies: tessel-core, tessel-gtk, glib, gio, gtk4, serde_json, libc;
+links `libcups` (2.4). The GTK UI lives in the lib (`ui`, `app`) so Global
+Settings can embed it; `tessel-printers-status` does not link the lib: it
+compiles the backend modules itself (`#[path]` modules, `test = false`, its own
+`-lcups` from build.rs), so the resident status stream never loads GTK
+(VmRSS 14.0 MB instead of 26.7 MB, debug build, offline).
 
 ## Threading
 
@@ -206,3 +211,75 @@ when it differs from the previous one. Python `json.dumps` formatting
 Notifications (when `notify_finished` / `notify_problems` are on): job finished,
 job failed, printer needs attention — for the current user's jobs only.
 The loop is `status::StatusLoop` (`step()` / `run(emit, sleep)`) for tests.
+
+## UI (`tessel_printers::ui`, `tessel_printers::app`)
+
+Everything blocking runs on worker threads (`ui::store::spawn` = `gio::spawn_blocking`
++ a main-loop future); results reach the widgets on the GTK main loop and are
+dropped once the view is closed.
+
+```rust
+// The real print system: CupsBackend::new() with the password dialog installed.
+let backend: Arc<dyn PrintBackend> = tessel_printers::ui::cups_backend();
+// Standalone window (not shown; present manager.window):
+let manager = Manager::new(Options { backend, settings_path, application: Some(app) });
+// Embedded (Global Settings): the same widget tree without a window; dialogs
+// are transient for `host`. Put `manager.root` in the page.
+let manager = Manager::new_embedded(Options::new(backend), &host_window);
+manager.refresh();        // reload settings + poll now (page activated)
+manager.close_dialogs();  // Add Printer / confirmation (page deactivated)
+manager.store.set_active(false); // stop polling (also automatic on unmap)
+manager.close();          // for good: no polls, late results ignored
+manager.select("Office"); // select a queue (once it exists)
+```
+
+- `ui::store::Store`: `Monitor` polled on a worker while active (2 s with active
+  jobs, 5 s otherwise; `set_active` follows the root widget's map/unmap),
+  `call(refresh, work, done)` for operations, `set_want_completed` for the
+  Completed queue view, `polls()` / `polling()` / `busy()` for tests.
+- `ui::manager::Manager`: printers list (state line, Default badge, job count,
+  supply bars), details (Make Default, Pause/Resume, Print Test Page, Remove
+  with confirmation, Accepting jobs, Share on the network, Description/Location
+  + Apply, default option drop-downs from `options()`, model / masked
+  connection / queue name), print queue (All printers / one printer, Active /
+  Completed, Hold/Release, Move To, Cancel, Print Again, Cancel All), the
+  settings block (tray icon, two notification switches, saved at once to
+  `settings_path`) and an inline message line (`PrintError` Display text).
+  Every widget the tests drive is a pub field.
+- `ui::add::AddDialog`: discovery (`devices()` on a worker, generic entries
+  without an address hidden), "Enter an address…" (`ui::manual_uri_error`:
+  ipp, ipps, socket, lpd, smb, http, https), name prefilled with
+  `unique_queue_name`, checked live (`valid_queue_name` / `validate_add` text,
+  "already exists"), driver: Driverless (recommended) for `driverless()`
+  devices, else a searchable driver list (`drivers(make_model)`, all drivers if
+  that is empty or on "Show All", `best_driver` preselected) or No driver
+  (raw). Add → `add_printer`, the new queue is selected.
+- `ui::auth::dialog_authenticator() -> Authenticator`: shows `auth::show_dialog`
+  on the main loop (via `MainContext::invoke`) and blocks the calling worker on
+  a channel; Cancel / Escape / closing → `None`. Called on the main thread it
+  returns `None` (would deadlock). The password entry is cleared after
+  answering and never logged. `auth::open_dialogs()` for tests.
+- `ui::popup::PrintersPopup::new(app, backend, edge, offset, open_settings)`:
+  layer-shell popup through `tessel_gtk::popup::PopupController` (group
+  `service_apps`): active jobs with Cancel, printers with Pause/Resume,
+  "Printer settings…".
+- `ui::mask_uri`, `printer_state_text`, `job_detail_text`, `device_kind_text`, …:
+  pure text helpers (unit tested).
+- `app::PrintersApp::new(id, Hooks { backend, settings_path, event_log })`:
+  unique `org.tessel.Printers` (`HANDLES_COMMAND_LINE`); `handle(&Args)`,
+  `show_manager()`, `toggle_popup(edge, offset)`. A dismissed popup is
+  destroyed (polling stops); the process exits with its last window.
+
+### CLI: `tessel-printers`
+
+`tessel-printers [-h] [--settings] [--popup] [--popup-edge {top,bottom,left,right}] [--popup-offset N]`
+(`--opt=value` too; `args::parse`). No arguments or `--settings`: open or present
+the manager window. `--popup`: toggle the tray popup at that edge/offset (a launch
+from another edge moves it). Errors: usage + message on stderr, exit 2 (checked
+before registering, so no second instance starts); `-h` prints help, exit 0.
+Later launches are forwarded to the running instance.
+
+Test hook (`demo`): only when `TESSEL_PRINTERS_FAKE=1` **and**
+`TESSEL_PRINTERS_UI_ISOLATED_TEST=1` are set and `XDG_RUNTIME_DIR` is not
+`/run/user/1000`, the binary uses `demo::demo_backend()` (a populated
+FakeBackend) instead of CUPS and appends shown views to `$TESSEL_PRINTERS_TEST_LOG`.

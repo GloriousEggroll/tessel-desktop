@@ -10,8 +10,9 @@
 # first on PATH and holds logging fakes for every privileged / session-changing
 # tool (pkexec, sudo, systemctl, labwc, localectl, passwd, setsid, dnf, flatpak,
 # wlrctl, notify-send, xrandr, wlr-randr, busctl, loginctl, gsettings, nmcli,
-# bluetoothctl, rfkill). Calls are appended to $R/tmp/calls.log; a test may
-# replace a fake by writing its own script into $GS_FAKE_BIN before use.
+# bluetoothctl, rfkill); CUPS_SERVER points at a socket that does not exist, so
+# a real Printers page never reaches the system's cupsd. Calls are appended to
+# $R/tmp/calls.log; a test may replace a fake by writing its own script into $GS_FAKE_BIN before use.
 # Exports for the command: GS_HEADLESS=1 GS_ROOT=$R GS_FAKE_BIN=$R/bin
 # BTMANAGER=$HOME_REAL/tessel-bluetooth (read-only Python sources).
 # The command's exit status is returned; its output is in $R/log (also printed).
@@ -43,7 +44,7 @@ rm -f "$R/result" "$R/log"
   printf 'export XDG_CONFIG_HOME=%s/home/.config XDG_CACHE_HOME=%s/home/.cache XDG_DATA_HOME=%s/home/.local/share XDG_STATE_HOME=%s/home/.local/state\n' "'$R'" "'$R'" "'$R'" "'$R'"
   echo 'export XDG_CONFIG_DIRS=/nonexistent GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETTINGS_BACKEND=memory'
   echo 'export GTK_USE_PORTAL=0 GDK_DEBUG=no-portals GIO_USE_VFS=local LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1'
-  printf 'export TMPDIR=%s/tmp PIPEWIRE_REMOTE=%s/no-pipewire PULSE_SERVER=unix:%s/no-pulse\n' "'$R'" "'$R'" "'$R'"
+  printf 'export TMPDIR=%s/tmp PIPEWIRE_REMOTE=%s/no-pipewire PULSE_SERVER=unix:%s/no-pulse CUPS_SERVER=%s/no-cups.sock\n' "'$R'" "'$R'" "'$R'" "'$R'"
   printf 'timeout %s' "${TIMEOUT:-600}"
   for a in "$@"; do printf " '%s'" "$(printf '%s' "$a" | sed "s/'/'\\\\''/g")"; done
   printf ' > %s/log 2>&1; echo $? > %s/result\n' "'$R'" "'$R'"

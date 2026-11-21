@@ -20,6 +20,7 @@ gtk.workspace = true
 serde_json.workspace = true
 tessel-audio = { path = "../../audio" }
 tessel-bluetooth = { path = "../../bluetooth" }
+tessel-printers = { path = "../../printers" }
 tessel-network = { path = "../../network" }
 tessel-power = { path = "../../power" }
 tessel-battery = { path = "../../battery" }

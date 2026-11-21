@@ -1,48 +1,48 @@
 === --help
 usage: tessel-settings [-h]
-                       [--section {audio,bluetooth,network,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
+                       [--section {audio,bluetooth,network,printers,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
                        [--shortcuts]
 
 Shared GTK4 settings for Tessel; no background service required.
 
 options:
   -h, --help            show this help message and exit
-  --section {audio,bluetooth,network,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}
+  --section {audio,bluetooth,network,printers,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}
   --shortcuts           show or hide the keyboard shortcut overview (Super+/)
 rc=0
 === --section bogus
 usage: tessel-settings [-h]
-                       [--section {audio,bluetooth,network,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
+                       [--section {audio,bluetooth,network,printers,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
                        [--shortcuts]
-tessel-settings: error: argument --section: invalid choice: 'bogus' (choose from 'audio', 'bluetooth', 'network', 'displays', 'input', 'keyboard', 'shortcuts', 'power', 'battery', 'keepawake', 'notifications', 'weather', 'theme', 'layout', 'behavior', 'lock', 'login', 'dock', 'datetime', 'language', 'accessibility', 'defaultapps', 'nightlight', 'users', 'capture', 'archive', 'clipboard', 'passwords', 'systeminfo')
+tessel-settings: error: argument --section: invalid choice: 'bogus' (choose from 'audio', 'bluetooth', 'network', 'printers', 'displays', 'input', 'keyboard', 'shortcuts', 'power', 'battery', 'keepawake', 'notifications', 'weather', 'theme', 'layout', 'behavior', 'lock', 'login', 'dock', 'datetime', 'language', 'accessibility', 'defaultapps', 'nightlight', 'users', 'capture', 'archive', 'clipboard', 'passwords', 'systeminfo')
 rc=2
 === --s
 usage: tessel-settings [-h]
-                       [--section {audio,bluetooth,network,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
+                       [--section {audio,bluetooth,network,printers,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
                        [--shortcuts]
 tessel-settings: error: ambiguous option: --s could match --section, --shortcuts
 rc=2
 === extra
 usage: tessel-settings [-h]
-                       [--section {audio,bluetooth,network,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
+                       [--section {audio,bluetooth,network,printers,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
                        [--shortcuts]
 tessel-settings: error: unrecognized arguments: extra
 rc=2
 === --section
 usage: tessel-settings [-h]
-                       [--section {audio,bluetooth,network,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
+                       [--section {audio,bluetooth,network,printers,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
                        [--shortcuts]
 tessel-settings: error: argument --section: expected one argument
 rc=2
 === --quit=1
 usage: tessel-settings [-h]
-                       [--section {audio,bluetooth,network,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
+                       [--section {audio,bluetooth,network,printers,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
                        [--shortcuts]
 tessel-settings: error: argument --quit: ignored explicit argument '1'
 rc=2
 === -x
 usage: tessel-settings [-h]
-                       [--section {audio,bluetooth,network,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
+                       [--section {audio,bluetooth,network,printers,displays,input,keyboard,shortcuts,power,battery,keepawake,notifications,weather,theme,layout,behavior,lock,login,dock,datetime,language,accessibility,defaultapps,nightlight,users,capture,archive,clipboard,passwords,systeminfo}]
                        [--shortcuts]
 tessel-settings: error: unrecognized arguments: -x
 rc=2

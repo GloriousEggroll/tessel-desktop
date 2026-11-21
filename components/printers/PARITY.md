@@ -1,11 +1,12 @@
 # tessel-printers — status
 
 New component (no Python original): CUPS printer and print-queue management.
-This crate is the backend half (CUPS FFI, monitor, settings, dock status
-stream); the GTK UI (`src/main.rs` is a placeholder) is built separately on
-top of it. API and status contract: API.md. New user-visible strings: STRINGS.md.
+Backend (CUPS FFI, monitor, settings, dock status stream) plus the GTK4 UI
+(manager window, Global Settings page, Add Printer, password dialog, tray
+popup). API, CLI and status contract: API.md. New user-visible strings:
+STRINGS.md.
 
-Tests: `cargo test -p tessel-printers` = unit tests (`--lib`, 33), the
+Tests: `cargo test -p tessel-printers` = unit tests (`--lib`, 41), the
 `testing` doctest, and `tests/private_cupsd.rs` (harness = false): a private,
 non-root cupsd started in the foreground with every directory in a fresh
 temporary folder, `Listen <dir>/sock` only, Browsing off, `FileDevice Yes`,
@@ -38,6 +39,51 @@ private folder before the first libcups call and the test asserts both
 | settings JSON load/save | done | `settings::tests::*` |
 | status JSON lines, tray_icon visibility, intervals, dedup, settings re-read, survives cupsd down | done | `status::tests::*`; private_cupsd runs the real binary (`--once` on/offline, `--watch` stays up while offline) |
 | notifications via org.freedesktop.Notifications | done (`DbusNotifier`) | texts/switches with `RecordingNotifier`; the D-Bus sender itself is **not tested** (no real notifications sent) |
+
+## UI
+
+Tests: `ui::tests`, `args::tests`, `demo::tests` (in `--lib`), and
+`tests/ui_headless.rs` (harness = false, 14 checks) through
+`tests/run_headless.sh`: private nested headless labwc, private D-Bus without
+service directories (fails on any activation), private HOME/XDG dirs,
+`CUPS_SERVER` pointing at a missing socket, every backend a `FakeBackend`
+(`demo::demo_backend()` or wrappers that call the authenticator / block
+discovery). Without `PRINTERS_UI_ISOLATED_TEST=1` the binary skips.
+`SCREENSHOTS=<dir>` adds a light and a dark pass (suite palette + GTK
+preference) saving grim screenshots.
+
+| Item | Status | Test (ui_headless unless noted) |
+|---|---|---|
+| list: name, state line (Printing “title” / Ready / Paused / reason / Not accepting jobs), Default badge, job count, coloured supply bars with tooltips; default printer selected | done | printers_list_states_default_jobs_and_supplies, `ui::tests::printer_state_lines` |
+| device URI passwords masked everywhere | done | printers_list_… (no label/tooltip contains it), `ui::tests::uri_passwords_are_masked` |
+| Make Default, Pause/Resume, Accepting jobs, Share on the network, Print Test Page reach the backend and update the view | done | printer_actions_reach_the_backend_and_update_the_view |
+| Remove with confirmation (Cancel leaves it) | done | remove_asks_for_confirmation |
+| Description/Location applied only with Apply; polls keep what is typed | done | details_are_applied_explicitly |
+| default options (paper size, two-sided, colour, quality) from `options()`, hidden for raw queues; refused change reverts + message | done | default_option_dropdowns_set_printer_defaults |
+| queue: Hold/Release, Move To, Cancel, Completed view with Print Again, printer filter, Cancel All, "No print jobs." | done | queue_actions_views_and_cancel_all |
+| Add Printer: discovery on a worker (UI responsive, spinner), sort/dedup + labels, driverless, driver list with best match + search + Show All, typed address (scheme check), live name errors, refused add stays open, success selects the queue, Cancel/Back leave nothing, late discovery results dropped | done | add_printer_driverless_driver_and_address |
+| inline errors (PrintError Display text), dismissable | done | operation_errors_are_shown_inline |
+| service not running: empty state, keeps polling, recovers by the timed poll | done | server_unavailable_state_and_recovery |
+| password dialog: prefilled user, accept → credentials to the worker, Cancel / Escape → Cancelled, password never in a label, cleared afterwards | done (with a FakeBackend wrapper that calls the real `dialog_authenticator`) | password_dialog_answers_the_backend |
+| settings block saved at once and read back | done | settings_block_persists_immediately |
+| polling only while visible (2 s / 5 s), stops when hidden or closed | done | polling_follows_visibility |
+| tray popup: jobs + Cancel, printers + Pause/Resume, toggle on second click, edge/offset, "No print jobs.", "Printer settings…" opens the manager in the same process and closes the popup | done | popup_lists_jobs_cancels_and_opens_the_manager |
+| single instance, arguments forwarded, local argument errors (exit 2), `--help` | done | binary_is_single_instance_and_validates_arguments (real binary, fake mode), `args::tests` |
+| fake mode needs both switches and a private runtime dir | done | `demo::tests::fake_mode_needs_both_switches_and_a_private_runtime_dir` |
+| Global Settings page (embedded, polls only while shown, stops on cleanup) | done | gs-applets `printers_page_embeds_the_manager_and_stops_polling` |
+
+UI gaps:
+- The UI was never driven against a real cupsd (only FakeBackend); the CUPS
+  calls themselves are covered by private_cupsd. The real libcups password
+  callback → dialog path is not run end to end (the dialog is tested through a
+  wrapper that calls the same authenticator).
+- Popup placement against a running Tessel Dock (`GetPopupPlacement`) is not
+  tested: the private bus has no dock, so the fallback placement is used.
+- Closing Add Printer while `add_printer` is already running does not stop
+  the server-side add; the result is ignored.
+- Supply bars show level colours only for `#RRGGBB` marker colours; names are in
+  the tooltip / accessible label, not printed.
+- Screenshots were checked at 1280×720 only (manager 860×760 default size).
 
 ## Gaps / notes
 - Temporary (auto-created driverless) queues: only what CUPS-Get-Printers

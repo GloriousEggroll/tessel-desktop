@@ -16,6 +16,7 @@ pub const SECTIONS: &[Section] = &[
     ("audio", "Audio", "audio-volume-high-symbolic", "applet_pages"),
     ("bluetooth", "Bluetooth", "bluetooth-active-symbolic", "applet_pages"),
     ("network", "Network", "network-wired-symbolic", "applet_pages"),
+    ("printers", "Printers", "printer-symbolic", "applet_pages"),
     ("displays", "Displays", "video-display-symbolic", "desktop_pages"),
     ("input", "Mouse & Touchpad", "input-mouse-symbolic", "input_page"),
     ("keyboard", "Keyboard", "input-keyboard-symbolic", "keyboard_page"),

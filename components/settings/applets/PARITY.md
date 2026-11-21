@@ -3,7 +3,7 @@
 Public API used by the shell: `SECTIONS`, `build_page(section, &Host)`, plus `build_page_with(section, &Host,
 &Factories)` (Python's `factories` dict) and `APPLET_SECTIONS` (`applet_pages.BUILDERS`). Each page stores a
 typed handle in `SettingsPage.controller` (`AudioPage`, `BluetoothPage`, `NetworkPage`, `PowerPage`, `BatteryPage`,
-`DatePage`, `KeepAwakePage`, `NotificationsPage`, `WeatherPage`, `CapturePage`; the language page stores the
+`DatePage`, `KeepAwakePage`, `NotificationsPage`, `WeatherPage`, `CapturePage`, `PrintersPage`; the language page stores the
 `language_manager::ui::LanguageWizard` itself, as Welcome requires).
 
 Tests: unit `cargo test -p gs-applets` (3) and the headless binary `applets_headless` (16 UI checks + 5 parity
@@ -37,6 +37,7 @@ scenarios), run with
 | power: `_save` waits for the service acknowledgement; failure keeps saved copy and shows the error | yes | power_save_waits_… |
 | notifications: client changes refresh; close closes client and page | yes | notifications_… |
 | weather: scroller, close/activate/deactivate, `search_targets` | yes | weather_and_capture_…, parity_weather |
+| printers (Rust-only): `tessel_printers::ui::Manager::new_embedded(Options { backend, settings_path, application }, host)` on `ui::cups_backend()` (CUPS + password dialog) or `Factories::printers` / `printers_settings_path`; polls only while mapped; deactivate closes Add Printer / confirmation and stops polling; activate refreshes; close = `Manager::close` (no more polls, late results dropped); search targets `printers`, `add`, `queue`, `default`, `tray_icon`, `notify_finished`, `notify_problems` | yes | printers_page_embeds_the_manager_and_stops_polling (FakeBackend, never CUPS) |
 | language: `EmbeddedWizard.close` (back to choose, reload after result), content `.languagemanager`, cancel hidden, transient host, close releases workers/style, `can_close` = not `_close_requested` | yes | language_wizard_…, multiple_embedded_… |
 | capture: `_shared_card` (page margins, `gs-card`, `gs-row`, `gs-row-title`, `gs-row-subtitle`), search targets | yes | weather_and_capture_…, parity_capture |
 | capture: "Remote control" group (Rust only): switch + screen dropdown writing the picker's `~/.config/tessel/remote-control.json`, search targets `remote_unattended` / `remote_screen` | new | capture_remote_control_group_saves_the_picker_file |
@@ -78,6 +79,12 @@ power all, battery 18, calendar 27, language 11).
   (the Rust Gui keeps those wizards only as windows); title and transient parent are checked instead.
 - Python's audio failed-callback test (`set_error`) and the bluetooth SIGINT check are covered only by construction
   (no SIGINT handler is installed when embedded).
+- Printers has no Python original. The runner (tests/headless.sh) sets `CUPS_SERVER` to a socket that does not
+  exist, so pages built with the real backend (shell_headless `every_real_section_builds_in_one_window`) show
+  "The printing service is not running." instead of reaching the system's cupsd.
+- Known, not caused by the Printers page: `network_overview_scans_toggles_and_native_wifi_wizards` aborts in its
+  teardown ("RefCell already borrowed" at components/network/src/gui.rs:205, also when run alone);
+  `capture_remote_…` needs `OUTPUTS=2`; `passwords_…` needs a built `tessel-keyring` binary.
 - Battery parity uses a Rust fake (`BatterySource`), no Python comparison (no file is written).
 - Power/notifications/tessel-keep-awake/audio/language write no files from the page (resident services or fakes), so they
   have no file-parity scenario.

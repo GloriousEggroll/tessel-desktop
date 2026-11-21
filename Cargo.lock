@@ -962,6 +962,7 @@ dependencies = [
  "tessel-notifications",
  "tessel-power",
  "tessel-power-core",
+ "tessel-printers",
  "tessel-weather",
 ]
 
@@ -2857,9 +2858,11 @@ version = "0.1.0"
 dependencies = [
  "gio",
  "glib",
+ "gtk4",
  "libc",
  "serde_json",
  "tessel-core",
+ "tessel-gtk",
 ]
 
 [[package]]

@@ -20,6 +20,7 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 | Item | | Test |
 |---|---|---|
 | GApplication `org.tessel.GlobalSettings`, HANDLES_COMMAND_LINE, prgname | ✅ | `repeated_launch_focuses_and_routes_section_in_existing_window` (second process forwarded over the private bus) |
+| `--section` choices include the Rust-only `printers` section (after `network`); `tests/fixtures/cli_capture.out` was edited to add it to the captured Python texts (only that choice differs) | ✅ | `cli::tests::texts_match_captured_python_output` |
 | `--section` (alias brightness→displays before choices), `--shortcuts` toggle, `--quit` (refused + message + exit 1 while a page is busy), abbreviations, help/usage/error texts byte-identical, local parse before forwarding | ✅ | `cli::tests::*` (captured Python output), singleton check |
 | show(): new window if none/closed, `audio` first time, unminimize, present, `wlrctl toplevel focus` raise (≤4 retries) | ✅/☑ | singleton check (raise uses `suite_gtk::utils::raise_window`, faked wlrctl) |
 | Launchers / .desktop / tessel-night-light.service | ✅ | tools/install.py entry `tessel-settings` (launchers only; tools/test_install.py) |
@@ -32,7 +33,7 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 | Lazy pages, lifecycle (activate/deactivate), reuse, cleanup once, close guard | ✅ | `sections_are_lazy_reused_and_cleaned_once`, `inflight_language_apply…`, `search_preserves_busy_page_close_guard` |
 | Error page + Try Again, `show_page_error` | ✅ | `failed_section_does_not_prevent…`, `async_page_errors_use_the_shared_error_state` |
 | `_unify` (unify_header + align_page_gutter + 24 px icon) | ✅ | header checks |
-| Search: index (178 settings + section entries), normalize, ranking, results page, summary, empty state, Down key, activate, spotlight (search_targets/target, label fallback, sub-page tabs / `page_name` rows, focus, scroll 30 %, 3.5 s highlight, 14 retries) | ✅ | `search_*`, `activating_match_opens_and_scrolls…`, `weather_uses_explicit_search_target`, `audio_result_reveals_nested_audio_page`, `search_ranking_matches_python` (28 queries, ordered results + normalize identical to Python) |
+| Search: index (178 settings + 7 Rust-only Printers entries + section entries), normalize, ranking, results page, summary, empty state, Down key, activate, spotlight (search_targets/target, label fallback, sub-page tabs / `page_name` rows, focus, scroll 30 %, 3.5 s highlight, 14 retries) | ✅ | `search_*`, `activating_match_opens_and_scrolls…`, `weather_uses_explicit_search_target`, `audio_result_reveals_nested_audio_page`, `search_ranking_matches_python` (28 queries, ordered results + normalize identical to Python) |
 | Ctrl+F, Escape (leave search, else close) | ✅ | `no_match_and_escape…` |
 
 ## Deviations ⚠
