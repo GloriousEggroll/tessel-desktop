@@ -7,8 +7,8 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit c296359ae27b885bc5d069cfbe14926473f3f329}
-%{!?vendorlock:%global vendorlock ace8d23feae6}
+%{!?commit:%global commit 10377456d9f305469c213d3f7e4a1e734ee65e20}
+%{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-settings
 Version:        0.1.0
@@ -20,6 +20,7 @@ Source0:        %{url}/archive/%{commit}/tessel-desktop-%{commit}.tar.gz
 Source1:        %{url}/releases/download/vendor-%{vendorlock}/tessel-desktop-vendor-%{vendorlock}.tar.xz
 
 BuildRequires:  cargo
+BuildRequires:  cups-devel
 BuildRequires:  gcc
 BuildRequires:  pkgconfig(cairo)
 BuildRequires:  pkgconfig(gdk-pixbuf-2.0)

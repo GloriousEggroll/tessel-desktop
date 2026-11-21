@@ -1,7 +1,7 @@
 # Installs the complete Tessel desktop. It ships no files of its own.
 Name:           tessel-meta
 Version:        0.1.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        The complete Tessel desktop
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -35,6 +35,7 @@ Requires:       tessel-network-discovery >= %{version}
 Requires:       tessel-notifications >= %{version}
 Requires:       tessel-pictures >= %{version}
 Requires:       tessel-power >= %{version}
+Requires:       tessel-printers >= %{version}
 Requires:       tessel-prompt >= %{version}
 Requires:       tessel-session >= %{version}
 Requires:       tessel-session-startup >= %{version}-2
@@ -68,6 +69,9 @@ compositor, the Ptyxis terminal and the xdg-desktop-portal-wlr screen-share port
 %files
 
 %changelog
+* Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
+- Require tessel-printers, the new printer and print queue manager
+
 * Thu Nov 12 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-4
 - Require xdg-desktop-portal-gtk, which passes font and other interface settings to running GTK 4 applications
 
