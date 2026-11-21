@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 50c5cb449e68572c65d21b53ca8f5cbb766174f4}
+%{!?commit:%global commit f37a65c70406ca6bcc8a4d075946c5d3d8bd5f50}
 %{!?vendorlock:%global vendorlock ace8d23feae6}
 
 Name:           tessel-pictures
 Version:        0.1.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Tessel picture viewer
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -73,6 +73,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Pictures.desktop
 %{_datadir}/applications/org.tessel.Pictures.desktop
 
 %changelog
+* Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
+- A crop or red-eye selection can be applied: Apply selection and Cancel appear over the picture, and Enter applies it
+- Typed selection coordinates move the selection on the picture
+
 * Fri Nov 13 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-4
 - A large video in a small window is drawn without GTK's full-size copy of each frame (issue 17)
 
