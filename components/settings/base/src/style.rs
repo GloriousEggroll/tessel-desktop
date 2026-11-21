@@ -18,6 +18,7 @@ pub const SYMBOLIC_FALLBACKS: &[(&str, &[&str])] = &[
     ("preferences-desktop-symbolic", &["virtual-desktops-symbolic", "window-symbolic"]),
     ("preferences-system-time-symbolic", &["clock-symbolic", "smallclock-symbolic"]),
     ("view-reveal-symbolic", &["view-visible-symbolic", "visibility-symbolic"]),
+    ("tessel-keep-awake-on-symbolic", &["view-reveal-symbolic", "view-visible-symbolic"]),
     ("preferences-system-notifications-symbolic", &["notifications-symbolic", "preferences-desktop-notification-symbolic"]),
     ("preferences-desktop-wallpaper-symbolic", &["preferences-desktop-theme-global-symbolic", "image-x-generic-symbolic"]),
     ("preferences-desktop-appearance-symbolic", &["preferences-desktop-theme-global-symbolic", "weather-clear-night-symbolic"]),

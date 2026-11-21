@@ -238,14 +238,14 @@ pub fn status_icon_names(name: &str, text: &str, classes: &BTreeSet<String>) -> 
             }
         }
         "idle_inhibitor" => {
-            // No common theme has the caffeine cups as symbolic icons; the eye
-            // icons match the Font Awesome glyphs (Adwaita and Papirus have
-            // view-reveal/conceal, Breeze view-visible/hidden).
+            // Tessel's own cups (hicolor, from tessel-common) come first: the
+            // cup is drawn the same in both, so the item does not change size
+            // when toggled. The eye icons are for an install without them.
             let active = text == "\u{f06e}" || any(&["activated", "active"]);
             owned(if active {
-                &["caffeine-cup-full-symbolic", "view-reveal-symbolic", "view-visible-symbolic", "view-visible"]
+                &["tessel-keep-awake-on-symbolic", "caffeine-cup-full-symbolic", "view-reveal-symbolic", "view-visible-symbolic", "view-visible"]
             } else {
-                &["caffeine-cup-empty-symbolic", "view-conceal-symbolic", "view-hidden-symbolic", "view-hidden"]
+                &["tessel-keep-awake-off-symbolic", "caffeine-cup-empty-symbolic", "view-conceal-symbolic", "view-hidden-symbolic", "view-hidden"]
             })
         }
         _ => owned(fixed_icons(name)),
@@ -1388,8 +1388,8 @@ mod tests {
         assert_eq!(status_icon_names("power", "", &set(&[])), ["power-profile-balanced-symbolic", "power-profile-balanced-symbolic"]);
         assert_eq!(status_icon_names("notifications", "", &set(&["dnd"]))[0], "notifications-disabled-symbolic");
         assert_eq!(status_icon_names("notifications", "", &set(&[]))[0], "preferences-system-notifications-symbolic");
-        let on = ["caffeine-cup-full-symbolic", "view-reveal-symbolic", "view-visible-symbolic", "view-visible"];
-        let off = ["caffeine-cup-empty-symbolic", "view-conceal-symbolic", "view-hidden-symbolic", "view-hidden"];
+        let on = ["tessel-keep-awake-on-symbolic", "caffeine-cup-full-symbolic", "view-reveal-symbolic", "view-visible-symbolic", "view-visible"];
+        let off = ["tessel-keep-awake-off-symbolic", "caffeine-cup-empty-symbolic", "view-conceal-symbolic", "view-hidden-symbolic", "view-hidden"];
         assert_eq!(status_icon_names("idle_inhibitor", "\u{f06e}", &set(&[])), on);
         assert_eq!(status_icon_names("idle_inhibitor", "\u{f070}", &set(&["activated"])), on);
         assert_eq!(status_icon_names("idle_inhibitor", "\u{f070}", &set(&["active"])), on);

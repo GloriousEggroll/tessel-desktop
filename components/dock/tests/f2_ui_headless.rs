@@ -2306,7 +2306,12 @@ fn themed_weather_and_keep_awake_need_no_icon_font() -> TestResult {
                         let status = panel.status_button("idle_inhibitor").unwrap();
                         let name = status.shown_icon();
                         ensure!(status.icon.get_visible() && !status.label.get_visible(), "{label}: Keep Awake active={active} shows its glyph");
-                        ensure!(names.contains(&name.as_str()) || name.starts_with("caffeine-cup-"), "{label}: Keep Awake active={active}: {name}");
+                        let cup = format!("tessel-keep-awake-{}-symbolic", if active { "on" } else { "off" });
+                        // With Tessel's cups installed (tessel-common) they win in every theme.
+                        if gtk::IconTheme::for_display(&gdk::Display::default().unwrap()).has_icon(&cup) {
+                            ensure!(name == cup, "{label}: Keep Awake active={active}: {name}, not the cup");
+                        }
+                        ensure!(name == cup || names.contains(&name.as_str()) || name.starts_with("caffeine-cup-"), "{label}: Keep Awake active={active}: {name}");
                         ensure!(status.icon.pixel_size() == panel.applet_icon_size(), "{label}: Keep Awake {}", status.icon.pixel_size());
                     }
                     for (text, classes, icon, want_icon, want_text) in [

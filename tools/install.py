@@ -211,6 +211,9 @@ def user_plan(home, parts, binaries, target_dir):
         icons = home / ".local/share/icons/hicolor"
         plan.write(icons / "scalable/apps/tessel.svg", (REPO / "branding/tessel-logo.svg").read_bytes())
         plan.write(icons / "symbolic/apps/tessel-symbolic.svg", (REPO / "branding/tessel-symbolic.svg").read_bytes())
+        for state in ("on", "off"):
+            name = f"tessel-keep-awake-{state}-symbolic.svg"
+            plan.write(icons / "symbolic/apps" / name, (REPO / "branding" / name).read_bytes())
     if "wallpapers" in parts:
         # Where tessel_core::wallpaper looks for the default wallpaper of a ~/.local install.
         for picture in sorted((REPO / "branding/wallpaper/renders").glob("slate-*.png")):

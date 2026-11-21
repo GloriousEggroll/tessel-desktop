@@ -23,7 +23,7 @@ pub const SECTIONS: &[Section] = &[
     ("shortcuts", "Keyboard Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic", "shortcuts_page"),
     ("power", "Power", "power-profile-balanced-symbolic", "applet_pages"),
     ("battery", "Battery", "battery-good-symbolic", "applet_pages"),
-    ("keepawake", "Keep Awake", "view-reveal-symbolic", "applet_pages"),
+    ("keepawake", "Keep Awake", "tessel-keep-awake-on-symbolic", "applet_pages"),
     ("notifications", "Notifications", "preferences-system-notifications-symbolic", "applet_pages"),
     ("weather", "Weather", "weather-clear-symbolic", "weather_page"),
     ("theme", "Theme & Wallpaper", "preferences-desktop-wallpaper-symbolic", "desktop_pages"),

@@ -134,7 +134,7 @@ impl KeepAwakePopup {
             .margin_top(POPUP_PADDING).margin_bottom(POPUP_PADDING)
             .margin_start(POPUP_PADDING).margin_end(POPUP_PADDING).build();
         surface.append(&content);
-        let heading = popup_header(&["view-reveal-symbolic", "preferences-desktop-screensaver-symbolic"],
+        let heading = popup_header(&["tessel-keep-awake-on-symbolic", "view-reveal-symbolic", "preferences-desktop-screensaver-symbolic"],
                                    &tr!("Keep Awake"), Some(" "), Vec::new());
         append(&content, &heading.root, false, false);
         // One grouped card: the switch with what it does, then how long it lasts.

@@ -130,6 +130,7 @@ pub const ICON_FALLBACKS: &[(&str, &[&str])] = &[
     ("preferences-desktop-symbolic", &["preferences-other-symbolic", "window-duplicate-symbolic", "preferences-desktop"]),
     ("preferences-system-time-symbolic", &["clock-symbolic", "alarm-symbolic", "preferences-system-time"]),
     ("view-reveal-symbolic", &["view-visible-symbolic", "caffeine-cup-full-symbolic"]),
+    ("tessel-keep-awake-on-symbolic", &["view-reveal-symbolic", "view-visible-symbolic"]),
     ("dialog-information-symbolic", &["help-about-symbolic", "documentinfo-symbolic", "dialog-information"]),
     ("dialog-password-symbolic", &["system-lock-screen-symbolic", "lock-symbolic", "object-locked-symbolic",
                                    "dialog-password"]),
