@@ -2852,6 +2852,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tessel-printers"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "glib",
+ "libc",
+ "serde_json",
+ "tessel-core",
+]
+
+[[package]]
 name = "tessel-prompt"
 version = "0.1.0"
 dependencies = [
