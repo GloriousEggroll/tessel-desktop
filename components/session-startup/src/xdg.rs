@@ -45,9 +45,15 @@ case ":${XDG_CURRENT_DESKTOP:-}:" in
 esac
 export XDG_CURRENT_DESKTOP
 # Import the actual compositor session before regenerating autostart units.
+# Services and the applications the dock starts get their environment from
+# here, not from labwc: the X11 cookie file (XAUTHORITY, set by labwc when
+# Xwayland has one) and the login session's identity are passed on when set.
 dbus-update-activation-environment --systemd \
     DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PATH LABWC_PID \
-    ${XDG_CONFIG_HOME+XDG_CONFIG_HOME} ${XDG_CONFIG_DIRS+XDG_CONFIG_DIRS}
+    ${XDG_CONFIG_HOME+XDG_CONFIG_HOME} ${XDG_CONFIG_DIRS+XDG_CONFIG_DIRS} \
+    ${XAUTHORITY+XAUTHORITY} ${XDG_SESSION_ID+XDG_SESSION_ID} \
+    ${XDG_SESSION_CLASS+XDG_SESSION_CLASS} ${XDG_SESSION_DESKTOP+XDG_SESSION_DESKTOP} \
+    ${XDG_SEAT+XDG_SEAT} ${XDG_VTNR+XDG_VTNR} ${DESKTOP_SESSION+DESKTOP_SESSION}
 systemctl --user daemon-reload
 # End labwc XDG session environment"#;
 pub const START_BLOCK: &str = "# Begin labwc XDG application autostart
@@ -63,6 +69,9 @@ pub const STOP_BLOCK: &str = "# Begin labwc XDG session cleanup
 # Generated apps belong to graphical-session.target; stop them before the
 # compositor exits so they do not carry over into the next desktop session.
 systemctl --user stop labwc-xdg-autostart.target graphical-session.target
+# This session's X11 cookie and login identity must not reach the next one.
+systemctl --user unset-environment XAUTHORITY XDG_SESSION_ID XDG_SESSION_CLASS \
+    XDG_SESSION_DESKTOP XDG_SEAT XDG_VTNR DESKTOP_SESSION
 # End labwc XDG session cleanup";
 
 /// Replace the managed block, or insert it before `before`, or append it.

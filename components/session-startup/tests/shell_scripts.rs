@@ -129,8 +129,13 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
         let _ = fs::remove_file(&log);
         let mut command = Command::new("sh");
         command.arg("-c").arg(xdg::ENV_BLOCK).env_clear().env("PATH", format!("{}:/usr/bin:/bin", bin.display())).env("XDG_CURRENT_DESKTOP", "wlroots");
+        // The X11 cookie file and the login session's identity, also only when set.
+        let session = ["XAUTHORITY", "XDG_SESSION_ID", "XDG_SESSION_CLASS", "XDG_SESSION_DESKTOP", "XDG_SEAT", "XDG_VTNR", "DESKTOP_SESSION"];
         if optional {
             command.env("XDG_CONFIG_HOME", root.join("config")).env("XDG_CONFIG_DIRS", root.join("system"));
+            for name in session {
+                command.env(name, "value");
+            }
         }
         let output = command.output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -138,8 +143,8 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
         assert_eq!(calls.iter().map(|c| c[0].as_str()).collect::<Vec<_>>(), ["dbus-update-activation-environment", "systemctl"]);
         assert_eq!(calls[0][2], "wlroots:labwc");
         assert_eq!(calls[1][1], "--user daemon-reload");
-        for name in ["XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"] {
-            assert_eq!(calls[0][1].split(' ').any(|w| w == name), optional);
+        for name in ["XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"].into_iter().chain(session) {
+            assert_eq!(calls[0][1].split(' ').any(|w| w == name), optional, "{name}");
         }
     }
 }
@@ -259,6 +264,7 @@ fn xdg_preview_and_install_are_idempotent_and_do_not_activate_services() {
     let shutdown = fs::read_to_string(home.join(".config/labwc/shutdown")).unwrap();
     assert!(shutdown.find("existing-session-helper.service").unwrap() < shutdown.find(xdg::STOP_BEGIN).unwrap());
     assert!(shutdown.contains("stop labwc-xdg-autostart.target graphical-session.target"));
+    assert!(shutdown.contains("unset-environment XAUTHORITY XDG_SESSION_ID"));
 }
 
 #[test]
