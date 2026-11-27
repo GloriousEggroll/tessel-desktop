@@ -491,22 +491,23 @@ mod tests {
         assert_eq!((config.app_dock_edge.as_str(), config.app_dock_auto_hide, config.app_dock_expand), ("left", false, true));
     }
 
-    /// Tessel's own layout: one floating top bar in three islands that also
-    /// holds the applications, with gaps between tiled windows. The other
-    /// layouts turn the islands off again.
+    /// Tessel's own layout: one top bar attached to the screen edge that also
+    /// holds the applications, with gaps between tiled windows. No layout
+    /// splits its bar into islands; each one says so, so that choosing it
+    /// joins a split bar back.
     #[test]
-    fn tessel_is_one_top_bar_in_islands_and_the_others_join_it_back() {
+    fn tessel_is_one_attached_top_bar_and_no_layout_splits_its_bar() {
         for (key, bytes, icon) in BUILTIN {
             let preset = parse_preset(key, &decode(bytes).unwrap(), PresetIcon::Embedded(icon)).unwrap();
             let config = merged_config(&DockConfig::default(), &preset.dock).unwrap();
-            assert_eq!(config.uses_bar_islands(), *key == "tessel", "{key}");
+            assert!(!config.uses_bar_islands(), "{key}");
             assert!(preset.dock.contains_key("bar_islands"), "{key} must say whether the bar is split");
             if *key != "tessel" {
                 continue;
             }
             assert_eq!(preset.name, "Tessel");
             assert_eq!((config.mode.as_str(), config.edge.as_str()), ("bar", "top"));
-            assert!(!config.uses_separate_app_dock() && config.effective_float_mode() && config.effective_rounded_corners());
+            assert!(!config.uses_separate_app_dock() && !config.effective_float_mode());
             assert_eq!(preset.gapless, Some(false));
             let layout = &preset.dock["group_layouts"]["bar"];
             assert_eq!(layout["start"], serde_json::json!(["app_menu", "workspaces", "pinned", "running", "files"]));
