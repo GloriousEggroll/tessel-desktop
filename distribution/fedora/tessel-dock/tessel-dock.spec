@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit efd76ed870f73c6cee68c4490da0358926e1c997}
+%{!?commit:%global commit 5e94d8f26798a7c4fbc3c65cb47c323eb0e97078}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        18%{?dist}
+Release:        19%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -100,6 +100,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-19
+- More apps opens a popup with the other applets and tray applications instead of widening the panel; a right click on it lists the tray's display options
+- The session button's icon is the same size as the system tray's
+
 * Thu Nov 26 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-18
 - A new user's bar sits on the top screen edge as one solid bar; floating and islands are still options
 
