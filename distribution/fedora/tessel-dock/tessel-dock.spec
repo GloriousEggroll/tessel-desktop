@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 5fc15f74357c093e4da1c711452dc1fb936c3c2b}
+%{!?commit:%global commit 87f573e03a3b6bdaa9b6309bce7d6bdb34c5aa3f}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        16%{?dist}
+Release:        17%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -100,6 +100,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Thu Nov 26 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-17
+- A floating dock or bar takes clicks and scrolls in the gap at the screen edge and in the corner: they go to the item beside the pointer instead of the desktop
+
 * Sat Nov 21 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-16
 - Keep Awake shows a coffee cup that stays the same size on and off
 
