@@ -19,6 +19,8 @@ pub enum PopupAnchor {
     Menu,
     /// A window preview over the item's button (`item_anchor(item_id)`).
     Item(String),
+    /// A popup beside a widget of the panel (the system tray's More apps).
+    Widget(gtk::Widget),
 }
 
 /// What the app menu and preview read from the dock surface (`DockSurface`).

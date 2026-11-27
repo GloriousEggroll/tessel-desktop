@@ -921,6 +921,23 @@ impl DockView for DockSurface {
     }
     fn dock_dimensions(&self) -> (i32, i32) { DockSurface::dock_dimensions(self) }
     fn panel_frost_geometry(&self) -> (i32, i32, i32, i32) { DockSurface::panel_frost_geometry(self) }
+    fn place_popup(&self, popup: &gtk::Window, anchor: &gtk::Widget) -> Option<(i32, i32)> {
+        use super::app_menu::logic::popup_margins;
+        self.set_window_popup_blur(popup, false);
+        let anchor = PopupAnchor::Widget(anchor.clone());
+        super::app_menu::popup::position_popup(self, popup, &anchor);
+        // Where that put it, for the dismissal surfaces and tray clicks.
+        let placement = self.popup_placement(&anchor);
+        let (width, height) = (popup.measure(gtk::Orientation::Horizontal, -1).1, popup.measure(gtk::Orientation::Vertical, -1).1);
+        let (edge, side) = popup_margins(&placement, if self.horizontal { width } else { height });
+        let geometry = self.monitor.geometry();
+        Some(match self.config.edge.as_str() {
+            "top" => (side, edge),
+            "left" => (edge, side),
+            "right" => (geometry.width() - edge - width, side),
+            _ => (side, geometry.height() - edge - height),
+        })
+    }
 }
 
 impl PopupHost for DockSurface {
@@ -936,6 +953,7 @@ impl PopupHost for DockSurface {
             // The application menu ignores where its button is.
             PopupAnchor::Menu => return self.menu_placement(),
             PopupAnchor::Item(id) => self.item_anchor(id).map(|button| button.upcast()),
+            PopupAnchor::Widget(widget) => Some(widget.clone()),
         };
         let alignment = "center".to_owned();
         // An island is anchored by its outline (its origin is inside its padding).

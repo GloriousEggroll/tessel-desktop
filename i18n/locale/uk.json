@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "Показувати сповіщення, коли документ надруковано.",
   "printer notification notify finished done printed": "принтер сповіщення сповіщати завершено готово надруковано",
   "Show a notification when a printer is out of paper, jammed or offline.": "Показувати сповіщення, коли в принтері закінчився папір, застряг папір або він не в мережі.",
-  "printer notification notify problem error paper jam toner ink offline attention": "принтер сповіщення сповіщати проблема помилка папір застрягання тонер чорнило не в мережі увага"
+  "printer notification notify problem error paper jam toner ink offline attention": "принтер сповіщення сповіщати проблема помилка папір застрягання тонер чорнило не в мережі увага",
+  "Applets": "Аплети"
 }

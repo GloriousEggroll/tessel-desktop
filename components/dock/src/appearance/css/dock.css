@@ -255,3 +255,11 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 .tessel-dock-compact-bar .tessel-dock-clock .tessel-dock-clock-date { font-size: 8pt; font-weight: 600; line-height: 1; }
 .tessel-dock-compact-bar .tessel-dock-clock.clock-inline .tessel-dock-clock-time,
 .tessel-dock-compact-bar .tessel-dock-clock.clock-inline .tessel-dock-clock-date { font-size: 10pt; font-weight: 600; line-height: 1; }
+/* The More apps popup: the applets and tray applications that are not always
+   shown, each group under its title. */
+.tessel-dock-tray-popup { padding: 10px 12px; }
+.tessel-dock-tray-popup-title { font-size: 9pt; font-weight: 600; opacity: 0.7; margin: 2px 2px 0 2px; }
+.tessel-dock-tray-popup button.tessel-dock-status, .tessel-dock-tray-popup button.tessel-dock-tray-item {
+  min-width: 34px; min-height: 34px; padding: 4px; border-radius: 8px;
+}
+.tessel-dock-menu-heading { font-size: 9pt; font-weight: 600; opacity: 0.7; margin: 6px 8px 2px 8px; }

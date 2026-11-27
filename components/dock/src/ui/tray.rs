@@ -1,8 +1,9 @@
 //! status_tray.py widgets: `StatusTray` (one view per dock clone over the
 //! shared StatusNotifier backend), the DBusMenu popover (`RemoteMenuPopover`,
 //! dbusmenu.py's GTK half over `dbus::dbusmenu::RemoteMenu`) and
-//! `TrayExpander` (inline expansion with outside-click dismissal surfaces):
-//! the system tray's "More apps" expansion and the title-mode applications.
+//! `TrayExpander` (an expansion with outside-click dismissal surfaces): the
+//! system tray's "More apps" popup and the title-mode applications, which
+//! expand inside the panel.
 //!
 //! API:
 //! - `StatusTray::new(Rc<dyn TrayBackend>, TrayOptions)`; `.widget()` (the

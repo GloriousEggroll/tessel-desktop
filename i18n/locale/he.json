@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "הצגת התראה כשהמסמך שלכם הודפס.",
   "printer notification notify finished done printed": "מדפסת התראה הודעה הסתיים בוצע הודפס",
   "Show a notification when a printer is out of paper, jammed or offline.": "הצגת התראה כשבמדפסת אזל הנייר, נתקע נייר או שהיא לא מקוונת.",
-  "printer notification notify problem error paper jam toner ink offline attention": "מדפסת התראה הודעה בעיה שגיאה נייר חסימה טונר toner דיו לא מקוונת תשומת לב"
+  "printer notification notify problem error paper jam toner ink offline attention": "מדפסת התראה הודעה בעיה שגיאה נייר חסימה טונר toner דיו לא מקוונת תשומת לב",
+  "Applets": "יישומונים"
 }

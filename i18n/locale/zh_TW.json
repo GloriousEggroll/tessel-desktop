@@ -2460,5 +2460,6 @@
   "Show a notification when your document is printed.": "文件列印完成時顯示通知。",
   "printer notification notify finished done printed": "印表機 通知 提醒 完成 已列印",
   "Show a notification when a printer is out of paper, jammed or offline.": "印表機缺紙、卡紙或離線時顯示通知。",
-  "printer notification notify problem error paper jam toner ink offline attention": "印表機 通知 提醒 問題 錯誤 紙張 卡紙 碳粉 墨水 離線 注意"
+  "printer notification notify problem error paper jam toner ink offline attention": "印表機 通知 提醒 問題 錯誤 紙張 卡紙 碳粉 墨水 離線 注意",
+  "Applets": "小程式"
 }

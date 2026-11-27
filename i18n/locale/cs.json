@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "Zobrazit oznámení, když je váš dokument vytištěn.",
   "printer notification notify finished done printed": "tiskárna oznámení upozornit dokončeno hotovo vytištěno",
   "Show a notification when a printer is out of paper, jammed or offline.": "Zobrazit oznámení, když v tiskárně dojde papír, uvízne papír nebo je offline.",
-  "printer notification notify problem error paper jam toner ink offline attention": "tiskárna oznámení upozornit problém chyba papír uvíznutí toner inkoust offline pozornost"
+  "printer notification notify problem error paper jam toner ink offline attention": "tiskárna oznámení upozornit problém chyba papír uvíznutí toner inkoust offline pozornost",
+  "Applets": "Applety"
 }

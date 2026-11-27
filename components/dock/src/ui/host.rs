@@ -115,6 +115,10 @@ pub trait DockView {
     fn dock_dimensions(&self) -> (i32, i32);
     /// `dock._panel_frost_geometry()`: (width, height, x, y), x/y monitor-local.
     fn panel_frost_geometry(&self) -> (i32, i32, i32, i32);
+    /// Place `popup` (a layer surface on this dock's monitor, its content
+    /// set) beside the panel at `anchor`, a widget of the panel, and give it
+    /// the popup material. Returns its monitor-local origin.
+    fn place_popup(&self, _popup: &gtk::Window, _anchor: &gtk::Widget) -> Option<(i32, i32)> { None }
 }
 
 /// The StatusNotifier host as seen by `StatusTray` (status_tray.StatusTrayBackend).
@@ -170,6 +174,9 @@ pub trait DockApp {
     fn workspace_error(&self) -> String;
     /// TrayExpander._fullscreen: an activated, non-minimized fullscreen window exists.
     fn fullscreen_active(&self) -> bool;
+    /// Change the saved dock settings and rebuild the docks for them, once
+    /// the current event has been handled.
+    fn update_config(&self, _change: Box<dyn FnOnce(&mut DockConfig)>) {}
     /// `ClockPreferencesStore()` for the clock.
     fn clock_store(&self) -> tessel_core::clock::ClockPreferencesStore { tessel_core::clock::ClockPreferencesStore::default() }
 }

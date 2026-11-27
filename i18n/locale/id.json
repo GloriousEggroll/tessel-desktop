@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "Tampilkan notifikasi saat dokumen Anda selesai dicetak.",
   "printer notification notify finished done printed": "printer notifikasi beri tahu selesai tercetak",
   "Show a notification when a printer is out of paper, jammed or offline.": "Tampilkan notifikasi saat printer kehabisan kertas, macet, atau luring.",
-  "printer notification notify problem error paper jam toner ink offline attention": "printer notifikasi beri tahu masalah galat kertas macet toner tinta luring offline perhatian"
+  "printer notification notify problem error paper jam toner ink offline attention": "printer notifikasi beri tahu masalah galat kertas macet toner tinta luring offline perhatian",
+  "Applets": "Applet"
 }

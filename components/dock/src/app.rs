@@ -1136,6 +1136,15 @@ impl DockApp for AppRef {
         }
     }
     fn media_icon(&self) -> Option<gio::Icon> { self.app().and_then(|app| app.status_backend()).and_then(|s| s.media_icon()) }
+    fn update_config(&self, change: Box<dyn FnOnce(&mut DockConfig)>) {
+        let Some(app) = self.app() else { return };
+        // Rebuilding destroys the widget whose click asked for this.
+        glib::idle_add_local_once(move || {
+            let mut config = (*app.config()).clone();
+            change(&mut config);
+            app.save_config(config, true);
+        });
+    }
     fn tray_backend(&self) -> Option<Rc<dyn TrayBackend>> {
         self.app().and_then(|app| app.tray_backend()).map(|t| t as Rc<dyn TrayBackend>)
     }

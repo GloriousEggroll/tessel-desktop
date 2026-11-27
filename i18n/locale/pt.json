@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "Mostrar uma notificação quando o seu documento for impresso.",
   "printer notification notify finished done printed": "impressora notificação notificar terminado concluído impresso",
   "Show a notification when a printer is out of paper, jammed or offline.": "Mostrar uma notificação quando uma impressora ficar sem papel, com papel encravado ou sem ligação.",
-  "printer notification notify problem error paper jam toner ink offline attention": "impressora notificação notificar problema erro papel encravado toner tinta offline atenção"
+  "printer notification notify problem error paper jam toner ink offline attention": "impressora notificação notificar problema erro papel encravado toner tinta offline atenção",
+  "Applets": "Applets"
 }

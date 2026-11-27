@@ -19,28 +19,34 @@
 //! mode), `clock`, `session`.
 //!
 //! The system tray (`service_area`, group `service_apps`, labelled "System
-//! tray") holds, in this order on every edge and in dock and bar mode: the
-//! regular StatusNotifier items (`tray`), the always-shown ones (`always_tray`,
-//! `config.always_show_tray`), the built-in applets (`apps`, [`INDICATORS`]
-//! order) and the "More apps" button (`apps_toggle`, last in `apps`).
-//! Collapsed, it shows the always-shown items and the always-visible applets
-//! (`config.always_visible_apps`); expanded, also the regular items and the
-//! other available applets. Passive items are never shown unless always shown.
-//! "More apps" shows only when something is hidden. It is the one way to expand
-//! (click, or Enter/Space from the keyboard; its accessible state says whether
-//! the tray is expanded): nothing expands on hover or focus and nothing
-//! collapses on a timer or when the pointer leaves. The expansion is a
-//! [`TrayExpander`] driven by that button (`tray_expander`): it collapses on a
-//! second click, a click outside every dock (`tessel-dock-tray-dismiss`
-//! catchers), Esc inside the tray, opening a popup from outside the tray, and
-//! when a menu opened inside the tray closes. While a menu from inside the
-//! tray is open (`tray_menu_opening(anchor)` / `tray_menu_closed()` for the
-//! dock's own menus, the trays' `menu_state` for theirs) it stays expanded
-//! without catchers. An applet popup opened from the tray keeps it expanded.
+//! tray") shows in the panel, in this order on every edge and in dock and bar
+//! mode: the always-shown StatusNotifier items (`always_tray`,
+//! `config.always_show_tray`), the always-visible applets (`apps`,
+//! [`INDICATORS`] order, `config.always_visible_apps`) and the "More apps"
+//! button (`apps_toggle`, last in `apps`). Everything else is behind More
+//! apps, which shows only when there is something: a left click opens a popup
+//! beside the panel (`tray_popup`, a `tessel-dock-tray-popup` layer surface
+//! placed by `DockView::place_popup`) with the other available applets in a
+//! grid under "Applets" (`popup_applets`) and the regular tray items in a row
+//! under "Applications" (`tray`). They are the same buttons, so they act the
+//! same there. Passive items are never shown unless always shown. Nothing
+//! opens on hover or focus and nothing closes on a timer or when the pointer
+//! leaves. The popup's state is a [`TrayExpander`] driven by that button
+//! (`tray_expander`, "expanded" = open): it closes on a second click, a click
+//! outside every dock and the popup (`tessel-dock-tray-dismiss` catchers),
+//! any applet or panel popup opening, a menu opening outside the tray, and
+//! when a menu opened inside it closes. While a menu from inside it is open
+//! (`tray_menu_opening(anchor)` / `tray_menu_closed()` for the dock's own
+//! menus, the trays' `menu_state` for theirs) it stays open without catchers.
+//! A right click on More apps opens the tray's display options
+//! (`tray_options_menu`): always-visible applets, always-shown applications
+//! and the icon size, saved through `DockApp::update_config`.
+//! The session button is drawn at the applets' icon size.
 //!
 //! Methods (Python names): `refresh`, `refresh_trays(queue)`,
 //! `refresh_workspaces`, `group_availability`, `sync_apps_visibility`,
 //! `set_apps_expanded`, `tray_menu_opening`, `tray_menu_closed`,
+//! `tray_options_menu`, `tray_popup`, `popup_content`, `popup_applets`,
 //! `always_tray_item`, `regular_tray_item`, `icon_size`, `tray_icon_size`,
 //! `clock_tick`, `close`, and getters for every widget (`widget`,
 //! `bar_start`/`set_bar_start`, `workspaces_box`, `workspace_button(id)`,
@@ -51,6 +57,7 @@
 
 use gtk::prelude::*;
 use gtk::{gdk, glib, pango};
+use gtk4_layer_shell::Layer;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use std::cell::{Cell, RefCell};
@@ -65,9 +72,11 @@ use crate::core::config::DockConfig;
 use crate::core::tray_prefs::{tray_identity, TrayItemInfo};
 use crate::dbus::sni::TrayItem;
 
-use super::host::{accessible_description, accessible_name, click, keys, pack, remove, scroll, DockApp, DockView, MenuEntry};
+use super::app_menu::popup::close_blur;
+use super::host::{accessible_description, accessible_name, click, keys, pack, remove, scroll, surface, translate, DockApp, DockView,
+                  MenuEntry};
 use super::media::MediaControls;
-use super::tray::{ExpanderOptions, StatusTray, TrayExpander, TrayOptions};
+use super::tray::{ExpanderOptions, Hole, StatusTray, TrayExpander, TrayOptions};
 
 /// `INDICATORS` = DEFAULT_APPS names in order.
 pub const INDICATORS: [&str; 15] = ["idle_inhibitor", "screen_record", "notifications", "power", "battery", "capslock",
@@ -564,6 +573,16 @@ struct Inner {
     tray: Option<StatusTray>,
     always_tray: Option<StatusTray>,
     tray_expander: RefCell<Option<TrayExpander>>,
+    /// The More apps popup while it is open, and its monitor-local origin.
+    tray_popup: Rc<RefCell<Option<(gtk::Window, (i32, i32))>>>,
+    /// What the popup shows: the applets that are not always visible
+    /// (`popup_applets`) and the regular tray items, each under its title.
+    popup_content: gtk::Box,
+    popup_applets: gtk::Grid,
+    popup_applets_title: gtk::Label,
+    popup_tray_title: gtk::Label,
+    /// Where the applet buttons were last put: (in the panel, in the popup).
+    applet_places: RefCell<Option<(Vec<&'static str>, Vec<&'static str>)>>,
     apps: gtk::Box,
     app_button_sizes: gtk::SizeGroup,
     apps_toggle: gtk::Button,
@@ -595,11 +614,12 @@ impl DockIndicators {
         let config = dock.config();
         let tray_backend = app.tray_backend();
         let size = status_icon_size(&config);
+        let tray_popup: Rc<RefCell<Option<(gtk::Window, (i32, i32))>>> = Rc::default();
         let trays = tray_backend.as_ref().map(|backend| {
             let tray_size = tray_icon_size(
                 dock.panel().is_some_and(|panel| panel.has_css_class("tessel-dock-compact-bar")), &config, dock.is_app_dock());
             let make = |always: bool| {
-                let (filter_dock, position_dock) = (Rc::downgrade(dock), Rc::downgrade(dock));
+                let (filter_dock, position_dock, popup) = (Rc::downgrade(dock), Rc::downgrade(dock), tray_popup.clone());
                 StatusTray::new(backend.clone(), TrayOptions {
                     orientation, icon_size: tray_size, menu_state: None, palette_class: dock.popup_class(),
                     item_filter: Some(Rc::new(move |item: &TrayItem| filter_dock.upgrade().is_some_and(|dock| {
@@ -607,7 +627,16 @@ impl DockIndicators {
                         if always { always_tray_item(&config, item) } else { regular_tray_item(&config, item) }
                     }))),
                     screen_position: Some(Rc::new(move |widget: &gtk::Widget, x, y| {
-                        position_dock.upgrade().and_then(|dock| dock.screen_position(widget, x, y))
+                        let dock = position_dock.upgrade()?;
+                        // An item in the More apps popup: that surface's place on the screen.
+                        if let Some((window, origin)) = popup.borrow().as_ref() {
+                            if let Some(point) = translate(widget, window, x, y) {
+                                let geometry = dock.monitor().geometry();
+                                return Some(((geometry.x() as f64 + origin.0 as f64 + point.0).round_ties_even() as i32,
+                                             (geometry.y() as f64 + origin.1 as f64 + point.1).round_ties_even() as i32));
+                            }
+                        }
+                        dock.screen_position(widget, x, y)
                     })),
                 })
             };
@@ -620,7 +649,10 @@ impl DockIndicators {
             record_menu: RefCell::new(None), capture_preserved_menu: RefCell::new(None),
             tray_selection: RefCell::new(None), tray_subscription: Cell::new(None), bar_start: RefCell::new(None),
             workspaces: gtk::Box::new(orientation, 1), media: RefCell::new(None), tray, always_tray,
-            tray_expander: RefCell::new(None), apps: gtk::Box::new(orientation, 1),
+            tray_expander: RefCell::new(None), tray_popup,
+            popup_content: gtk::Box::new(gtk::Orientation::Vertical, 6), popup_applets: gtk::Grid::new(),
+            popup_applets_title: gtk::Label::new(None), popup_tray_title: gtk::Label::new(None),
+            applet_places: RefCell::new(None), apps: gtk::Box::new(orientation, 1),
             app_button_sizes: gtk::SizeGroup::new(gtk::SizeGroupMode::Both),
             apps_toggle: gtk::Button::from_icon_name("view-more-symbolic"), service_area: gtk::Box::new(orientation, 1),
             tray_sizing: RefCell::new(None),
@@ -673,11 +705,11 @@ impl DockIndicators {
             }));
             inner.tray_subscription.set(Some(id));
         }
+        // The applets: `sync_apps_visibility` puts each in the panel or in the popup.
         let applet_size = self.applet_icon_size();
         for name in INDICATORS {
             let button = self.indicator(name, applet_size);
             inner.app_button_sizes.add_widget(&button.button);
-            pack(&inner.apps, &button.button, false, false, 0);
         }
         inner.apps_toggle.add_css_class("tessel-dock-status");
         inner.apps_toggle.add_css_class("tessel-dock-more-apps");
@@ -689,26 +721,52 @@ impl DockIndicators {
         inner.apps.append(&inner.apps_toggle);
         let weak = self.weak();
         keys(&inner.service_area, move |_, key| Self::upgrade(&weak).is_some_and(|panel| panel.apps_key(key)));
-        // Without a tray backend the expansion only reveals applets.
-        let hidden_tray: gtk::Widget = match &inner.tray {
-            Some(tray) => tray.widget().upcast(),
-            None => gtk::Box::new(dock.orientation(), 0).upcast(),
-        };
-        inner.service_area.append(&hidden_tray);
+        let weak = self.weak();
+        click(&inner.apps_toggle, 3, false, true, move |_, _| Self::upgrade(&weak).is_some_and(|panel| panel.tray_options_menu()));
         if let Some(always) = &inner.always_tray {
             inner.service_area.append(&always.widget());
         }
         inner.service_area.append(&inner.apps);
+        // What More apps opens: the other applets and the regular tray items,
+        // each under its title, in a popup beside the panel.
+        inner.popup_content.add_css_class("tessel-dock-popup");
+        inner.popup_content.add_css_class("tessel-dock-tray-popup");
+        inner.popup_applets.add_css_class("tessel-dock-tray-popup-items");
+        inner.popup_applets.set_row_spacing(2);
+        inner.popup_applets.set_column_spacing(2);
+        inner.popup_applets.set_halign(gtk::Align::Start);
+        for (title, text) in [(&inner.popup_applets_title, tr!("Applets")), (&inner.popup_tray_title, tr!("Applications"))] {
+            title.set_text(&text);
+            title.set_xalign(0.0);
+            title.add_css_class("tessel-dock-tray-popup-title");
+        }
+        inner.popup_content.append(&inner.popup_applets_title);
+        inner.popup_content.append(&inner.popup_applets);
+        inner.popup_content.append(&inner.popup_tray_title);
+        if let Some(tray) = &inner.tray {
+            // A row in the popup, whichever way the panel runs.
+            let items = tray.widget();
+            items.set_orientation(gtk::Orientation::Horizontal);
+            items.set_halign(gtk::Align::Start);
+            items.add_css_class("tessel-dock-tray-popup-items");
+            inner.popup_content.append(&items);
+        }
+        let weak = self.weak();
+        keys(&inner.popup_content, move |_, key| Self::upgrade(&weak).is_some_and(|panel| panel.apps_key(key)));
         self.sync_tray_size();
-        let (available, enabled, closing, changed) = (self.weak(), Rc::downgrade(dock), self.weak(), self.weak());
-        let expander = TrayExpander::new(dock, &inner.app, &hidden_tray, ExpanderOptions {
+        let (available, enabled, closing, changed, holes) = (self.weak(), Rc::downgrade(dock), self.weak(), self.weak(), self.weak());
+        let content: gtk::Widget = inner.popup_content.clone().upcast();
+        let expander = TrayExpander::new(dock, &inner.app, &content, ExpanderOptions {
             kind: Some("system_tray".into()),
             available: Some(Rc::new(move || Self::upgrade(&available).is_some_and(|panel| panel.has_hidden()))),
             enabled: Some(Rc::new(move || enabled.upgrade().is_some_and(|dock| dock.config().is_group_visible("service_apps")))),
             close_content: Some(Rc::new(move || if let Some(panel) = Self::upgrade(&closing) { panel.close_tray_content() })),
-            extra_holes: None,
+            extra_holes: Some(Rc::new(move || Self::upgrade(&holes).map(|panel| panel.tray_popup_holes()).unwrap_or_default())),
             toggle: Some(inner.apps_toggle.clone()),
-            on_change: Some(Rc::new(move |_| if let Some(panel) = Self::upgrade(&changed) { panel.sync_apps_visibility() })),
+            on_change: Some(Rc::new(move |expanded| if let Some(panel) = Self::upgrade(&changed) {
+                if expanded { panel.show_tray_popup() } else { panel.hide_tray_popup() }
+                panel.sync_apps_visibility();
+            })),
         });
         inner.tray_expander.replace(Some(expander));
         dock.add_group("service_apps", &inner.root, inner.service_area.upcast_ref(), false);
@@ -746,7 +804,8 @@ impl DockIndicators {
             Self::upgrade(&weak).is_some_and(|panel| panel.right_click(event.button, "calendar"))
         });
         dock.add_group("clock", &inner.root, inner.clock.upcast_ref(), true);
-        let logout = glyph_button("\u{f011}", &tr!("Lock, log out, sleep or power off"), "logout", size);
+        // The same icon size as the system tray beside it.
+        let logout = glyph_button("\u{f011}", &tr!("Lock, log out, sleep or power off"), "logout", applet_size);
         let weak = self.weak();
         logout.button.connect_clicked(move |_| {
             if let Some(panel) = Self::upgrade(&weak) { panel.open("session", false); }
@@ -933,7 +992,8 @@ impl DockIndicators {
     /// tray collapses.
     pub fn tray_menu_opening(&self, anchor: &gtk::Widget) {
         let Some(expander) = self.tray_expander() else { return };
-        let inside = *anchor == *self.0.service_area.upcast_ref::<gtk::Widget>() || anchor.is_ancestor(&self.0.service_area);
+        let inside = *anchor == *self.0.service_area.upcast_ref::<gtk::Widget>() || anchor.is_ancestor(&self.0.service_area)
+            || anchor.is_ancestor(&self.0.popup_content);
         if inside && expander.expanded() {
             expander.menu_active(true);
         } else {
@@ -955,14 +1015,212 @@ impl DockIndicators {
         let visibility = self.0.status_visibility.borrow().clone();
         let available: Vec<&str> = INDICATORS.iter().copied().filter(|name| visibility.get(*name).copied().unwrap_or(false)).collect();
         let expanded = self.apps_expanded();
+        let (panel, popup): (Vec<&'static str>, Vec<&'static str>) =
+            INDICATORS.iter().copied().partition(|name| always.iter().any(|known| known == name));
+        let popup: Vec<&'static str> = popup.into_iter().filter(|name| available.contains(name)).collect();
+        let moved = self.place_applets(panel, popup.clone());
         for name in INDICATORS {
             if let Some(button) = self.button(name) {
-                button.set_visible(available.contains(&name) && (expanded || always.iter().any(|known| known == name)));
+                button.set_visible(available.contains(&name));
             }
         }
-        let hidden = available.iter().any(|name| !always.iter().any(|known| known == name)) || self.hidden_tray_items(&config);
-        self.0.apps_toggle.set_visible(hidden);
+        let tray_items = self.hidden_tray_items(&config);
+        self.0.popup_applets_title.set_visible(!popup.is_empty());
+        self.0.popup_applets.set_visible(!popup.is_empty());
+        self.0.popup_tray_title.set_visible(tray_items);
+        if let Some(tray) = &self.0.tray {
+            tray.widget().set_visible(tray_items);
+        }
+        self.0.apps_toggle.set_visible(!popup.is_empty() || tray_items);
         self.0.apps_toggle.update_state(&[gtk::accessible::State::Expanded(Some(expanded))]);
+        // An open popup follows what it holds.
+        if expanded && (moved || self.tray_popup_resized()) {
+            self.place_tray_popup();
+        }
+    }
+
+    /// Put the applet buttons where they belong: the always-visible ones in
+    /// the panel before More apps, the other available ones in the popup, in
+    /// [`INDICATORS`] order. Returns whether anything moved.
+    fn place_applets(&self, panel: Vec<&'static str>, popup: Vec<&'static str>) -> bool {
+        const COLUMNS: i32 = 6;
+        let places = Some((panel, popup));
+        if *self.0.applet_places.borrow() == places {
+            return false;
+        }
+        let inner = &self.0;
+        for name in INDICATORS {
+            let Some(button) = self.button(name) else { continue };
+            if button.parent().is_some() {
+                button.unparent();
+            }
+        }
+        let (panel, popup) = places.clone().unwrap_or_default();
+        for name in panel {
+            if let Some(button) = self.button(name) {
+                button.insert_before(&inner.apps, Some(&inner.apps_toggle));
+            }
+        }
+        for (index, name) in popup.into_iter().enumerate() {
+            if let Some(button) = self.button(name) {
+                inner.popup_applets.attach(&button, index as i32 % COLUMNS, index as i32 / COLUMNS, 1, 1);
+            }
+        }
+        inner.applet_places.replace(places);
+        true
+    }
+
+    // ---------------------------------------------------------- More apps popup
+
+    /// The open More apps popup (`tessel-dock-tray-popup`, TOP, keyboard NONE).
+    pub fn tray_popup(&self) -> Option<gtk::Window> { self.0.tray_popup.borrow().as_ref().map(|(popup, _)| popup.clone()) }
+    /// What the popup shows.
+    pub fn popup_content(&self) -> gtk::Box { self.0.popup_content.clone() }
+    pub fn popup_applets(&self) -> gtk::Grid { self.0.popup_applets.clone() }
+
+    fn show_tray_popup(&self) {
+        let Some(dock) = self.dock() else { return };
+        self.hide_tray_popup();
+        let popup = surface(self.0.app.application().as_ref(), &dock.monitor(), "tessel-dock-tray-popup", Layer::Top, false);
+        if let Some(class) = dock.popup_class() {
+            popup.add_css_class(&class);
+        }
+        popup.set_child(Some(&self.0.popup_content));
+        self.0.tray_popup.replace(Some((popup.clone(), (0, 0))));
+        self.place_tray_popup();
+        // The catchers leave the popup clickable once its size is known.
+        let weak = self.weak();
+        popup.connect_map(move |_| {
+            if let Some(expander) = Self::upgrade(&weak).and_then(|panel| panel.tray_expander()) { expander.sync() }
+        });
+        popup.set_visible(true);
+    }
+
+    fn place_tray_popup(&self) {
+        let (Some(dock), Some(popup)) = (self.dock(), self.tray_popup()) else { return };
+        let origin = dock.place_popup(&popup, self.0.apps_toggle.upcast_ref()).unwrap_or((0, 0));
+        self.0.tray_popup.replace(Some((popup, origin)));
+        if let Some(expander) = self.tray_expander() {
+            expander.sync();
+        }
+    }
+
+    /// The popup's content no longer fits the surface it was placed with.
+    fn tray_popup_resized(&self) -> bool {
+        let Some(popup) = self.tray_popup() else { return false };
+        let content = &self.0.popup_content;
+        popup.width() > 0 && (content.measure(gtk::Orientation::Horizontal, -1).1 != popup.width()
+            || content.measure(gtk::Orientation::Vertical, -1).1 != popup.height())
+    }
+
+    fn hide_tray_popup(&self) {
+        let Some((popup, _)) = self.0.tray_popup.take() else { return };
+        popup.set_child(gtk::Widget::NONE);
+        close_blur(&popup);
+        popup.destroy();
+    }
+
+    /// The popup's place on its monitor, kept clear of the dismissal surfaces.
+    fn tray_popup_holes(&self) -> Vec<Hole> {
+        let Some(dock) = self.dock() else { return Vec::new() };
+        match self.0.tray_popup.borrow().as_ref() {
+            Some((popup, origin)) if popup.width() > 0 => vec![(dock.monitor(), origin.0, origin.1, popup.width(), popup.height())],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Right click on More apps: what the system tray shows, as in Dock
+    /// Settings (always-visible applets, always-shown applications, icon
+    /// size). A choice is saved at once and the menu closes.
+    pub fn tray_options_menu(&self) -> bool {
+        let Some(dock) = self.dock() else { return false };
+        let config = dock.config();
+        self.set_apps_expanded(false);
+        // (heading before this row, title, chosen, change)
+        type Change = Box<dyn FnOnce(&mut DockConfig)>;
+        let mut rows: Vec<(Option<String>, String, bool, Rc<dyn Fn() -> Change>)> = Vec::new();
+        let visibility = self.0.status_visibility.borrow().clone();
+        let mut heading = Some(tr!("Always-visible applets"));
+        for name in INDICATORS {
+            if !visibility.get(name).copied().unwrap_or(false) {
+                continue;
+            }
+            let chosen = config.always_visible_apps.iter().any(|known| known == name);
+            let change: Rc<dyn Fn() -> Change> = Rc::new(move || Box::new(move |config: &mut DockConfig| {
+                // Saved in the applets' own order.
+                let mut names: Vec<String> = config.always_visible_apps.iter().filter(|known| *known != name).cloned().collect();
+                if !chosen {
+                    names.push(name.to_owned());
+                }
+                names.sort_by_key(|known| INDICATORS.iter().position(|other| other == known).unwrap_or(usize::MAX));
+                config.always_visible_apps = names;
+            }));
+            rows.push((heading.take(), translated_title(name), chosen, change));
+        }
+        let items = self.0.app.tray_backend().map(|backend| backend.items()).unwrap_or_default();
+        let infos: Vec<TrayItemInfo> = items.iter().map(|item| tray_info(item)).collect();
+        let mut heading = Some(tr!("Always show"));
+        for entry in crate::core::tray_prefs::tray_entries(&infos) {
+            let chosen = config.always_show_tray.contains(&entry.id);
+            let ident = entry.id.clone();
+            let change: Rc<dyn Fn() -> Change> = Rc::new(move || {
+                let ident = ident.clone();
+                Box::new(move |config: &mut DockConfig| {
+                    config.always_show_tray.retain(|known| *known != ident);
+                    if !chosen {
+                        config.always_show_tray.push(ident);
+                    }
+                })
+            });
+            rows.push((heading.take(), entry.label, chosen, change));
+        }
+        let mut heading = Some(tr!("System tray icon size"));
+        for (size, title) in crate::core::config::TRAY_ICON_SIZES {
+            let change: Rc<dyn Fn() -> Change> = Rc::new(move || Box::new(move |config: &mut DockConfig| config.tray_icon_size = size.to_string()));
+            rows.push((heading.take(), tr!(*title), config.tray_icon_size == *size, change));
+        }
+        let entries: Vec<MenuEntry> = rows.iter().map(|(_, title, _, change)| {
+            let (app, change) = (self.0.app.clone(), change.clone());
+            let action: Rc<dyn Fn()> = Rc::new(move || app.update_config(change()));
+            (title.clone(), action)
+        }).collect();
+        dock.popup_menu(self.0.apps_toggle.upcast_ref(), None, entries);
+        let Some(menu) = dock.context_menu() else { return true };
+        let Some(list) = menu.child().and_downcast::<gtk::Box>() else { return true };
+        // Each row shows its tick; each section starts under its heading.
+        let mut row = list.first_child();
+        for (heading, title, chosen, _) in rows {
+            let Some(button) = row.clone().and_downcast::<gtk::Button>() else { break };
+            row = button.next_sibling();
+            let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let tick = gtk::Image::from_icon_name("object-select-symbolic");
+            tick.set_pixel_size(14);
+            tick.set_opacity(if chosen { 1.0 } else { 0.0 });
+            let label = gtk::Label::new(Some(&title));
+            label.set_xalign(0.0);
+            label.set_ellipsize(pango::EllipsizeMode::End);
+            label.set_max_width_chars(36);
+            content.append(&tick);
+            content.append(&label);
+            button.set_child(Some(&content));
+            accessible_name(&button, &title);
+            if let Some(heading) = heading {
+                let label = gtk::Label::new(Some(&heading));
+                label.set_xalign(0.0);
+                label.add_css_class("tessel-dock-menu-heading");
+                list.insert_child_after(&label, button.prev_sibling().as_ref());
+            }
+        }
+        // A long list scrolls instead of leaving the screen.
+        let scroll = gtk::ScrolledWindow::new();
+        scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+        scroll.set_propagate_natural_width(true);
+        scroll.set_propagate_natural_height(true);
+        scroll.set_max_content_height(160.max(dock.monitor().geometry().height() - 160));
+        menu.set_child(gtk::Widget::NONE);
+        scroll.set_child(Some(&list));
+        menu.set_child(Some(&scroll));
+        true
     }
 
     // ---------------------------------------------------------- trays
@@ -1061,7 +1319,9 @@ impl DockIndicators {
             tessel_gtk::utils::set_theme_icon(&image, "view-more-symbolic", sizing.toggle.unwrap_or(16));
             image.set_pixel_size(sizing.toggle.unwrap_or(-1));
         }
-        let buttons: Vec<Rc<StatusButton>> = INDICATORS.iter().filter_map(|name| self.status_button(name)).collect();
+        // The session button beside the tray keeps the tray's icon size.
+        let buttons: Vec<Rc<StatusButton>> = INDICATORS.iter().filter_map(|name| self.status_button(name))
+            .chain(inner.logout.borrow().clone()).collect();
         for button in buttons {
             button.tray_sized.set(layout.is_some());
             button.glyph_floor.set(status_icon_size(&config));
@@ -1090,12 +1350,9 @@ impl DockIndicators {
             return true;
         }
         let Some(dock) = self.dock() else { return false };
-        // An applet popup opened from the tray keeps it expanded (popups sit
-        // above the catchers and dismiss themselves); anything else closes it.
-        if !INDICATORS.contains(&name) {
-            if let Some(expander) = self.tray_expander() {
-                expander.set_expanded(false);
-            }
+        // An applet's popup takes the place of the More apps popup.
+        if let Some(expander) = self.tray_expander() {
+            expander.set_expanded(false);
         }
         if let Some(expander) = dock.application_expander() {
             expander.set_expanded(false);
@@ -1335,6 +1592,7 @@ impl DockIndicators {
         if let Some(expander) = self.tray_expander() {
             expander.close();
         }
+        self.hide_tray_popup();
         if let Some(tray) = &self.0.tray {
             if let (Some(backend), Some(id)) = (self.0.app.tray_backend(), self.0.tray_subscription.take()) {
                 backend.unsubscribe(id);

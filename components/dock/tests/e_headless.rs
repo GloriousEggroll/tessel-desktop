@@ -1099,6 +1099,8 @@ struct FakeTrayItems {
     connection: gio::DBusConnection,
     paths: Vec<String>,
     registrations: Vec<gio::RegistrationId>,
+    /// The method calls the items received: (method, parameters).
+    calls: Rc<RefCell<Vec<(String, String)>>>,
 }
 
 impl FakeTrayItems {
@@ -1110,11 +1112,16 @@ impl FakeTrayItems {
         let info = gio::DBusNodeInfo::for_xml(SNI_XML).map_err(|e| e.to_string())?
             .lookup_interface("org.kde.StatusNotifierItem").ok_or("interface")?;
         let (mut paths, mut registrations) = (Vec::new(), Vec::new());
+        let calls: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
         for (index, (id, icon)) in items.iter().enumerate() {
             let path = format!("/test/Tray{index}");
             let (id, icon) = (id.to_string(), icon.to_string());
+            let seen = calls.clone();
             let registration = connection.register_object(&path, &info)
-                .method_call(|_, _, _, _, _, _, invocation| invocation.return_value(Some(&().to_variant())))
+                .method_call(move |_, _, _, _, method, parameters, invocation| {
+                    seen.borrow_mut().push((method.to_string(), parameters.print(false).to_string()));
+                    invocation.return_value(Some(&().to_variant()))
+                })
                 .property(move |_, _, _, _, name| match name {
                     "Id" => id.to_variant(), "Title" => format!("Tray size {id}").to_variant(), "Status" => "Active".to_variant(),
                     "IconName" => icon.to_variant(), _ => false.to_variant(),
@@ -1123,7 +1130,7 @@ impl FakeTrayItems {
             paths.push(path);
             registrations.push(registration);
         }
-        Ok(Self { connection, paths, registrations })
+        Ok(Self { connection, paths, registrations, calls })
     }
 
     fn register(&self) -> Result<(), String> {
@@ -1141,6 +1148,95 @@ impl FakeTrayItems {
         }
         let _ = self.connection.close_sync(None::<&gio::Cancellable>);
     }
+}
+
+/// The real dock's More apps: a left click opens a popup below the bar that
+/// holds the tray applications that are not always shown, and a click on one
+/// reaches it with the pointer's place on the screen; a click outside closes
+/// the popup. A right click lists the tray's display options, and choosing
+/// one saves it and the dock carries on.
+fn more_apps_opens_a_popup_and_right_click_its_options() -> Result<(), String> {
+    let layout: Value = serde_json::from_str(include_str!("../../settings/desktop/layouts/tessel.layout")).map_err(|e| e.to_string())?;
+    let mut config = layout["dock"].clone();
+    // Every applet in the bar and no session button: More apps ends the bar,
+    // and its popup holds the tray applications alone.
+    config["always_visible_apps"] = serde_json::json!(tessel_dock::ui::indicators::INDICATORS);
+    config["group_visibility"]["session"] = Value::from(false);
+    config["monitor"] = Value::from("HEADLESS-1");
+    let dock = Dock::start("more-apps", config)?;
+    let items = FakeTrayItems::new(&[("more-apps-one", "mail-unread"), ("more-apps-two", "applications-games")])?;
+    items.register()?;
+    ensure!(wait_for(10.0, || dock.check().is_ok_and(|check| check["panel"]["tray_items"].as_u64().unwrap_or(0) >= 2
+                || check["panel"]["tray_items"].as_array().is_some_and(|a| a.len() >= 2))), "tray items never registered");
+    settle(1.0);
+    let below = format!("{},40 600x400", H1 + 680);
+    pointer(H1 + 300, 400);
+    settle(0.4);
+    let closed = frame(&below);
+    // More apps is the last button of the bar.
+    let more = (H1 + 1280 - 20, 14);
+    pointer(more.0, more.1);
+    settle(0.3);
+    click("left");
+    ensure!(wait_for(3.0, || frame(&below) != closed), "left click on More apps opened nothing");
+    settle(0.4);
+    let open = frame(&below);
+    let _ = Command::new("grim").args(["-g", H1_REGION]).arg(root().join("more-apps-popup.png")).status();
+    // Somewhere in the popup is a tray application: find it by clicking.
+    let mut activated = None;
+    // (Inside the popup only: a click beside it would close it.)
+    'scan: for y in (60..130).step_by(10) {
+        for x in (H1 + 1175..H1 + 1265).step_by(10) {
+            pointer(x, y);
+            click("left");
+            if wait_for(0.12, || !items.calls.borrow().is_empty()) {
+                activated = Some((x, y));
+                break 'scan;
+            }
+        }
+    }
+    let (x, y) = activated.ok_or("no tray application answered a click in the popup")?;
+    let (method, parameters) = items.calls.borrow()[0].clone();
+    ensure!(method == "Activate", "{method} {parameters}");
+    let point: Vec<i32> = parameters.trim_matches(|c| c == '(' || c == ')').split(',').filter_map(|n| n.trim().parse().ok()).collect();
+    ensure!(point.len() == 2 && (point[0] - x).abs() <= 1 && (point[1] - y).abs() <= 1, "Activate{parameters} for a click at {x},{y}");
+    ensure!(frame(&below) != closed, "the popup closed under the click");
+    // A click on the desktop closes it.
+    pointer(H1 + 300, 400);
+    settle(0.3);
+    click("left");
+    ensure!(wait_for(3.0, || frame(&below) == closed), "a click outside left the popup open");
+    // Right click: the display options; the first rows are the applets.
+    let saved = |key: &str| read_json(&dock.home.join(".config/tessel/dock/config.json")).map(|config| config[key].clone()).unwrap_or_default();
+    let before = saved("always_visible_apps");
+    ensure!(before.as_array().is_some_and(|names| names.len() == tessel_dock::ui::indicators::INDICATORS.len()), "{before}");
+    pointer(more.0, more.1);
+    settle(0.3);
+    click("right");
+    ensure!(wait_for(3.0, || frame(&below) != closed), "right click on More apps opened nothing");
+    settle(0.4);
+    ensure!(frame(&below) != open, "the options look like the popup");
+    let mut changed = false;
+    for y in (44..300).step_by(6) {
+        pointer(H1 + 1190, y);
+        click("left");
+        if wait_for(0.6, || saved("always_visible_apps") != before) {
+            changed = true;
+            break;
+        }
+    }
+    ensure!(changed, "no row of the options changed the saved settings");
+    let after = saved("always_visible_apps");
+    ensure!(after.as_array().is_some_and(|names| names.len() + 1 == before.as_array().unwrap().len()), "{before} -> {after}");
+    // The docks were rebuilt for it: the applet left the bar, the menu is gone.
+    settle(1.5);
+    ensure!(dock.check().is_ok_and(|check| check["ready"] == Value::Bool(true)), "dock unhealthy after the change: {}", dock.log());
+    pointer(H1 + 300, 400);
+    settle(0.5);
+    ensure!(frame(&below) == closed, "something stayed open below the bar");
+    items.close();
+    dock.stop()?;
+    Ok(())
 }
 
 /// Small, Medium and Large tray icons, applied live over D-Bus (`Apply`,
@@ -1257,6 +1353,7 @@ fn main() {
         ("fullscreen_window_covers_the_dock", fullscreen_window_covers_the_dock),
         ("menu_churn_does_not_grow_memory", menu_churn_does_not_grow_memory),
         ("menu_icon_follows_a_dark_and_a_light_bar", menu_icon_follows_a_dark_and_a_light_bar),
+        ("more_apps_opens_a_popup_and_right_click_its_options", more_apps_opens_a_popup_and_right_click_its_options),
         ("tray_icon_sizes_apply_live_and_never_thicken_the_panel", tray_icon_sizes_apply_live_and_never_thicken_the_panel),
         ("chosen_colors_publish_while_matching_is_off", chosen_colors_publish_while_matching_is_off),
     ];

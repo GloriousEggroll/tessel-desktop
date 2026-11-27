@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "Vis en underretning, når dit dokument er udskrevet.",
   "printer notification notify finished done printed": "printer underretning besked færdig udført udskrevet",
   "Show a notification when a printer is out of paper, jammed or offline.": "Vis en underretning, når en printer er løbet tør for papir, har papirstop eller er offline.",
-  "printer notification notify problem error paper jam toner ink offline attention": "printer underretning besked problem fejl papir papirstop toner blæk offline opmærksomhed"
+  "printer notification notify problem error paper jam toner ink offline attention": "printer underretning besked problem fejl papir papirstop toner blæk offline opmærksomhed",
+  "Applets": "Applets"
 }

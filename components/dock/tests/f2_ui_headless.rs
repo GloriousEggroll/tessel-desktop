@@ -218,12 +218,22 @@ impl DockApp for FakeApp {
         true
     }
     fn panel_capture(&self, action: &str) -> bool { self.push(format!("capture {action}")); true }
+    fn update_config(&self, change: Box<dyn FnOnce(&mut DockConfig)>) {
+        let Some(dock) = self.docks.borrow().first().cloned() else { return };
+        let mut config = (*dock.config()).clone();
+        change(&mut config);
+        self.push(format!("config applets={:?} tray={:?} size={}", config.always_visible_apps, config.always_show_tray, config.tray_icon_size));
+    }
     fn workspaces(&self, _monitor: &str) -> Option<Vec<Workspace>> { Some(self.workspaces.borrow().clone()) }
     fn activate_workspace(&self, id: &str) -> bool { self.push(format!("workspace {id}")); true }
     fn workspace_error(&self) -> String { self.workspace_error.borrow().clone() }
     fn fullscreen_active(&self) -> bool { self.fullscreen.get() }
     fn clock_store(&self) -> tessel_core::clock::ClockPreferencesStore { tessel_core::clock::ClockPreferencesStore::new(&self.clock_path) }
 }
+
+/// Where the fake dock puts the More apps popup on its monitor: clear of
+/// every edge a dock sits on and of the points the tests click as "outside".
+const POPUP_AT: (i32, i32) = (700, 320);
 
 struct FakeDock {
     config: RefCell<Rc<DockConfig>>,
@@ -327,7 +337,14 @@ impl FakeDock {
     fn point(&self, widget: &impl IsA<gtk::Widget>) -> (f64, f64) {
         let area = self.monitor.geometry();
         let (x, y) = self.origin();
-        let local = translate(widget, &self.window, 0.0, 0.0).expect("widget inside the dock");
+        let (x, y, local) = match translate(widget, &self.window, 0.0, 0.0) {
+            Some(local) => (x, y, local),
+            // In the open More apps popup, which the fake dock puts at POPUP_AT.
+            None => {
+                let popup = self.panel().tray_popup().expect("widget inside the dock or its open popup");
+                (POPUP_AT.0 as f64, POPUP_AT.1 as f64, translate(widget, &popup, 0.0, 0.0).expect("widget inside the popup"))
+            }
+        };
         (area.x() as f64 + x + local.0 + widget.width() as f64 / 2.0,
          area.y() as f64 + y + local.1 + widget.height() as f64 / 2.0)
     }
@@ -445,6 +462,13 @@ impl DockView for FakeDock {
         Some(((area.x() as f64 + origin_x.round() + point.0).round_ties_even() as i32,
               (area.y() as f64 + origin_y.round() + point.1).round_ties_even() as i32))
     }
+    fn place_popup(&self, popup: &gtk::Window, _anchor: &gtk::Widget) -> Option<(i32, i32)> {
+        popup.set_anchor(Edge::Left, true);
+        popup.set_anchor(Edge::Top, true);
+        popup.set_margin(Edge::Left, POPUP_AT.0);
+        popup.set_margin(Edge::Top, POPUP_AT.1);
+        Some(POPUP_AT)
+    }
     fn dock_dimensions(&self) -> (i32, i32) { (self.window.width(), self.window.height()) }
     fn panel_frost_geometry(&self) -> (i32, i32, i32, i32) {
         let (x, y) = self.origin();
@@ -494,7 +518,8 @@ fn assert_tray_closed(dock: &FakeDock, old: &[gtk::Window]) -> TestResult {
     let expander = panel.tray_expander().ok_or("no tray expander")?;
     ensure!(!expander.expanded() && !panel.apps_expanded());
     ensure!(expander.button() == panel.apps_toggle());
-    ensure!(!panel.tray().unwrap().widget().get_visible(), "regular tray items stay hidden");
+    ensure!(panel.tray_popup().is_none(), "the popup is gone");
+    ensure!(!panel.tray().unwrap().widget().is_mapped(), "regular tray items stay hidden");
     ensure!(expander.backdrops().is_empty());
     ensure!(old.iter().all(|window| !window.is_mapped()));
     ensure!(!dock.holds.borrow().contains(&"tray-expanded".to_string()), "hover token released: {:?}", dock.holds.borrow());
@@ -547,12 +572,13 @@ fn always_tray_routing_all_layouts_and_return_to_normal_tray() -> TestResult {
                 ensure!(!keys(&tray).contains(&items[0].key()));
                 ensure!(tray.keys().len() == 2);
                 ensure!(always.widget().is_mapped(), "{mode} {display} {edge}");
-                ensure!(children(&panel.service_area())
-                        == vec![tray.widget().upcast::<gtk::Widget>(), always.widget().upcast(), panel.apps().upcast()]);
+                ensure!(children(&panel.service_area()) == vec![always.widget().upcast::<gtk::Widget>(), panel.apps().upcast()]);
+                ensure!(tray.widget().parent() == Some(panel.popup_content().upcast()), "regular items live in the popup");
                 let order = children(&panel.apps());
                 ensure!(order.last() == Some(&panel.apps_toggle().upcast::<gtk::Widget>()), "More apps comes last");
                 let brightness = order.iter().position(|w| Some(w) == panel.button("brightness").map(|b| b.upcast()).as_ref()).unwrap();
                 ensure!(order[brightness + 1] == panel.showdesktop().upcast::<gtk::Widget>());
+                ensure!(panel.button("network").unwrap().parent() == Some(panel.popup_applets().upcast()));
                 ensure!(!order.iter().any(|w| w.is::<gtk::Separator>()));
                 ensure!(!panel.tray_expander().unwrap().expanded());
                 panel.showdesktop().emit_clicked();
@@ -572,7 +598,7 @@ fn always_tray_routing_all_layouts_and_return_to_normal_tray() -> TestResult {
     Ok(())
 }
 
-fn always_tray_late_pixmap_item_fits_before_always_tray() -> TestResult {
+fn always_tray_late_pixmap_item_fits_the_popup() -> TestResult {
     let app = FakeApp::new();
     set_property(&app.fake_tray.items()[0], "Id", "always".to_variant());
     let dock = make_dock(&app, 0, "HEADLESS-1", |c| {
@@ -591,11 +617,11 @@ fn always_tray_late_pixmap_item_fits_before_always_tray() -> TestResult {
     settle(0.3);
     let tray = panel.tray().unwrap();
     let button = tray.button(&item.key()).ok_or("late item missing")?;
-    let icon = bounds(&button.child().unwrap(), &dock.window);
-    let regular = bounds(&tray.widget(), &dock.window);
-    let always = bounds(&panel.always_tray().unwrap().widget(), &dock.window);
+    let popup = panel.tray_popup().ok_or("popup")?;
+    let icon = bounds(&button.child().unwrap(), &popup);
+    let regular = bounds(&tray.widget(), &popup);
     ensure!(icon.x() + icon.width() <= regular.x() + regular.width() + 0.5);
-    ensure!(regular.x() + regular.width() <= always.x() + 0.5, "{regular:?} {always:?}");
+    ensure!(regular.x() >= 0.0 && regular.x() + regular.width() <= popup.width() as f32 + 0.5, "{regular:?} in {}", popup.width());
     ensure!(button.width() >= tray.icon_size(), "{} < {}", button.width(), tray.icon_size());
     ensure!(tray.image(&item.key()).unwrap().paintable().is_some(), "pixmap rendered as a texture");
     Ok(())
@@ -953,12 +979,21 @@ fn expander_toggle_and_outside_click_on_each_monitor() -> TestResult {
     let dock = make_dock(&app, 0, "HEADLESS-1", |_| {});
     let expander = dock.panel().tray_expander().unwrap();
     assert_tray_closed(&dock, &[])?;
-    ensure!(expander.content() == dock.panel().tray().unwrap().widget().upcast::<gtk::Widget>());
+    ensure!(expander.content() == dock.panel().popup_content().upcast::<gtk::Widget>());
     for (index, (_window, received)) in receivers.iter().enumerate() {
         let (x, y) = dock.point(&expander.button());
         pointer_click(x, y, "left");
         ensure!(expander.expanded());
         ensure!(expander.content().get_visible());
+        let popup = dock.panel().tray_popup().ok_or("no popup")?;
+        ensure!(wait_for(2.0, || popup.is_mapped()), "popup not shown");
+        ensure!(popup.layer() == Layer::Top && popup.keyboard_mode() == KeyboardMode::None);
+        ensure!(popup.namespace().as_deref() == Some("tessel-dock-tray-popup"));
+        ensure!(dock.panel().tray().unwrap().widget().is_mapped(), "regular tray items show in the popup");
+        // A click on the popup itself (between its items) is not outside it.
+        let area = dock.monitor.geometry();
+        pointer_click((area.x() + POPUP_AT.0 + 3) as f64, (area.y() + POPUP_AT.1 + 3) as f64, "left");
+        ensure!(expander.expanded(), "a click on the popup closed it");
         ensure!(expander.backdrops().len() == n_monitors() as usize);
         ensure!(dock.holds.borrow().contains(&"tray-expanded".to_string()));
         for window in expander.backdrops() {
@@ -987,7 +1022,6 @@ fn expander_toggle_and_outside_click_on_each_monitor() -> TestResult {
     ensure!(expander.expanded());
     settle(0.1);
     let backdrops = expander.backdrops();
-    // The centered dock grew with the inline tray: aim at the button's new place.
     let (x, y) = dock.point(&expander.button());
     pointer_click(x, y, "left");
     assert_tray_closed(&dock, &backdrops).map_err(|e| format!("toggle off: {e}"))?;
@@ -1022,10 +1056,11 @@ fn expander_cloned_docks_remain_clickable_and_holes_follow_geometry() -> TestRes
     Ok(())
 }
 
-/// One system tray on every edge in dock and bar mode: regular items, always
-/// shown items, applets, then More apps; hovering never expands it, More apps
-/// does, and nothing but a click or a menu closing collapses it.
-fn expander_inline_expansion_on_every_edge() -> TestResult {
+/// One system tray on every edge in dock and bar mode: always shown items,
+/// always-visible applets, then More apps. More apps opens a popup with the
+/// other applets and the regular items, each under its title; hovering never
+/// opens it and nothing but a click or a menu closing closes it.
+fn more_apps_popup_on_every_edge() -> TestResult {
     let app = default_apps_setup();
     set_property(&app.fake_tray.items()[2], "Id", "always-item".to_variant());
     compact_status(&app);
@@ -1038,8 +1073,14 @@ fn expander_inline_expansion_on_every_edge() -> TestResult {
             let panel = dock.panel();
             let (expander, tray, always) = (panel.tray_expander().unwrap(), panel.tray().unwrap(), panel.always_tray().unwrap());
             ensure!(panel.service_area().orientation() == dock.orientation(), "{mode} {edge}");
-            ensure!(children(&panel.service_area())
-                    == vec![tray.widget().upcast::<gtk::Widget>(), always.widget().upcast(), panel.apps().upcast()]);
+            ensure!(children(&panel.service_area()) == vec![always.widget().upcast::<gtk::Widget>(), panel.apps().upcast()]);
+            let content = children(&panel.popup_content());
+            ensure!(content.len() == 4 && content[1] == panel.popup_applets().upcast::<gtk::Widget>()
+                    && content[3] == tray.widget().upcast::<gtk::Widget>(), "{mode} {edge}: popup content");
+            let titles: Vec<String> = [&content[0], &content[2]].iter()
+                .map(|w| w.downcast_ref::<gtk::Label>().map(|l| l.text().to_string()).unwrap_or_default()).collect();
+            ensure!(titles == ["Applets", "Applications"], "{titles:?}");
+            ensure!(tray.widget().orientation() == gtk::Orientation::Horizontal, "{mode} {edge}: a row in the popup");
             ensure!(panel.apps().last_child() == Some(panel.apps_toggle().upcast()));
             assert_tray_closed(&dock, &[]).map_err(|e| format!("{mode} {edge}: {e}"))?;
             // Collapsed: always-shown items, always-visible applets, More apps.
@@ -1059,11 +1100,15 @@ fn expander_inline_expansion_on_every_edge() -> TestResult {
             let (x, y) = dock.point(&panel.apps_toggle());
             pointer_click(x, y, "left");
             ensure!(expander.expanded(), "{mode} {edge}");
-            settle(0.15);
+            settle(0.25);
             ensure!(tray.widget().is_mapped() && always.widget().is_mapped());
             let available: BTreeSet<String> = DEFAULT_APPS.iter()
                 .filter(|(name, _)| panel.status_visible(name).unwrap_or(false)).map(|(n, _)| n.to_string()).collect();
-            ensure!(visible_apps(&panel) == available);
+            // The panel keeps what it showed; the popup holds the rest.
+            ensure!(visible_apps(&panel) == always_apps, "{mode} {edge}: the panel changed");
+            let others: BTreeSet<String> = available.difference(&always_apps).cloned().collect();
+            ensure!(popup_apps(&panel) == others && !others.is_empty(), "{mode} {edge}: {:?}", popup_apps(&panel));
+            ensure!(others.iter().all(|name| panel.button(name).unwrap().is_mapped()), "{mode} {edge}: popup applets shown");
             ensure!(dock.holds.borrow().contains(&"tray-expanded".to_string()));
             ensure!(expander.backdrops().len() == n_monitors() as usize);
             // Pointer leaving does not collapse it, however long it stays away.
@@ -1121,6 +1166,71 @@ fn more_apps_shows_only_when_something_is_hidden() -> TestResult {
     Ok(())
 }
 
+/// Right click on More apps: the system tray's display options from Dock
+/// Settings, ticked as saved; a row saves its change and closes the menu.
+fn more_apps_right_click_offers_the_tray_display_options() -> TestResult {
+    let app = default_apps_setup();
+    set_property(&app.fake_tray.items()[0], "Id", "shown-item".to_variant());
+    set_property(&app.fake_tray.items()[0], "Title", "Shown item".to_variant());
+    set_property(&app.fake_tray.items()[1], "Id", "other-item".to_variant());
+    set_property(&app.fake_tray.items()[1], "Title", "Other item".to_variant());
+    app.fake_tray.changed();
+    let dock = make_dock(&app, 0, "HEADLESS-1", |c| {
+        c.mode = "bar".into(); c.edge = "top".into(); c.always_show_tray = vec!["id:shown-item".into()];
+        c.always_visible_apps = vec!["audio".into(), "showdesktop".into()]; c.tray_icon_size = "medium".into();
+    });
+    let panel = dock.panel();
+    app.status_set("battery", "visible", json!(false));
+    panel.refresh();
+    panel.set_apps_expanded(true);
+    settle(0.25);
+    let (x, y) = dock.point(&panel.apps_toggle());
+    pointer_click(x, y, "right");
+    let menu = dock.context_menu().ok_or("no options menu")?;
+    ensure!(wait_for(2.0, || menu.is_mapped()), "options menu not shown");
+    ensure!(!panel.apps_expanded(), "the options take the popup's place");
+    ensure!(menu.parent() == Some(panel.apps_toggle().upcast()));
+    let scroll = menu.child().and_downcast::<gtk::ScrolledWindow>().ok_or("the list scrolls")?;
+    let list = scroll.child().and_then(|child| child.first_child()).and_downcast::<gtk::Box>()
+        .or_else(|| scroll.child().and_downcast::<gtk::Box>()).ok_or("rows")?;
+    // (heading | row title, ticked)
+    let mut seen: Vec<(String, Option<bool>)> = Vec::new();
+    let mut rows: Vec<(String, gtk::Button)> = Vec::new();
+    for child in children(&list) {
+        if let Some(label) = child.downcast_ref::<gtk::Label>() {
+            seen.push((label.text().to_string(), None));
+        } else if let Some(button) = child.downcast_ref::<gtk::Button>() {
+            let content = button.child().ok_or("row content")?;
+            let tick = content.first_child().ok_or("tick")?;
+            let title = content.last_child().and_downcast::<gtk::Label>().ok_or("row title")?.text().to_string();
+            seen.push((title.clone(), Some(tick.opacity() > 0.5)));
+            rows.push((title, button.clone()));
+        }
+    }
+    let ticked = |title: &str| seen.iter().find(|(known, _)| known == title).and_then(|(_, state)| *state);
+    let headings: Vec<&str> = seen.iter().filter(|(_, state)| state.is_none()).map(|(title, _)| title.as_str()).collect();
+    ensure!(headings == ["Always-visible applets", "Always show", "System tray icon size"], "{headings:?}");
+    ensure!(ticked("Audio") == Some(true) && ticked("Network") == Some(false) && ticked("Keep Awake") == Some(false), "{seen:?}");
+    ensure!(ticked("Battery").is_none(), "an applet this computer lacks is not offered: {seen:?}");
+    ensure!(ticked("Shown item") == Some(true) && ticked("Other item") == Some(false), "{seen:?}");
+    ensure!(ticked("Small") == Some(false) && ticked("Medium") == Some(true) && ticked("Large") == Some(false), "{seen:?}");
+    let click_row = |title: &str| -> Result<String, String> {
+        let button = rows.iter().find(|(known, _)| known == title).map(|(_, button)| button.clone()).ok_or(format!("no row {title}"))?;
+        button.emit_clicked();
+        app.last().ok_or("nothing saved".to_string())
+    };
+    // Applets are saved in their own order, whatever order they were chosen in.
+    ensure!(click_row("Network")? == r#"config applets=["network", "audio", "showdesktop"] tray=["id:shown-item"] size=medium"#, "{:?}", app.last());
+    ensure!(click_row("Audio")? == r#"config applets=["showdesktop"] tray=["id:shown-item"] size=medium"#, "{:?}", app.last());
+    ensure!(click_row("Other item")? == r#"config applets=["audio", "showdesktop"] tray=["id:shown-item", "id:other-item"] size=medium"#, "{:?}", app.last());
+    ensure!(click_row("Shown item")? == r#"config applets=["audio", "showdesktop"] tray=[] size=medium"#, "{:?}", app.last());
+    ensure!(click_row("Large")? == r#"config applets=["audio", "showdesktop"] tray=["id:shown-item"] size=large"#, "{:?}", app.last());
+    settle(0.2);
+    ensure!(dock.context_menu().is_none(), "a choice closes the menu");
+    dock.destroy(&app);
+    Ok(())
+}
+
 struct PopoverMenu {
     popover: gtk::Popover,
 }
@@ -1159,11 +1269,8 @@ fn expander_native_tray_popover_stays_clickable_and_dismissal_retracts() -> Test
     let (x, y) = dock.point(&expander.button());
     pointer_click(x, y, "left");
     ensure!(expander.expanded());
-    // The centered dock grew with the expanded tray (both ways): the real dock
-    // re-syncs the catchers' holes on every tick while expanded, the fake one
-    // here. The new holes must reach the compositor although the transparent
-    // catchers draw nothing new (the leftmost item is outside the old hole).
-    settle(0.15);
+    // The catchers leave a hole for the popup once it has its size.
+    settle(0.25);
     dock.sync_expanders();
     let button = tray.button(&item.key()).unwrap();
     ensure!(button.is_mapped());
@@ -1176,8 +1283,8 @@ fn expander_native_tray_popover_stays_clickable_and_dismissal_retracts() -> Test
     let child = popup.child().unwrap();
     let local = translate(&child, &popup, 0.0, 0.0).unwrap();
     let area = dock.monitor.geometry();
-    let (ox, oy) = dock.origin();
-    // The popup surface position relative to the dock window (xdg_popup).
+    let (ox, oy) = (POPUP_AT.0 as f64, POPUP_AT.1 as f64);
+    // The popup surface position relative to the More apps popup (xdg_popup).
     let (px, py) = popup_position(&popup).ok_or("popup position")?;
     pointer_click(area.x() as f64 + ox + px + local.0 + child.width() as f64 / 2.0,
                   area.y() as f64 + oy + py + local.1 + child.height() as f64 / 2.0, "left");
@@ -1185,7 +1292,7 @@ fn expander_native_tray_popover_stays_clickable_and_dismissal_retracts() -> Test
     assert_tray_closed(&dock, &[])?;
     let (x, y) = dock.point(&expander.button());
     pointer_click(x, y, "left");
-    settle(0.15);
+    settle(0.25);
     dock.sync_expanders();
     let (x, y) = dock.point(&button);
     pointer_click(x, y, "right");
@@ -1429,8 +1536,18 @@ fn media_titles_and_controls_fit_all_edges() -> TestResult {
 
 // ------------------------------------------------------------------ test_default_apps_ui
 
+/// The applets shown in the panel itself.
 fn visible_apps(panel: &DockIndicators) -> BTreeSet<String> {
-    DEFAULT_APPS.iter().filter(|(name, _)| panel.button(name).unwrap().get_visible()).map(|(name, _)| name.to_string()).collect()
+    let apps: gtk::Widget = panel.apps().upcast();
+    DEFAULT_APPS.iter().filter(|(name, _)| { let b = panel.button(name).unwrap(); b.get_visible() && b.parent().as_ref() == Some(&apps) })
+        .map(|(name, _)| name.to_string()).collect()
+}
+
+/// The applets the More apps popup holds.
+fn popup_apps(panel: &DockIndicators) -> BTreeSet<String> {
+    let grid: gtk::Widget = panel.popup_applets().upcast();
+    DEFAULT_APPS.iter().filter(|(name, _)| { let b = panel.button(name).unwrap(); b.get_visible() && b.parent().as_ref() == Some(&grid) })
+        .map(|(name, _)| name.to_string()).collect()
 }
 
 /// The fake dock has no scrolling: keep an expanded tray shorter than the
@@ -1467,10 +1584,10 @@ fn default_apps_hover_never_expands_and_more_apps_toggles() -> TestResult {
                 panel.apps_toggle().emit_clicked();
                 ensure!(panel.apps_expanded(), "{mode} {display} {edge}");
                 let expected: BTreeSet<String> = DEFAULT_APPS.iter()
-                    .filter(|(name, _)| panel.status_visible(name).unwrap_or(false)).map(|(n, _)| n.to_string()).collect();
-                ensure!(visible_apps(&panel) == expected);
+                    .filter(|(name, _)| panel.status_visible(name).unwrap_or(false) && !always.contains(*name)).map(|(n, _)| n.to_string()).collect();
+                ensure!(visible_apps(&panel) == always && popup_apps(&panel) == expected);
                 panel.refresh();
-                ensure!(visible_apps(&panel) == expected);
+                ensure!(visible_apps(&panel) == always && popup_apps(&panel) == expected);
                 pointer_move(500.0, 300.0);
                 settle(0.45);
                 ensure!(panel.apps_expanded(), "{mode} {display} {edge} collapsed on pointer leave");
@@ -1495,8 +1612,7 @@ fn default_apps_empty_and_all_selections_keep_reveal_and_tray() -> TestResult {
     ensure!(visible_apps(&panel).is_empty());
     ensure!(panel.apps_toggle().is_mapped());
     ensure!(always.widget().is_mapped());
-    ensure!(children(&panel.service_area())
-            == vec![panel.tray().unwrap().widget().upcast::<gtk::Widget>(), always.widget().upcast(), panel.apps().upcast()]);
+    ensure!(children(&panel.service_area()) == vec![always.widget().upcast::<gtk::Widget>(), panel.apps().upcast()]);
     let (_, tray_button) = always.buttons().into_iter().next().ok_or("always tray empty")?;
     let (x, y) = dock.point(&tray_button);
     pointer_move(x, y);
@@ -1523,17 +1639,18 @@ fn default_apps_empty_and_all_selections_keep_reveal_and_tray() -> TestResult {
     Ok(())
 }
 
-/// The recording menu of an applet inside the expanded tray keeps the tray
-/// open (no catcher in front of the menu); the menu closing retracts it.
+/// The recording menu of an applet inside the More apps popup keeps the popup
+/// open (no catcher in front of the menu); the menu closing closes it.
 fn default_apps_recording_menu_holds_expansion_until_closed() -> TestResult {
     let app = default_apps_setup();
     let dock = make_dock(&app, 0, "HEADLESS-1", |c| c.mode = "bar".into());
     let panel = dock.panel();
     let expander = panel.tray_expander().unwrap();
     panel.set_apps_expanded(true);
-    settle(0.1);
+    settle(0.25);
     let backdrops = expander.backdrops();
     ensure!(!backdrops.is_empty());
+    ensure!(panel.button("screen_record").unwrap().is_mapped(), "Screen Record shows in the popup");
     panel.button("screen_record").unwrap().emit_clicked();
     let menu = panel.record_menu().ok_or("record menu missing")?;
     ensure!(dock.context_menu() == Some(menu.clone()));
@@ -1559,10 +1676,16 @@ fn default_apps_recording_menu_holds_expansion_until_closed() -> TestResult {
         menu.popdown();
     }
     settle(0.1);
-    // An applet popup keeps it open; one from outside the tray closes it.
+    // An applet's own popup takes the place of this one, from inside it or not.
     panel.set_apps_expanded(true);
-    panel.button("power").unwrap().emit_clicked();
-    ensure!(panel.apps_expanded(), "an applet popup keeps the tray open");
+    settle(0.25);
+    let before = app.history.borrow().len();
+    let (x, y) = dock.point(&panel.button("power").unwrap());
+    pointer_click(x, y, "left");
+    ensure!(app.history.borrow()[before..].iter().any(|line| line.starts_with("panel-open power settings=false")), "{:?}", app.last());
+    ensure!(!panel.apps_expanded(), "an applet popup closes the More apps popup");
+    assert_tray_closed(&dock, &[])?;
+    panel.set_apps_expanded(true);
     panel.clock().emit_clicked();
     ensure!(!panel.apps_expanded(), "the calendar closes the tray");
     // close() releases everything.
@@ -1585,8 +1708,6 @@ fn indicators_clicks_offsets_and_record_presets() -> TestResult {
     let panel = dock.panel();
     let thickness = dock.window.height();
     let offset = 40.max(thickness + 8);
-    panel.set_apps_expanded(true);
-    settle(0.1);
     // Left = popup, right = settings (bluetooth has no right-click handler,
     // idle_inhibitor toggles on the left and has its popup on the right,
     // capslock does nothing).
@@ -1600,15 +1721,27 @@ fn indicators_clicks_offsets_and_record_presets() -> TestResult {
         ("printers", "right", format!("panel-open printers settings=true edge=top offset={offset}")),
     ] {
         let button = panel.button(name).unwrap();
+        // The applets behind More apps are clicked in its popup, which each
+        // applet's own popup then replaces.
+        let in_popup = button.parent() == Some(panel.popup_applets().upcast());
+        ensure!(in_popup == (name != "idle_inhibitor"), "{name}");
+        if in_popup {
+            panel.set_apps_expanded(true);
+            settle(0.25);
+        }
         ensure!(button.is_mapped(), "{name}");
         let (x, y) = dock.point(&button);
         pointer_click(x, y, mouse);
         ensure!(app.last() == Some(expected.clone()), "{name} {mouse}: {:?}", app.last());
+        ensure!(!in_popup || !panel.apps_expanded(), "{name} {mouse}: the More apps popup stayed");
     }
     let before = app.history.borrow().len();
+    panel.set_apps_expanded(true);
+    settle(0.25);
     let (x, y) = dock.point(&panel.button("bluetooth").unwrap());
     pointer_click(x, y, "right");
     ensure!(app.history.borrow().len() == before, "bluetooth right-click: {:?}", app.last());
+    ensure!(panel.apps_expanded(), "a click that does nothing leaves the popup open");
     let (x, y) = dock.point(&panel.clock());
     pointer_click(x, y, "right");
     ensure!(app.last() == Some(format!("panel-open calendar settings=true edge=top offset={offset}")));
@@ -1884,7 +2017,7 @@ fn displayed_button(dock: &FakeDock, service: &SniService, always: bool) -> Opti
     if !always {
         panel.tray_expander().unwrap().set_expanded(true);
     }
-    settle(0.12);
+    settle(0.25);
     let tray = if always { panel.always_tray() } else { panel.tray() };
     tray.unwrap().button(&service.key())
 }
@@ -1892,7 +2025,7 @@ fn displayed_button(dock: &FakeDock, service: &SniService, always: bool) -> Opti
 fn assert_action_at_pointer(dock: &FakeDock, service: &SniService, button: &gtk::Button, mouse: &str, method: &str) -> TestResult {
     if !button.is_mapped() {
         dock.panel().tray_expander().unwrap().set_expanded(true);
-        settle(0.12);
+        settle(0.25);
     }
     ensure!(button.is_mapped());
     let (x, y) = dock.point(button);
@@ -2095,7 +2228,7 @@ fn dbusmenu_popover_from_right_click_and_item_click() -> TestResult {
     let local = translate(&row, &popover, 0.0, 0.0).unwrap();
     let (px, py) = popup_position(&popover).ok_or("popup position")?;
     let area = dock.monitor.geometry();
-    let (ox, oy) = dock.origin();
+    let (ox, oy) = (POPUP_AT.0 as f64, POPUP_AT.1 as f64);
     pointer_click(area.x() as f64 + ox + px + local.0 + row.width() as f64 / 2.0,
                   area.y() as f64 + oy + py + local.1 + row.height() as f64 / 2.0, "left");
     ensure!(wait_for(2.0, || events.borrow().iter().any(|e| e == "Event (1, 'clicked', <0>, 0)")), "{:?}", events.borrow());
@@ -2158,6 +2291,9 @@ fn tray_icon_size_applies_to_applets_items_and_more_apps() -> TestResult {
             }
             let more = panel.apps_toggle().child().and_downcast::<gtk::Image>().unwrap();
             ensure!(more.pixel_size() == toggle, "{label}: More apps {}", more.pixel_size());
+            // The session button beside the tray is drawn at the applets' size.
+            let session = panel.logout().child().and_then(|visual| visual.first_child()).and_downcast::<gtk::Image>().ok_or("session icon")?;
+            ensure!(!session.get_visible() || session.pixel_size() == applet, "{label}: session {}", session.pixel_size());
             // The rest of the panel keeps its own sizes.
             if let Some(weather) = panel.status_button("weather") {
                 ensure!(weather.icon.pixel_size() <= 0 || weather.icon.pixel_size() == tessel_dock::ui::indicators::status_icon_size(&config), "{label}: weather");
@@ -2435,7 +2571,7 @@ fn main() {
         ("tray_refresh_private_themes_are_bounded_by_current_items", tray_refresh_private_themes_are_bounded_by_current_items),
         ("tray_private_icon_dirs_share_one_theme_and_only_when_nested", tray_private_icon_dirs_share_one_theme_and_only_when_nested),
         ("always_tray_routing_all_layouts_and_return_to_normal_tray", always_tray_routing_all_layouts_and_return_to_normal_tray),
-        ("always_tray_late_pixmap_item_fits_before_always_tray", always_tray_late_pixmap_item_fits_before_always_tray),
+        ("always_tray_late_pixmap_item_fits_the_popup", always_tray_late_pixmap_item_fits_the_popup),
         ("always_tray_native_tooltips", always_tray_native_tooltips),
         ("always_tray_restarted_application_keeps_placement_on_every_clone", always_tray_restarted_application_keeps_placement_on_every_clone),
         ("expander_application_outside_dismissal_and_tray_mutual_exclusion", expander_application_outside_dismissal_and_tray_mutual_exclusion),
@@ -2443,7 +2579,7 @@ fn main() {
         ("expander_preview_hole_keeps_layer_surface_clickable", expander_preview_hole_keeps_layer_surface_clickable),
         ("expander_toggle_and_outside_click_on_each_monitor", expander_toggle_and_outside_click_on_each_monitor),
         ("expander_cloned_docks_remain_clickable_and_holes_follow_geometry", expander_cloned_docks_remain_clickable_and_holes_follow_geometry),
-        ("expander_inline_expansion_on_every_edge", expander_inline_expansion_on_every_edge),
+        ("more_apps_popup_on_every_edge", more_apps_popup_on_every_edge),
         ("expander_native_tray_popover_stays_clickable_and_dismissal_retracts", expander_native_tray_popover_stays_clickable_and_dismissal_retracts),
         ("expander_hidden_empty_and_destroyed_release_input_surfaces", expander_hidden_empty_and_destroyed_release_input_surfaces),
         ("expander_catchers_never_cover_fullscreen", expander_catchers_never_cover_fullscreen),
@@ -2453,6 +2589,7 @@ fn main() {
         ("media_titles_and_controls_fit_all_edges", media_titles_and_controls_fit_all_edges),
         ("default_apps_hover_never_expands_and_more_apps_toggles", default_apps_hover_never_expands_and_more_apps_toggles),
         ("more_apps_shows_only_when_something_is_hidden", more_apps_shows_only_when_something_is_hidden),
+        ("more_apps_right_click_offers_the_tray_display_options", more_apps_right_click_offers_the_tray_display_options),
         ("default_apps_empty_and_all_selections_keep_reveal_and_tray", default_apps_empty_and_all_selections_keep_reveal_and_tray),
         ("default_apps_recording_menu_holds_expansion_until_closed", default_apps_recording_menu_holds_expansion_until_closed),
         ("indicators_clicks_offsets_and_record_presets", indicators_clicks_offsets_and_record_presets),

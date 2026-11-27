@@ -387,7 +387,7 @@ impl PopupHost for Fake {
         let geometry = self.monitor.geometry();
         let horizontal = PopupHost::horizontal(self);
         let anchor = match anchor {
-            PopupAnchor::Menu => None,
+            PopupAnchor::Menu | PopupAnchor::Widget(_) => None,
             PopupAnchor::Item(id) => children(&self.pinned_box)
                 .into_iter()
                 .find(|b| b.widget_name() == id.as_str())

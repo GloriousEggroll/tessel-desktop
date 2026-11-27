@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "Näytä ilmoitus, kun asiakirjasi on tulostettu.",
   "printer notification notify finished done printed": "tulostin ilmoitus ilmoita valmis tehty tulostettu",
   "Show a notification when a printer is out of paper, jammed or offline.": "Näytä ilmoitus, kun tulostimesta loppuu paperi, siinä on tukos tai se ei ole yhteydessä.",
-  "printer notification notify problem error paper jam toner ink offline attention": "tulostin ilmoitus ilmoita ongelma virhe paperi tukos väriaine toner muste offline huomio"
+  "printer notification notify problem error paper jam toner ink offline attention": "tulostin ilmoitus ilmoita ongelma virhe paperi tukos väriaine toner muste offline huomio",
+  "Applets": "Sovelmat"
 }

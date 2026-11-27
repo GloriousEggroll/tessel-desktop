@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "إظهار إشعار عند طباعة مستندك.",
   "printer notification notify finished done printed": "طابعة إشعار تنبيه انتهت تمت طُبع",
   "Show a notification when a printer is out of paper, jammed or offline.": "إظهار إشعار عندما ينفد الورق من طابعة أو ينحشر فيها أو تصبح غير متصلة.",
-  "printer notification notify problem error paper jam toner ink offline attention": "طابعة إشعار تنبيه مشكلة خطأ ورق انحشار حبر جاف تونر toner حبر غير متصلة انتباه"
+  "printer notification notify problem error paper jam toner ink offline attention": "طابعة إشعار تنبيه مشكلة خطأ ورق انحشار حبر جاف تونر toner حبر غير متصلة انتباه",
+  "Applets": "البريمجات"
 }

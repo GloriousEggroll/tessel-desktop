@@ -2281,5 +2281,6 @@
   "Show a notification when your document is printed.": "Vis et varsel når dokumentet ditt er skrevet ut.",
   "printer notification notify finished done printed": "skriver varsel varsle ferdig fullført skrevet ut",
   "Show a notification when a printer is out of paper, jammed or offline.": "Vis et varsel når en skriver er tom for papir, har papirstopp eller er frakoblet.",
-  "printer notification notify problem error paper jam toner ink offline attention": "skriver varsel varsle problem feil papir papirstopp toner blekk frakoblet offline tilsyn"
+  "printer notification notify problem error paper jam toner ink offline attention": "skriver varsel varsle problem feil papir papirstopp toner blekk frakoblet offline tilsyn",
+  "Applets": "Miniprogrammer"
 }
