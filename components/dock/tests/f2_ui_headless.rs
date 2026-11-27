@@ -569,8 +569,7 @@ fn always_tray_routing_all_layouts_and_return_to_normal_tray() -> TestResult {
                 let panel = dock.panel();
                 let (tray, always) = (panel.tray().unwrap(), panel.always_tray().unwrap());
                 ensure!(keys(&always) == BTreeSet::from([items[0].key()]), "{mode} {edge}: {:?}", always.keys());
-                ensure!(!keys(&tray).contains(&items[0].key()));
-                ensure!(tray.keys().len() == 2);
+                ensure!(keys(&tray).contains(&items[0].key()) && tray.keys().len() == 3, "the popup lists every shown item");
                 ensure!(always.widget().is_mapped(), "{mode} {display} {edge}");
                 ensure!(children(&panel.service_area()) == vec![always.widget().upcast::<gtk::Widget>(), panel.apps().upcast()]);
                 ensure!(tray.widget().parent() == Some(panel.popup_content().upcast()), "regular items live in the popup");
@@ -578,7 +577,8 @@ fn always_tray_routing_all_layouts_and_return_to_normal_tray() -> TestResult {
                 ensure!(order.last() == Some(&panel.apps_toggle().upcast::<gtk::Widget>()), "More apps comes last");
                 let brightness = order.iter().position(|w| Some(w) == panel.button("brightness").map(|b| b.upcast()).as_ref()).unwrap();
                 ensure!(order[brightness + 1] == panel.showdesktop().upcast::<gtk::Widget>());
-                ensure!(panel.button("network").unwrap().parent() == Some(panel.popup_applets().upcast()));
+                ensure!(panel.popup_button("network").unwrap().parent() == Some(panel.popup_applets().upcast()));
+                ensure!(panel.popup_button("audio").unwrap().parent() == Some(panel.popup_applets().upcast()), "the panel's applets too");
                 ensure!(!order.iter().any(|w| w.is::<gtk::Separator>()));
                 ensure!(!panel.tray_expander().unwrap().expanded());
                 panel.showdesktop().emit_clicked();
@@ -673,7 +673,7 @@ fn always_tray_restarted_application_keeps_placement_on_every_clone() -> TestRes
         let panel = dock.panel();
         ensure!(panel.always_tray().unwrap().widget().get_visible());
         ensure!(keys(&panel.always_tray().unwrap()) == BTreeSet::from([restarted.key()]));
-        ensure!(!keys(&panel.tray().unwrap()).contains(&restarted.key()));
+        ensure!(keys(&panel.tray().unwrap()).contains(&restarted.key()), "the popup lists it too");
     }
     Ok(())
 }
@@ -1085,7 +1085,7 @@ fn more_apps_popup_on_every_edge() -> TestResult {
             assert_tray_closed(&dock, &[]).map_err(|e| format!("{mode} {edge}: {e}"))?;
             // Collapsed: always-shown items, always-visible applets, More apps.
             ensure!(always.widget().is_mapped() && keys(&always).len() == 1);
-            ensure!(!tray.widget().is_mapped() && keys(&tray).len() == 2);
+            ensure!(!tray.widget().is_mapped() && keys(&tray).len() == 3);
             ensure!(visible_apps(&panel) == always_apps, "{mode} {edge}: {:?}", visible_apps(&panel));
             ensure!(panel.apps_toggle().is_mapped());
             ensure!(!dock.panel().group_availability().contains_key("system_tray"));
@@ -1104,11 +1104,10 @@ fn more_apps_popup_on_every_edge() -> TestResult {
             ensure!(tray.widget().is_mapped() && always.widget().is_mapped());
             let available: BTreeSet<String> = DEFAULT_APPS.iter()
                 .filter(|(name, _)| panel.status_visible(name).unwrap_or(false)).map(|(n, _)| n.to_string()).collect();
-            // The panel keeps what it showed; the popup holds the rest.
+            // The panel keeps what it showed; the popup lists every applet.
             ensure!(visible_apps(&panel) == always_apps, "{mode} {edge}: the panel changed");
-            let others: BTreeSet<String> = available.difference(&always_apps).cloned().collect();
-            ensure!(popup_apps(&panel) == others && !others.is_empty(), "{mode} {edge}: {:?}", popup_apps(&panel));
-            ensure!(others.iter().all(|name| panel.button(name).unwrap().is_mapped()), "{mode} {edge}: popup applets shown");
+            ensure!(popup_apps(&panel) == available && available.len() > always_apps.len(), "{mode} {edge}: {:?}", popup_apps(&panel));
+            ensure!(available.iter().all(|name| panel.popup_button(name).unwrap().is_mapped()), "{mode} {edge}: popup applets shown");
             ensure!(dock.holds.borrow().contains(&"tray-expanded".to_string()));
             ensure!(expander.backdrops().len() == n_monitors() as usize);
             // Pointer leaving does not collapse it, however long it stays away.
@@ -1546,7 +1545,7 @@ fn visible_apps(panel: &DockIndicators) -> BTreeSet<String> {
 /// The applets the More apps popup holds.
 fn popup_apps(panel: &DockIndicators) -> BTreeSet<String> {
     let grid: gtk::Widget = panel.popup_applets().upcast();
-    DEFAULT_APPS.iter().filter(|(name, _)| { let b = panel.button(name).unwrap(); b.get_visible() && b.parent().as_ref() == Some(&grid) })
+    DEFAULT_APPS.iter().filter(|(name, _)| { let b = panel.popup_button(name).unwrap(); b.get_visible() && b.parent().as_ref() == Some(&grid) })
         .map(|(name, _)| name.to_string()).collect()
 }
 
@@ -1584,7 +1583,7 @@ fn default_apps_hover_never_expands_and_more_apps_toggles() -> TestResult {
                 panel.apps_toggle().emit_clicked();
                 ensure!(panel.apps_expanded(), "{mode} {display} {edge}");
                 let expected: BTreeSet<String> = DEFAULT_APPS.iter()
-                    .filter(|(name, _)| panel.status_visible(name).unwrap_or(false) && !always.contains(*name)).map(|(n, _)| n.to_string()).collect();
+                    .filter(|(name, _)| panel.status_visible(name).unwrap_or(false)).map(|(n, _)| n.to_string()).collect();
                 ensure!(visible_apps(&panel) == always && popup_apps(&panel) == expected);
                 panel.refresh();
                 ensure!(visible_apps(&panel) == always && popup_apps(&panel) == expected);
@@ -1650,8 +1649,8 @@ fn default_apps_recording_menu_holds_expansion_until_closed() -> TestResult {
     settle(0.25);
     let backdrops = expander.backdrops();
     ensure!(!backdrops.is_empty());
-    ensure!(panel.button("screen_record").unwrap().is_mapped(), "Screen Record shows in the popup");
-    panel.button("screen_record").unwrap().emit_clicked();
+    ensure!(panel.popup_button("screen_record").unwrap().is_mapped(), "Screen Record shows in the popup");
+    panel.popup_button("screen_record").unwrap().emit_clicked();
     let menu = panel.record_menu().ok_or("record menu missing")?;
     ensure!(dock.context_menu() == Some(menu.clone()));
     // Heading row prepended: icon, title and the settings gear.
@@ -1680,7 +1679,7 @@ fn default_apps_recording_menu_holds_expansion_until_closed() -> TestResult {
     panel.set_apps_expanded(true);
     settle(0.25);
     let before = app.history.borrow().len();
-    let (x, y) = dock.point(&panel.button("power").unwrap());
+    let (x, y) = dock.point(&panel.popup_button("power").unwrap());
     pointer_click(x, y, "left");
     ensure!(app.history.borrow()[before..].iter().any(|line| line.starts_with("panel-open power settings=false")), "{:?}", app.last());
     ensure!(!panel.apps_expanded(), "an applet popup closes the More apps popup");
@@ -1720,25 +1719,29 @@ fn indicators_clicks_offsets_and_record_presets() -> TestResult {
         ("printers", "left", format!("panel-open printers settings=false edge=top offset={offset}")),
         ("printers", "right", format!("panel-open printers settings=true edge=top offset={offset}")),
     ] {
-        let button = panel.button(name).unwrap();
-        // The applets behind More apps are clicked in its popup, which each
-        // applet's own popup then replaces.
-        let in_popup = button.parent() == Some(panel.popup_applets().upcast());
-        ensure!(in_popup == (name != "idle_inhibitor"), "{name}");
-        if in_popup {
-            panel.set_apps_expanded(true);
-            settle(0.25);
+        // Once in the More apps popup, which an applet's own popup replaces,
+        // and for an applet the panel shows also there.
+        let mut buttons = vec![(panel.popup_button(name).unwrap(), true)];
+        if name == "idle_inhibitor" {
+            buttons.push((panel.button(name).unwrap(), false));
         }
-        ensure!(button.is_mapped(), "{name}");
-        let (x, y) = dock.point(&button);
-        pointer_click(x, y, mouse);
-        ensure!(app.last() == Some(expected.clone()), "{name} {mouse}: {:?}", app.last());
-        ensure!(!in_popup || !panel.apps_expanded(), "{name} {mouse}: the More apps popup stayed");
+        for (button, in_popup) in buttons {
+            panel.set_apps_expanded(in_popup);
+            settle(0.25);
+            ensure!(button.is_mapped() && (button.parent() == Some(panel.popup_applets().upcast())) == in_popup, "{name}");
+            app.history.borrow_mut().clear();
+            let (x, y) = dock.point(&button);
+            pointer_click(x, y, mouse);
+            ensure!(app.last() == Some(expected.clone()), "{name} {mouse} popup={in_popup}: {:?}", app.last());
+            let opened = expected.starts_with("panel-open");
+            ensure!(panel.apps_expanded() == (in_popup && !opened), "{name} {mouse}: popup open = {}", panel.apps_expanded());
+        }
+        panel.set_apps_expanded(false);
     }
     let before = app.history.borrow().len();
     panel.set_apps_expanded(true);
     settle(0.25);
-    let (x, y) = dock.point(&panel.button("bluetooth").unwrap());
+    let (x, y) = dock.point(&panel.popup_button("bluetooth").unwrap());
     pointer_click(x, y, "right");
     ensure!(app.history.borrow().len() == before, "bluetooth right-click: {:?}", app.last());
     ensure!(panel.apps_expanded(), "a click that does nothing leaves the popup open");
@@ -1921,19 +1924,20 @@ fn status_visuals_and_vpn_badge() -> TestResult {
     // even with More apps open.
     panel.set_apps_expanded(true);
     let printers = panel.status_button("printers").unwrap();
+    let in_popup = panel.popup_button("printers").unwrap();
     for (classes, icon) in [(json!(["idle"]), "printer-symbolic"), (json!(["printing"]), "printer-printing-symbolic"),
                             (json!(["offline"]), "printer-error-symbolic"), (json!(["attention", "printing"]), "printer-error-symbolic")] {
         app.status_set("printers", "classes", classes.clone());
         app.status_set("printers", "visible", json!(true));
         panel.refresh();
-        ensure!(panel.status_visible("printers") == Some(true) && printers.button.get_visible(), "printers {classes}");
+        ensure!(panel.status_visible("printers") == Some(true) && in_popup.parent().is_some() && !printers.button.get_visible(), "printers {classes}");
         if theme.has_icon(icon) {
             ensure!(printers.shown_icon() == icon && printers.icon.get_visible(), "printers {classes}: {:?}", printers.shown_icon());
         }
     }
     app.status_set("printers", "visible", json!(false));
     panel.refresh();
-    ensure!(panel.status_visible("printers") == Some(false) && !printers.button.get_visible(), "printers hidden");
+    ensure!(panel.status_visible("printers") == Some(false) && !printers.button.get_visible() && in_popup.parent().is_none(), "printers hidden");
     panel.set_apps_expanded(false);
     // The weather group availability follows its status.
     app.status_set("weather", "visible", json!(false));

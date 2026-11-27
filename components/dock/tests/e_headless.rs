@@ -1158,8 +1158,7 @@ impl FakeTrayItems {
 fn more_apps_opens_a_popup_and_right_click_its_options() -> Result<(), String> {
     let layout: Value = serde_json::from_str(include_str!("../../settings/desktop/layouts/tessel.layout")).map_err(|e| e.to_string())?;
     let mut config = layout["dock"].clone();
-    // Every applet in the bar and no session button: More apps ends the bar,
-    // and its popup holds the tray applications alone.
+    // Every applet in the bar and no session button: More apps ends the bar.
     config["always_visible_apps"] = serde_json::json!(tessel_dock::ui::indicators::INDICATORS);
     config["group_visibility"]["session"] = Value::from(false);
     config["monitor"] = Value::from("HEADLESS-1");
@@ -1182,11 +1181,15 @@ fn more_apps_opens_a_popup_and_right_click_its_options() -> Result<(), String> {
     settle(0.4);
     let open = frame(&below);
     let _ = Command::new("grim").args(["-g", H1_REGION]).arg(root().join("more-apps-popup.png")).status();
-    // Somewhere in the popup is a tray application: find it by clicking.
+    // The tray applications are the popup's last row, at its leading side
+    // (the applets above them would close the popup when clicked): find the
+    // popup's bottom left corner, then the application by clicking.
+    let desktop = pixel(H1 + 300, 400);
+    let bottom = (40..440).rev().find(|y| pixel(H1 + 1260, *y) != desktop).ok_or("the popup has no bottom edge")?;
+    let left = (H1 + 680..H1 + 1260).find(|x| pixel(*x, bottom - 6) != desktop).ok_or("the popup has no left edge")?;
     let mut activated = None;
-    // (Inside the popup only: a click beside it would close it.)
-    'scan: for y in (60..130).step_by(10) {
-        for x in (H1 + 1175..H1 + 1265).step_by(10) {
+    'scan: for y in (bottom - 44..bottom - 8).step_by(9) {
+        for x in (left + 10..left + 90).step_by(9) {
             pointer(x, y);
             click("left");
             if wait_for(0.12, || !items.calls.borrow().is_empty()) {

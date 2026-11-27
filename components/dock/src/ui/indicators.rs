@@ -23,13 +23,14 @@
 //! mode: the always-shown StatusNotifier items (`always_tray`,
 //! `config.always_show_tray`), the always-visible applets (`apps`,
 //! [`INDICATORS`] order, `config.always_visible_apps`) and the "More apps"
-//! button (`apps_toggle`, last in `apps`). Everything else is behind More
-//! apps, which shows only when there is something: a left click opens a popup
+//! button (`apps_toggle`, last in `apps`). More apps shows only when the
+//! panel leaves something out: a left click opens a popup
 //! beside the panel (`tray_popup`, a `tessel-dock-tray-popup` layer surface
-//! placed by `DockView::place_popup`) with the other available applets in a
-//! grid under "Applets" (`popup_applets`) and the regular tray items in a row
-//! under "Applications" (`tray`). They are the same buttons, so they act the
-//! same there. Passive items are never shown unless always shown. Nothing
+//! placed by `DockView::place_popup`) with every available applet in a grid
+//! under "Applets" (`popup_applets`, its own buttons: `popup_button(name)`)
+//! and every shown tray item in a row under "Applications" (`tray`), the ones
+//! the panel shows included. They act as they do in the panel. Passive items
+//! are never shown unless always shown. Nothing
 //! opens on hover or focus and nothing closes on a timer or when the pointer
 //! leaves. The popup's state is a [`TrayExpander`] driven by that button
 //! (`tray_expander`, "expanded" = open): it closes on a second click, a click
@@ -581,8 +582,10 @@ struct Inner {
     popup_applets: gtk::Grid,
     popup_applets_title: gtk::Label,
     popup_tray_title: gtk::Label,
-    /// Where the applet buttons were last put: (in the panel, in the popup).
-    applet_places: RefCell<Option<(Vec<&'static str>, Vec<&'static str>)>>,
+    /// The popup's own button for every applet (the panel's are in `buttons`).
+    popup_buttons: RefCell<IndexMap<String, Rc<StatusButton>>>,
+    /// The applets the popup's grid was last filled with.
+    popup_places: RefCell<Option<Vec<&'static str>>>,
     apps: gtk::Box,
     app_button_sizes: gtk::SizeGroup,
     apps_toggle: gtk::Button,
@@ -624,7 +627,8 @@ impl DockIndicators {
                     orientation, icon_size: tray_size, menu_state: None, palette_class: dock.popup_class(),
                     item_filter: Some(Rc::new(move |item: &TrayItem| filter_dock.upgrade().is_some_and(|dock| {
                         let config = dock.config();
-                        if always { always_tray_item(&config, item) } else { regular_tray_item(&config, item) }
+                        // The popup's tray lists every shown item, the panel's the always-shown ones.
+                        always_tray_item(&config, item) || (!always && regular_tray_item(&config, item))
                     }))),
                     screen_position: Some(Rc::new(move |widget: &gtk::Widget, x, y| {
                         let dock = position_dock.upgrade()?;
@@ -652,7 +656,7 @@ impl DockIndicators {
             tray_expander: RefCell::new(None), tray_popup,
             popup_content: gtk::Box::new(gtk::Orientation::Vertical, 6), popup_applets: gtk::Grid::new(),
             popup_applets_title: gtk::Label::new(None), popup_tray_title: gtk::Label::new(None),
-            applet_places: RefCell::new(None), apps: gtk::Box::new(orientation, 1),
+            popup_buttons: RefCell::default(), popup_places: RefCell::new(None), apps: gtk::Box::new(orientation, 1),
             app_button_sizes: gtk::SizeGroup::new(gtk::SizeGroupMode::Both),
             apps_toggle: gtk::Button::from_icon_name("view-more-symbolic"), service_area: gtk::Box::new(orientation, 1),
             tray_sizing: RefCell::new(None),
@@ -705,11 +709,16 @@ impl DockIndicators {
             }));
             inner.tray_subscription.set(Some(id));
         }
-        // The applets: `sync_apps_visibility` puts each in the panel or in the popup.
+        // The applets, once for the panel (the always-visible ones show
+        // there) and once for the More apps popup (which lists them all).
         let applet_size = self.applet_icon_size();
         for name in INDICATORS {
             let button = self.indicator(name, applet_size);
             inner.app_button_sizes.add_widget(&button.button);
+            pack(&inner.apps, &button.button, false, false, 0);
+            // (Not in the panel's size group: the popup's buttons are roomier.)
+            let copy = self.make_indicator(name, applet_size);
+            inner.popup_buttons.borrow_mut().insert(name.to_owned(), copy);
         }
         inner.apps_toggle.add_css_class("tessel-dock-status");
         inner.apps_toggle.add_css_class("tessel-dock-more-apps");
@@ -832,12 +841,18 @@ impl DockIndicators {
     }
 
     fn indicator(&self, name: &str, size: i32) -> Rc<StatusButton> {
+        let button = self.make_indicator(name, size);
+        self.0.buttons.borrow_mut().insert(name.to_owned(), button.clone());
+        button
+    }
+
+    /// One status button with its clicks, not yet registered anywhere.
+    fn make_indicator(&self, name: &str, size: i32) -> Rc<StatusButton> {
         let title = translated_title(name);
         let button = glyph_button(default_glyph(name), &title, name, size);
         if let Some(child) = button.button.child() {
             child.set_visible(true);
         }
-        self.0.buttons.borrow_mut().insert(name.to_owned(), button.clone());
         let ident = name.to_owned();
         // A left click acts at once on these two: Keep Awake switches on or
         // off, and its controls are on the right click.
@@ -893,6 +908,8 @@ impl DockIndicators {
     pub fn weather(&self) -> gtk::Button { self.button("weather").expect("weather") }
     pub fn button(&self, name: &str) -> Option<gtk::Button> { self.status_button(name).map(|status| status.button.clone()) }
     pub fn status_button(&self, name: &str) -> Option<Rc<StatusButton>> { self.0.buttons.borrow().get(name).cloned() }
+    /// The More apps popup's own button for an applet.
+    pub fn popup_button(&self, name: &str) -> Option<gtk::Button> { self.0.popup_buttons.borrow().get(name).map(|status| status.button.clone()) }
     pub fn button_names(&self) -> Vec<String> { self.0.buttons.borrow().keys().cloned().collect() }
     pub fn record_menu(&self) -> Option<gtk::Popover> { self.0.record_menu.borrow().clone() }
     pub fn capture_preserved_menu(&self) -> Option<gtk::Popover> { self.0.capture_preserved_menu.borrow().clone() }
@@ -1013,25 +1030,26 @@ impl DockIndicators {
         let config = dock.config();
         let always = &config.always_visible_apps;
         let visibility = self.0.status_visibility.borrow().clone();
-        let available: Vec<&str> = INDICATORS.iter().copied().filter(|name| visibility.get(*name).copied().unwrap_or(false)).collect();
+        let available: Vec<&'static str> = INDICATORS.iter().copied().filter(|name| visibility.get(*name).copied().unwrap_or(false)).collect();
         let expanded = self.apps_expanded();
-        let (panel, popup): (Vec<&'static str>, Vec<&'static str>) =
-            INDICATORS.iter().copied().partition(|name| always.iter().any(|known| known == name));
-        let popup: Vec<&'static str> = popup.into_iter().filter(|name| available.contains(name)).collect();
-        let moved = self.place_applets(panel, popup.clone());
+        // The panel shows the always-visible applets, the popup all of them.
         for name in INDICATORS {
             if let Some(button) = self.button(name) {
-                button.set_visible(available.contains(&name));
+                button.set_visible(available.contains(&name) && always.iter().any(|known| known == name));
             }
         }
-        let tray_items = self.hidden_tray_items(&config);
-        self.0.popup_applets_title.set_visible(!popup.is_empty());
-        self.0.popup_applets.set_visible(!popup.is_empty());
-        self.0.popup_tray_title.set_visible(tray_items);
+        let moved = self.fill_popup_applets(available.clone());
+        let hidden_applets = available.iter().any(|name| !always.iter().any(|known| known == name));
+        let hidden_items = self.hidden_tray_items(&config);
+        let items = self.0.tray.is_some() && self.0.app.tray_backend().map(|backend| backend.items()).unwrap_or_default().iter()
+            .any(|item| item.ready() && (always_tray_item(&config, item) || regular_tray_item(&config, item)));
+        self.0.popup_applets_title.set_visible(!available.is_empty());
+        self.0.popup_applets.set_visible(!available.is_empty());
+        self.0.popup_tray_title.set_visible(items);
         if let Some(tray) = &self.0.tray {
-            tray.widget().set_visible(tray_items);
+            tray.widget().set_visible(items);
         }
-        self.0.apps_toggle.set_visible(!popup.is_empty() || tray_items);
+        self.0.apps_toggle.set_visible(hidden_applets || hidden_items);
         self.0.apps_toggle.update_state(&[gtk::accessible::State::Expanded(Some(expanded))]);
         // An open popup follows what it holds.
         if expanded && (moved || self.tray_popup_resized()) {
@@ -1039,34 +1057,27 @@ impl DockIndicators {
         }
     }
 
-    /// Put the applet buttons where they belong: the always-visible ones in
-    /// the panel before More apps, the other available ones in the popup, in
-    /// [`INDICATORS`] order. Returns whether anything moved.
-    fn place_applets(&self, panel: Vec<&'static str>, popup: Vec<&'static str>) -> bool {
+    /// Fill the popup's grid with its buttons for the available applets, in
+    /// [`INDICATORS`] order. Returns whether the grid changed.
+    fn fill_popup_applets(&self, available: Vec<&'static str>) -> bool {
         const COLUMNS: i32 = 6;
-        let places = Some((panel, popup));
-        if *self.0.applet_places.borrow() == places {
+        let places = Some(available);
+        if *self.0.popup_places.borrow() == places {
             return false;
         }
-        let inner = &self.0;
-        for name in INDICATORS {
-            let Some(button) = self.button(name) else { continue };
-            if button.parent().is_some() {
-                button.unparent();
+        let buttons = self.0.popup_buttons.borrow().clone();
+        for button in buttons.values() {
+            if button.button.parent().is_some() {
+                button.button.unparent();
             }
         }
-        let (panel, popup) = places.clone().unwrap_or_default();
-        for name in panel {
-            if let Some(button) = self.button(name) {
-                button.insert_before(&inner.apps, Some(&inner.apps_toggle));
+        for (index, name) in places.iter().flatten().enumerate() {
+            if let Some(button) = buttons.get(*name) {
+                button.button.set_visible(true);
+                self.0.popup_applets.attach(&button.button, index as i32 % COLUMNS, index as i32 / COLUMNS, 1, 1);
             }
         }
-        for (index, name) in popup.into_iter().enumerate() {
-            if let Some(button) = self.button(name) {
-                inner.popup_applets.attach(&button, index as i32 % COLUMNS, index as i32 / COLUMNS, 1, 1);
-            }
-        }
-        inner.applet_places.replace(places);
+        self.0.popup_places.replace(places);
         true
     }
 
@@ -1321,7 +1332,7 @@ impl DockIndicators {
         }
         // The session button beside the tray keeps the tray's icon size.
         let buttons: Vec<Rc<StatusButton>> = INDICATORS.iter().filter_map(|name| self.status_button(name))
-            .chain(inner.logout.borrow().clone()).collect();
+            .chain(inner.popup_buttons.borrow().values().cloned()).chain(inner.logout.borrow().clone()).collect();
         for button in buttons {
             button.tray_sized.set(layout.is_some());
             button.glyph_floor.set(status_icon_size(&config));
@@ -1383,7 +1394,9 @@ impl DockIndicators {
                 let action: Rc<dyn Fn()> = Rc::new(move || { app.panel_capture(preset); });
                 (tr!(title), action)
             }).collect();
-        let Some(anchor) = self.button("screen_record") else { return };
+        // On the button that shows: the popup's while it is open, else the panel's.
+        let Some(anchor) = self.popup_button("screen_record").filter(|button| button.is_mapped()).or_else(|| self.button("screen_record"))
+        else { return };
         dock.popup_menu(anchor.upcast_ref(), None, entries);
         let Some(menu) = dock.context_menu() else { return };
         self.0.record_menu.replace(Some(menu.clone()));
@@ -1522,8 +1535,8 @@ impl DockIndicators {
         self.sync_tray_size();
         let status = self.0.app.status();
         let (size, applet_size) = (self.icon_size(), self.applet_icon_size());
-        let buttons: Vec<(String, Rc<StatusButton>)> =
-            self.0.buttons.borrow().iter().map(|(name, button)| (name.clone(), button.clone())).collect();
+        let buttons: Vec<(String, Rc<StatusButton>)> = self.0.buttons.borrow().iter()
+            .chain(self.0.popup_buttons.borrow().iter()).map(|(name, button)| (name.clone(), button.clone())).collect();
         let empty = Map::new();
         for (name, button) in buttons {
             let state = status.get(&name).and_then(|value| value.as_object()).unwrap_or(&empty);

@@ -167,6 +167,28 @@ pub struct DockCss {
     pub menu: String,
 }
 
+/// The applets' state colours (css/dock.css, css/light.css) for the More apps
+/// popup, where the popup's own text colour rule would otherwise win.
+fn popup_status_css(scope: &str, is_dark: bool) -> String {
+    const STATES: [(&[&str], &str, &str); 5] = [
+        (&["recording"], "#f26b6b", "#f26b6b"),
+        (&["connected", "plugged", "balanced", "auto", "active"], "#69a7ff", "#195aaa"),
+        (&["power-saver", "full", "vpn"], "#8fd6ab", "#287747"),
+        (&["performance", "dimmed", "low", "limited"], "#e3b66b", "#885f10"),
+        (&["critical", "needs-attention"], "#e05d65", "#e05d65"),
+    ];
+    let mut css = String::new();
+    for (states, dark, light) in STATES {
+        let selectors: Vec<String> = states.iter().flat_map(|state| {
+            let button = format!(".{scope} .tessel-dock-popup button.tessel-dock-status.{state}");
+            [button.clone(), format!("{button} *")]
+        }).collect();
+        css.push_str(&format!("\n{} {{ color: {}; }}", selectors.join(", "), if is_dark { dark } else { light }));
+    }
+    css.push('\n');
+    css
+}
+
 pub fn dock_css(request: &DockCssRequest) -> Result<DockCss, String> {
     let mut panel = background_css(request.is_dark, &BackgroundRequest {
         transparency: request.transparency, wallpaper: request.wallpaper, rounded_corners: request.rounded_corners,
@@ -180,9 +202,10 @@ pub fn dock_css(request: &DockCssRequest) -> Result<DockCss, String> {
     }
     // Application menus inherit the surface that opened them; other app popups
     // keep the independently configured application appearance.
-    let popup = popup_css_with_accent(&request.scope, request.is_dark, request.wallpaper, request.apps_transparency,
-                                      request.apps_frosted, request.apps_rounded_corners, request.apps_frost_strength, None,
-                                      request.accent)?;
+    let mut popup = popup_css_with_accent(&request.scope, request.is_dark, request.wallpaper, request.apps_transparency,
+                                          request.apps_frosted, request.apps_rounded_corners, request.apps_frost_strength, None,
+                                          request.accent)?;
+    popup.push_str(&popup_status_css(&request.scope, request.is_dark));
     let menu = popup_css_with_accent(&format!("{}-applications", request.scope), request.is_dark, request.wallpaper,
                                      request.transparency, request.frosted, request.requested_rounding, request.frost_strength,
                                      request.background_color.as_deref(), request.accent)?;
@@ -226,6 +249,23 @@ mod tests {
         assert!(css.menu.contains(".tessel-dock-clone-1-applications .tessel-dock-popup, "));
         assert!(!css.menu.contains("border-radius: 0;"));
         assert!(!css.panel.contains("tessel-dock-island"));
+    }
+
+    #[test]
+    fn popup_applets_keep_their_state_colours() {
+        let request = |is_dark| DockCssRequest {
+            scope: "tessel-dock-clone-1".into(), is_dark, wallpaper: None, transparency: 0, frosted: false, rounded_corners: false,
+            requested_rounding: false, frost_strength: 50, background_color: None, border_sides: Vec::new(), border_color: None,
+            accent: None, shine: true, shadow: true, apps_transparency: 0, apps_frosted: false, apps_frost_strength: 50,
+            apps_rounded_corners: true, islands: false };
+        let dark = dock_css(&request(true)).unwrap().popup;
+        assert!(dark.contains(".tessel-dock-clone-1 .tessel-dock-popup button.tessel-dock-status.connected *"));
+        assert!(dark.contains("button.tessel-dock-status.active * { color: #69a7ff; }"), "{dark}");
+        // The same colours as the panel's own rules, light and dark.
+        for (css, sheet) in [(&dark, CSS), (&dock_css(&request(false)).unwrap().popup, LIGHT_CSS)] {
+            let colour = css.split("button.tessel-dock-status.vpn * { color: ").nth(1).unwrap().split(';').next().unwrap();
+            assert!(sheet.contains(&format!(".tessel-dock-status.vpn {{ color: {colour}; }}")), "{colour}");
+        }
     }
 
     #[test]
