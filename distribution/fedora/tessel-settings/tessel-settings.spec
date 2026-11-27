@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 5fc15f74357c093e4da1c711452dc1fb936c3c2b}
+%{!?commit:%global commit efd76ed870f73c6cee68c4490da0358926e1c997}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        32%{?dist}
+Release:        33%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -115,6 +115,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Thu Nov 26 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-33
+- The Tessel desktop layout is one solid bar attached to the top edge, no longer floating islands
+
 * Sat Nov 21 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-32
 - The Keep Awake section uses the coffee cup icon
 
