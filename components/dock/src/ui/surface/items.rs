@@ -4,9 +4,10 @@
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
+use gtk4_layer_shell::Edge;
 use std::rc::Rc;
 
-use super::{DockSurface, Item, ItemButton};
+use super::{DockSurface, Item, ItemButton, SIDES};
 use crate::core::model::{utility_id, utility_partition, UtilityOptions, WindowRecord, UTILITY_IDS};
 use crate::ui::host::{accessible_description, accessible_name, click, pack, remove};
 use crate::ui::magnifier::Magnifier;
@@ -383,8 +384,21 @@ impl DockSurface {
         let Some(surface) = self.window.surface() else { return };
         let Some(bounds) = self.panel.compute_bounds(&self.window) else { return };
         let (offset_x, offset_y) = self.window.surface_transform();
-        let rectangle = ((bounds.x() as f64 + offset_x) as i32, (bounds.y() as f64 + offset_y) as i32,
-                         bounds.width().ceil() as i32, bounds.height().ceil() as i32);
+        let mut rectangle = ((bounds.x() as f64 + offset_x) as i32, (bounds.y() as f64 + offset_y) as i32,
+                             bounds.width().ceil() as i32, bounds.height().ceil() as i32);
+        // The gap towards the screen edge stays the dock's (edge_strip_target).
+        for side in SIDES {
+            if !self.reaches_edge(side) {
+                continue;
+            }
+            let reach = self.shadow_inset(side);
+            match side {
+                Edge::Left => { rectangle.0 -= reach; rectangle.2 += reach; }
+                Edge::Top => { rectangle.1 -= reach; rectangle.3 += reach; }
+                Edge::Right => rectangle.2 += reach,
+                _ => rectangle.3 += reach,
+            }
+        }
         if Some(rectangle) != self.input_bounds.get() {
             self.input_bounds.set(Some(rectangle));
             let region = gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(
@@ -595,6 +609,97 @@ impl DockSurface {
         entries.extend(self.common_menu_entries());
         self.popup_menu(button, entries);
         true
+    }
+
+    /// The item a pointer at (`x`, `y`) on the window belongs to when it is in
+    /// the strip between the floating dock and the screen edge (or beyond a
+    /// bar's ends, in the corner): the nearest widget accepted by `wanted`,
+    /// straight across the gap. `None` on the panel itself and where nothing
+    /// is beside the pointer.
+    fn edge_strip_target(&self, x: f64, y: f64, wanted: impl Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
+        let bounds = self.panel.compute_bounds(&self.window)?;
+        let (left, top) = (bounds.x() as f64, bounds.y() as f64);
+        let (right, bottom) = (left + bounds.width() as f64, top + bounds.height() as f64);
+        if bounds.width() < 2.0 || bounds.height() < 2.0 || (x >= left && x < right && y >= top && y < bottom) {
+            return None;
+        }
+        // Only the sides where the window covers the gap; elsewhere a point
+        // beside the panel is shadow room or magnification headroom.
+        let beyond = |side: Edge| match side {
+            Edge::Left => x < left,
+            Edge::Right => x >= right,
+            Edge::Top => y < top,
+            _ => y >= bottom,
+        };
+        if SIDES.into_iter().any(|side| beyond(side) && !self.reaches_edge(side)) {
+            return None;
+        }
+        let actionable = |px: f64, py: f64| -> Option<gtk::Widget> {
+            let mut widget = self.window.pick(px, py, gtk::PickFlags::DEFAULT)?;
+            loop {
+                if widget == self.panel || widget == *self.window.upcast_ref::<gtk::Widget>() {
+                    return None;
+                }
+                if wanted(&widget) {
+                    return Some(widget);
+                }
+                widget = widget.parent()?;
+            }
+        };
+        // Straight across the gap, at a few depths: items do not all fill the
+        // panel's thickness. In a corner, also along the panel from its end,
+        // past the padding before the first item.
+        let (px, py) = (x.clamp(left + 1.0, right - 1.0), y.clamp(top + 1.0, bottom - 1.0));
+        let (along_x, along_y) = (x < left || x >= right, y < top || y >= bottom);
+        let depths = [0.5, 0.3, 0.7];
+        let steps: &[f64] = if (self.horizontal && along_x) || (!self.horizontal && along_y) {
+            &[0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0]
+        } else {
+            &[0.0]
+        };
+        for step in steps {
+            for depth in depths {
+                let point = if self.horizontal {
+                    (if x < left { px + step } else if x >= right { px - step } else { px }, top + (bottom - top) * depth)
+                } else {
+                    (left + (right - left) * depth, if y < top { py + step } else if y >= bottom { py - step } else { py })
+                };
+                if let Some(found) = actionable(point.0, point.1) {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+
+    /// A click in the edge strip goes to the item beside it.
+    pub(super) fn edge_strip_click(&self, button: u32, x: f64, y: f64) -> bool {
+        self.edge_strip_target(x, y, |widget| crate::ui::host::takes_click(widget, button))
+            .is_some_and(|target| crate::ui::host::forward_click(&target, button))
+    }
+
+    /// A scroll in the edge strip goes to what scrolls beside it (workspaces, volume).
+    pub(super) fn edge_strip_scroll(&self, dx: f64, dy: f64) -> bool {
+        let Some((x, y)) = self.strip_pointer.get() else { return false };
+        self.edge_strip_target(x, y, crate::ui::host::takes_scroll)
+            .is_some_and(|target| crate::ui::host::forward_scroll(&target, dx, dy))
+    }
+
+    /// Highlight the item a click in the edge strip would go to.
+    pub(super) fn edge_strip_hover(&self, pointer: Option<(f64, f64)>) {
+        self.strip_pointer.set(pointer);
+        let target = pointer.and_then(|(x, y)| self.edge_strip_target(x, y, |widget| crate::ui::host::takes_click(widget, 1)));
+        let mut shown = self.strip_hover.borrow_mut();
+        if *shown == target {
+            return;
+        }
+        if let Some(old) = shown.take() {
+            old.unset_state_flags(gtk::StateFlags::PRELIGHT);
+        }
+        if let Some(new) = &target {
+            new.set_state_flags(gtk::StateFlags::PRELIGHT, false);
+        }
+        *shown = target;
     }
 
     pub(super) fn background_menu(&self, button: u32, _x: f64, _y: f64) -> bool {

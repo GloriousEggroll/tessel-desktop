@@ -125,6 +125,10 @@ pub struct DockSurface {
     pub horizontal: bool,
     pub orientation: gtk::Orientation,
     pub edge: Edge,
+    /// The pointer's last place on the window, for scrolls in the edge strip.
+    strip_pointer: Cell<Option<(f64, f64)>>,
+    /// The item highlighted because the pointer is in the edge strip beside it.
+    strip_hover: RefCell<Option<gtk::Widget>>,
     requested_float_mode: Cell<bool>,
     float_mode: Cell<bool>,
     has_maximized: Cell<bool>,
@@ -282,6 +286,7 @@ impl DockSurface {
                 popup_class, sensor: sensor.clone(), sensor_catcher: catcher.clone(), window: window.clone(), reservation,
                 panel: panel.clone(), core: RefCell::new(core), magnify, headroom, shadow_room,
                 panel_margins: Cell::new([0; 4]), input_bounds: Cell::new(None),
+                strip_pointer: Cell::new(None), strip_hover: RefCell::new(None),
                 blur: tessel_gtk::blur::attach(&window, Some("tessel-dock-panel"), true, false), last_geometry: Cell::new(None),
                 timer: RefCell::new(None), awake_until: Cell::new(0.0), geometry_signals: RefCell::default(),
                 widgets: OnceCell::new(), drop_target: RefCell::new(None),
@@ -332,14 +337,33 @@ impl DockSurface {
         super::host::motion(&self.window,
             move || if let Some(dock) = weak.upgrade() { dock.enter("dock") },
             move || if let Some(dock) = weak2.upgrade() { dock.leave("dock") });
+        // The strip between a floating dock and the screen edge belongs to the
+        // item beside it: throwing the pointer at the edge or into the corner
+        // and clicking must not miss.
         let weak = self.this.clone();
         super::host::click(&self.window, 3, false, false, move |_widget, event| {
-            weak.upgrade().is_some_and(|dock| dock.background_menu(event.button, event.x, event.y))
+            weak.upgrade().is_some_and(|dock| {
+                dock.edge_strip_click(event.button, event.x, event.y) || dock.background_menu(event.button, event.x, event.y)
+            })
+        });
+        let weak = self.this.clone();
+        super::host::click(&self.window, 2, false, false, move |_widget, event| {
+            weak.upgrade().is_some_and(|dock| dock.edge_strip_click(event.button, event.x, event.y))
         });
         let weak = self.this.clone();
         super::host::click(&self.window, 1, true, false, move |widget, event| {
-            weak.upgrade().is_some_and(|dock| dock.background_activate(widget, event.button, event.x, event.y))
+            weak.upgrade().is_some_and(|dock| {
+                dock.edge_strip_click(event.button, event.x, event.y) || dock.background_activate(widget, event.button, event.x, event.y)
+            })
         });
+        let pointer = gtk::EventControllerMotion::new();
+        let weak = self.this.clone();
+        pointer.connect_motion(move |_, x, y| if let Some(dock) = weak.upgrade() { dock.edge_strip_hover(Some((x, y))) });
+        let weak = self.this.clone();
+        pointer.connect_leave(move |_| if let Some(dock) = weak.upgrade() { dock.edge_strip_hover(None) });
+        self.window.add_controller(pointer);
+        let weak = self.this.clone();
+        super::host::scroll(&self.window, move |_widget, dx, dy| weak.upgrade().is_some_and(|dock| dock.edge_strip_scroll(dx, dy)));
         let weak = self.this.clone();
         let handler = self.window.connect_realize(move |window| {
             if let Some(dock) = weak.upgrade() {
@@ -382,11 +406,23 @@ impl DockSurface {
 
     fn panel_margin(&self, side: Edge) -> i32 { self.panel_margins.get()[side_index(side)] }
 
-    /// The transparent room kept on `side` of the panel for its shadow: all of
-    /// it where the window is free (less the headroom already there), and no
-    /// more than the gap where the window is anchored to a screen edge.
+    /// Whether the window itself covers the gap on `side`, so the pointer at
+    /// the screen edge still lands on the dock (see `edge_strip_target`): the
+    /// dock's own edge, and the ends of a bar. A paired app dock's other
+    /// margins place it beside its bar and are not gaps.
+    fn reaches_edge(&self, side: Edge) -> bool {
+        self.window.is_anchor(side) && (side == self.edge || (self.bar_mode && !self.is_app_dock))
+    }
+
+    /// The transparent room the window keeps on `side` of the panel. Where the
+    /// window reaches the screen edge it is the whole gap. Otherwise it is the
+    /// room for the shadow: all of it where the window is free (less the
+    /// headroom already there), and no more than the gap where the window is
+    /// anchored.
     fn shadow_inset(&self, side: Edge) -> i32 {
-        if self.shadow_room == 0 {
+        if self.reaches_edge(side) {
+            self.panel_margin(side).max(0)
+        } else if self.shadow_room == 0 {
             0
         } else if self.window.is_anchor(side) {
             self.shadow_room.min(self.panel_margin(side).max(0))
@@ -406,9 +442,6 @@ impl DockSurface {
         // Margins on free sides are ignored; keep them as given.
         let inset = if self.window.is_anchor(side) { self.shadow_inset(side) } else { 0 };
         self.window.set_margin(side, margin - inset);
-        if self.shadow_room == 0 {
-            return;
-        }
         if let Some(content) = self.window.child() {
             content.set_margin_top(self.shadow_inset(Edge::Top));
             content.set_margin_bottom(self.shadow_inset(Edge::Bottom));

@@ -41,6 +41,7 @@
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{KeyboardMode, Layer, LayerShell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::core::config::DockConfig;
@@ -183,6 +184,70 @@ pub struct ClickEvent {
     pub y: f64,
 }
 
+type ClickHandler = Rc<dyn Fn(&gtk::Widget, ClickEvent) -> bool>;
+type ScrollHandler = Rc<dyn Fn(&gtk::Widget, f64, f64) -> bool>;
+/// What [`click`] and [`scroll`] attached to a widget, kept on it so a press
+/// or scroll that lands beside the widget (the strip between a floating dock
+/// and the screen edge) can be passed on to it: see [`forward_click`].
+#[derive(Default)]
+struct Handlers {
+    clicks: RefCell<Vec<(u32, ClickHandler)>>,
+    scrolls: RefCell<Vec<ScrollHandler>>,
+}
+const HANDLERS: &str = "tessel-dock-pointer-handlers";
+
+fn handlers(widget: &gtk::Widget, create: bool) -> Option<&Handlers> {
+    // SAFETY: the key is only ever set here, to a `Handlers`, and the value
+    // lives as long as the widget.
+    unsafe {
+        if widget.data::<Handlers>(HANDLERS).is_none() {
+            if !create {
+                return None;
+            }
+            widget.set_data(HANDLERS, Handlers::default());
+        }
+        widget.data::<Handlers>(HANDLERS).map(|pointer| pointer.as_ref())
+    }
+}
+
+/// Whether a press of `button` on `widget` does something: a button, or a
+/// widget with a [`click`] callback for it.
+pub fn takes_click(widget: &gtk::Widget, button: u32) -> bool {
+    (button == 1 && widget.is::<gtk::Button>() && widget.is_sensitive())
+        || handlers(widget, false).is_some_and(|h| h.clicks.borrow().iter().any(|(wanted, _)| *wanted == 0 || *wanted == button))
+}
+
+/// Act as if `button` was clicked in the middle of `widget`: its [`click`]
+/// callbacks for that button, or `clicked` for the primary button of a
+/// `gtk::Button`. Returns whether anything took it.
+pub fn forward_click(widget: &gtk::Widget, button: u32) -> bool {
+    let callbacks: Vec<ClickHandler> = handlers(widget, false).map(|h| {
+        h.clicks.borrow().iter().filter(|(wanted, _)| *wanted == 0 || *wanted == button).map(|(_, callback)| callback.clone()).collect()
+    }).unwrap_or_default();
+    let event = ClickEvent { button, x: widget.width() as f64 / 2.0, y: widget.height() as f64 / 2.0 };
+    if callbacks.iter().any(|callback| callback(widget, event)) {
+        return true;
+    }
+    match widget.downcast_ref::<gtk::Button>() {
+        Some(pressed) if button == 1 && pressed.is_sensitive() => {
+            pressed.emit_clicked();
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Pass a scroll on to `widget`'s [`scroll`] callbacks; whether one took it.
+pub fn forward_scroll(widget: &gtk::Widget, dx: f64, dy: f64) -> bool {
+    let callbacks: Vec<ScrollHandler> = handlers(widget, false).map(|h| h.scrolls.borrow().clone()).unwrap_or_default();
+    callbacks.iter().any(|callback| callback(widget, dx, dy))
+}
+
+/// Whether `widget` has a [`scroll`] callback.
+pub fn takes_scroll(widget: &gtk::Widget) -> bool {
+    handlers(widget, false).is_some_and(|h| !h.scrolls.borrow().is_empty())
+}
+
 /// `click(widget, callback, button=, release=, capture=)`: a GestureClick
 /// whose callback returning true claims the sequence.
 pub fn click(widget: &impl IsA<gtk::Widget>, button: u32, release: bool, capture: bool,
@@ -190,6 +255,10 @@ pub fn click(widget: &impl IsA<gtk::Widget>, button: u32, release: bool, capture
     let gesture = gtk::GestureClick::new();
     gesture.set_button(button);
     gesture.set_propagation_phase(if capture { gtk::PropagationPhase::Capture } else { gtk::PropagationPhase::Bubble });
+    let callback: ClickHandler = Rc::new(callback);
+    if let Some(known) = handlers(widget.as_ref(), true) {
+        known.clicks.borrow_mut().push((button, callback.clone()));
+    }
     let received = move |controller: &gtk::GestureClick, _count: i32, x: f64, y: f64| {
         let event = ClickEvent { button: controller.current_button(), x, y };
         if let Some(widget) = controller.widget() {
@@ -217,6 +286,10 @@ pub fn motion(widget: &impl IsA<gtk::Widget>, enter: impl Fn() + 'static, leave:
 pub fn scroll(widget: &impl IsA<gtk::Widget>, callback: impl Fn(&gtk::Widget, f64, f64) -> bool + 'static)
               -> gtk::EventControllerScroll {
     let controller = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+    let callback: ScrollHandler = Rc::new(callback);
+    if let Some(known) = handlers(widget.as_ref(), true) {
+        known.scrolls.borrow_mut().push(callback.clone());
+    }
     controller.connect_scroll(move |controller, dx, dy| match controller.widget() {
         Some(widget) if callback(&widget, dx, dy) => glib::Propagation::Stop,
         _ => glib::Propagation::Proceed,

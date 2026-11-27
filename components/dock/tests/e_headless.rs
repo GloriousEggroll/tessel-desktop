@@ -619,6 +619,45 @@ fn hot_corner_is_blocked_by_fullscreen() -> Result<(), String> {
     Ok(())
 }
 
+/// A floating bar leaves a gap to the screen edge. The pointer thrown at the
+/// edge, or into the corner, still clicks the item beside it; over the desktop
+/// between the islands it clicks nothing.
+fn floating_bar_takes_clicks_at_the_screen_edge() -> Result<(), String> {
+    for (edge, edge_y, below) in [("top", 0, "0,80 640x560"), ("bottom", 719, "0,80 640x560")] {
+        let dock = Dock::start(&format!("edge-strip-{edge}"), serde_json::json!({
+            "mode": "bar", "edge": edge, "bar_float_mode": true, "bar_rounded_corners": true, "gap": 10, "bar_islands": true,
+            "compact_bar": true, "icon_size": 28, "match_wallpaper": false, "transparency_enabled": false, "frosted": false,
+            "group_layouts": {"bar": {"start": ["app_menu", "workspaces"], "center": ["clock"],
+                "end": ["session", "pinned", "running", "files", "media", "service_apps", "weather", "activities", "focused_title"]}},
+            "group_visibility": {"pinned": false, "running": false, "files": false, "media": false,
+                "service_apps": false, "weather": false}}))?;
+        // Over the gap between the start and center islands: nothing to click.
+        pointer(330, edge_y);
+        settle(0.4);
+        ensure!(!region_changed(below, || click("left")), "{edge}: a click between the islands did something");
+        // What the open menu looks like (the compositor's own desktop menu must not pass for it).
+        ensure!(region_changed(below, || { dock.cli(&["--menu"]); }), "{edge}: --menu did not open the menu");
+        settle(0.6);
+        let menu = frame(below);
+        ensure!(region_changed(below, || { dock.cli(&["--menu"]); }), "{edge}: --menu did not close the menu");
+        settle(0.6);
+        // The corner pixel, and the edge right above (below) the launcher.
+        for x in [0, 22] {
+            pointer(x, edge_y);
+            settle(0.4);
+            ensure!(region_changed(below, || click("left")), "{edge}: a click at {x},{edge_y} did not open the menu");
+            settle(0.6);
+            let open = frame(below);
+            ensure!(open == menu, "{edge}: a click at {x},{edge_y} opened something other than the menu");
+            ensure!(region_changed(below, || click("left")), "{edge}: a second click at {x},{edge_y} did not close the menu");
+            settle(0.6);
+            ensure!(frame(below) != open, "{edge}: the menu is still open");
+        }
+        dock.stop()?;
+    }
+    Ok(())
+}
+
 fn region_changed(region: &str, action: impl FnOnce()) -> bool {
     let before = frame(region);
     action();
@@ -1204,6 +1243,7 @@ fn main() {
         ("bar_islands_show_the_desktop_between_them_and_join_under_a_maximized_window",
          bar_islands_show_the_desktop_between_them_and_join_under_a_maximized_window),
         ("a_bar_avoiding_the_camera_notch_keeps_its_middle_clear", a_bar_avoiding_the_camera_notch_keeps_its_middle_clear),
+        ("floating_bar_takes_clicks_at_the_screen_edge", floating_bar_takes_clicks_at_the_screen_edge),
         ("workareas_changed_is_emitted_only_on_change", workareas_changed_is_emitted_only_on_change),
         ("hot_corner_dwell_latch_and_reentry", hot_corner_dwell_latch_and_reentry),
         ("menu_targets_pointer_output_and_toggles", menu_targets_pointer_output_and_toggles),
