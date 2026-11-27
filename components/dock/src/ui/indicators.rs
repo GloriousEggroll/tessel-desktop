@@ -27,7 +27,7 @@
 //! panel leaves something out: a left click opens a popup
 //! beside the panel (`tray_popup`, a `tessel-dock-tray-popup` layer surface
 //! placed by `DockView::place_popup`) with every available applet in a grid
-//! under "Applets" (`popup_applets`, its own buttons: `popup_button(name)`)
+//! under "System Applets" (`popup_applets`, its own buttons: `popup_button(name)`)
 //! and every shown tray item in a row under "Applications" (`tray`), the ones
 //! the panel shows included. They act as they do in the panel. Passive items
 //! are never shown unless always shown. Nothing
@@ -548,6 +548,9 @@ pub fn set_status_visual(status: &StatusButton, text: &str, classes: &BTreeSet<S
 
 // ------------------------------------------------------------ DockIndicators
 
+/// Applets or tray applications per row of the More apps popup.
+pub const POPUP_COLUMNS: i32 = 6;
+
 /// The system tray's applied size: its CSS classes and icon pixels.
 #[derive(Clone, PartialEq)]
 struct TraySizing {
@@ -744,7 +747,7 @@ impl DockIndicators {
         inner.popup_applets.set_row_spacing(2);
         inner.popup_applets.set_column_spacing(2);
         inner.popup_applets.set_halign(gtk::Align::Start);
-        for (title, text) in [(&inner.popup_applets_title, tr!("Applets")), (&inner.popup_tray_title, tr!("Applications"))] {
+        for (title, text) in [(&inner.popup_applets_title, tr!("System Applets")), (&inner.popup_tray_title, tr!("Applications"))] {
             title.set_text(&text);
             title.set_xalign(0.0);
             title.add_css_class("tessel-dock-tray-popup-title");
@@ -753,9 +756,9 @@ impl DockIndicators {
         inner.popup_content.append(&inner.popup_applets);
         inner.popup_content.append(&inner.popup_tray_title);
         if let Some(tray) = &inner.tray {
-            // A row in the popup, whichever way the panel runs.
+            // Rows as wide as the applets' grid, whichever way the panel runs.
+            tray.set_wrap(POPUP_COLUMNS as usize);
             let items = tray.widget();
-            items.set_orientation(gtk::Orientation::Horizontal);
             items.set_halign(gtk::Align::Start);
             items.add_css_class("tessel-dock-tray-popup-items");
             inner.popup_content.append(&items);
@@ -1060,7 +1063,7 @@ impl DockIndicators {
     /// Fill the popup's grid with its buttons for the available applets, in
     /// [`INDICATORS`] order. Returns whether the grid changed.
     fn fill_popup_applets(&self, available: Vec<&'static str>) -> bool {
-        const COLUMNS: i32 = 6;
+        const COLUMNS: i32 = POPUP_COLUMNS;
         let places = Some(available);
         if *self.0.popup_places.borrow() == places {
             return false;
@@ -1325,6 +1328,7 @@ impl DockIndicators {
         }
         for tray in [&inner.tray, &inner.always_tray].into_iter().flatten() {
             tray.widget().set_spacing(spacing);
+            tray.rewrap();
         }
         if let Some(image) = inner.apps_toggle.child().and_downcast::<gtk::Image>() {
             tessel_gtk::utils::set_theme_icon(&image, "view-more-symbolic", sizing.toggle.unwrap_or(16));

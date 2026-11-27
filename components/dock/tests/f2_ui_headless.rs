@@ -1079,8 +1079,28 @@ fn more_apps_popup_on_every_edge() -> TestResult {
                     && content[3] == tray.widget().upcast::<gtk::Widget>(), "{mode} {edge}: popup content");
             let titles: Vec<String> = [&content[0], &content[2]].iter()
                 .map(|w| w.downcast_ref::<gtk::Label>().map(|l| l.text().to_string()).unwrap_or_default()).collect();
-            ensure!(titles == ["Applets", "Applications"], "{titles:?}");
-            ensure!(tray.widget().orientation() == gtk::Orientation::Horizontal, "{mode} {edge}: a row in the popup");
+            ensure!(titles == ["System Applets", "Applications"], "{titles:?}");
+            // Rows of six in the popup, like the applets, whichever way the panel runs.
+            let rows = children(&tray.widget());
+            ensure!(tray.widget().orientation() == gtk::Orientation::Vertical && rows.len() == 1 && children(&rows[0]).len() == 3,
+                    "{mode} {edge}: one row of three");
+            let extra: Vec<_> = (0..5).map(|n| tray_item(&format!("org.tessel.WrapFixture{n}"), &[("IconName", "mail-unread".to_variant()),
+                ("Title", format!("Wrap {n}").to_variant()), ("Status", "Active".to_variant())])).collect();
+            for item in &extra {
+                app.fake_tray.add(item.clone());
+            }
+            app.fake_tray.changed();
+            settle(0.1);
+            let rows = children(&tray.widget());
+            let sizes: Vec<usize> = rows.iter().map(|row| children(row).len()).collect();
+            ensure!(sizes == [6, 2], "{mode} {edge}: rows {sizes:?}");
+            ensure!(rows.iter().all(|row| row.downcast_ref::<gtk::Box>().is_some_and(|b| b.orientation() == gtk::Orientation::Horizontal)));
+            for item in &extra {
+                app.fake_tray.remove(&item.key());
+            }
+            app.fake_tray.changed();
+            settle(0.1);
+            ensure!(children(&tray.widget()).iter().map(|row| children(row).len()).collect::<Vec<_>>() == [3], "{mode} {edge}: back to one row");
             ensure!(panel.apps().last_child() == Some(panel.apps_toggle().upcast()));
             assert_tray_closed(&dock, &[]).map_err(|e| format!("{mode} {edge}: {e}"))?;
             // Collapsed: always-shown items, always-visible applets, More apps.

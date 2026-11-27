@@ -2282,5 +2282,5 @@
   "printer notification notify finished done printed": "เครื่องพิมพ์ การแจ้งเตือน แจ้งเตือน เสร็จ เสร็จสิ้น พิมพ์แล้ว",
   "Show a notification when a printer is out of paper, jammed or offline.": "แสดงการแจ้งเตือนเมื่อเครื่องพิมพ์กระดาษหมด กระดาษติด หรือออฟไลน์",
   "printer notification notify problem error paper jam toner ink offline attention": "เครื่องพิมพ์ การแจ้งเตือน แจ้งเตือน ปัญหา ข้อผิดพลาด กระดาษ กระดาษติด ผงหมึก หมึก ออฟไลน์ การดูแล",
-  "Applets": "แอปเพล็ต"
+  "System Applets": "แอปเพล็ตระบบ"
 }

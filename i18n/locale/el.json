@@ -2282,5 +2282,5 @@
   "printer notification notify finished done printed": "εκτυπωτής ειδοποίηση ολοκληρώθηκε τέλος εκτυπώθηκε",
   "Show a notification when a printer is out of paper, jammed or offline.": "Εμφάνιση ειδοποίησης όταν ένας εκτυπωτής μείνει από χαρτί, έχει εμπλοκή ή είναι εκτός σύνδεσης.",
   "printer notification notify problem error paper jam toner ink offline attention": "εκτυπωτής ειδοποίηση πρόβλημα σφάλμα χαρτί εμπλοκή γραφίτης toner μελάνι εκτός σύνδεσης προσοχή",
-  "Applets": "Μικροεφαρμογές"
+  "System Applets": "Μικροεφαρμογές συστήματος"
 }

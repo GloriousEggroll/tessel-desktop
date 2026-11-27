@@ -2282,5 +2282,5 @@
   "printer notification notify finished done printed": "skrivare avisering avisera klar färdig utskriven",
   "Show a notification when a printer is out of paper, jammed or offline.": "Visa en avisering när en skrivare har slut på papper, har pappersstopp eller är frånkopplad.",
   "printer notification notify problem error paper jam toner ink offline attention": "skrivare avisering avisera problem fel papper pappersstopp toner bläck frånkopplad åtgärd",
-  "Applets": "Miniprogram"
+  "System Applets": "Systemminiprogram"
 }

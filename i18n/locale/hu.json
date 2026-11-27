@@ -2282,5 +2282,5 @@
   "printer notification notify finished done printed": "nyomtató értesítés értesít befejezve kész kinyomtatva",
   "Show a notification when a printer is out of paper, jammed or offline.": "Értesítés megjelenítése, ha egy nyomtatóból kifogyott a papír, elakadt vagy nem elérhető.",
   "printer notification notify problem error paper jam toner ink offline attention": "nyomtató értesítés értesít probléma hiba papír elakadás toner tinta offline beavatkozás",
-  "Applets": "Kisalkalmazások"
+  "System Applets": "Rendszer-kisalkalmazások"
 }

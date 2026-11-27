@@ -2282,5 +2282,5 @@
   "printer notification notify finished done printed": "yazıcı bildirim bildir bitti tamamlandı yazdırıldı",
   "Show a notification when a printer is out of paper, jammed or offline.": "Bir yazıcının kağıdı bittiğinde, kağıt sıkıştığında veya yazıcı çevrimdışı olduğunda bir bildirim göster.",
   "printer notification notify problem error paper jam toner ink offline attention": "yazıcı bildirim bildir sorun hata kağıt sıkışma toner mürekkep çevrimdışı müdahale",
-  "Applets": "Uygulamacıklar"
+  "System Applets": "Sistem uygulamacıkları"
 }

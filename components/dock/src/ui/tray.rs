@@ -210,6 +210,10 @@ struct TrayInner {
     subscription: Cell<Option<u64>>,
     pixbuf_calls: Cell<u64>,
     menu_factory: RefCell<Option<MenuFactory>>,
+    /// Buttons per row when the view wraps (`set_wrap`); 0 = one line.
+    wrap: Cell<usize>,
+    /// The item keys and spacing the rows were last built for.
+    wrapped: RefCell<Option<(Vec<String>, i32)>>,
 }
 
 /// One view per output; item ownership and all subscriptions are shared.
@@ -229,7 +233,7 @@ impl StatusTray {
             buttons: RefCell::default(), menus: RefCell::default(), menu: RefCell::new(None), menu_key: RefCell::new(None),
             closed: Cell::new(false), theme, theme_serial: Cell::new(0), resized: Cell::new(false), custom_themes: RefCell::default(),
             theme_handler: RefCell::new(None), subscription: Cell::new(None), pixbuf_calls: Cell::new(0),
-            menu_factory: RefCell::new(None),
+            menu_factory: RefCell::new(None), wrap: Cell::new(0), wrapped: RefCell::new(None),
         }));
         let weak = tray.weak();
         let handler = tray.0.theme.connect_changed(move |_| {
@@ -249,6 +253,45 @@ impl StatusTray {
 
     fn weak(&self) -> Weak<TrayInner> { Rc::downgrade(&self.0) }
     fn upgrade(weak: &Weak<TrayInner>) -> Option<Self> { weak.upgrade().map(Self) }
+
+    /// Lay the items out in rows of `columns` (the More apps popup) instead
+    /// of one line along the panel. `widget()` then holds one box per row.
+    pub fn set_wrap(&self, columns: usize) {
+        self.0.wrap.set(columns);
+        self.0.root.set_orientation(gtk::Orientation::Vertical);
+        self.0.root.set_homogeneous(false);
+        self.rewrap();
+    }
+
+    /// Rebuild the rows when the items or the spacing changed.
+    pub fn rewrap(&self) {
+        let columns = self.0.wrap.get();
+        if columns == 0 {
+            return;
+        }
+        let spacing = self.0.root.spacing();
+        let signature = Some((self.keys(), spacing));
+        if *self.0.wrapped.borrow() == signature {
+            return;
+        }
+        let buttons: Vec<gtk::Button> = self.0.buttons.borrow().iter().map(|(_, entry)| entry.button.clone()).collect();
+        for button in &buttons {
+            remove(button);
+        }
+        while let Some(row) = self.0.root.first_child() {
+            self.0.root.remove(&row);
+        }
+        for chunk in buttons.chunks(columns) {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, spacing);
+            row.set_homogeneous(true);
+            row.set_halign(gtk::Align::Start);
+            for button in chunk {
+                row.append(button);
+            }
+            self.0.root.append(&row);
+        }
+        self.0.wrapped.replace(signature);
+    }
 
     pub fn widget(&self) -> gtk::Box { self.0.root.clone() }
     pub fn is_closed(&self) -> bool { self.0.closed.get() }
@@ -475,6 +518,7 @@ impl StatusTray {
             self.update_icon(&entry, &item);
             entry.button.set_visible(true);
         }
+        self.rewrap();
     }
 
     fn create_button(&self, key: &str) -> Rc<TrayButton> {

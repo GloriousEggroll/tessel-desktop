@@ -2614,5 +2614,5 @@
   "printer notification notify finished done printed": "impresora notificación avisar terminado listo impreso",
   "Show a notification when a printer is out of paper, jammed or offline.": "Mostrar una notificación cuando una impresora se quede sin papel, tenga un atasco o esté sin conexión.",
   "printer notification notify problem error paper jam toner ink offline attention": "impresora notificación avisar problema error papel atasco tóner toner tinta sin conexión atención",
-  "Applets": "Miniaplicaciones"
+  "System Applets": "Miniaplicaciones del sistema"
 }

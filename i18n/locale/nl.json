@@ -2282,5 +2282,5 @@
   "printer notification notify finished done printed": "printer melding melden klaar voltooid afgedrukt",
   "Show a notification when a printer is out of paper, jammed or offline.": "Toon een melding wanneer een printer zonder papier zit, vastloopt of offline is.",
   "printer notification notify problem error paper jam toner ink offline attention": "printer melding melden probleem fout papier papierstoring toner inkt offline aandacht",
-  "Applets": "Applets"
+  "System Applets": "Systeemapplets"
 }
