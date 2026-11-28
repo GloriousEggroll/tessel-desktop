@@ -158,7 +158,8 @@ Python side (window_backend.py, workspace_backend.py): IDs namespaced `"<session
 | `tessel-dock-windows` | TOP | popup | NONE | window preview |
 | `tessel-dock-tray-dismiss` / `tessel-dock-<kind>-dismiss` | TOP | full monitor, input region with holes for dock/preview | NONE | tray/applications expander dismissal (status_tray.py:579-640,787) |
 | `tessel-dock-tray-popup` | TOP | dock edge + leading side, margins place it at More apps | NONE | the system tray's More apps popup (applets and tray applications that are not always shown) |
-| `tessel-dock-search` | OVERLAY | as the application menu, placed at the Search button | EXCLUSIVE while open | the Search flyout (`ui::search`): applications, Global Settings entries and files; dismissed by the `tessel-dock-menu-dismiss` surfaces |
+| `tessel-dock-search-box` | OVERLAY | top + left, margins put it exactly over the bar's Search box | EXCLUSIVE while open | the box that is typed into while searching (the bar itself never takes the keyboard) |
+| `tessel-dock-search` | OVERLAY | the bar's edge + left, starting at the Search box (at the button, with the field inside and EXCLUSIVE keyboard, when the bar shows only the magnifier) | NONE | the Search flyout (`ui::search`): recent searches, or filters, results and the selected result's card; dismissed by the `tessel-dock-menu-dismiss` surfaces |
 | `tessel-dock-hot-corner` | TOP | corner, partial input region | NONE | hot corners |
 | `tessel-dock-menu-target` | OVERLAY | 1×1, empty input | NONE | menu output probe |
 Context menus / tray menus = `Gtk.Popover` (`tessel-dock-context-menu`, positioned away from edge). Errors = `Gtk.MessageDialog` with `tessel-dock-settings` class. Magnifier: transparent headroom beside panel, input region restricted to panel (dock_ui.py:62-113,1314-1327).

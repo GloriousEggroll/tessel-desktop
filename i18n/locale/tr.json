@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Her çalışma alanını nokta olarak, geçerli olanı daha geniş göster ya da adıyla göster.",
   "Search for apps, settings and files": "Uygulama, ayar ve dosya ara",
   "No results found": "Sonuç bulunamadı",
-  "Recent files": "Son dosyalar",
   "Try a different search.": "Farklı bir arama deneyin.",
-  "Trash": "Çöp Kutusu"
+  "Trash": "Çöp Kutusu",
+  "Recent searches": "Son aramalar",
+  "Top apps": "En çok kullanılan uygulamalar",
+  "Best match": "En iyi eşleşme",
+  "All": "Tümü",
+  "Folders": "Klasörler",
+  "Last modified": "Son değiştirilme",
+  "Open file location": "Dosya konumunu aç",
+  "Just now": "Az önce",
+  "Today": "Bugün",
+  "Yesterday": "Dün"
 }

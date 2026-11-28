@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "إظهار كل مساحة عمل كنقطة، مع جعل الحالية أعرض، أو باسمها.",
   "Search for apps, settings and files": "ابحث عن التطبيقات والإعدادات والملفات",
   "No results found": "لم يُعثر على نتائج",
-  "Recent files": "الملفات الأخيرة",
   "Try a different search.": "جرّب بحثًا مختلفًا.",
-  "Trash": "سلة المهملات"
+  "Trash": "سلة المهملات",
+  "Recent searches": "عمليات البحث الأخيرة",
+  "Top apps": "أهم التطبيقات",
+  "Best match": "أفضل تطابق",
+  "All": "الكل",
+  "Folders": "المجلدات",
+  "Last modified": "آخر تعديل",
+  "Open file location": "فتح موقع الملف",
+  "Just now": "الآن",
+  "Today": "اليوم",
+  "Yesterday": "أمس"
 }

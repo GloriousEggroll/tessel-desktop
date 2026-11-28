@@ -1248,44 +1248,40 @@ fn more_apps_opens_a_popup_and_right_click_its_options() -> Result<(), String> {
     Ok(())
 }
 
-/// In the real dock, the Search button opens its own flyout below the bar and
-/// a click outside closes it. Shots go to `$TMPDIR/proof-search`.
+/// In the real dock on the Win layout, a click on the Search box puts the
+/// box that is typed into exactly over it (the bar looks the same apart from
+/// the box's own outline) and opens the flyout above the bar; a click outside
+/// closes both. Shots go to `$TMPDIR/proof-search`.
 fn search_button_opens_its_flyout() -> Result<(), String> {
     let out = root().join("proof-search");
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let layout: Value = serde_json::from_str(include_str!("../../settings/desktop/layouts/win.layout")).map_err(|e| e.to_string())?;
     let mut config = layout["dock"].clone();
     config["monitor"] = Value::from("HEADLESS-1");
-    config["edge"] = Value::from("top");
-    // Search alone in the middle of the bar: it is at the middle of the output.
-    config["group_layouts"]["bar"] = serde_json::json!({"start": ["workspaces"], "center": ["search"],
-        "end": ["app_menu", "files", "pinned", "running", "media", "service_apps", "clock", "session", "weather", "activities", "focused_title"]});
-    let dock = Dock::start_with("search", config, |home| {
-        std::fs::create_dir_all(home.join("Documents")).unwrap();
-        std::fs::write(home.join("Documents/quarterly-zebra-report.txt"), b"stripes").unwrap();
-    })?;
+    let dock = Dock::start("search", config)?;
     let shot = |name: &str| { let _ = Command::new("grim").args(["-g", H1_REGION]).arg(out.join(name)).status(); };
-    let below = format!("{},70 900x560", H1 + 190);
-    pointer(H1 + 100, 600);
+    // Above the bar, and the bar itself left and right of the Search box.
+    let above = format!("{},20 900x560", H1 + 190);
+    let (bar_left, bar_right) = (format!("{},660 380x60", H1), format!("{},660 380x60", H1 + 900));
+    pointer(H1 + 100, 300);
     settle(0.4);
-    let closed = frame(&below);
+    let (closed, left, right) = (frame(&above), frame(&bar_left), frame(&bar_right));
     shot("0-closed.png");
-    // The pill is as wide as the Windows search box: a click well off its middle still hits it.
-    pointer(H1 + 640 - 80, 28);
+    // Menu button, Search box and Home are centred: the box is around the middle.
+    pointer(H1 + 640, 690);
     settle(0.3);
     click("left");
-    ensure!(wait_for(4.0, || frame(&below) != closed), "a click on Search opened nothing: {}", dock.log());
+    ensure!(wait_for(4.0, || frame(&above) != closed), "a click on Search opened nothing: {}", dock.log());
     settle(0.8);
-    let open = frame(&below);
     shot("1-open.png");
+    ensure!(frame(&bar_left) == left && frame(&bar_right) == right, "the bar changed beside the Search box");
     // (Typing is covered in f1: this headless seat hands no surface the keyboard.)
-    // It is the search flyout, not the application menu: a list beside a detail pane.
-    ensure!(open != closed, "the flyout drew nothing");
-    // The application menu is a different surface: it never opened here.
-    pointer(H1 + 100, 600);
+    pointer(H1 + 100, 300);
     settle(0.3);
     click("left");
-    ensure!(wait_for(4.0, || frame(&below) == closed), "a click outside left the flyout open");
+    ensure!(wait_for(4.0, || frame(&above) == closed), "a click outside left the flyout open");
+    settle(0.3);
+    shot("2-closed-again.png");
     ensure!(dock.check().is_ok_and(|check| check["ready"] == Value::Bool(true)), "dock unhealthy: {}", dock.log());
     dock.stop()?;
     Ok(())

@@ -867,7 +867,16 @@ impl DockSurface {
     /// The Search button: its own flyout, not the application menu.
     pub fn toggle_search(&self, anchor: &gtk::Widget) {
         self.close_app_menu();
-        self.search_panel().toggle(anchor);
+        // A full Search box is typed into in place; a bare magnifier is not.
+        let boxed = self.horizontal && anchor.first_child().and_then(|content| content.last_child()).is_some_and(|label| label.get_visible());
+        // Its outline (padding included) in the dock window, then on the monitor.
+        let outline = if boxed { anchor.compute_bounds(&self.window) } else { None };
+        let pill = outline.zip(self.screen_position(self.window.upcast_ref(), 0.0, 0.0)).map(|(bounds, (x, y))| {
+            let geometry = self.monitor.geometry();
+            (x - geometry.x() + bounds.x().round() as i32, y - geometry.y() + bounds.y().round() as i32,
+             bounds.width().round() as i32, bounds.height().round() as i32)
+        });
+        self.search_panel().toggle(anchor, pill);
     }
 
     pub fn destroy(&self) {

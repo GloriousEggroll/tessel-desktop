@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Zobraziť každú pracovnú plochu ako bodku, aktuálnu širšiu, alebo jej názvom.",
   "Search for apps, settings and files": "Hľadať aplikácie, nastavenia a súbory",
   "No results found": "Nič sa nenašlo",
-  "Recent files": "Nedávne súbory",
   "Try a different search.": "Skúste iné hľadanie.",
-  "Trash": "Kôš"
+  "Trash": "Kôš",
+  "Recent searches": "Nedávne hľadania",
+  "Top apps": "Najpoužívanejšie aplikácie",
+  "Best match": "Najlepšia zhoda",
+  "All": "Všetko",
+  "Folders": "Priečinky",
+  "Last modified": "Naposledy zmenené",
+  "Open file location": "Otvoriť umiestnenie súboru",
+  "Just now": "Práve teraz",
+  "Today": "Dnes",
+  "Yesterday": "Včera"
 }

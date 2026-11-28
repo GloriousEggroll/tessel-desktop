@@ -214,7 +214,7 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 .tessel-dock-panel button.tessel-dock-workspace.urgent { color: #e3b66b; }
 /* Search: a pill after the application menu button. */
 .tessel-dock-panel button.tessel-dock-search {
-  padding: 0 14px 0 12px; min-width: 182px; min-height: 32px; border-radius: 999px;
+  padding: 0 14px 0 14px; min-width: 240px; min-height: 40px; border-radius: 999px;
   background-color: alpha(currentColor, 0.10); box-shadow: inset 0 0 0 1px alpha(currentColor, 0.10);
   font-size: 10pt; font-weight: 400;
 }
@@ -222,13 +222,36 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 .tessel-dock-panel button.tessel-dock-search label { opacity: 0.75; }
 .tessel-dock-panel.tessel-dock-vertical button.tessel-dock-search,
 .tessel-dock-panel.tessel-dock-compact-bar button.tessel-dock-search { min-width: 0; min-height: 0; padding: 5px; }
-/* The Search flyout: results on the left, the selected one on the right. */
-.tessel-dock-search-panel { padding: 14px; }
+/* The box typed into while searching: it sits exactly over the Search pill. */
+.tessel-dock-search-box {
+  padding: 0 14px; border-radius: 999px; background-color: #2c2e35; color: #f2f2f2; font-size: 10pt;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14), inset 0 -2px 0 0 #69a7ff;
+}
+.tessel-dock-search-box text { background: none; min-height: 0; }
+/* The Search flyout: recent searches, or filters, results and the selected one's card. */
+.tessel-dock-search-panel { padding: 22px 24px; }
 .tessel-dock-search-panel list.tessel-dock-search-results { background: none; }
-.tessel-dock-search-panel list.tessel-dock-search-results row { padding: 6px 8px; border-radius: 8px; }
+.tessel-dock-search-panel list.tessel-dock-search-results row { padding: 7px 10px; border-radius: 8px; }
 .tessel-dock-search-panel list.tessel-dock-search-results row:not(:selected):hover { background-color: alpha(currentColor, 0.07); }
-.tessel-dock-search-panel list.tessel-dock-search-results row:selected { background-color: alpha(currentColor, 0.14); }
-.tessel-dock-search-detail { padding: 8px 12px; }
+.tessel-dock-search-panel list.tessel-dock-search-results row:selected {
+  background-color: alpha(currentColor, 0.10); box-shadow: inset 3px 0 0 0 #69a7ff;
+}
+.tessel-dock-search-tile { border-radius: 8px; background-color: alpha(currentColor, 0.07); }
+.tessel-dock-search-panel button.tessel-dock-search-chip {
+  padding: 4px 12px; min-height: 0; border-radius: 999px; font-weight: 400;
+  background-color: alpha(currentColor, 0.07); box-shadow: inset 0 0 0 1px alpha(currentColor, 0.08);
+}
+.tessel-dock-search-panel button.tessel-dock-search-chip:checked { background-color: #69a7ff; color: #10141f; box-shadow: none; }
+.tessel-dock-search-panel button.tessel-dock-search-back { min-width: 28px; min-height: 28px; padding: 2px; border-radius: 999px; }
+.tessel-dock-search-panel button.tessel-dock-search-remove { min-width: 24px; min-height: 24px; padding: 2px; opacity: 0.55; }
+.tessel-dock-search-panel button.tessel-dock-search-remove:hover { opacity: 1; }
+.tessel-dock-search-card { padding: 20px 22px; border-radius: 10px; background-color: alpha(currentColor, 0.05); }
+.tessel-dock-search-card-title { font-size: 12pt; font-weight: 600; }
+.tessel-dock-search-preview { padding: 28px 0; border-radius: 8px; background-color: alpha(currentColor, 0.05); }
+.tessel-dock-search-panel button.tessel-dock-search-action {
+  padding: 6px 22px; border-radius: 6px; background-color: alpha(currentColor, 0.08); box-shadow: inset 0 0 0 1px alpha(currentColor, 0.08);
+}
+.tessel-dock-search-panel button.tessel-dock-search-action:hover { background-color: alpha(currentColor, 0.14); }
 /* Workspaces as dots: the current one is a wider pill. */
 .tessel-dock-panel button.tessel-dock-workspace.dots,
 .tessel-dock-panel button.tessel-dock-workspace.dots.active {

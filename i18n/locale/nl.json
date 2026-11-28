@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Toon elk werkblad als een stip, met het huidige breder, of met zijn naam.",
   "Search for apps, settings and files": "Zoeken naar apps, instellingen en bestanden",
   "No results found": "Geen resultaten gevonden",
-  "Recent files": "Recente bestanden",
   "Try a different search.": "Probeer een andere zoekopdracht.",
-  "Trash": "Prullenbak"
+  "Trash": "Prullenbak",
+  "Recent searches": "Recente zoekopdrachten",
+  "Top apps": "Meestgebruikte apps",
+  "Best match": "Beste overeenkomst",
+  "All": "Alles",
+  "Folders": "Mappen",
+  "Last modified": "Laatst gewijzigd",
+  "Open file location": "Bestandslocatie openen",
+  "Just now": "Zojuist",
+  "Today": "Vandaag",
+  "Yesterday": "Gisteren"
 }

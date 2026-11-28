@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "แสดงแต่ละพื้นที่ทำงานเป็นจุด โดยพื้นที่ปัจจุบันกว้างกว่า หรือแสดงด้วยชื่อ",
   "Search for apps, settings and files": "ค้นหาแอป การตั้งค่า และไฟล์",
   "No results found": "ไม่พบผลลัพธ์",
-  "Recent files": "ไฟล์ล่าสุด",
   "Try a different search.": "ลองค้นหาด้วยคำอื่น",
-  "Trash": "ถังขยะ"
+  "Trash": "ถังขยะ",
+  "Recent searches": "การค้นหาล่าสุด",
+  "Top apps": "แอปยอดนิยม",
+  "Best match": "ตรงที่สุด",
+  "All": "ทั้งหมด",
+  "Folders": "โฟลเดอร์",
+  "Last modified": "แก้ไขล่าสุด",
+  "Open file location": "เปิดตำแหน่งไฟล์",
+  "Just now": "เมื่อสักครู่",
+  "Today": "วันนี้",
+  "Yesterday": "เมื่อวาน"
 }

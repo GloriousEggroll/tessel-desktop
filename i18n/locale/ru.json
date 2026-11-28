@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Показывать каждый рабочий стол точкой, текущий — шире, или по названию.",
   "Search for apps, settings and files": "Поиск приложений, настроек и файлов",
   "No results found": "Ничего не найдено",
-  "Recent files": "Недавние файлы",
   "Try a different search.": "Попробуйте другой запрос.",
-  "Trash": "Корзина"
+  "Trash": "Корзина",
+  "Recent searches": "Недавние поиски",
+  "Top apps": "Часто используемые приложения",
+  "Best match": "Лучшее соответствие",
+  "All": "Все",
+  "Folders": "Папки",
+  "Last modified": "Последнее изменение",
+  "Open file location": "Открыть расположение файла",
+  "Just now": "Только что",
+  "Today": "Сегодня",
+  "Yesterday": "Вчера"
 }

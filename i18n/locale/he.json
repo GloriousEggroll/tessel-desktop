@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "הצגת כל סביבת עבודה כנקודה, כשהנוכחית רחבה יותר, או לפי שמה.",
   "Search for apps, settings and files": "חיפוש יישומים, הגדרות וקבצים",
   "No results found": "לא נמצאו תוצאות",
-  "Recent files": "קבצים אחרונים",
   "Try a different search.": "נסו חיפוש אחר.",
-  "Trash": "אשפה"
+  "Trash": "אשפה",
+  "Recent searches": "חיפושים אחרונים",
+  "Top apps": "היישומים המובילים",
+  "Best match": "ההתאמה הטובה ביותר",
+  "All": "הכול",
+  "Folders": "תיקיות",
+  "Last modified": "שונה לאחרונה",
+  "Open file location": "פתיחת מיקום הקובץ",
+  "Just now": "ממש עכשיו",
+  "Today": "היום",
+  "Yesterday": "אתמול"
 }

@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Arată fiecare spațiu de lucru ca un punct, cu cel curent mai lat, sau după nume.",
   "Search for apps, settings and files": "Caută aplicații, setări și fișiere",
   "No results found": "Niciun rezultat găsit",
-  "Recent files": "Fișiere recente",
   "Try a different search.": "Încercați o altă căutare.",
-  "Trash": "Coș de gunoi"
+  "Trash": "Coș de gunoi",
+  "Recent searches": "Căutări recente",
+  "Top apps": "Aplicații principale",
+  "Best match": "Cea mai bună potrivire",
+  "All": "Toate",
+  "Folders": "Dosare",
+  "Last modified": "Ultima modificare",
+  "Open file location": "Deschide locația fișierului",
+  "Just now": "Chiar acum",
+  "Today": "Azi",
+  "Yesterday": "Ieri"
 }

@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Näytä jokainen työtila pisteenä, nykyinen leveämpänä, tai nimellään.",
   "Search for apps, settings and files": "Etsi sovelluksia, asetuksia ja tiedostoja",
   "No results found": "Tuloksia ei löytynyt",
-  "Recent files": "Viimeisimmät tiedostot",
   "Try a different search.": "Kokeile toista hakua.",
-  "Trash": "Roskakori"
+  "Trash": "Roskakori",
+  "Recent searches": "Viimeisimmät haut",
+  "Top apps": "Käytetyimmät sovellukset",
+  "Best match": "Paras osuma",
+  "All": "Kaikki",
+  "Folders": "Kansiot",
+  "Last modified": "Viimeksi muokattu",
+  "Open file location": "Avaa tiedoston sijainti",
+  "Just now": "Juuri nyt",
+  "Today": "Tänään",
+  "Yesterday": "Eilen"
 }

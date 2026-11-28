@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Tampilkan setiap ruang kerja sebagai titik, dengan yang aktif lebih lebar, atau dengan namanya.",
   "Search for apps, settings and files": "Cari aplikasi, pengaturan, dan berkas",
   "No results found": "Tidak ada hasil",
-  "Recent files": "Berkas terbaru",
   "Try a different search.": "Coba pencarian lain.",
-  "Trash": "Tempat Sampah"
+  "Trash": "Tempat Sampah",
+  "Recent searches": "Pencarian terbaru",
+  "Top apps": "Aplikasi teratas",
+  "Best match": "Paling cocok",
+  "All": "Semua",
+  "Folders": "Folder",
+  "Last modified": "Terakhir diubah",
+  "Open file location": "Buka lokasi berkas",
+  "Just now": "Baru saja",
+  "Today": "Hari ini",
+  "Yesterday": "Kemarin"
 }

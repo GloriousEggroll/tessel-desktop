@@ -1201,17 +1201,20 @@ fn native_preview_close_targets_one_window(monitor: &gdk::Monitor) -> Result<(),
 
 // ---- search flyout ----------------------------------------------------------------
 
-/// The Search button's flyout: its own surface (never the application menu),
-/// most used applications first, then applications, settings and files for a
-/// query in that order, Up/Down through the results, Enter opens the selected
-/// one, and a query nothing matches says so.
+/// The Search button, as on Windows: a box to type in exactly over the bar's
+/// Search pill and a flyout above it that starts where the box starts (never
+/// the application menu). Nothing typed: the most used applications, then
+/// "Recent searches" once something was opened. Typing: the best match, then
+/// applications, settings, files and folders, filters for each kind, Up/Down
+/// through the results and Enter to open. Without a pill (a bar that shows
+/// only the magnifier) the flyout has the field itself.
 fn search_flyout_finds_apps_settings_and_files(monitor: &gdk::Monitor, monitors: &[gdk::Monitor]) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
-    use tessel_dock::ui::search::{SearchPanel, Sources};
+    use tessel_dock::ui::search::{Filter, RecentStore, SearchPanel, SearchWidgets, Sources};
     let fake = fake(monitor, base_catalog());
     let dir = std::env::temp_dir().join(format!("f1-search-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("home/Documents")).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir.join("home/Documents/Browser bookmarks")).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("home/Documents/Browser notes.txt"), b"x").map_err(|e| e.to_string())?;
     std::fs::write(dir.join("home/terminal-tips.md"), b"x").map_err(|e| e.to_string())?;
     // Stands in for tessel-settings: answers --find, logs what it is asked to open.
@@ -1229,16 +1232,18 @@ fi
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
     let host: Weak<dyn MenuHost> = { let host: Rc<dyn MenuHost> = fake.clone(); Rc::downgrade(&host) };
     let panel = SearchPanel::new(host);
-    panel.set_sources(Sources { settings_program: script, roots: vec![dir.join("home")], recent: false });
+    let store = RecentStore(dir.join("state/search-recent.json"));
+    panel.set_sources(Sources { settings_program: script, roots: vec![dir.join("home")], recent: store.clone() });
     let anchor = gtk::Button::new();
-    let open = || -> Result<tessel_dock::ui::search::SearchWidgets, String> {
-        panel.toggle(anchor.upcast_ref());
+    let geometry = monitor.geometry();
+    // The bar's Search box: 268 x 40 near the bottom of the screen.
+    let pill = (300, geometry.height() - 52, 268, 40);
+    let open = |pill: Option<(i32, i32, i32, i32)>| -> Result<SearchWidgets, String> {
+        panel.toggle(anchor.upcast_ref(), pill);
         settle(0.15);
         panel.widgets().ok_or_else(|| "search did not open".to_owned())
     };
-    let texts = |w: &tessel_dock::ui::search::SearchWidgets| -> Vec<String> {
-        find::<gtk::Label>(&w.list).iter().map(|label| label.text().to_string()).collect()
-    };
+    let texts = |list: &gtk::ListBox| -> Vec<String> { find::<gtk::Label>(list).iter().map(|label| label.text().to_string()).collect() };
     let wait = |seconds: f64, done: &dyn Fn() -> bool| -> bool {
         let deadline = Instant::now() + Duration::from_secs_f64(seconds);
         while Instant::now() < deadline {
@@ -1249,35 +1254,72 @@ fi
         }
         done()
     };
-    let query = |w: &tessel_dock::ui::search::SearchWidgets, text: &str| {
+    let query = |w: &SearchWidgets, text: &str| {
         w.entry.set_text(text);
-        w.entry.emit_by_name::<()>("search-changed", &[]);
         settle(0.06);
     };
     let at = |list: &[String], text: &str| list.iter().position(|t| t == text);
+    let page = |w: &SearchWidgets| w.pages.visible_child_name().map(|name| name.to_string()).unwrap_or_default();
 
-    // Before typing: the applications, the first one selected and described.
-    let w = open()?;
+    // The box is over the pill and has the keyboard; the flyout starts at its left edge, above it.
+    let w = open(Some(pill))?;
+    let field = w.field.clone().ok_or("no box to type in")?;
+    ensure!(LayerShell::namespace(&field).as_deref() == Some("tessel-dock-search-box"), "box namespace");
+    ensure!(LayerShell::keyboard_mode(&field) == gtk4_layer_shell::KeyboardMode::Exclusive, "the box takes the keyboard");
+    ensure!((field.margin(Edge::Left), field.margin(Edge::Top)) == (pill.0, pill.1), "box at the pill: {:?}", (field.margin(Edge::Left), field.margin(Edge::Top)));
+    ensure!(w.entry.clone().upcast::<gtk::Widget>().root().as_ref() == Some(field.upcast_ref::<gtk::Root>()), "typing happens in the box");
+    ensure!(find::<gtk::Text>(&w.popup).is_empty() && find::<gtk::SearchEntry>(&w.popup).is_empty(), "the flyout has no field of its own");
     ensure!(LayerShell::namespace(&w.popup).as_deref() == Some("tessel-dock-search"), "namespace");
-    ensure!(LayerShell::keyboard_mode(&w.popup) == gtk4_layer_shell::KeyboardMode::Exclusive, "exclusive keyboard");
+    ensure!(LayerShell::keyboard_mode(&w.popup) == gtk4_layer_shell::KeyboardMode::None, "the flyout takes no keyboard");
+    ensure!(w.popup.margin(Edge::Left) == pill.0 && w.popup.is_anchor(Edge::Bottom) && w.popup.margin(Edge::Bottom) > geometry.height() - pill.1,
+            "flyout placement: left {} bottom {}", w.popup.margin(Edge::Left), w.popup.margin(Edge::Bottom));
     ensure!(!fake.menu().is_open(), "Search must not open the application menu");
     ensure!(panel.backdrops().len() == monitors.len(), "one dismissal surface per monitor");
-    let start = texts(&w);
+    // Nothing opened yet: the applications, under "Top apps".
+    ensure!(page(&w) == "recent" && w.recent_title.text() == "Top apps", "{} / {}", page(&w), w.recent_title.text());
+    let start = texts(&w.recent);
     for name in ["Web Browser", "Files", "Terminal"] {
         ensure!(at(&start, name).is_some(), "{name} missing before typing: {start:?}");
     }
-    ensure!(w.results.visible_child_name().as_deref() == Some("results") && w.open.get_visible(), "results page with Open");
-    ensure!(!w.detail_title.text().is_empty() && w.detail_kind.text() == "Application", "{} / {}", w.detail_title.text(), w.detail_kind.text());
+    // Enter before typing opens nothing.
+    let before = fake.history.borrow().len();
+    ensure!(panel.is_open(), "the flyout closed by itself (box active: {})", field.is_active());
+    ensure!(w.recent.selected_row().is_none(), "a recent row is selected before any key");
+    w.entry.emit_by_name::<()>("activate", &[]);
+    ensure!(panel.is_open(), "Enter with nothing typed closed the flyout: {:?}", &fake.history.borrow()[before..]);
+    ensure!(fake.history.borrow().len() == before, "Enter with nothing typed or selected opened {:?}", &fake.history.borrow()[before..]);
 
-    // A query: applications at once, settings and files a moment later, in that order.
+    // Down selects the first one; typing afterwards starts over.
+    ensure!(key_press(&w.entry, gdk::Key::Down) && w.recent.selected_row().is_some(), "Down selects a recent row");
+    // A query: the best match, then settings, files and folders as they arrive.
     query(&w, "brow");
-    ensure!(wait(4.0, &|| { let t = texts(&w); at(&t, "Browser tray size").is_some() && at(&t, "Browser notes.txt").is_some() }),
-            "settings and files never arrived: {:?}", texts(&w));
-    let found = texts(&w);
-    let order: Vec<Option<usize>> = ["Applications", "Web Browser", "Settings", "Browser tray size", "Browser notes.txt"].iter().map(|t| at(&found, t)).collect();
+    ensure!(wait(4.0, &|| { let t = texts(&w.list); at(&t, "Browser tray size").is_some() && at(&t, "Browser notes.txt").is_some() }),
+            "settings and files never arrived: {:?}", texts(&w.list));
+    ensure!(page(&w) == "results", "{}", page(&w));
+    // A picture of the box and the results, for whoever reads the test run.
+    settle(0.4);
+    let _ = Command::new("grim").arg(std::env::temp_dir().join("proof-search-results.png")).status();
+    let found = texts(&w.list);
+    let order: Vec<Option<usize>> = ["Best match", "Web Browser", "Settings", "Browser tray size", "Files", "Browser notes.txt", "Folders", "Browser bookmarks"]
+        .iter().map(|t| at(&found, t)).collect();
     ensure!(order.iter().all(Option::is_some) && order.windows(2).all(|pair| pair[0] < pair[1]), "{found:?}");
     ensure!(at(&found, "Terminal").is_none() && at(&found, "terminal-tips.md").is_none(), "{found:?}");
-    ensure!(w.detail_title.text() == "Web Browser", "the first result stays selected: {}", w.detail_title.text());
+    ensure!(w.detail_title.text() == "Web Browser" && w.detail_kind.text() == "Application" && w.open.get_visible() && !w.open_location.get_visible(),
+            "the best match is selected: {} / {}", w.detail_title.text(), w.detail_kind.text());
+    // Filters show one kind.
+    let chip = |filter: Filter| w.filters.iter().find(|(f, _)| *f == filter).map(|(_, chip)| chip.clone()).unwrap();
+    ensure!(chip(Filter::All).is_active(), "All is the filter to start with");
+    chip(Filter::Folders).set_active(true);
+    settle(0.1);
+    let only = texts(&w.list);
+    ensure!(at(&only, "Browser bookmarks").is_some() && at(&only, "Web Browser").is_none() && at(&only, "Browser notes.txt").is_none(), "{only:?}");
+    ensure!(w.detail_title.text() == "Browser bookmarks" && w.detail_kind.text() == "Folder" && w.open_location.get_visible(), "{}", w.detail_kind.text());
+    chip(Filter::Files).set_active(true);
+    settle(0.1);
+    ensure!(w.detail_title.text() == "Browser notes.txt" && w.open_location.get_visible(), "{}", w.detail_title.text());
+    chip(Filter::All).set_active(true);
+    settle(0.1);
+    ensure!(w.detail_title.text() == "Web Browser", "back to all: {}", w.detail_title.text());
     // Down: the setting; Enter opens it in Global Settings at that setting.
     ensure!(key_press(&w.entry, gdk::Key::Down), "Down not handled");
     ensure!(w.detail_title.text() == "Browser tray size" && w.detail_kind.text() == "Settings · Dock/Panel", "{} / {}", w.detail_title.text(), w.detail_kind.text());
@@ -1285,31 +1327,53 @@ fi
     ensure!(key_press(&w.entry, gdk::Key::Up) && w.detail_title.text() == "Web Browser", "Up at the top stays");
     key_press(&w.entry, gdk::Key::Down);
     w.entry.emit_by_name::<()>("activate", &[]);
-    ensure!(!panel.is_open() && panel.backdrops().is_empty(), "opening a result closes the flyout");
+    ensure!(!panel.is_open() && panel.backdrops().is_empty() && !field.is_visible(), "opening a result closes the box and the flyout");
     ensure!(wait(4.0, &|| std::fs::read_to_string(&log).is_ok_and(|text| text == "--section dock --key tray_icon_size\n")),
             "settings program was asked: {:?}", std::fs::read_to_string(&log));
 
-    // Enter on an application launches it.
-    let w = open()?;
+    // Back clears the query; Enter on an application launches it.
+    let w = open(Some(pill))?;
     query(&w, "term");
-    ensure!(wait(4.0, &|| at(&texts(&w), "terminal-tips.md").is_some()), "{:?}", texts(&w));
+    ensure!(wait(4.0, &|| at(&texts(&w.list), "terminal-tips.md").is_some()), "{:?}", texts(&w.list));
+    w.back.emit_clicked();
+    settle(0.1);
+    ensure!(w.entry.text().is_empty() && page(&w) == "recent", "Back returns to the start");
+    query(&w, "term");
     let before = fake.history.borrow().len();
     w.entry.emit_by_name::<()>("activate", &[]);
     ensure!(fake.history.borrow()[before..] == [("launch".to_owned(), "terminal.desktop".to_owned())], "{:?}", &fake.history.borrow()[before..]);
     ensure!(!panel.is_open(), "launching closes the flyout");
 
+    // What was opened is now under "Recent searches", newest first, and can be removed.
+    let w = open(Some(pill))?;
+    ensure!(w.recent_title.text() == "Recent searches", "{}", w.recent_title.text());
+    let recent = texts(&w.recent);
+    ensure!(at(&recent, "Terminal").is_some() && at(&recent, "Browser tray size").is_some() && at(&recent, "Terminal") < at(&recent, "Browser tray size")
+            && at(&recent, "Web Browser").is_none() && at(&recent, "Just now").is_some(), "{recent:?}");
+    ensure!(store.load().len() == 2, "{:?}", store.load());
+    let remove = buttons(&w.recent).into_iter().next().ok_or("no Remove button")?;
+    remove.emit_clicked();
+    settle(0.1);
+    let recent = texts(&w.recent);
+    ensure!(at(&recent, "Terminal").is_none() && at(&recent, "Browser tray size").is_some() && store.load().len() == 1, "{recent:?}");
+
     // Nothing matches: the empty page, nothing to open; Escape closes.
-    let w = open()?;
     query(&w, "qqqxxzz");
     settle(0.5);
-    ensure!(w.results.visible_child_name().as_deref() == Some("empty") && !w.open.get_visible(), "{:?}", texts(&w));
+    ensure!(page(&w) == "empty" && !w.open.get_visible(), "{:?}", texts(&w.list));
     let before = fake.history.borrow().len();
     w.entry.emit_by_name::<()>("activate", &[]);
     ensure!(panel.is_open() && fake.history.borrow().len() == before, "Enter with no results does nothing");
-    ensure!(key_press(&w.popup, gdk::Key::Escape) && !panel.is_open(), "Escape closes");
+    ensure!(key_press(w.field.as_ref().unwrap(), gdk::Key::Escape) && !panel.is_open(), "Escape closes");
+
+    // No pill (only the magnifier is shown): the flyout has the field and the keyboard.
+    let w = open(None)?;
+    ensure!(w.field.is_none() && LayerShell::keyboard_mode(&w.popup) == gtk4_layer_shell::KeyboardMode::Exclusive, "the flyout takes the keyboard");
+    ensure!(find::<gtk::SearchEntry>(&w.popup).len() == 1, "the flyout has the field");
+    query(&w, "files");
+    ensure!(w.detail_title.text() == "Files", "{}", w.detail_title.text());
     // A second click on the button closes too.
-    open()?;
-    panel.toggle(anchor.upcast_ref());
+    panel.toggle(anchor.upcast_ref(), None);
     ensure!(!panel.is_open(), "a second click closes");
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())

@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Εμφάνιση κάθε χώρου εργασίας ως κουκκίδας, με τον τρέχοντα πιο πλατύ, ή με το όνομά του.",
   "Search for apps, settings and files": "Αναζήτηση εφαρμογών, ρυθμίσεων και αρχείων",
   "No results found": "Δεν βρέθηκαν αποτελέσματα",
-  "Recent files": "Πρόσφατα αρχεία",
   "Try a different search.": "Δοκιμάστε μια διαφορετική αναζήτηση.",
-  "Trash": "Απορρίμματα"
+  "Trash": "Απορρίμματα",
+  "Recent searches": "Πρόσφατες αναζητήσεις",
+  "Top apps": "Κορυφαίες εφαρμογές",
+  "Best match": "Καλύτερη αντιστοιχία",
+  "All": "Όλα",
+  "Folders": "Φάκελοι",
+  "Last modified": "Τελευταία τροποποίηση",
+  "Open file location": "Άνοιγμα θέσης αρχείου",
+  "Just now": "Μόλις τώρα",
+  "Today": "Σήμερα",
+  "Yesterday": "Χθες"
 }

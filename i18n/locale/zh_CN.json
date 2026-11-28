@@ -2468,7 +2468,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "将每个工作区显示为圆点，当前工作区更宽，或显示其名称。",
   "Search for apps, settings and files": "搜索应用、设置和文件",
   "No results found": "未找到结果",
-  "Recent files": "最近的文件",
   "Try a different search.": "请尝试其他搜索。",
-  "Trash": "回收站"
+  "Trash": "回收站",
+  "Recent searches": "最近搜索",
+  "Top apps": "常用应用",
+  "Best match": "最佳匹配",
+  "All": "全部",
+  "Folders": "文件夹",
+  "Last modified": "上次修改时间",
+  "Open file location": "打开文件位置",
+  "Just now": "刚刚",
+  "Today": "今天",
+  "Yesterday": "昨天"
 }

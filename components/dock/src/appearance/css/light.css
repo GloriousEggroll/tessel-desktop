@@ -36,6 +36,7 @@ window.tessel-dock-surface { color: #23262d; }
 .tessel-dock-panel button.tessel-dock-workspace.active { background: rgba(36,112,210,0.24); color: #23262d; }
 .tessel-dock-panel button.tessel-dock-workspace.dots.active { background: none; }
 button.tessel-dock-workspace.dots.active .tessel-dock-workspace-mark { background-color: #2470d2; }
+.tessel-dock-search-box { background-color: #ffffff; color: #23262d; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12), inset 0 -2px 0 0 #2470d2; }
 .tessel-dock-status.connected, .tessel-dock-status.plugged, .tessel-dock-status.balanced,
 .tessel-dock-status.auto, .tessel-dock-status.active { color: #195aaa; }
 .tessel-dock-status.power-saver, .tessel-dock-status.full, .tessel-dock-status.vpn { color: #287747; }

@@ -2621,7 +2621,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Afficher chaque espace de travail sous forme de point, l’actuel étant plus large, ou par son nom.",
   "Search for apps, settings and files": "Rechercher des applications, des paramètres et des fichiers",
   "No results found": "Aucun résultat",
-  "Recent files": "Fichiers récents",
   "Try a different search.": "Essayez une autre recherche.",
-  "Trash": "Corbeille"
+  "Trash": "Corbeille",
+  "Recent searches": "Recherches récentes",
+  "Top apps": "Applications principales",
+  "Best match": "Meilleur résultat",
+  "All": "Tout",
+  "Folders": "Dossiers",
+  "Last modified": "Dernière modification",
+  "Open file location": "Ouvrir l’emplacement du fichier",
+  "Just now": "À l’instant",
+  "Today": "Aujourd’hui",
+  "Yesterday": "Hier"
 }

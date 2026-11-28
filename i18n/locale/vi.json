@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Hiển thị mỗi không gian làm việc dưới dạng chấm, không gian hiện tại rộng hơn, hoặc theo tên.",
   "Search for apps, settings and files": "Tìm ứng dụng, cài đặt và tệp",
   "No results found": "Không tìm thấy kết quả",
-  "Recent files": "Tệp gần đây",
   "Try a different search.": "Hãy thử tìm kiếm khác.",
-  "Trash": "Thùng rác"
+  "Trash": "Thùng rác",
+  "Recent searches": "Tìm kiếm gần đây",
+  "Top apps": "Ứng dụng hàng đầu",
+  "Best match": "Kết quả phù hợp nhất",
+  "All": "Tất cả",
+  "Folders": "Thư mục",
+  "Last modified": "Sửa đổi lần cuối",
+  "Open file location": "Mở vị trí tệp",
+  "Just now": "Vừa xong",
+  "Today": "Hôm nay",
+  "Yesterday": "Hôm qua"
 }

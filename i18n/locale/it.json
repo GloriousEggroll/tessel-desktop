@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Mostra ogni spazio di lavoro come un punto, con quello attuale più largo, oppure con il suo nome.",
   "Search for apps, settings and files": "Cerca app, impostazioni e file",
   "No results found": "Nessun risultato trovato",
-  "Recent files": "File recenti",
   "Try a different search.": "Prova con un'altra ricerca.",
-  "Trash": "Cestino"
+  "Trash": "Cestino",
+  "Recent searches": "Ricerche recenti",
+  "Top apps": "App principali",
+  "Best match": "Corrispondenza migliore",
+  "All": "Tutto",
+  "Folders": "Cartelle",
+  "Last modified": "Ultima modifica",
+  "Open file location": "Apri percorso file",
+  "Just now": "Proprio ora",
+  "Today": "Oggi",
+  "Yesterday": "Ieri"
 }

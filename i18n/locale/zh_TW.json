@@ -2468,7 +2468,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "將每個工作區顯示為圓點，目前的工作區較寬，或顯示其名稱。",
   "Search for apps, settings and files": "搜尋應用程式、設定和檔案",
   "No results found": "找不到結果",
-  "Recent files": "最近的檔案",
   "Try a different search.": "請嘗試其他搜尋。",
-  "Trash": "垃圾桶"
+  "Trash": "垃圾桶",
+  "Recent searches": "最近的搜尋",
+  "Top apps": "常用應用程式",
+  "Best match": "最佳比對",
+  "All": "全部",
+  "Folders": "資料夾",
+  "Last modified": "上次修改時間",
+  "Open file location": "開啟檔案位置",
+  "Just now": "剛剛",
+  "Today": "今天",
+  "Yesterday": "昨天"
 }

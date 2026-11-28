@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Показувати кожен робочий простір крапкою, поточний — ширшою, або за назвою.",
   "Search for apps, settings and files": "Пошук програм, налаштувань і файлів",
   "No results found": "Нічого не знайдено",
-  "Recent files": "Нещодавні файли",
   "Try a different search.": "Спробуйте інший запит.",
-  "Trash": "Смітник"
+  "Trash": "Смітник",
+  "Recent searches": "Нещодавні пошуки",
+  "Top apps": "Найуживаніші програми",
+  "Best match": "Найкращий збіг",
+  "All": "Усе",
+  "Folders": "Теки",
+  "Last modified": "Востаннє змінено",
+  "Open file location": "Відкрити розташування файлу",
+  "Just now": "Щойно",
+  "Today": "Сьогодні",
+  "Yesterday": "Учора"
 }

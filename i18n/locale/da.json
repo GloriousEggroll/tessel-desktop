@@ -2289,7 +2289,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "Vis hvert arbejdsområde som en prik, med det aktuelle bredere, eller med dets navn.",
   "Search for apps, settings and files": "Søg efter apps, indstillinger og filer",
   "No results found": "Ingen resultater fundet",
-  "Recent files": "Seneste filer",
   "Try a different search.": "Prøv en anden søgning.",
-  "Trash": "Papirkurv"
+  "Trash": "Papirkurv",
+  "Recent searches": "Seneste søgninger",
+  "Top apps": "Mest brugte apps",
+  "Best match": "Bedste match",
+  "All": "Alle",
+  "Folders": "Mapper",
+  "Last modified": "Sidst ændret",
+  "Open file location": "Åbn filplacering",
+  "Just now": "Lige nu",
+  "Today": "I dag",
+  "Yesterday": "I går"
 }

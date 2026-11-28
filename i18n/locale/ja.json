@@ -2468,7 +2468,16 @@
   "Show each workspace as a dot, with the current one wider, or by its name.": "各ワークスペースをドットで表示し、現在のものを幅広にするか、名前で表示します。",
   "Search for apps, settings and files": "アプリ、設定、ファイルを検索",
   "No results found": "結果が見つかりません",
-  "Recent files": "最近使ったファイル",
   "Try a different search.": "別の検索をお試しください。",
-  "Trash": "ゴミ箱"
+  "Trash": "ゴミ箱",
+  "Recent searches": "最近の検索",
+  "Top apps": "よく使うアプリ",
+  "Best match": "最も一致する検索結果",
+  "All": "すべて",
+  "Folders": "フォルダー",
+  "Last modified": "最終更新日時",
+  "Open file location": "ファイルの場所を開く",
+  "Just now": "たった今",
+  "Today": "今日",
+  "Yesterday": "昨日"
 }
