@@ -1889,7 +1889,10 @@ fn workspaces_and_clock() -> TestResult {
     // Clock: stacked, date first, weekday shown, tooltip format.
     ensure!(panel.clock_box().orientation() == gtk::Orientation::Vertical);
     ensure!(panel.clock_box().first_child() == Some(panel.date_label().upcast()));
-    ensure!(panel.weekday_label().get_visible() && !panel.weekday_label().text().is_empty());
+    // Stacked, the weekday is the start of the date line, not a label beside the stack.
+    let weekday = panel.weekday_label().text();
+    ensure!(!panel.weekday_label().get_visible() && !weekday.is_empty());
+    ensure!(panel.date_label().text().starts_with(&format!("{weekday} ")), "{}", panel.date_label().text());
     ensure!(!panel.clock().has_css_class("clock-inline"));
     ensure!(!panel.time_label().text().is_empty());
     let tooltip = panel.clock().tooltip_text().unwrap();
@@ -1901,6 +1904,15 @@ fn workspaces_and_clock() -> TestResult {
     ensure!(panel.clock().has_css_class("clock-inline"));
     ensure!(!panel.date_label().get_visible() && !panel.weekday_label().get_visible());
     ensure!(panel.clock_box().first_child() == Some(panel.time_label().upcast()));
+    // In one line, and stacked without a date, the weekday keeps its own label.
+    for prefs in [r#"{"version": 1, "stacked": false, "show_weekday": true}"#, r#"{"version": 1, "stacked": true, "show_date": false, "show_weekday": true}"#] {
+        std::fs::write(&app.clock_path, prefs).unwrap();
+        panel.clock_tick();
+        ensure!(panel.weekday_label().get_visible(), "{prefs}");
+        ensure!(!panel.date_label().text().starts_with(panel.weekday_label().text().as_str()), "{prefs}");
+    }
+    std::fs::write(&app.clock_path, r#"{"version": 1, "stacked": false, "show_date": false}"#).unwrap();
+    panel.clock_tick();
     // Dock mode: workspaces/weather live in the indicators box.
     let other = make_dock(&app, 1, "HEADLESS-2", |_| {});
     ensure!(other.panel().bar_start().is_none());

@@ -1469,14 +1469,21 @@ impl DockIndicators {
             inner.clock_box.reorder_child_after(first, None::<&gtk::Widget>);
             inner.clock_box.reorder_child_after(second, Some(first));
             inner.date_label.set_visible(settings.show_date);
-            inner.weekday_label.set_visible(settings.show_weekday);
+            // Stacked, the weekday leads the date line instead of standing
+            // beside both lines.
+            inner.weekday_label.set_visible(settings.show_weekday && !(settings.stacked && settings.show_date));
             if let Some(dock) = self.dock() {
                 dock.queue_panel_layout();
             }
         }
         self.0.time_label.set_text(&settings.format_time(&now));
-        self.0.date_label.set_text(&settings.format_date(&now));
-        self.0.weekday_label.set_text(&settings.format_weekday(&now));
+        let (date, weekday) = (settings.format_date(&now), settings.format_weekday(&now));
+        if settings.stacked && settings.show_date && settings.show_weekday {
+            self.0.date_label.set_text(&format!("{weekday} {date}"));
+        } else {
+            self.0.date_label.set_text(&date);
+        }
+        self.0.weekday_label.set_text(&weekday);
         let stamp = now.format("%A, %B %-d, %Y · %Z").map(|s| s.to_string()).unwrap_or_default();
         let tooltip = tr!("{value1}\nClick for calendar · Right-click for date/time settings", value1 = stamp);
         if self.0.clock.tooltip_text().as_deref() != Some(tooltip.as_str()) {
