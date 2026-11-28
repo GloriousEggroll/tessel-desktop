@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 43afa8afa92c8b15e1f9fb4fc072dcc6b8cd6373}
+%{!?commit:%global commit eee33a77118a95721cedfea1bf189053f1ba1a81}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        21%{?dist}
+Release:        22%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -100,6 +100,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-22
+- New users start on the new Tessel layout: one bottom bar with the applications in the middle and the clock and weather at the end
+
 * Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-21
 - The More apps popup wraps tray applications after six per row, like the applets, and titles the applets System Applets
 

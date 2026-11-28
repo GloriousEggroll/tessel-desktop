@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit d7346d5360ad95c03c23b9a773c505a9cc20fa5c}
+%{!?commit:%global commit eee33a77118a95721cedfea1bf189053f1ba1a81}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        14%{?dist}
+Release:        15%{?dist}
 Summary:        Tessel session: labwc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -116,6 +116,9 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-15
+- A new user's clock shows the time above the date, as the Tessel layout does
+
 * Tue Nov 24 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-14
 - Services and applications started from the dock get XAUTHORITY (with labwc 0.20.2-32) and the login session's identity: XDG_SESSION_ID, XDG_SESSION_CLASS, XDG_SESSION_DESKTOP, XDG_SEAT, XDG_VTNR and DESKTOP_SESSION
 
