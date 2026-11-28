@@ -995,7 +995,7 @@ const DEFAULT_MENU: &str = include_str!("../../../packaging/defaults/labwc/menu.
 /// a gap between windows (the default rc.xml has it too) and the clock.
 const NEW_USER_TILING: &str = "{\"gapless\": false, \"gapped_spacing\": 10}\n";
 const NEW_USER_CLOCK: &str = r#"{
-  "date_first": true,
+  "date_first": false,
   "date_order": "mdy",
   "date_separator": "/",
   "month_name": true,
@@ -1003,7 +1003,7 @@ const NEW_USER_CLOCK: &str = r#"{
   "show_date": true,
   "show_weekday": true,
   "show_year": false,
-  "stacked": false,
+  "stacked": true,
   "use_24_hour": false,
   "version": 1
 }

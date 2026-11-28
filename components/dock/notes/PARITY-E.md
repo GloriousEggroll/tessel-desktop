@@ -76,7 +76,7 @@ LOW-priority idle chunks after 200 ms. RSS per 10 menus: before 162/179/186/194/
 
 ## Tessel additions (not in the Python dock)
 - `notch_avoidance` ("Avoid the camera notch": `auto`, `always`, `never`; `core::notch`): on a MacBook whose camera
-  cuts into the top of the screen, a top bar's center groups (the Tessel layout's time/date and weather) are placed
+  cuts into the top of the screen, a top bar's center groups (the GNOME layouts' time and date) are placed
   in the end zone, after the system tray (More apps is its last button) and before the session buttons, so nothing
   sits under the camera and the center island is gone. Automatic recognizes the built-in (`eDP`) panel of an Apple
   machine that is taller than 16:10; Asahi Linux hides the notch strip by default and then reports 16:10, which

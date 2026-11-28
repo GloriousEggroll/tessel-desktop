@@ -491,12 +491,14 @@ mod tests {
         assert_eq!((config.app_dock_edge.as_str(), config.app_dock_auto_hide, config.app_dock_expand), ("left", false, true));
     }
 
-    /// Tessel's own layout: one top bar attached to the screen edge that also
-    /// holds the applications, with gaps between tiled windows. No layout
+    /// Tessel's own layout: one bottom bar attached to the screen edge, as tall
+    /// as Win's: the session button and workspaces, the applications in the
+    /// middle, then the system tray, the stacked clock and the weather. Tiled
+    /// windows keep gaps. No layout
     /// splits its bar into islands; each one says so, so that choosing it
     /// joins a split bar back.
     #[test]
-    fn tessel_is_one_attached_top_bar_and_no_layout_splits_its_bar() {
+    fn tessel_is_one_attached_bottom_bar_and_no_layout_splits_its_bar() {
         for (key, bytes, icon) in BUILTIN {
             let preset = parse_preset(key, &decode(bytes).unwrap(), PresetIcon::Embedded(icon)).unwrap();
             let config = merged_config(&DockConfig::default(), &preset.dock).unwrap();
@@ -506,12 +508,16 @@ mod tests {
                 continue;
             }
             assert_eq!(preset.name, "Tessel");
-            assert_eq!((config.mode.as_str(), config.edge.as_str()), ("bar", "top"));
+            assert_eq!((config.mode.as_str(), config.edge.as_str()), ("bar", "bottom"));
+            assert!(!config.compact_bar && config.icon_size == 40, "as tall as the Win bar");
             assert!(!config.uses_separate_app_dock() && !config.effective_float_mode());
             assert_eq!(preset.gapless, Some(false));
             let layout = &preset.dock["group_layouts"]["bar"];
-            assert_eq!(layout["start"], serde_json::json!(["app_menu", "workspaces", "pinned", "running", "files"]));
-            assert_eq!(layout["center"], serde_json::json!(["clock", "weather"]));
+            assert_eq!(layout["start"], serde_json::json!(["session", "workspaces", "focused_title"]));
+            assert_eq!(layout["center"], serde_json::json!(["app_menu", "activities", "pinned", "running", "files"]));
+            assert_eq!(layout["end"], serde_json::json!(["media", "service_apps", "clock", "weather"]));
+            assert_eq!(preset.clock.as_ref().map(|clock| (clock["stacked"].clone(), clock["date_first"].clone())),
+                       Some((Value::Bool(true), Value::Bool(false))), "time above the date");
             assert!(config.always_visible_apps.iter().any(|name| name == "tiling"));
         }
     }

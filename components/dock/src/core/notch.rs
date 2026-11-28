@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn center_groups_go_after_the_tray_and_before_the_session_buttons() {
-        // The Tessel layout.
+        // A top bar with the applications at the start and the clock in the middle.
         let tessel = zones(&["app_menu", "workspaces", "pinned", "running", "files"], &["clock", "weather"],
                            &["media", "service_apps", "session", "activities", "focused_title"]);
         assert_eq!(clear_center(tessel), zones(&["app_menu", "workspaces", "pinned", "running", "files"], &[],

@@ -325,7 +325,7 @@ pub fn system_tray_icon_size(compact: bool, config: &DockConfig) -> Option<i32> 
 /// In a dock or full bar: 70 % (22–32 px) for Medium and 80 % (24–36 px) for
 /// Large, so 28 and 32 px at the default 40 px, against 20 px applets, 22 px
 /// tray items and a 16 px More apps at Small. In the compact bar: 75 %
-/// (20–28 px) and 90 % (22–32 px), so 21 and 25 px in the Tessel layout's
+/// (20–28 px) and 90 % (22–32 px), so 21 and 25 px in a compact
 /// 28 px bar, against 12 px applets and 16 px tray items at Small.
 ///
 /// A tray button is never thicker than the panel's other items: in a dock or

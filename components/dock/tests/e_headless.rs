@@ -1162,6 +1162,12 @@ fn more_apps_opens_a_popup_and_right_click_its_options() -> Result<(), String> {
     config["always_visible_apps"] = serde_json::json!(tessel_dock::ui::indicators::INDICATORS);
     config["group_visibility"]["session"] = Value::from(false);
     config["monitor"] = Value::from("HEADLESS-1");
+    // A compact top bar that More apps ends, whatever the layout says today.
+    config["edge"] = Value::from("top");
+    config["compact_bar"] = Value::from(true);
+    config["icon_size"] = Value::from(28);
+    config["group_layouts"]["bar"] = serde_json::json!({"start": ["app_menu", "workspaces", "pinned", "running", "files"],
+        "center": ["clock", "weather"], "end": ["media", "service_apps", "session", "activities", "focused_title"]});
     let dock = Dock::start("more-apps", config)?;
     let items = FakeTrayItems::new(&[("more-apps-one", "mail-unread"), ("more-apps-two", "applications-games")])?;
     items.register()?;

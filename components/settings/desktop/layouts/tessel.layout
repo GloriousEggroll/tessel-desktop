@@ -53,8 +53,8 @@
     "bar_islands": false,
     "bar_rounded_corners": true,
     "colored_window_buttons": false,
-    "compact_bar": true,
-    "edge": "top",
+    "compact_bar": false,
+    "edge": "bottom",
     "float_mode": true,
     "frost_strength": 50,
     "frosted": true,
@@ -62,22 +62,22 @@
     "group_layouts": {
       "bar": {
         "start": [
-          "app_menu",
+          "session",
           "workspaces",
+          "focused_title"
+        ],
+        "center": [
+          "app_menu",
+          "activities",
           "pinned",
           "running",
           "files"
         ],
-        "center": [
-          "clock",
-          "weather"
-        ],
         "end": [
           "media",
           "service_apps",
-          "session",
-          "activities",
-          "focused_title"
+          "clock",
+          "weather"
         ]
       }
     },
@@ -100,7 +100,7 @@
     "hot_corner_delay_ms": 150,
     "hot_corners": {},
     "hover_scale": 1.0,
-    "icon_size": 28,
+    "icon_size": 40,
     "magnification": false,
     "match_wallpaper": true,
     "menu_hotkey_fullscreen": false,
@@ -117,8 +117,8 @@
   "workspaces": 4,
   "gapless": false,
   "clock": {
-    "stacked": false,
-    "date_first": true,
+    "stacked": true,
+    "date_first": false,
     "use_24_hour": false,
     "date_order": "mdy",
     "date_separator": "/",
