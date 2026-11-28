@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 03fec1a4a0206a2a9e54128cee7b9fd2e2456cf2}
+%{!?commit:%global commit 0c004e37ccee78ea7a668cee6f001aba75deaf78}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        35%{?dist}
+Release:        36%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -115,6 +115,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-36
+- Win layout: Search after the menu button, Home as the first pinned application, no Settings or Trash buttons
+
 * Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-35
 - Dock/Panel gains Workspace indicator: Dots or Names
 
