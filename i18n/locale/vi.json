@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "máy in thông báo xong hoàn tất đã in",
   "Show a notification when a printer is out of paper, jammed or offline.": "Hiện thông báo khi máy in hết giấy, kẹt giấy hoặc ngoại tuyến.",
   "printer notification notify problem error paper jam toner ink offline attention": "máy in thông báo sự cố lỗi giấy kẹt giấy toner mực ngoại tuyến chú ý",
-  "System Applets": "Applet hệ thống"
+  "System Applets": "Applet hệ thống",
+  "Workspace indicator": "Chỉ báo không gian làm việc",
+  "Dots": "Chấm",
+  "Names": "Tên",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Hiển thị mỗi không gian làm việc dưới dạng chấm, không gian hiện tại rộng hơn, hoặc theo tên."
 }

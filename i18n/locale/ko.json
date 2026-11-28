@@ -2461,5 +2461,9 @@
   "printer notification notify finished done printed": "프린터 알림 완료 끝남 인쇄됨",
   "Show a notification when a printer is out of paper, jammed or offline.": "프린터에 용지가 없거나, 용지가 걸렸거나, 오프라인이면 알림을 표시합니다.",
   "printer notification notify problem error paper jam toner ink offline attention": "프린터 알림 문제 오류 용지 걸림 토너 잉크 오프라인 주의",
-  "System Applets": "시스템 애플릿"
+  "System Applets": "시스템 애플릿",
+  "Workspace indicator": "작업 공간 표시기",
+  "Dots": "점",
+  "Names": "이름",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "각 작업 공간을 점으로 표시하고 현재 작업 공간은 더 넓게 표시하거나, 이름으로 표시합니다."
 }

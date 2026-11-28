@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "imprimantă notificare notifică terminat gata imprimat",
   "Show a notification when a printer is out of paper, jammed or offline.": "Afișează o notificare când o imprimantă nu mai are hârtie, are un blocaj sau este deconectată.",
   "printer notification notify problem error paper jam toner ink offline attention": "imprimantă notificare notifică problemă eroare hârtie blocaj toner cerneală deconectată atenție",
-  "System Applets": "Applet-uri de sistem"
+  "System Applets": "Applet-uri de sistem",
+  "Workspace indicator": "Indicator de spații de lucru",
+  "Dots": "Puncte",
+  "Names": "Nume",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Arată fiecare spațiu de lucru ca un punct, cu cel curent mai lat, sau după nume."
 }

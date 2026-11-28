@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "nyomtató értesítés értesít befejezve kész kinyomtatva",
   "Show a notification when a printer is out of paper, jammed or offline.": "Értesítés megjelenítése, ha egy nyomtatóból kifogyott a papír, elakadt vagy nem elérhető.",
   "printer notification notify problem error paper jam toner ink offline attention": "nyomtató értesítés értesít probléma hiba papír elakadás toner tinta offline beavatkozás",
-  "System Applets": "Rendszer-kisalkalmazások"
+  "System Applets": "Rendszer-kisalkalmazások",
+  "Workspace indicator": "Munkaterület-jelző",
+  "Dots": "Pontok",
+  "Names": "Nevek",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Minden munkaterület pontként jelenik meg, az aktuális szélesebb, vagy a nevével."
 }

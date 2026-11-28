@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "מדפסת התראה הודעה הסתיים בוצע הודפס",
   "Show a notification when a printer is out of paper, jammed or offline.": "הצגת התראה כשבמדפסת אזל הנייר, נתקע נייר או שהיא לא מקוונת.",
   "printer notification notify problem error paper jam toner ink offline attention": "מדפסת התראה הודעה בעיה שגיאה נייר חסימה טונר toner דיו לא מקוונת תשומת לב",
-  "System Applets": "יישומוני מערכת"
+  "System Applets": "יישומוני מערכת",
+  "Workspace indicator": "מחוון סביבות עבודה",
+  "Dots": "נקודות",
+  "Names": "שמות",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "הצגת כל סביבת עבודה כנקודה, כשהנוכחית רחבה יותר, או לפי שמה."
 }

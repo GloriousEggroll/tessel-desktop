@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "طابعة إشعار تنبيه انتهت تمت طُبع",
   "Show a notification when a printer is out of paper, jammed or offline.": "إظهار إشعار عندما ينفد الورق من طابعة أو ينحشر فيها أو تصبح غير متصلة.",
   "printer notification notify problem error paper jam toner ink offline attention": "طابعة إشعار تنبيه مشكلة خطأ ورق انحشار حبر جاف تونر toner حبر غير متصلة انتباه",
-  "System Applets": "بريمجات النظام"
+  "System Applets": "بريمجات النظام",
+  "Workspace indicator": "مؤشر مساحات العمل",
+  "Dots": "نقاط",
+  "Names": "أسماء",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "إظهار كل مساحة عمل كنقطة، مع جعل الحالية أعرض، أو باسمها."
 }

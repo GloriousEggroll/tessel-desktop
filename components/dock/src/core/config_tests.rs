@@ -703,7 +703,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 66);
+    assert_eq!(field_names().len(), 67);
 }
 
 #[test]
@@ -740,6 +740,19 @@ fn media_is_off_by_default_and_a_saved_choice_is_kept() {
 #[test]
 fn new_users_start_with_media_off() {
     assert!(!new_user_config().media_enabled());
+}
+
+#[test]
+fn workspace_indicator_defaults_to_dots_and_takes_only_dots_or_names() {
+    assert_eq!(DockConfig::default().workspace_indicator, "dots");
+    assert_eq!(new_user_config().workspace_indicator, "dots");
+    assert_eq!(from(json!({"mode": "bar", "icon_size": 32})).workspace_indicator, "dots", "a config saved before the setting");
+    assert_eq!(from(json!({"workspace_indicator": "names"})).workspace_indicator, "names");
+    assert_eq!(from(json!({"workspace_indicator": "names"})).to_value()["workspace_indicator"], json!("names"));
+    for bad in [json!("numbers"), json!(1), json!(null)] {
+        assert_eq!(DockConfig::from_value(&json!({"workspace_indicator": bad})).unwrap_err(),
+                   "Choose Dots or Names for the workspace indicator.");
+    }
 }
 
 #[test]

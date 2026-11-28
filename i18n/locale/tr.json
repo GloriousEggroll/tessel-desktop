@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "yazıcı bildirim bildir bitti tamamlandı yazdırıldı",
   "Show a notification when a printer is out of paper, jammed or offline.": "Bir yazıcının kağıdı bittiğinde, kağıt sıkıştığında veya yazıcı çevrimdışı olduğunda bir bildirim göster.",
   "printer notification notify problem error paper jam toner ink offline attention": "yazıcı bildirim bildir sorun hata kağıt sıkışma toner mürekkep çevrimdışı müdahale",
-  "System Applets": "Sistem uygulamacıkları"
+  "System Applets": "Sistem uygulamacıkları",
+  "Workspace indicator": "Çalışma alanı göstergesi",
+  "Dots": "Noktalar",
+  "Names": "Adlar",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Her çalışma alanını nokta olarak, geçerli olanı daha geniş göster ya da adıyla göster."
 }

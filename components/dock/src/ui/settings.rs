@@ -46,7 +46,7 @@ use indexmap::IndexMap;
 use tessel_core::tr;
 
 use super::group_layout_settings::GroupLayoutControls;
-use crate::core::config::{DockConfig, IntHint, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, TRAY_ICON_SIZES};
+use crate::core::config::{DockConfig, IntHint, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, TRAY_ICON_SIZES, WORKSPACE_INDICATORS};
 use crate::core::group_layout::APP_DOCK_GROUPS;
 use crate::core::ordered::OrderedMap;
 use crate::core::tray_prefs::TrayEntry;
@@ -343,6 +343,7 @@ pub struct SettingsControls {
     pub layout_controls: Rc<GroupLayoutControls>,
     pub default_app_switches: IndexMap<String, gtk::Switch>,
     pub tray_icon_size: gtk::ComboBoxText,
+    pub workspace_indicator: gtk::ComboBoxText,
     pub tray_rows: gtk::Box,
     pub tray_refresh: gtk::Button,
     pub fullscreen: gtk::Switch,
@@ -764,6 +765,15 @@ impl SettingsWindow {
             &application_display,
             Some(&tr!("Show application icons, or the focused window title with Activities in Bar layout and an application tray in Dock layout.")),
         );
+        let workspace_choices: Vec<(String, String)> =
+            WORKSPACE_INDICATORS.iter().map(|(name, title)| (name.to_string(), tr!(title))).collect();
+        let workspace_indicator = combo(&workspace_choices, &config.workspace_indicator);
+        accessible_name(&workspace_indicator, &tr!("Workspace indicator"));
+        b.row(
+            &tr!("Workspace indicator"),
+            &workspace_indicator,
+            Some(&tr!("Show each workspace as a dot, with the current one wider, or by its name.")),
+        );
         let mut group_switches = IndexMap::new();
         let mut group_labels = IndexMap::new();
         for (name, title) in GROUPS {
@@ -961,6 +971,7 @@ impl SettingsWindow {
             layout_controls,
             default_app_switches,
             tray_icon_size,
+            workspace_indicator,
             tray_rows,
             tray_refresh,
             fullscreen,
@@ -1260,6 +1271,7 @@ impl Inner {
             c.default_app_switches.iter().filter(|(_, t)| t.is_active()).map(|(name, _)| name.clone()).collect();
         config.application_display = active_id(&c.application_display);
         config.tray_icon_size = active_id(&c.tray_icon_size);
+        config.workspace_indicator = active_id(&c.workspace_indicator);
         config.monitor = active_id(&c.monitor);
         config.monitor_overrides = overrides;
         config.icon_size = c.size.value_as_int() as i64;

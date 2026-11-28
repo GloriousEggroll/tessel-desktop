@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "printer underretning besked færdig udført udskrevet",
   "Show a notification when a printer is out of paper, jammed or offline.": "Vis en underretning, når en printer er løbet tør for papir, har papirstop eller er offline.",
   "printer notification notify problem error paper jam toner ink offline attention": "printer underretning besked problem fejl papir papirstop toner blæk offline opmærksomhed",
-  "System Applets": "Systemapplets"
+  "System Applets": "Systemapplets",
+  "Workspace indicator": "Arbejdsområdeindikator",
+  "Dots": "Prikker",
+  "Names": "Navne",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Vis hvert arbejdsområde som en prik, med det aktuelle bredere, eller med dets navn."
 }

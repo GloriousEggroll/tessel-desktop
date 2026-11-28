@@ -212,6 +212,20 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 }
 .tessel-dock-panel button.tessel-dock-workspace.active { background: rgba(105,167,255,0.35); color: #eeeeee; font-weight: 700; }
 .tessel-dock-panel button.tessel-dock-workspace.urgent { color: #e3b66b; }
+/* Workspaces as dots: the current one is a wider pill. */
+.tessel-dock-panel button.tessel-dock-workspace.dots,
+.tessel-dock-panel button.tessel-dock-workspace.dots.active {
+  padding: 8px 4px; min-width: 0; min-height: 0; background: none; box-shadow: none;
+}
+.tessel-dock-vertical button.tessel-dock-workspace.dots { padding: 4px 8px; }
+.tessel-dock-workspace-mark {
+  min-width: 8px; min-height: 8px; border-radius: 4px; background-color: alpha(currentColor, 0.38);
+  transition: min-width 160ms ease, min-height 160ms ease, background-color 160ms ease;
+}
+button.tessel-dock-workspace.dots:hover .tessel-dock-workspace-mark { background-color: alpha(currentColor, 0.65); }
+button.tessel-dock-workspace.dots.active .tessel-dock-workspace-mark { min-width: 24px; background-color: #69a7ff; }
+.tessel-dock-vertical button.tessel-dock-workspace.dots.active .tessel-dock-workspace-mark { min-width: 8px; min-height: 24px; }
+button.tessel-dock-workspace.dots.urgent .tessel-dock-workspace-mark { background-color: #e3b66b; }
 .tessel-dock-panel button.tessel-dock-clock { min-width: 82px; padding: 2px 7px; }
 .tessel-dock-clock-time { font-family: "Noto Sans", sans-serif; font-size: 13pt; font-weight: 600; }
 .tessel-dock-clock-date { font-family: "Noto Sans", sans-serif; font-size: 9pt; font-weight: 400; }
@@ -246,6 +260,10 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 .tessel-dock-compact-bar button.tessel-dock-workspace {
   min-width: 18px; min-height: 22px; padding: 2px 3px; font-size: 10pt;
 }
+.tessel-dock-compact-bar button.tessel-dock-workspace.dots { min-width: 0; min-height: 0; padding: 6px 3px; }
+.tessel-dock-compact-bar .tessel-dock-workspace-mark { min-width: 6px; min-height: 6px; border-radius: 3px; }
+.tessel-dock-compact-bar button.tessel-dock-workspace.dots.active .tessel-dock-workspace-mark { min-width: 18px; }
+.tessel-dock-compact-bar.tessel-dock-vertical button.tessel-dock-workspace.dots.active .tessel-dock-workspace-mark { min-width: 6px; min-height: 18px; }
 .tessel-dock-compact-bar .tessel-dock-focused-title { font-size: 10pt; padding: 2px 4px; }
 .tessel-dock-compact-bar .tessel-dock-count { font-size: 6.5pt; }
 .tessel-dock-compact-bar .tessel-dock-separator { margin: 4px 3px; }

@@ -1506,6 +1506,7 @@ impl DockIndicators {
                 remove(&button);
             }
         }
+        let dots = dock.config().workspace_indicator != "names";
         for (index, entry) in entries.iter().enumerate() {
             let existing = self.0.workspace_buttons.borrow().get(&entry.id).cloned();
             let button = match existing {
@@ -1521,7 +1522,20 @@ impl DockIndicators {
                 }
             };
             let label = if entry.name.is_empty() { (index + 1).to_string() } else { entry.name.clone() };
-            button.set_label(&label);
+            // Dots: a mark the style sheet draws, wider for the current
+            // workspace; the name stays in the tooltip.
+            if dots {
+                if !button.child().is_some_and(|child| child.has_css_class("tessel-dock-workspace-mark")) {
+                    let mark = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                    mark.add_css_class("tessel-dock-workspace-mark");
+                    mark.set_halign(gtk::Align::Center);
+                    mark.set_valign(gtk::Align::Center);
+                    button.set_child(Some(&mark));
+                }
+            } else {
+                button.set_label(&label);
+            }
+            dock.toggle_class(button.upcast_ref(), "dots", dots);
             let title = tr!("Workspace {value1}", value1 = label.as_str());
             button.set_tooltip_text(Some(&title));
             let current = if entry.active { format!(" · {}", tr!("Current")) } else { String::new() };

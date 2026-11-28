@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "принтер уведомление уведомлять завершено готово напечатано",
   "Show a notification when a printer is out of paper, jammed or offline.": "Показывать уведомление, когда в принтере закончилась бумага, замялась бумага или он не в сети.",
   "printer notification notify problem error paper jam toner ink offline attention": "принтер уведомление уведомлять проблема ошибка бумага замятие тонер чернила не в сети внимание",
-  "System Applets": "Системные апплеты"
+  "System Applets": "Системные апплеты",
+  "Workspace indicator": "Индикатор рабочих столов",
+  "Dots": "Точки",
+  "Names": "Названия",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Показывать каждый рабочий стол точкой, текущий — шире, или по названию."
 }

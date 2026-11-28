@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "printer notifikasi beri tahu selesai tercetak",
   "Show a notification when a printer is out of paper, jammed or offline.": "Tampilkan notifikasi saat printer kehabisan kertas, macet, atau luring.",
   "printer notification notify problem error paper jam toner ink offline attention": "printer notifikasi beri tahu masalah galat kertas macet toner tinta luring offline perhatian",
-  "System Applets": "Applet sistem"
+  "System Applets": "Applet sistem",
+  "Workspace indicator": "Indikator ruang kerja",
+  "Dots": "Titik",
+  "Names": "Nama",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Tampilkan setiap ruang kerja sebagai titik, dengan yang aktif lebih lebar, atau dengan namanya."
 }

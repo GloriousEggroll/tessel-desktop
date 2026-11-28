@@ -2614,5 +2614,9 @@
   "printer notification notify finished done printed": "impresora notificación avisar terminado listo impreso",
   "Show a notification when a printer is out of paper, jammed or offline.": "Mostrar una notificación cuando una impresora se quede sin papel, tenga un atasco o esté sin conexión.",
   "printer notification notify problem error paper jam toner ink offline attention": "impresora notificación avisar problema error papel atasco tóner toner tinta sin conexión atención",
-  "System Applets": "Miniaplicaciones del sistema"
+  "System Applets": "Miniaplicaciones del sistema",
+  "Workspace indicator": "Indicador de espacios de trabajo",
+  "Dots": "Puntos",
+  "Names": "Nombres",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Mostrar cada espacio de trabajo como un punto, con el actual más ancho, o por su nombre."
 }

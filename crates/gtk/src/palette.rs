@@ -300,6 +300,8 @@ pub fn background_css(is_dark: bool, style: &PanelStyle) -> Result<String, Strin
     font-weight: 700;
 }}
 {panel} button.tessel-dock-workspace.active:not(.urgent) {{ color: rgb({foreground}); }}
+{panel} button.tessel-dock-workspace.dots.active {{ background-color: transparent; box-shadow: none; }}
+{panel} button.tessel-dock-workspace.dots.active:not(.urgent) .tessel-dock-workspace-mark {{ background-color: rgb({accent}); }}
 {status} {{ color: rgb({accent}); }}
 "))
 }

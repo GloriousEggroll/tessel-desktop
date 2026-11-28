@@ -2461,5 +2461,9 @@
   "printer notification notify finished done printed": "打印机 通知 提醒 完成 已打印",
   "Show a notification when a printer is out of paper, jammed or offline.": "打印机缺纸、卡纸或离线时显示通知。",
   "printer notification notify problem error paper jam toner ink offline attention": "打印机 通知 提醒 问题 错误 纸张 卡纸 碳粉 墨水 离线 注意",
-  "System Applets": "系统小程序"
+  "System Applets": "系统小程序",
+  "Workspace indicator": "工作区指示器",
+  "Dots": "圆点",
+  "Names": "名称",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "将每个工作区显示为圆点，当前工作区更宽，或显示其名称。"
 }

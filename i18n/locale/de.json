@@ -2614,5 +2614,9 @@
   "printer notification notify finished done printed": "drucker benachrichtigung benachrichtigen fertig erledigt gedruckt",
   "Show a notification when a printer is out of paper, jammed or offline.": "Eine Benachrichtigung anzeigen, wenn ein Drucker kein Papier oder einen Papierstau hat oder offline ist.",
   "printer notification notify problem error paper jam toner ink offline attention": "drucker benachrichtigung benachrichtigen problem fehler papier papierstau toner tinte offline aufmerksamkeit",
-  "System Applets": "System-Applets"
+  "System Applets": "System-Applets",
+  "Workspace indicator": "Arbeitsflächenanzeige",
+  "Dots": "Punkte",
+  "Names": "Namen",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Jede Arbeitsfläche als Punkt anzeigen, die aktuelle breiter, oder mit ihrem Namen."
 }

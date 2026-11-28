@@ -2461,5 +2461,9 @@
   "printer notification notify finished done printed": "プリンター 通知 完了 終了 印刷済み",
   "Show a notification when a printer is out of paper, jammed or offline.": "プリンターの用紙切れ、紙詰まり、オフライン時に通知を表示します。",
   "printer notification notify problem error paper jam toner ink offline attention": "プリンター 通知 問題 エラー 用紙 紙詰まり トナー インク オフライン 確認",
-  "System Applets": "システムアプレット"
+  "System Applets": "システムアプレット",
+  "Workspace indicator": "ワークスペースインジケーター",
+  "Dots": "ドット",
+  "Names": "名前",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "各ワークスペースをドットで表示し、現在のものを幅広にするか、名前で表示します。"
 }

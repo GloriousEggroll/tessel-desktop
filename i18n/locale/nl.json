@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "printer melding melden klaar voltooid afgedrukt",
   "Show a notification when a printer is out of paper, jammed or offline.": "Toon een melding wanneer een printer zonder papier zit, vastloopt of offline is.",
   "printer notification notify problem error paper jam toner ink offline attention": "printer melding melden probleem fout papier papierstoring toner inkt offline aandacht",
-  "System Applets": "Systeemapplets"
+  "System Applets": "Systeemapplets",
+  "Workspace indicator": "Werkbladindicator",
+  "Dots": "Stippen",
+  "Names": "Namen",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Toon elk werkblad als een stip, met het huidige breder, of met zijn naam."
 }

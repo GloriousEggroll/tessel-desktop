@@ -1852,7 +1852,26 @@ fn capture_controls_prepare_and_finish() -> TestResult {
 fn workspaces_and_clock() -> TestResult {
     let app = FakeApp::new();
     std::fs::write(&app.clock_path, r#"{"version": 1, "stacked": true, "date_first": true, "show_weekday": true}"#).unwrap();
-    let dock = make_dock(&app, 0, "HEADLESS-1", |c| { c.mode = "bar".into(); c.edge = "top".into(); });
+    // Dots (the default): a mark in each button, no text; the name is the tooltip.
+    {
+        let dock = make_dock(&app, 0, "HEADLESS-1", |c| { c.mode = "bar".into(); c.edge = "top".into(); });
+        let panel = dock.panel();
+        let buttons: Vec<gtk::Button> = children(&panel.workspaces_box()).into_iter().filter_map(|w| w.downcast().ok()).collect();
+        ensure!(buttons.len() == 4, "{}", buttons.len());
+        for button in &buttons {
+            ensure!(button.has_css_class("dots") && button.has_css_class("tessel-dock-workspace") && button.label().is_none());
+            ensure!(button.child().is_some_and(|mark| mark.has_css_class("tessel-dock-workspace-mark")));
+        }
+        let first = panel.workspace_button("1").unwrap();
+        ensure!(first.has_css_class("active") && !panel.workspace_button("2").unwrap().has_css_class("active"));
+        ensure!(first.tooltip_text().as_deref() == Some("Workspace 1"));
+        ensure!(tessel_dock::ui::host::accessible_name_of(&first).as_deref() == Some("Workspace 1 · Current"));
+        let (x, y) = dock.point(&panel.workspace_button("3").unwrap());
+        pointer_click(x, y, "left");
+        ensure!(app.last().as_deref() == Some("workspace 3"));
+        dock.destroy(&app);
+    }
+    let dock = make_dock(&app, 0, "HEADLESS-1", |c| { c.mode = "bar".into(); c.edge = "top".into(); c.workspace_indicator = "names".into(); });
     let panel = dock.panel();
     ensure!(panel.workspaces_box().parent() == panel.bar_start().map(|b| b.upcast()), "bar mode: workspaces in bar_start");
     ensure!(panel.weather().parent() == panel.bar_start().map(|b| b.upcast()));
@@ -1860,7 +1879,7 @@ fn workspaces_and_clock() -> TestResult {
     let labels: Vec<String> = buttons.iter().map(|w| w.downcast_ref::<gtk::Button>().unwrap().label().unwrap().to_string()).collect();
     ensure!(labels == ["1", "2", "3", "4"], "{labels:?}");
     let first = panel.workspace_button("1").unwrap();
-    ensure!(first.has_css_class("active") && first.has_css_class("tessel-dock-workspace"));
+    ensure!(first.has_css_class("active") && first.has_css_class("tessel-dock-workspace") && !first.has_css_class("dots"));
     ensure!(first.tooltip_text().as_deref() == Some("Workspace 1"));
     ensure!(tessel_dock::ui::host::accessible_name_of(&first).as_deref() == Some("Workspace 1 · Current"));
     let (x, y) = dock.point(&panel.workspace_button("3").unwrap());

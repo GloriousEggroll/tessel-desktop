@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "tulostin ilmoitus ilmoita valmis tehty tulostettu",
   "Show a notification when a printer is out of paper, jammed or offline.": "Näytä ilmoitus, kun tulostimesta loppuu paperi, siinä on tukos tai se ei ole yhteydessä.",
   "printer notification notify problem error paper jam toner ink offline attention": "tulostin ilmoitus ilmoita ongelma virhe paperi tukos väriaine toner muste offline huomio",
-  "System Applets": "Järjestelmän sovelmat"
+  "System Applets": "Järjestelmän sovelmat",
+  "Workspace indicator": "Työtilojen ilmaisin",
+  "Dots": "Pisteet",
+  "Names": "Nimet",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Näytä jokainen työtila pisteenä, nykyinen leveämpänä, tai nimellään."
 }

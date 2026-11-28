@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "tiskárna oznámení upozornit dokončeno hotovo vytištěno",
   "Show a notification when a printer is out of paper, jammed or offline.": "Zobrazit oznámení, když v tiskárně dojde papír, uvízne papír nebo je offline.",
   "printer notification notify problem error paper jam toner ink offline attention": "tiskárna oznámení upozornit problém chyba papír uvíznutí toner inkoust offline pozornost",
-  "System Applets": "Systémové applety"
+  "System Applets": "Systémové applety",
+  "Workspace indicator": "Ukazatel pracovních ploch",
+  "Dots": "Tečky",
+  "Names": "Názvy",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Zobrazit každou pracovní plochu jako tečku, aktuální širší, nebo jejím názvem."
 }

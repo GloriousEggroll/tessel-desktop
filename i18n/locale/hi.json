@@ -2282,5 +2282,9 @@
   "printer notification notify finished done printed": "प्रिंटर सूचना सूचित पूर्ण हो गया प्रिंट हुआ",
   "Show a notification when a printer is out of paper, jammed or offline.": "प्रिंटर में कागज़ खत्म होने, कागज़ फँसने या ऑफ़लाइन होने पर सूचना दिखाएँ।",
   "printer notification notify problem error paper jam toner ink offline attention": "प्रिंटर सूचना सूचित समस्या त्रुटि कागज़ फँसा टोनर toner स्याही ऑफ़लाइन ध्यान",
-  "System Applets": "सिस्टम एप्लेट"
+  "System Applets": "सिस्टम एप्लेट",
+  "Workspace indicator": "कार्यस्थान संकेतक",
+  "Dots": "बिंदु",
+  "Names": "नाम",
+  "Show each workspace as a dot, with the current one wider, or by its name.": "हर कार्यस्थान को एक बिंदु के रूप में दिखाएँ, वर्तमान को चौड़ा, या उसके नाम से।"
 }
