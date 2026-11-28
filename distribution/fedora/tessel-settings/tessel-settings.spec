@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit eee33a77118a95721cedfea1bf189053f1ba1a81}
+%{!?commit:%global commit 03fec1a4a0206a2a9e54128cee7b9fd2e2456cf2}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        34%{?dist}
+Release:        35%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -115,6 +115,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-35
+- Dock/Panel gains Workspace indicator: Dots or Names
+
 * Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-34
 - The Tessel layout is one bottom bar as tall as the Win layout: session button and workspaces, applications in the middle, then the system tray, stacked clock and weather
 
