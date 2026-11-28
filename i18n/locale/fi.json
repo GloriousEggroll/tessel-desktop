@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Näytä Ilmoitukset omana painikkeenaan paneelissa ilmoitusalueen sijaan.",
   "Sleep": "Lepotila",
   "Power Off": "Sammuta",
-  "Log Out": "Kirjaudu ulos"
+  "Log Out": "Kirjaudu ulos",
+  "Keep your applications open and require authentication.": "Pidä sovellukset avoinna ja vaadi todennus.",
+  "End this desktop session.": "Lopeta tämä työpöytäistunto.",
+  "Lock the screen and suspend the PC.": "Lukitse näyttö ja siirrä tietokone lepotilaan.",
+  "Restart the PC.": "Käynnistä tietokone uudelleen.",
+  "Shut down the PC.": "Sammuta tietokone."
 }

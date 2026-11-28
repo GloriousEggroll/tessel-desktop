@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Az Értesítések megjelenítése saját gombként a panelen a rendszertálca helyett.",
   "Sleep": "Alvás",
   "Power Off": "Kikapcsolás",
-  "Log Out": "Kijelentkezés"
+  "Log Out": "Kijelentkezés",
+  "Keep your applications open and require authentication.": "Az alkalmazások nyitva maradnak, és hitelesítés szükséges.",
+  "End this desktop session.": "Az asztali munkamenet befejezése.",
+  "Lock the screen and suspend the PC.": "A képernyő zárolása és a számítógép felfüggesztése.",
+  "Restart the PC.": "A számítógép újraindítása.",
+  "Shut down the PC.": "A számítógép leállítása."
 }

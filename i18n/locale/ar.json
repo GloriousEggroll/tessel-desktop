@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "إظهار الإشعارات كزر مستقل في اللوحة بدلًا من علبة النظام.",
   "Sleep": "سكون",
   "Power Off": "إيقاف التشغيل",
-  "Log Out": "تسجيل الخروج"
+  "Log Out": "تسجيل الخروج",
+  "Keep your applications open and require authentication.": "إبقاء تطبيقاتك مفتوحة وطلب المصادقة.",
+  "End this desktop session.": "إنهاء جلسة سطح المكتب هذه.",
+  "Lock the screen and suspend the PC.": "قفل الشاشة وتعليق الحاسوب.",
+  "Restart the PC.": "إعادة تشغيل الحاسوب.",
+  "Shut down the PC.": "إيقاف تشغيل الحاسوب."
 }

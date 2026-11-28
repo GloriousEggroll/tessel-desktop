@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Visa Aviseringar som en egen knapp i panelen i stället för i systemfältet.",
   "Sleep": "Strömsparläge",
   "Power Off": "Stäng av",
-  "Log Out": "Logga ut"
+  "Log Out": "Logga ut",
+  "Keep your applications open and require authentication.": "Håll programmen öppna och kräv autentisering.",
+  "End this desktop session.": "Avsluta den här skrivbordssessionen.",
+  "Lock the screen and suspend the PC.": "Lås skärmen och försätt datorn i strömsparläge.",
+  "Restart the PC.": "Starta om datorn.",
+  "Shut down the PC.": "Stäng av datorn."
 }

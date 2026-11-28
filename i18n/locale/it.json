@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Mostra Notifiche come pulsante a sé nel pannello anziché nell’area di notifica.",
   "Sleep": "Sospendi",
   "Power Off": "Spegni",
-  "Log Out": "Esci"
+  "Log Out": "Esci",
+  "Keep your applications open and require authentication.": "Mantieni aperte le applicazioni e richiedi l’autenticazione.",
+  "End this desktop session.": "Termina questa sessione del desktop.",
+  "Lock the screen and suspend the PC.": "Blocca lo schermo e sospendi il PC.",
+  "Restart the PC.": "Riavvia il PC.",
+  "Shut down the PC.": "Spegni il PC."
 }

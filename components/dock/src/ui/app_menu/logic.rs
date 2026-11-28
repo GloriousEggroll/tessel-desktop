@@ -53,18 +53,40 @@ pub fn available_width(metrics: &MenuMetrics) -> i32 {
 /// `DockSurface.app_menu_size(available_width, chrome)` → (body width, body
 /// height, grid columns).
 pub fn app_menu_size(metrics: &MenuMetrics, available_width: i32, chrome: i32) -> (i32, i32, i32) {
-    let mut reserved = metrics.reserved;
-    if metrics.horizontal {
-        reserved = reserved.max(metrics.dock_height + metrics.edge_gap);
-    }
-    let usable_height = 160.max(metrics.monitor_height - reserved - metrics.headroom - 16);
+    let usable_height = usable_height(metrics);
     // Header, search and padding take about 160 logical pixels.
     let body_height = 120.max(((usable_height as f64 * 0.65) as i32).min(usable_height - 160));
     let width_cap = 1200.max(2400.min((metrics.monitor_width as f64 * 0.62) as i32));
     let body_width = 200.max(width_cap.min(available_width) - chrome);
     // Category sidebar (180), spacing and separator take about 210 pixels.
-    let columns = 3.max(MENU_MAX_COLUMNS.min(floor_div(body_width - 210, MENU_TILE_WIDTH)));
-    (body_width, body_height, columns)
+    (body_width, body_height, menu_columns(body_width, CATEGORY_SIDE_WIDTH))
+}
+
+fn usable_height(metrics: &MenuMetrics) -> i32 {
+    let mut reserved = metrics.reserved;
+    if metrics.horizontal {
+        reserved = reserved.max(metrics.dock_height + metrics.edge_gap);
+    }
+    160.max(metrics.monitor_height - reserved - metrics.headroom - 16)
+}
+
+/// The tallest the menu's body may be on this screen. The body grows from
+/// `app_menu_size`'s height up to this to show the categories and the session
+/// actions together.
+pub fn body_height_cap(metrics: &MenuMetrics) -> i32 {
+    120.max(usable_height(metrics) - 160)
+}
+
+/// Width of the category column.
+pub const CATEGORY_SIDE_WIDTH: i32 = 180;
+/// Its width with the session actions under the categories, whose detail
+/// lines then wrap as they do in the session popup.
+pub const SESSION_SIDE_WIDTH: i32 = 280;
+
+/// Tile columns beside a side column of this width (its spacing and the
+/// separator take about 30 more pixels).
+pub fn menu_columns(body_width: i32, side_width: i32) -> i32 {
+    3.max(MENU_MAX_COLUMNS.min(floor_div(body_width - side_width - 30, MENU_TILE_WIDTH)))
 }
 
 /// Results read left to right, top to bottom; the incomplete final row is

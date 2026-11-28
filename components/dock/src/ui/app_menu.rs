@@ -36,7 +36,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use crate::core::app_catalog::{AppCatalog, AppEntry, LaunchContext, LaunchHistory, Launcher};
-use logic::{app_menu_size, available_width, count_text, grid_cells, grid_move, tile_tooltip, GridMove, MenuMetrics};
+use logic::{app_menu_size, available_width, body_height_cap, menu_columns, CATEGORY_SIDE_WIDTH, SESSION_SIDE_WIDTH, count_text, grid_cells, grid_move, tile_tooltip, GridMove, MenuMetrics};
 pub use logic::{DRAG_PREFIX, MENU_MAX_COLUMNS, MENU_TILE_WIDTH};
 use popup::{accessible_name, children, keys, menu_icon_image, key_name, named_image, pack, position_popup, surface, toggle_class};
 pub use popup::{install_app_menu_pin_style, PopupAnchor, PopupHost, APP_MENU_PIN_CSS};
@@ -45,17 +45,21 @@ use tessel_core::tr;
 /// Settings and System both resolve to a gear in common icon themes.
 pub const MENU_CATEGORY_ICONS: &[(&str, &str)] = &[("System", "computer-symbolic")];
 
-/// The session buttons in the menu's bottom corner, `(action, title, icon)`:
-/// the rows of the session popup, in its order.
-pub const SESSION_ACTIONS: [(&str, &str, &str); 7] = [
-    ("system_info", "System Information", "computer-symbolic"),
-    ("lock", "Lock Screen", "changes-prevent-symbolic"),
-    ("switch_user", "Switch User", "system-users-symbolic"),
-    ("logout", "Log Out", "system-log-out-symbolic"),
-    ("sleep", "Sleep", "system-suspend-symbolic"),
-    ("restart", "Restart", "system-reboot-symbolic"),
-    ("poweroff", "Power Off", "system-shutdown-symbolic"),
+/// The session actions in the menu's bottom corner, `(action, title, icon,
+/// detail)`: the rows of the session popup, in its order and its words.
+pub const SESSION_ACTIONS: [(&str, &str, &str, &str); 7] = [
+    ("system_info", "System Information", "computer-symbolic", "See this PC's hardware and software."),
+    ("lock", "Lock Screen", "changes-prevent-symbolic", "Keep your applications open and require authentication."),
+    ("switch_user", "Switch User", "system-users-symbolic", "Lock this session and sign in as another user."),
+    ("logout", "Log Out", "system-log-out-symbolic", "End this desktop session."),
+    ("sleep", "Sleep", "system-suspend-symbolic", "Lock the screen and suspend the PC."),
+    ("restart", "Restart", "system-reboot-symbolic", "Restart the PC."),
+    ("poweroff", "Power Off", "system-shutdown-symbolic", "Shut down the PC."),
 ];
+
+/// Height of the categories that must stay in view for the session actions
+/// to be kept whole under them (about five rows).
+const SESSION_MIN_CATEGORIES: i32 = 210;
 
 /// What the application menu needs from its dock surface and the app
 /// (Python `self` / `self.app` attributes of the same names).
@@ -335,11 +339,14 @@ impl AppMenu {
             (padding.left() + padding.right() + border.left() + border.right()) as i32
         };
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let (body_width, body_height, columns) = app_menu_size(&metrics, available, chrome);
+        let (body_width, body_height, _) = app_menu_size(&metrics, available, chrome);
+        // The column is wider with the session actions: their detail lines.
+        let side_width = if host.session_buttons() { SESSION_SIDE_WIDTH } else { CATEGORY_SIDE_WIDTH };
+        let columns = menu_columns(body_width, side_width);
         body.set_size_request(body_width, body_height);
         let category_scroll = gtk::ScrolledWindow::new();
         category_scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-        category_scroll.set_size_request(180, -1);
+        category_scroll.set_size_request(side_width, -1);
         let categories = gtk::ListBox::new();
         categories.add_css_class("tessel-dock-app-categories");
         categories.set_selection_mode(gtk::SelectionMode::Single);
@@ -366,21 +373,39 @@ impl AppMenu {
             categories.append(&row);
             category_rows.push((id, row, name));
         }
-        category_scroll.set_child(Some(&categories));
-        category_scroll.set_vexpand(true);
-        // The categories, with the session buttons in the corner below them.
+        // The categories above the session actions, which sit in the menu's
+        // bottom corner. Which of the two scrolls is decided below, once
+        // their heights are known.
         let side = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        side.append(&category_scroll);
-        let session = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        let category_list = gtk::ScrolledWindow::new();
+        category_list.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Never);
+        category_list.set_vexpand(true);
+        category_list.set_child(Some(&categories));
+        side.append(&category_list);
+        let session = gtk::Box::new(gtk::Orientation::Vertical, 2);
         session.add_css_class("tessel-dock-app-menu-session");
         session.set_visible(host.session_buttons());
         if host.session_buttons() {
-            for (action, title, icon) in SESSION_ACTIONS {
+            // The session popup's rows: icon, title and a muted detail line.
+            for (action, title, icon, detail) in SESSION_ACTIONS {
                 let title = tr!(title);
                 let button = gtk::Button::new();
-                button.set_child(Some(&named_image(icon, 16)));
                 button.add_css_class("tessel-dock-app-menu-session-button");
-                button.set_tooltip_text(Some(&title));
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+                let image = named_image(icon, 16);
+                image.set_valign(gtk::Align::Center);
+                row.append(&image);
+                // (Not expanding: that would take width from the applications.)
+                let words = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(3).build();
+                let name = gtk::Label::builder().label(&title).xalign(0.0).build();
+                name.set_ellipsize(pango::EllipsizeMode::End);
+                name.add_css_class("tessel-dock-app-menu-session-title");
+                words.append(&name);
+                let description = gtk::Label::builder().label(tr!(detail)).xalign(0.0).wrap(true).max_width_chars(30).build();
+                description.add_css_class("tessel-dock-subtitle");
+                words.append(&description);
+                row.append(&words);
+                button.set_child(Some(&row));
                 accessible_name(&button, &title);
                 let (menu, weak_host) = (self.this.clone(), self.host.clone());
                 button.connect_clicked(move |_| {
@@ -392,6 +417,11 @@ impl AppMenu {
                     }
                 });
                 session.append(&button);
+                if action == "system_info" {
+                    let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
+                    separator.add_css_class("tessel-dock-app-menu-session-separator");
+                    session.append(&separator);
+                }
                 if action == "switch_user" {
                     button.set_visible(false);
                     let weak = button.downgrade();
@@ -404,7 +434,8 @@ impl AppMenu {
             }
         }
         side.append(&session);
-        body.append(&side);
+        category_scroll.set_child(Some(&side));
+        body.append(&category_scroll);
         body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         let browser = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).hexpand(true).build();
         let section = gtk::Label::builder().label(tr!("All Applications")).xalign(0.0).build();
@@ -517,6 +548,22 @@ impl AppMenu {
             }
         });
         popup.set_child(Some(&content));
+        let session = &state.widgets.session;
+        if session.get_visible() {
+            // Room for every category above the session actions, where the screen has it.
+            let list_height = categories.measure(gtk::Orientation::Vertical, -1).1;
+            let session_height = session.measure(gtk::Orientation::Vertical, side_width).1;
+            let height = (list_height + 8 + session_height).min(body_height_cap(&metrics)).max(body_height);
+            body.set_size_request(body_width, height);
+            // Otherwise the session actions stay whole and the categories
+            // scroll above them, while about five categories still show. A
+            // shorter screen scrolls the whole column, categories first.
+            let shown = list_height.min(SESSION_MIN_CATEGORIES);
+            if height < list_height + 8 + session_height && height >= shown + 8 + session_height {
+                category_list.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+                category_list.set_min_content_height(shown);
+            }
+        }
         let menu = self.this.clone();
         keys(&popup, move |_widget, key| {
             key == gdk::Key::Escape && menu.upgrade().is_some_and(|menu| menu.dismiss())

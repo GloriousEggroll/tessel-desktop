@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Tampilkan Notifikasi sebagai tombol tersendiri di panel, bukan di baki sistem.",
   "Sleep": "Tidur",
   "Power Off": "Matikan",
-  "Log Out": "Keluar"
+  "Log Out": "Keluar",
+  "Keep your applications open and require authentication.": "Biarkan aplikasi tetap terbuka dan minta autentikasi.",
+  "End this desktop session.": "Akhiri sesi desktop ini.",
+  "Lock the screen and suspend the PC.": "Kunci layar dan tangguhkan PC.",
+  "Restart the PC.": "Mulai ulang PC.",
+  "Shut down the PC.": "Matikan PC."
 }

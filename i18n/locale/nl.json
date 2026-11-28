@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Meldingen als eigen knop in het paneel tonen in plaats van in het systeemvak.",
   "Sleep": "Slaapstand",
   "Power Off": "Uitschakelen",
-  "Log Out": "Afmelden"
+  "Log Out": "Afmelden",
+  "Keep your applications open and require authentication.": "Toepassingen open houden en authenticatie vereisen.",
+  "End this desktop session.": "Deze bureaubladsessie beëindigen.",
+  "Lock the screen and suspend the PC.": "Het scherm vergrendelen en de pc in slaapstand zetten.",
+  "Restart the PC.": "De pc opnieuw opstarten.",
+  "Shut down the PC.": "De pc afsluiten."
 }

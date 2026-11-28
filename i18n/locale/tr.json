@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Bildirimleri sistem tepsisi yerine panelde ayrı bir düğme olarak göster.",
   "Sleep": "Uyku",
   "Power Off": "Kapat",
-  "Log Out": "Oturumu kapat"
+  "Log Out": "Oturumu kapat",
+  "Keep your applications open and require authentication.": "Uygulamalarınızı açık tut ve kimlik doğrulama iste.",
+  "End this desktop session.": "Bu masaüstü oturumunu sonlandır.",
+  "Lock the screen and suspend the PC.": "Ekranı kilitle ve bilgisayarı askıya al.",
+  "Restart the PC.": "Bilgisayarı yeniden başlat.",
+  "Shut down the PC.": "Bilgisayarı kapat."
 }

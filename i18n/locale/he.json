@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "הצגת ההתראות כלחצן נפרד בלוח במקום במגש המערכת.",
   "Sleep": "שינה",
   "Power Off": "כיבוי",
-  "Log Out": "יציאה"
+  "Log Out": "יציאה",
+  "Keep your applications open and require authentication.": "השארת היישומים פתוחים ודרישת אימות.",
+  "End this desktop session.": "סיום הפעלת שולחן העבודה הזו.",
+  "Lock the screen and suspend the PC.": "נעילת המסך והשהיית המחשב.",
+  "Restart the PC.": "הפעלת המחשב מחדש.",
+  "Shut down the PC.": "כיבוי המחשב."
 }

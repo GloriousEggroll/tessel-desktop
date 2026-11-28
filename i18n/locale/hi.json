@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "सूचनाओं को सिस्टम ट्रे के बजाय पैनल में एक अलग बटन के रूप में दिखाएँ।",
   "Sleep": "स्लीप",
   "Power Off": "पावर ऑफ़",
-  "Log Out": "लॉग आउट"
+  "Log Out": "लॉग आउट",
+  "Keep your applications open and require authentication.": "अपने एप्लिकेशन खुले रखें और प्रमाणीकरण माँगें।",
+  "End this desktop session.": "यह डेस्कटॉप सत्र समाप्त करें।",
+  "Lock the screen and suspend the PC.": "स्क्रीन लॉक करें और पीसी को निलंबित करें।",
+  "Restart the PC.": "पीसी को रीस्टार्ट करें।",
+  "Shut down the PC.": "पीसी को बंद करें।"
 }

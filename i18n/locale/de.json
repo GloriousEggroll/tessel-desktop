@@ -2637,5 +2637,10 @@
   "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Schaltflächen zum Sperren, Abmelden, Bereitschaft, Neustarten und Ausschalten in der unteren Ecke des Anwendungsmenüs anzeigen.",
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Benachrichtigungen als eigene Schaltfläche in der Leiste statt in der Kontrollleiste anzeigen.",
   "Sleep": "Bereitschaft",
-  "Power Off": "Ausschalten"
+  "Power Off": "Ausschalten",
+  "Keep your applications open and require authentication.": "Anwendungen geöffnet lassen und Anmeldung verlangen.",
+  "End this desktop session.": "Diese Desktop-Sitzung beenden.",
+  "Lock the screen and suspend the PC.": "Bildschirm sperren und den PC in Bereitschaft versetzen.",
+  "Restart the PC.": "Den PC neu starten.",
+  "Shut down the PC.": "Den PC herunterfahren."
 }

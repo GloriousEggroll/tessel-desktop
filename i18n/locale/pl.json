@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Pokazuj Powiadomienia jako osobny przycisk na panelu zamiast w zasobniku systemowym.",
   "Sleep": "Uśpij",
   "Power Off": "Wyłącz",
-  "Log Out": "Wyloguj"
+  "Log Out": "Wyloguj",
+  "Keep your applications open and require authentication.": "Pozostaw aplikacje otwarte i wymagaj uwierzytelnienia.",
+  "End this desktop session.": "Zakończ tę sesję pulpitu.",
+  "Lock the screen and suspend the PC.": "Zablokuj ekran i uśpij komputer.",
+  "Restart the PC.": "Uruchom komputer ponownie.",
+  "Shut down the PC.": "Wyłącz komputer."
 }

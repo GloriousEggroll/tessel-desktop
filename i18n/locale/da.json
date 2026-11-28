@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Vis Notifikationer som en selvstændig knap i panelet i stedet for i systembakken.",
   "Sleep": "Slumre",
   "Power Off": "Sluk",
-  "Log Out": "Log ud"
+  "Log Out": "Log ud",
+  "Keep your applications open and require authentication.": "Hold dine programmer åbne og kræv godkendelse.",
+  "End this desktop session.": "Afslut denne skrivebordssession.",
+  "Lock the screen and suspend the PC.": "Lås skærmen og sæt pc'en i slumretilstand.",
+  "Restart the PC.": "Genstart pc'en.",
+  "Shut down the PC.": "Sluk pc'en."
 }

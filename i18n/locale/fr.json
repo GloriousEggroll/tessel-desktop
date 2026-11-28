@@ -2637,5 +2637,10 @@
   "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Afficher les boutons de verrouillage, de déconnexion, de mise en veille, de redémarrage et d’extinction dans le coin inférieur du menu des applications.",
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Afficher Notifications comme un bouton à part dans le panneau plutôt que dans la zone de notification.",
   "Sleep": "Mettre en veille",
-  "Power Off": "Éteindre"
+  "Power Off": "Éteindre",
+  "Keep your applications open and require authentication.": "Garder vos applications ouvertes et exiger une authentification.",
+  "End this desktop session.": "Terminer cette session de bureau.",
+  "Lock the screen and suspend the PC.": "Verrouiller l’écran et mettre le PC en veille.",
+  "Restart the PC.": "Redémarrer le PC.",
+  "Shut down the PC.": "Éteindre le PC."
 }

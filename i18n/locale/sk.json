@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Zobraziť Oznámenia ako samostatné tlačidlo na paneli namiesto systémovej lišty.",
   "Sleep": "Uspať",
   "Power Off": "Vypnúť",
-  "Log Out": "Odhlásiť sa"
+  "Log Out": "Odhlásiť sa",
+  "Keep your applications open and require authentication.": "Ponechať aplikácie otvorené a vyžadovať overenie.",
+  "End this desktop session.": "Ukončiť túto reláciu plochy.",
+  "Lock the screen and suspend the PC.": "Uzamknúť obrazovku a uspať počítač.",
+  "Restart the PC.": "Reštartovať počítač.",
+  "Shut down the PC.": "Vypnúť počítač."
 }

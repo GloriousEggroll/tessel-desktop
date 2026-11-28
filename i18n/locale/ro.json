@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Afișează Notificările ca buton separat în panou, în loc de zona de notificare.",
   "Sleep": "Repaus",
   "Power Off": "Oprește",
-  "Log Out": "Deconectare"
+  "Log Out": "Deconectare",
+  "Keep your applications open and require authentication.": "Păstrează aplicațiile deschise și cere autentificare.",
+  "End this desktop session.": "Încheie această sesiune de desktop.",
+  "Lock the screen and suspend the PC.": "Blochează ecranul și suspendă PC-ul.",
+  "Restart the PC.": "Repornește PC-ul.",
+  "Shut down the PC.": "Oprește PC-ul."
 }

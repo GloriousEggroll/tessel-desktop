@@ -2485,5 +2485,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "將通知顯示為面板上的獨立按鈕，而不是放在系統匣中。",
   "Sleep": "睡眠",
   "Power Off": "關機",
-  "Log Out": "登出"
+  "Log Out": "登出",
+  "Keep your applications open and require authentication.": "保持應用程式開啟並要求身分驗證。",
+  "End this desktop session.": "結束此桌面工作階段。",
+  "Lock the screen and suspend the PC.": "鎖定螢幕並暫停電腦。",
+  "Restart the PC.": "重新啟動電腦。",
+  "Shut down the PC.": "關閉電腦。"
 }

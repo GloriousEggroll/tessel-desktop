@@ -600,15 +600,22 @@ fn search_pin_unpin_and_launch(monitor: &gdk::Monitor) -> Result<(), String> {
     fake.menu().close();
     // The session buttons sit under the categories, in the bottom corner.
     let w = open(&fake)?;
-    let buttons = children(&w.session);
-    let titles: Vec<String> = buttons.iter().filter_map(|b| b.tooltip_text().map(|t| t.to_string())).collect();
+    // One row each as in the session popup: icon, title and its detail line.
+    let buttons: Vec<gtk::Button> = children(&w.session).into_iter().filter_map(|b| b.downcast::<gtk::Button>().ok()).collect();
+    let words = |b: &gtk::Button| -> Vec<String> {
+        children(&b.child().and_then(|row| row.last_child()).expect("words")).into_iter()
+            .filter_map(|l| l.downcast::<gtk::Label>().ok()).map(|l| l.text().to_string()).collect()
+    };
+    let titles: Vec<String> = buttons.iter().map(|b| words(b)[0].clone()).collect();
     ensure!(titles == ["System Information", "Lock Screen", "Switch User", "Log Out", "Sleep", "Restart", "Power Off"], "{titles:?}");
+    ensure!(words(&buttons[5]) == ["Restart", "Restart the PC."], "{:?}", words(&buttons[5]));
+    ensure!(w.session.orientation() == gtk::Orientation::Vertical, "listed vertically");
+    ensure!(w.session.width() <= 280, "the column keeps its width: {}", w.session.width());
     ensure!(w.session.get_visible() && !buttons[2].get_visible(), "Switch User waits for a display manager");
     settle(0.3);
     let (corner, list) = (w.session.compute_bounds(&w.content).unwrap(), w.categories.compute_bounds(&w.content).unwrap());
-    ensure!(corner.x() == list.x() && corner.y() > list.y() && corner.y() > w.content.height() as f32 / 2.0,
-            "session buttons at {corner:?}, categories at {list:?}");
-    buttons[5].clone().downcast::<gtk::Button>().unwrap().emit_clicked();
+    ensure!(corner.x() == list.x() && corner.y() >= list.y() + list.height(), "session actions at {corner:?}, categories at {list:?}");
+    buttons[5].emit_clicked();
     ensure!(fake.last() == Some(("session".into(), "restart".into())), "{:?}", fake.last());
     ensure!(!fake.menu().is_open(), "a session action closes the menu");
     fake.no_session.set(true);

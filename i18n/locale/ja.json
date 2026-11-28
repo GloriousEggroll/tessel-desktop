@@ -2485,5 +2485,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "通知をシステムトレイではなく、パネル上の独立したボタンとして表示します。",
   "Sleep": "スリープ",
   "Power Off": "電源オフ",
-  "Log Out": "ログアウト"
+  "Log Out": "ログアウト",
+  "Keep your applications open and require authentication.": "アプリケーションを開いたまま、認証を求めます。",
+  "End this desktop session.": "このデスクトップセッションを終了します。",
+  "Lock the screen and suspend the PC.": "画面をロックして PC をサスペンドします。",
+  "Restart the PC.": "PC を再起動します。",
+  "Shut down the PC.": "PC をシャットダウンします。"
 }

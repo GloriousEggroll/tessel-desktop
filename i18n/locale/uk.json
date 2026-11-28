@@ -2306,5 +2306,10 @@
   "Show Notifications as a button of its own in the panel instead of in the system tray.": "Показувати сповіщення окремою кнопкою на панелі, а не в системному лотку.",
   "Sleep": "Сон",
   "Power Off": "Вимкнути",
-  "Log Out": "Вийти"
+  "Log Out": "Вийти",
+  "Keep your applications open and require authentication.": "Залишити програми відкритими та вимагати автентифікацію.",
+  "End this desktop session.": "Завершити цей сеанс стільниці.",
+  "Lock the screen and suspend the PC.": "Заблокувати екран і призупинити ПК.",
+  "Restart the PC.": "Перезапустити ПК.",
+  "Shut down the PC.": "Вимкнути ПК."
 }
