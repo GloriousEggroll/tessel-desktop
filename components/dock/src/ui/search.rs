@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
 use super::app_menu::popup::{self, accessible_name, children, key_name, keys, menu_icon_image, named_image, pack, position_popup, surface};
+use super::app_menu::logic::popup_margins;
 use super::app_menu::{MenuHost, PopupAnchor};
 use crate::core::app_catalog::{AppEntry, LaunchContext};
 use tessel_core::pyjson::casefold;
@@ -40,8 +41,8 @@ use tessel_core::tr;
 
 /// The flyout's size on a screen with room for it (Windows: 920 × 890 at 1080p).
 pub const PANEL_SIZE: (i32, i32) = (920, 890);
-/// Between the flyout and the Search box.
-const FLYOUT_GAP: i32 = 14;
+/// Kept free between the flyout and the screen edge opposite the bar.
+const FAR_GAP: i32 = 12;
 /// Results of one kind when a filter shows only that kind.
 const FILTERED_LIMIT: usize = 12;
 /// Recent searches kept.
@@ -452,12 +453,10 @@ impl SearchPanel {
         content.add_css_class("tessel-dock-popup");
         content.add_css_class("tessel-dock-app-menu");
         content.add_css_class("tessel-dock-search-panel");
-        // As tall as the room between the bar and the far edge allows.
-        let room = match pill {
-            Some((_x, y, _w, height)) if host.edge() == "top" => geometry.height() - (y + height) - 2 * FLYOUT_GAP,
-            Some((_x, y, _w, _h)) => y - 2 * FLYOUT_GAP,
-            None => geometry.height() - 140,
-        };
+        // As far from the bar as the application menu and the other popups
+        // are, and as tall as the room beyond that allows.
+        let placement = host.popup_placement(&PopupAnchor::Widget(anchor.clone()));
+        let room = geometry.height() - popup_margins(&placement, 0).0 - FAR_GAP;
         let size = (PANEL_SIZE.0.min(geometry.width() - 24).max(360), PANEL_SIZE.1.min(room).max(280));
         content.set_size_request(size.0, size.1);
         if field.is_none() {
@@ -693,18 +692,11 @@ impl SearchPanel {
         state.search();
         content.set_visible(true);
         match pill {
-            Some((x, y, _width, height)) => {
-                // Above (or below) the bar, starting where the box starts.
-                let left = x.min(geometry.width() - size.0 - 8).max(8);
-                popup.set_anchor(Edge::Left, true);
-                popup.set_margin(Edge::Left, left);
-                if host.edge() == "top" {
-                    popup.set_anchor(Edge::Top, true);
-                    popup.set_margin(Edge::Top, y + height + FLYOUT_GAP);
-                } else {
-                    popup.set_anchor(Edge::Bottom, true);
-                    popup.set_margin(Edge::Bottom, geometry.height() - y + FLYOUT_GAP);
-                }
+            Some((x, ..)) => {
+                // Placed as every popup of the bar is (the same gap from it),
+                // then moved along it to start where the box starts.
+                position_popup(&*host, &popup, &PopupAnchor::Widget(anchor.clone()));
+                popup.set_margin(Edge::Left, x.min(geometry.width() - size.0 - 8).max(8));
             }
             None => position_popup(&*host, &popup, &PopupAnchor::Widget(anchor.clone())),
         }

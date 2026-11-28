@@ -229,13 +229,11 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 }
 .tessel-dock-search-box text { background: none; min-height: 0; }
 /* The Search flyout: recent searches, or filters, results and the selected one's card. */
-.tessel-dock-search-panel { padding: 22px 24px; }
 .tessel-dock-search-panel list.tessel-dock-search-results { background: none; }
-.tessel-dock-search-panel list.tessel-dock-search-results row { padding: 7px 10px; border-radius: 8px; }
-.tessel-dock-search-panel list.tessel-dock-search-results row:not(:selected):hover { background-color: alpha(currentColor, 0.07); }
-.tessel-dock-search-panel list.tessel-dock-search-results row:selected {
-  background-color: alpha(currentColor, 0.10); box-shadow: inset 3px 0 0 0 #69a7ff;
-}
+/* Rows as the application menu's tiles and categories are. */
+.tessel-dock-search-panel list.tessel-dock-search-results row { padding: 5px 8px; margin: 2px 0; border-radius: 8px; }
+.tessel-dock-search-panel list.tessel-dock-search-results row:not(:selected):hover { background: rgba(255,255,255,0.08); }
+.tessel-dock-search-panel list.tessel-dock-search-results row:selected { background: rgba(105,167,255,0.18); }
 .tessel-dock-search-tile { border-radius: 8px; background-color: alpha(currentColor, 0.07); }
 .tessel-dock-search-panel button.tessel-dock-search-chip {
   padding: 4px 12px; min-height: 0; border-radius: 999px; font-weight: 400;
@@ -245,7 +243,7 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 .tessel-dock-search-panel button.tessel-dock-search-back { min-width: 28px; min-height: 28px; padding: 2px; border-radius: 999px; }
 .tessel-dock-search-panel button.tessel-dock-search-remove { min-width: 24px; min-height: 24px; padding: 2px; opacity: 0.55; }
 .tessel-dock-search-panel button.tessel-dock-search-remove:hover { opacity: 1; }
-.tessel-dock-search-card { padding: 20px 22px; border-radius: 10px; background-color: alpha(currentColor, 0.05); }
+.tessel-dock-search-card { padding: 16px; border-radius: 8px; background-color: alpha(currentColor, 0.05); }
 .tessel-dock-search-card-title { font-size: 12pt; font-weight: 600; }
 .tessel-dock-search-preview { padding: 28px 0; border-radius: 8px; background-color: alpha(currentColor, 0.05); }
 .tessel-dock-search-panel button.tessel-dock-search-action {

@@ -415,6 +415,20 @@ impl Group {
         let _ = manager.conn.flush();
         widget.queue_draw();
         surface.queue_render();
+        // The region takes effect with a surface commit. One set while the
+        // surface is being mapped can precede its first buffer, and a surface
+        // that then draws nothing more (a popup without a text cursor) would
+        // stay unblurred until something on it changed: draw it again shortly.
+        for delay in [40, 220] {
+            let weak = widget.downgrade();
+            glib::timeout_add_local_once(Duration::from_millis(delay), move || {
+                let Some(widget) = weak.upgrade().filter(|widget| widget.is_mapped()) else { return };
+                widget.queue_draw();
+                if let Some(surface) = widget.native().and_then(|native| native.surface()) {
+                    surface.queue_render();
+                }
+            });
+        }
     }
 
     #[allow(clippy::too_many_arguments)]

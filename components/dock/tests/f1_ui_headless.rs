@@ -1271,8 +1271,8 @@ fi
     ensure!(find::<gtk::Text>(&w.popup).is_empty() && find::<gtk::SearchEntry>(&w.popup).is_empty(), "the flyout has no field of its own");
     ensure!(LayerShell::namespace(&w.popup).as_deref() == Some("tessel-dock-search"), "namespace");
     ensure!(LayerShell::keyboard_mode(&w.popup) == gtk4_layer_shell::KeyboardMode::None, "the flyout takes no keyboard");
-    ensure!(w.popup.margin(Edge::Left) == pill.0 && w.popup.is_anchor(Edge::Bottom) && w.popup.margin(Edge::Bottom) > geometry.height() - pill.1,
-            "flyout placement: left {} bottom {}", w.popup.margin(Edge::Left), w.popup.margin(Edge::Bottom));
+    ensure!(w.popup.margin(Edge::Left) == pill.0 && w.popup.is_anchor(Edge::Bottom), "flyout starts at the box: left {}", w.popup.margin(Edge::Left));
+    let flyout_gap = w.popup.margin(Edge::Bottom);
     ensure!(!fake.menu().is_open(), "Search must not open the application menu");
     ensure!(panel.backdrops().len() == monitors.len(), "one dismissal surface per monitor");
     // Nothing opened yet: the applications, under "Top apps".
@@ -1330,6 +1330,12 @@ fi
     ensure!(!panel.is_open() && panel.backdrops().is_empty() && !field.is_visible(), "opening a result closes the box and the flyout");
     ensure!(wait(4.0, &|| std::fs::read_to_string(&log).is_ok_and(|text| text == "--section dock --key tray_icon_size\n")),
             "settings program was asked: {:?}", std::fs::read_to_string(&log));
+
+    // The flyout is as far from the bar as the application menu is.
+    let menu = self::open(&fake)?;
+    ensure!(menu.popup.is_anchor(Edge::Bottom) && menu.popup.margin(Edge::Bottom) == flyout_gap,
+            "gap to the bar: application menu {}, search {flyout_gap}", menu.popup.margin(Edge::Bottom));
+    fake.menu().close();
 
     // Back clears the query; Enter on an application launches it.
     let w = open(Some(pill))?;
