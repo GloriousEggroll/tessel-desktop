@@ -212,6 +212,16 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 }
 .tessel-dock-panel button.tessel-dock-workspace.active { background: rgba(105,167,255,0.35); color: #eeeeee; font-weight: 700; }
 .tessel-dock-panel button.tessel-dock-workspace.urgent { color: #e3b66b; }
+/* Search: a pill after the application menu button. */
+.tessel-dock-panel button.tessel-dock-search {
+  padding: 5px 14px 5px 11px; min-width: 96px; min-height: 22px; border-radius: 999px;
+  background-color: alpha(currentColor, 0.10); box-shadow: inset 0 0 0 1px alpha(currentColor, 0.10);
+  font-size: 10pt; font-weight: 400;
+}
+.tessel-dock-panel button.tessel-dock-search:hover { background-color: alpha(currentColor, 0.16); }
+.tessel-dock-panel button.tessel-dock-search label { opacity: 0.75; }
+.tessel-dock-panel.tessel-dock-vertical button.tessel-dock-search,
+.tessel-dock-panel.tessel-dock-compact-bar button.tessel-dock-search { min-width: 0; padding: 5px; }
 /* Workspaces as dots: the current one is a wider pill. */
 .tessel-dock-panel button.tessel-dock-workspace.dots,
 .tessel-dock-panel button.tessel-dock-workspace.dots.active {

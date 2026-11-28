@@ -22,6 +22,7 @@ pub const LAYOUT_GROUPS: &[(&str, &str)] = &[
     ("workspaces", "Workspaces"),
     ("files", "Home, Settings and Trash"),
     ("app_menu", "Application menu"),
+    ("search", "Search"),
     ("pinned", "Pinned applications"),
     ("running", "Open application windows"),
     ("activities", "Activities"),
@@ -44,14 +45,14 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
     if mode == "bar" {
         if display == "title" {
             zones([
-                &["app_menu", "weather", "workspaces", "files", "pinned", "running", "activities", "focused_title"],
+                &["app_menu", "search", "weather", "workspaces", "files", "pinned", "running", "activities", "focused_title"],
                 &["clock"],
                 &["media", "service_apps", "session"],
             ])
         } else {
             zones([
                 &["weather", "workspaces"],
-                &["app_menu", "pinned", "running", "activities", "focused_title", "files"],
+                &["app_menu", "search", "pinned", "running", "activities", "focused_title", "files"],
                 &["media", "service_apps", "clock", "session"],
             ])
         }
@@ -59,7 +60,7 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
         zones([
             &[],
             &[
-                "app_menu", "workspaces", "files", "pinned", "running", "activities", "focused_title", "media",
+                "app_menu", "search", "workspaces", "files", "pinned", "running", "activities", "focused_title", "media",
                 "service_apps", "weather", "clock", "session",
             ],
             &[],
@@ -68,7 +69,7 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
         zones([
             &[],
             &[
-                "app_menu", "pinned", "running", "activities", "focused_title", "files", "workspaces", "media",
+                "app_menu", "search", "pinned", "running", "activities", "focused_title", "files", "workspaces", "media",
                 "service_apps", "weather", "clock", "session",
             ],
             &[],
@@ -128,7 +129,7 @@ pub fn validate_app_dock_layout(layout: &Value, expanded: bool) -> Result<Layout
 }
 
 /// `validate_layouts(layouts, display)`: normalizes position order, inserts
-/// Media before the tray in older custom layouts, merges the old
+/// Media before the tray and Search after the menu in older custom layouts, merges the old
 /// `system_tray` group into `service_apps` (the system tray keeps the
 /// `service_apps` place; a layout naming only `system_tray` puts it there) and
 /// appends groups missing from a layout at their default position.
@@ -165,6 +166,16 @@ pub fn validate_layouts(layouts: &Value, display: &str) -> Result<Layouts, Strin
                 if let Some(index) = names.iter().position(|n| n == tray) {
                     names.insert(index, "media".into());
                     seen.push("media".into());
+                    break;
+                }
+            }
+        }
+        // Search, new in older custom layouts, goes right after the menu.
+        if !seen.iter().any(|s| s == "search") {
+            for (_, names) in normalized.iter_mut() {
+                if let Some(index) = names.iter().position(|n| n == "app_menu") {
+                    names.insert(index + 1, "search".into());
+                    seen.push("search".into());
                     break;
                 }
             }

@@ -36,6 +36,8 @@ use super::ordered::OrderedMap;
 
 pub const GROUPS: &[(&str, &str)] = &[
     ("app_menu", "Application menu"),
+    // A search button that opens the application menu at its search field.
+    ("search", "Search"),
     ("pinned", "Pinned applications"),
     ("running", "Open windows"),
     ("files", "Home and Trash"),
@@ -57,7 +59,7 @@ pub const LEGACY_TRAY_GROUP: &str = "system_tray";
 
 /// Groups that are off until the user turns them on. Media also stops the
 /// dock watching media players while it is off.
-pub const GROUPS_OFF_BY_DEFAULT: &[&str] = &["media"];
+pub const GROUPS_OFF_BY_DEFAULT: &[&str] = &["media", "search"];
 
 /// Whether a group is shown when the settings do not say.
 pub fn group_default_visible(name: &str) -> bool {
@@ -91,6 +93,9 @@ pub const BORDER_SIDES: &[&str] = &["top", "bottom", "left", "right"];
 pub const TRAY_ICON_SIZES: &[(&str, &str)] = &[("small", "Small"), ("medium", "Medium"), ("large", "Large")];
 /// New users, and configs saved before the setting existed, get Medium.
 pub const DEFAULT_TRAY_ICON_SIZE: &str = "medium";
+/// The buttons of the `files` group (`utility_items`), in their fixed order.
+/// A button that is left out gives its windows back to the taskbar.
+pub const UTILITY_ITEMS: &[(&str, &str)] = &[("home", "Home folder"), ("settings", "Global Settings"), ("trash", "Trash")];
 /// How the panel shows workspaces (`workspace_indicator`): a dot each with
 /// the current one drawn as a wider pill, or their names.
 pub const WORKSPACE_INDICATORS: &[(&str, &str)] = &[("dots", "Dots"), ("names", "Names")];
@@ -139,6 +144,8 @@ pub struct DockConfig {
     pub tray_icon_size: String,
     /// One of [`WORKSPACE_INDICATORS`].
     pub workspace_indicator: String,
+    /// Which of [`UTILITY_ITEMS`] the `files` group shows.
+    pub utility_items: Vec<String>,
     pub group_layouts: Layouts,
     pub edge: String,
     pub alignment: String,
@@ -200,7 +207,7 @@ const FIELD_NAMES: &[&str] = &[
     "app_dock_float_mode", "app_dock_rounded_corners", "app_dock_transparency", "app_dock_transparency_enabled",
     "app_dock_frosted", "app_dock_frost_strength", "app_dock_match_wallpaper", "app_dock_background_color",
     "app_dock_auto_hide", "app_dock_shine", "app_dock_shadow", "app_dock_group_layout", "application_display", "always_show_tray",
-    "always_visible_apps", "tray_icon_size", "workspace_indicator", "group_layouts", "edge", "alignment", "monitor", "monitor_overrides", "icon_size", "gap",
+    "always_visible_apps", "tray_icon_size", "workspace_indicator", "utility_items", "group_layouts", "edge", "alignment", "monitor", "monitor_overrides", "icon_size", "gap",
     "hover_scale", "magnification", "compact_bar", "bar_islands", "notch_avoidance", "transparency", "transparency_enabled", "frosted", "frost_strength",
     "apps_transparency", "apps_transparency_enabled", "apps_frosted", "apps_frost_strength", "apps_rounded_corners",
     "window_buttons_left", "colored_window_buttons", "window_shadows", "match_wallpaper", "background_color",
@@ -245,6 +252,7 @@ impl Default for DockConfig {
             always_visible_apps: strings(ALWAYS_VISIBLE_APPS),
             tray_icon_size: DEFAULT_TRAY_ICON_SIZE.into(),
             workspace_indicator: DEFAULT_WORKSPACE_INDICATOR.into(),
+            utility_items: UTILITY_ITEMS.iter().map(|(name, _)| name.to_string()).collect(),
             group_layouts: Layouts::new(),
             edge: "bottom".into(),
             alignment: "center".into(),
@@ -456,6 +464,7 @@ impl DockConfig {
         put("always_visible_apps", Value::from(self.always_visible_apps.clone()));
         put("tray_icon_size", Value::from(self.tray_icon_size.clone()));
         put("workspace_indicator", Value::from(self.workspace_indicator.clone()));
+        put("utility_items", Value::from(self.utility_items.clone()));
         put("group_layouts", group_layout::layouts_value(&self.group_layouts));
         put("edge", Value::from(self.edge.clone()));
         put("alignment", Value::from(self.alignment.clone()));
@@ -768,6 +777,11 @@ impl DockConfig {
         if !str_in(&c["workspace_indicator"], &workspace_choices) {
             return Err("Choose Dots or Names for the workspace indicator.".into());
         }
+        let utility_valid = c["utility_items"].as_array()
+            .is_some_and(|items| items.iter().all(|name| name.as_str().is_some_and(|s| UTILITY_ITEMS.iter().any(|(n, _)| *n == s))));
+        if !utility_valid {
+            return Err("Choose Home, Settings or Trash for the Home and Trash group.".into());
+        }
         let notch_choices: Vec<&str> = super::notch::CHOICES.iter().map(|(name, _)| *name).collect();
         if !str_in(&c["notch_avoidance"], &notch_choices) {
             return Err("Choose Automatic, Always or Never for avoiding the camera notch.".into());
@@ -799,6 +813,11 @@ impl DockConfig {
             always_visible_apps: dedupe(string_list(&c["always_visible_apps"])),
             tray_icon_size: text(&c["tray_icon_size"]),
             workspace_indicator: text(&c["workspace_indicator"]),
+            utility_items: {
+                // Always in the buttons' own order, whatever order was saved.
+                let wanted = string_list(&c["utility_items"]);
+                UTILITY_ITEMS.iter().map(|(name, _)| name.to_string()).filter(|name| wanted.contains(name)).collect()
+            },
             group_layouts,
             edge: text(&c["edge"]),
             alignment: text(&c["alignment"]),

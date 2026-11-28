@@ -300,6 +300,25 @@ fn windows_move_to_utilities_once_with_focus_and_counts() {
     assert_eq!(utility(&utilities, "home").name, "Home folder");
 }
 
+/// Only Home has a button: Trash windows are the file manager's, so Home
+/// takes them, and Global Settings stays an ordinary taskbar application.
+#[test]
+fn a_role_without_a_button_claims_no_windows() {
+    let catalog = utility_catalog();
+    let mut model = DockModel::new();
+    let windows = vec![
+        titled("folder", "files", "Downloads"),
+        titled("trash", "files", "Trash — Files"),
+        titled("settings", "org.tessel.GlobalSettings", "Audio — Global Settings"),
+    ];
+    let options = UtilityOptions { roles: vec!["home".into()], ..Default::default() };
+    let (normal, utilities) = partition(&mut model, &catalog, &windows, &[], options);
+    assert_eq!(window_ids(utility(&utilities, "home")), pins(&["folder", "trash"]));
+    assert!(utility(&utilities, "trash").windows.is_empty() && utility(&utilities, "settings").windows.is_empty());
+    assert_eq!(normal.len(), 1);
+    assert_eq!(window_ids(&normal[0]), pins(&["settings"]));
+}
+
 #[test]
 fn hidden_utilities_restore_original_pins_and_taskbar_windows() {
     let catalog = utility_catalog();

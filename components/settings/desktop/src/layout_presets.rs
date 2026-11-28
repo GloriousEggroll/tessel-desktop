@@ -522,6 +522,28 @@ mod tests {
         }
     }
 
+    /// Win: a Search pill after the menu button, and of Home, Settings and
+    /// Trash only Home, placed as the first of the pinned applications. Every
+    /// other layout says it shows all three and has no Search, so leaving Win
+    /// brings them back.
+    #[test]
+    fn win_has_search_and_only_home_before_the_pins() {
+        for (key, bytes, icon) in BUILTIN {
+            let preset = parse_preset(key, &decode(bytes).unwrap(), PresetIcon::Embedded(icon)).unwrap();
+            let config = merged_config(&DockConfig::default(), &preset.dock).unwrap();
+            assert!(preset.dock.contains_key("utility_items"), "{key} must say which of Home, Settings and Trash it shows");
+            if *key != "win" {
+                assert_eq!(config.utility_items, ["home", "settings", "trash"], "{key}");
+                assert!(!config.is_group_visible("search"), "{key}");
+                continue;
+            }
+            assert_eq!(config.utility_items, ["home"]);
+            assert!(config.is_group_visible("search") && config.is_group_visible("files"));
+            assert_eq!(preset.dock["group_layouts"]["bar"]["center"],
+                       serde_json::json!(["app_menu", "search", "activities", "files", "pinned", "running"]));
+        }
+    }
+
     /// Media in the panel starts off in every layout. Win and Mac have one
     /// workspace and no workspace indicator, which keeps its place in the
     /// group order so turning it back on puts it where it was.

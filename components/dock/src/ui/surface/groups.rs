@@ -21,17 +21,17 @@ fn zones(lists: &[&[&str]]) -> Zones { lists.iter().map(|zone| zone.iter().map(|
 pub fn legacy_group_zones(title_mode: bool, bar_mode: bool) -> Zones {
     if title_mode {
         if bar_mode {
-            return zones(&[&["app_menu", "weather", "workspaces", "files", "pinned", "activities", "focused_title"], &["clock"],
+            return zones(&[&["app_menu", "search", "weather", "workspaces", "files", "pinned", "activities", "focused_title"], &["clock"],
                            &["media", "service_apps", "session"]]);
         }
-        return zones(&[&["app_menu", "workspaces", "files", "applications", "focused_title", "media",
+        return zones(&[&["app_menu", "search", "workspaces", "files", "applications", "focused_title", "media",
                          "service_apps", "weather", "clock", "session"], &["pinned", "running"]]);
     }
     if bar_mode {
-        return zones(&[&["weather", "workspaces"], &["app_menu", "pinned", "running", "files"],
+        return zones(&[&["weather", "workspaces"], &["app_menu", "search", "pinned", "running", "files"],
                        &["media", "service_apps", "clock", "session"]]);
     }
-    zones(&[&["app_menu", "pinned", "running", "files", "workspaces", "media", "service_apps", "weather", "clock",
+    zones(&[&["app_menu", "search", "pinned", "running", "files", "workspaces", "media", "service_apps", "weather", "clock",
               "session"]])
 }
 
@@ -124,6 +124,28 @@ impl DockSurface {
             }
         });
         self.add_group_widgets("app_menu", &core, &[menu_button.clone().upcast()], true);
+        // Search: opens the application menu, whose search field takes the keys.
+        let search_button = gtk::Button::new();
+        search_button.add_css_class("tessel-dock-search");
+        let search_content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let search_icon = gtk::Image::from_icon_name("system-search-symbolic");
+        search_icon.set_pixel_size(16);
+        search_content.append(&search_icon);
+        let search_label = gtk::Label::new(Some(&tr!("Search")));
+        search_label.set_xalign(0.0);
+        search_content.append(&search_label);
+        search_button.set_child(Some(&search_content));
+        search_button.set_valign(gtk::Align::Center);
+        search_button.set_halign(gtk::Align::Center);
+        search_button.set_tooltip_text(Some(&tr!("Search")));
+        accessible_name(&search_button, &tr!("Search"));
+        let weak = self.this.clone();
+        search_button.connect_clicked(move |_| {
+            if let Some(dock) = weak.upgrade() {
+                dock.toggle_app_menu();
+            }
+        });
+        self.add_group_widgets("search", &core, &[search_button.upcast()], true);
         let app_scroll = gtk::ScrolledWindow::new();
         self.set_policy_strip(&app_scroll);
         app_scroll.set_propagate_natural_width(true);
@@ -168,6 +190,9 @@ impl DockSurface {
         });
         let mut utility = Vec::new();
         for (role, icon) in [("home", "user-home"), ("settings", "preferences-system"), ("trash", "user-trash")] {
+            if !self.config.utility_items.iter().any(|name| name == role) {
+                continue;
+            }
             let item = self.utility_items.borrow().get(&utility_id(role)).cloned();
             let item = item.unwrap_or_else(|| crate::core::model::DockItem {
                 id: utility_id(role), app: None, app_id: String::new(), name: String::new(), pinned: false, windows: Vec::new() });
@@ -175,7 +200,8 @@ impl DockSurface {
             utility.push(button.button.clone().upcast::<gtk::Widget>());
             self.utility_buttons.borrow_mut().insert(role.to_owned(), button);
         }
-        self.add_group_widgets("files", &core, &utility, true);
+        let any_utility = !utility.is_empty();
+        self.add_group_widgets("files", &core, &utility, any_utility);
         let app = self.app();
         if !self.is_app_dock && app.as_ref().is_some_and(|app| app.status_backend().is_some()) {
             let utility_scroll = self.status_scroll();
@@ -303,6 +329,12 @@ impl DockSurface {
         if let Some(image) = groups.menu_button.child().and_downcast::<gtk::Image>() {
             image.set_pixel_size(self.item_icon_size());
         }
+        // The word "Search" only fits a full-height horizontal bar.
+        let search_text = self.horizontal && !self.panel.has_css_class("tessel-dock-compact-bar");
+        if let Some(label) = self.groups.borrow().get("search").and_then(|(_, widgets)| widgets.first().cloned())
+            .and_then(|button| button.first_child()).and_then(|content| content.last_child()) {
+            label.set_visible(search_text);
+        }
         self.toggle_class(&groups.menu_button, "tessel-dock-compact-item", title_mode);
         let align = if title_mode { gtk::Align::Center } else { gtk::Align::Fill };
         if self.horizontal { groups.menu_button.set_valign(align) } else { groups.menu_button.set_halign(align) }
@@ -324,6 +356,7 @@ impl DockSurface {
         let app_scroll: gtk::Widget = groups.app_scroll.clone().upcast();
         if title_mode {
             self.move_group("app_menu", &start);
+            self.move_group("search", &start);
             if self.bar_mode {
                 self.move_group("weather", &start);
             }
@@ -344,6 +377,7 @@ impl DockSurface {
             self.move_group("running", &groups.application_strip);
         } else {
             self.move_group("app_menu", &core);
+            self.move_group("search", &core);
             mv(&app_scroll, &core);
             for name in ["pinned", "running", "focused_title"] {
                 self.move_group(name, &groups.center_strip);
@@ -498,9 +532,19 @@ impl DockSurface {
         let first: Vec<Option<&String>> = zones.iter().map(|zone| zone.iter().find(|name| visible.contains(name))).collect();
         let entries: Vec<(String, gtk::Separator, Vec<gtk::Widget>)> =
             self.groups.borrow().iter().map(|(k, (l, w))| (k.clone(), l.clone(), w.clone())).collect();
+        // A lone Home button reads as the first pinned application: no line
+        // between it and the pins that follow it.
+        let follows = |first: &str, second: &str| zones.iter().any(|zone| {
+            let shown: Vec<&String> = zone.iter().filter(|name| visible.contains(name)).collect();
+            shown.windows(2).any(|pair| pair[0] == first && pair[1] == second)
+        });
+        let home_joins_pins = config.utility_items == ["home"] && follows("files", "pinned");
+        // Search right after the menu button belongs to it.
+        let search_joins_menu = follows("app_menu", "search");
         for (name, line, widgets) in entries {
             let shown = visible.contains(&name);
-            line.set_visible(shown && !first.contains(&Some(&name)));
+            line.set_visible(shown && !first.contains(&Some(&name)) && !(home_joins_pins && name == "pinned")
+                && !(search_joins_menu && name == "search"));
             for widget in widgets {
                 widget.set_visible(shown);
             }
@@ -557,10 +601,10 @@ impl DockSurface {
             scroll.set_visible(any(&utilities));
         }
         if self.bar_mode {
-            self.core().set_visible(any(if title_mode { &["clock"] } else { &["app_menu", "pinned", "running", "files"] }));
+            self.core().set_visible(any(if title_mode { &["clock"] } else { &["app_menu", "search", "pinned", "running", "files"] }));
             if let Some(start) = self.start_scroll() {
                 start.set_visible(any(if title_mode {
-                    &["app_menu", "weather", "workspaces", "files", "pinned", "activities", "focused_title"]
+                    &["app_menu", "search", "weather", "workspaces", "files", "pinned", "activities", "focused_title"]
                 } else {
                     &["weather", "workspaces"]
                 }));
@@ -752,7 +796,7 @@ mod tests {
     #[test]
     fn legacy_zones_match_python() {
         assert_eq!(legacy_group_zones(false, false).len(), 1);
-        assert_eq!(legacy_group_zones(false, true)[1], vec!["app_menu", "pinned", "running", "files"]);
+        assert_eq!(legacy_group_zones(false, true)[1], vec!["app_menu", "search", "pinned", "running", "files"]);
         assert_eq!(legacy_group_zones(true, true)[1], vec!["clock"]);
         assert_eq!(legacy_group_zones(true, false)[1], vec!["pinned", "running"]);
     }

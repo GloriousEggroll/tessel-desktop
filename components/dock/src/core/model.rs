@@ -145,6 +145,9 @@ pub struct UtilityOptions {
     pub trash_titles: Vec<String>,
     /// role → display name (defaults: Home folder / Global Settings / Trash).
     pub names: Option<Vec<(String, String)>>,
+    /// The roles that have a button. Another role claims no windows: they
+    /// stay with their application in the taskbar.
+    pub roles: Vec<String>,
 }
 
 impl Default for UtilityOptions {
@@ -155,6 +158,7 @@ impl Default for UtilityOptions {
             enabled: true,
             trash_titles: ["Trash", "Wastebin", "Rubbish Bin", "Recycle Bin"].map(String::from).to_vec(),
             names: None,
+            roles: UTILITY_ROLES.iter().map(|role| role.to_string()).collect(),
         }
     }
 }
@@ -226,9 +230,10 @@ pub fn utility_partition<W: WindowRecord>(items: &[DockItem<W>], options: &Utili
         if let Some(app) = &item.app {
             keys.insert(application_key(&app.id));
         }
-        let settings = !keys.is_disjoint(&settings_ids);
-        let home = !keys.is_disjoint(&file_ids);
-        let trash = !keys.is_disjoint(&trash_ids);
+        let shown = |role: &str| options.roles.iter().any(|r| r == role);
+        let settings = shown("settings") && !keys.is_disjoint(&settings_ids);
+        let home = shown("home") && !keys.is_disjoint(&file_ids);
+        let trash = shown("trash") && !keys.is_disjoint(&trash_ids);
         if !(settings || home || trash) {
             original.push(item.clone());
             continue;

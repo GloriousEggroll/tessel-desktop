@@ -15,6 +15,11 @@
       "tiling",
       "showdesktop"
     ],
+    "utility_items": [
+      "home",
+      "settings",
+      "trash"
+    ],
     "app_dock_auto_hide": false,
     "app_dock_background_color": "#38373a",
     "app_dock_edge": "left",

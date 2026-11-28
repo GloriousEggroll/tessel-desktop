@@ -46,7 +46,7 @@ use indexmap::IndexMap;
 use tessel_core::tr;
 
 use super::group_layout_settings::GroupLayoutControls;
-use crate::core::config::{DockConfig, IntHint, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, TRAY_ICON_SIZES, WORKSPACE_INDICATORS};
+use crate::core::config::{DockConfig, IntHint, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, TRAY_ICON_SIZES, UTILITY_ITEMS, WORKSPACE_INDICATORS};
 use crate::core::group_layout::APP_DOCK_GROUPS;
 use crate::core::ordered::OrderedMap;
 use crate::core::tray_prefs::TrayEntry;
@@ -344,6 +344,8 @@ pub struct SettingsControls {
     pub default_app_switches: IndexMap<String, gtk::Switch>,
     pub tray_icon_size: gtk::ComboBoxText,
     pub workspace_indicator: gtk::ComboBoxText,
+    /// Home, Settings, Trash: which buttons the Home and Trash group shows.
+    pub utility_switches: IndexMap<String, gtk::Switch>,
     pub tray_rows: gtk::Box,
     pub tray_refresh: gtk::Button,
     pub fullscreen: gtk::Switch,
@@ -776,6 +778,7 @@ impl SettingsWindow {
         );
         let mut group_switches = IndexMap::new();
         let mut group_labels = IndexMap::new();
+        let mut utility_switches = IndexMap::new();
         for (name, title) in GROUPS {
             let title = tr!(title);
             let toggle = switch(config.is_group_visible(name));
@@ -784,6 +787,16 @@ impl SettingsWindow {
             let detail = (*name == "media").then(|| tr!("Show what is playing in the panel, with playback controls. When off, the panel stops following media players."));
             group_labels.insert(name.to_string(), b.row(&title, &toggle, detail.as_deref()));
             group_switches.insert(name.to_string(), toggle);
+            if *name == "files" {
+                // The group's own buttons, each with a switch.
+                for (role, title) in UTILITY_ITEMS {
+                    let title = tr!(title);
+                    let toggle = switch(config.utility_items.iter().any(|item| item == role));
+                    accessible_name(&toggle, &tr!("Show {value1}", value1 = title.as_str()));
+                    b.row(&format!("    {title}"), &toggle, None);
+                    utility_switches.insert(role.to_string(), toggle);
+                }
+            }
         }
 
         // Group positions
@@ -972,6 +985,7 @@ impl SettingsWindow {
             default_app_switches,
             tray_icon_size,
             workspace_indicator,
+            utility_switches,
             tray_rows,
             tray_refresh,
             fullscreen,
@@ -1272,6 +1286,7 @@ impl Inner {
         config.application_display = active_id(&c.application_display);
         config.tray_icon_size = active_id(&c.tray_icon_size);
         config.workspace_indicator = active_id(&c.workspace_indicator);
+        config.utility_items = c.utility_switches.iter().filter(|(_, t)| t.is_active()).map(|(name, _)| name.clone()).collect();
         config.monitor = active_id(&c.monitor);
         config.monitor_overrides = overrides;
         config.icon_size = c.size.value_as_int() as i64;

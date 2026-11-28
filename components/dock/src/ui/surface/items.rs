@@ -95,12 +95,13 @@ impl DockSurface {
         self.refresh_window_state();
         self.wake(1.0);
         self.source_items.replace(items.clone());
-        let enabled = self.config.is_group_visible("files");
+        let enabled = self.config.is_group_visible("files") && !self.config.utility_items.is_empty();
         let (file_managers, trash_managers) = self.utility_handlers();
         let options = UtilityOptions {
             file_managers, trash_managers, enabled,
             trash_titles: ["Trash", "Wastebin", "Rubbish Bin", "Recycle Bin"].iter().map(|s| s.to_string()).chain([tr!("Trash")]).collect(),
             names: Some(vec![("home".into(), tr!("Home folder")), ("settings".into(), tr!("Global Settings")), ("trash".into(), tr!("Trash"))]),
+            roles: self.config.utility_items.clone(),
         };
         let (items, utilities) = utility_partition(&items, &options);
         self.utility_enabled.set(Some(enabled));
