@@ -1199,6 +1199,122 @@ fn native_preview_close_targets_one_window(monitor: &gdk::Monitor) -> Result<(),
 
 // ---- main --------------------------------------------------------------------------
 
+// ---- search flyout ----------------------------------------------------------------
+
+/// The Search button's flyout: its own surface (never the application menu),
+/// most used applications first, then applications, settings and files for a
+/// query in that order, Up/Down through the results, Enter opens the selected
+/// one, and a query nothing matches says so.
+fn search_flyout_finds_apps_settings_and_files(monitor: &gdk::Monitor, monitors: &[gdk::Monitor]) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    use tessel_dock::ui::search::{SearchPanel, Sources};
+    let fake = fake(monitor, base_catalog());
+    let dir = std::env::temp_dir().join(format!("f1-search-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("home/Documents")).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("home/Documents/Browser notes.txt"), b"x").map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("home/terminal-tips.md"), b"x").map_err(|e| e.to_string())?;
+    // Stands in for tessel-settings: answers --find, logs what it is asked to open.
+    let (script, log) = (dir.join("settings.sh"), dir.join("opened.log"));
+    std::fs::write(&script, format!(r#"#!/bin/sh
+if [ "$1" = --find ]; then
+  case "$2" in
+    *brow*) echo '[{{"section":"dock","key":"tray_icon_size","title":"Browser tray size","section_title":"Dock/Panel","detail":"About it.","icon":"preferences-system"}}]';;
+    *) echo '[]';;
+  esac
+else
+  echo "$*" >> '{}'
+fi
+"#, log.display())).map_err(|e| e.to_string())?;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    let host: Weak<dyn MenuHost> = { let host: Rc<dyn MenuHost> = fake.clone(); Rc::downgrade(&host) };
+    let panel = SearchPanel::new(host);
+    panel.set_sources(Sources { settings_program: script, roots: vec![dir.join("home")], recent: false });
+    let anchor = gtk::Button::new();
+    let open = || -> Result<tessel_dock::ui::search::SearchWidgets, String> {
+        panel.toggle(anchor.upcast_ref());
+        settle(0.15);
+        panel.widgets().ok_or_else(|| "search did not open".to_owned())
+    };
+    let texts = |w: &tessel_dock::ui::search::SearchWidgets| -> Vec<String> {
+        find::<gtk::Label>(&w.list).iter().map(|label| label.text().to_string()).collect()
+    };
+    let wait = |seconds: f64, done: &dyn Fn() -> bool| -> bool {
+        let deadline = Instant::now() + Duration::from_secs_f64(seconds);
+        while Instant::now() < deadline {
+            if done() {
+                return true;
+            }
+            settle(0.03);
+        }
+        done()
+    };
+    let query = |w: &tessel_dock::ui::search::SearchWidgets, text: &str| {
+        w.entry.set_text(text);
+        w.entry.emit_by_name::<()>("search-changed", &[]);
+        settle(0.06);
+    };
+    let at = |list: &[String], text: &str| list.iter().position(|t| t == text);
+
+    // Before typing: the applications, the first one selected and described.
+    let w = open()?;
+    ensure!(LayerShell::namespace(&w.popup).as_deref() == Some("tessel-dock-search"), "namespace");
+    ensure!(LayerShell::keyboard_mode(&w.popup) == gtk4_layer_shell::KeyboardMode::Exclusive, "exclusive keyboard");
+    ensure!(!fake.menu().is_open(), "Search must not open the application menu");
+    ensure!(panel.backdrops().len() == monitors.len(), "one dismissal surface per monitor");
+    let start = texts(&w);
+    for name in ["Web Browser", "Files", "Terminal"] {
+        ensure!(at(&start, name).is_some(), "{name} missing before typing: {start:?}");
+    }
+    ensure!(w.results.visible_child_name().as_deref() == Some("results") && w.open.get_visible(), "results page with Open");
+    ensure!(!w.detail_title.text().is_empty() && w.detail_kind.text() == "Application", "{} / {}", w.detail_title.text(), w.detail_kind.text());
+
+    // A query: applications at once, settings and files a moment later, in that order.
+    query(&w, "brow");
+    ensure!(wait(4.0, &|| { let t = texts(&w); at(&t, "Browser tray size").is_some() && at(&t, "Browser notes.txt").is_some() }),
+            "settings and files never arrived: {:?}", texts(&w));
+    let found = texts(&w);
+    let order: Vec<Option<usize>> = ["Applications", "Web Browser", "Settings", "Browser tray size", "Browser notes.txt"].iter().map(|t| at(&found, t)).collect();
+    ensure!(order.iter().all(Option::is_some) && order.windows(2).all(|pair| pair[0] < pair[1]), "{found:?}");
+    ensure!(at(&found, "Terminal").is_none() && at(&found, "terminal-tips.md").is_none(), "{found:?}");
+    ensure!(w.detail_title.text() == "Web Browser", "the first result stays selected: {}", w.detail_title.text());
+    // Down: the setting; Enter opens it in Global Settings at that setting.
+    ensure!(key_press(&w.entry, gdk::Key::Down), "Down not handled");
+    ensure!(w.detail_title.text() == "Browser tray size" && w.detail_kind.text() == "Settings · Dock/Panel", "{} / {}", w.detail_title.text(), w.detail_kind.text());
+    ensure!(key_press(&w.entry, gdk::Key::Up) && w.detail_title.text() == "Web Browser", "Up");
+    ensure!(key_press(&w.entry, gdk::Key::Up) && w.detail_title.text() == "Web Browser", "Up at the top stays");
+    key_press(&w.entry, gdk::Key::Down);
+    w.entry.emit_by_name::<()>("activate", &[]);
+    ensure!(!panel.is_open() && panel.backdrops().is_empty(), "opening a result closes the flyout");
+    ensure!(wait(4.0, &|| std::fs::read_to_string(&log).is_ok_and(|text| text == "--section dock --key tray_icon_size\n")),
+            "settings program was asked: {:?}", std::fs::read_to_string(&log));
+
+    // Enter on an application launches it.
+    let w = open()?;
+    query(&w, "term");
+    ensure!(wait(4.0, &|| at(&texts(&w), "terminal-tips.md").is_some()), "{:?}", texts(&w));
+    let before = fake.history.borrow().len();
+    w.entry.emit_by_name::<()>("activate", &[]);
+    ensure!(fake.history.borrow()[before..] == [("launch".to_owned(), "terminal.desktop".to_owned())], "{:?}", &fake.history.borrow()[before..]);
+    ensure!(!panel.is_open(), "launching closes the flyout");
+
+    // Nothing matches: the empty page, nothing to open; Escape closes.
+    let w = open()?;
+    query(&w, "qqqxxzz");
+    settle(0.5);
+    ensure!(w.results.visible_child_name().as_deref() == Some("empty") && !w.open.get_visible(), "{:?}", texts(&w));
+    let before = fake.history.borrow().len();
+    w.entry.emit_by_name::<()>("activate", &[]);
+    ensure!(panel.is_open() && fake.history.borrow().len() == before, "Enter with no results does nothing");
+    ensure!(key_press(&w.popup, gdk::Key::Escape) && !panel.is_open(), "Escape closes");
+    // A second click on the button closes too.
+    open()?;
+    panel.toggle(anchor.upcast_ref());
+    ensure!(!panel.is_open(), "a second click closes");
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
 fn main() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
     if std::env::var("TESSEL_DOCK_F1_HEADLESS").as_deref() != Ok("1") || runtime == "/run/user/1000" || std::env::var("WAYLAND_DISPLAY").is_err() {
@@ -1228,7 +1344,8 @@ fn main() {
         ("search_is_global_and_restores_category", Box::new({ let m = m.clone(); move || search_is_global_and_restores_category(&m) })),
         ("three_columns_and_reading_order_on_every_edge", Box::new({ let m = m.clone(); move || three_columns_and_reading_order_on_every_edge(&m) })),
         ("category_keyboard_filters_grid", Box::new({ let m = m.clone(); move || category_keyboard_filters_grid(&m) })),
-        ("native_dismissal_pin_and_keyboard", Box::new({ let m = m.clone(); move || native_dismissal_pin_and_keyboard(&m, &ms) })),
+        ("native_dismissal_pin_and_keyboard", Box::new({ let (m, ms) = (m.clone(), ms.clone()); move || native_dismissal_pin_and_keyboard(&m, &ms) })),
+        ("search_flyout_finds_apps_settings_and_files", Box::new({ let (m, ms) = (m.clone(), ms.clone()); move || search_flyout_finds_apps_settings_and_files(&m, &ms) })),
         ("drag_hides_backdrops_and_drop_pins", Box::new({ let m = m.clone(); move || drag_hides_backdrops_and_drop_pins(&m) })),
         ("drop_index_uses_visible_middle", Box::new({ let m = m.clone(); move || drop_index_uses_visible_middle(&m) })),
         ("menu_reuses_icon_paintables", Box::new({ let m = m.clone(); move || menu_reuses_icon_paintables(&m) })),

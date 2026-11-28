@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Ένδειξη χώρων εργασίας",
   "Dots": "Κουκκίδες",
   "Names": "Ονόματα",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Εμφάνιση κάθε χώρου εργασίας ως κουκκίδας, με τον τρέχοντα πιο πλατύ, ή με το όνομά του."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Εμφάνιση κάθε χώρου εργασίας ως κουκκίδας, με τον τρέχοντα πιο πλατύ, ή με το όνομά του.",
+  "Search for apps, settings and files": "Αναζήτηση εφαρμογών, ρυθμίσεων και αρχείων",
+  "No results found": "Δεν βρέθηκαν αποτελέσματα",
+  "Recent files": "Πρόσφατα αρχεία",
+  "Try a different search.": "Δοκιμάστε μια διαφορετική αναζήτηση.",
+  "Trash": "Απορρίμματα"
 }

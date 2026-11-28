@@ -135,6 +135,7 @@ pub struct DockSurface {
     hover: RefCell<HoverState>,
     preview: OnceCell<Rc<WindowPreview<Window>>>,
     menu: OnceCell<Rc<AppMenu>>,
+    search: OnceCell<Rc<super::search::SearchPanel>>,
     context_menu: RefCell<Option<gtk::Popover>>,
     buttons: RefCell<IndexMap<String, Rc<ItemButton>>>,
     utility_buttons: RefCell<IndexMap<String, Rc<ItemButton>>>,
@@ -274,7 +275,7 @@ impl DockSurface {
                 config: config.clone(), is_app_dock: app_dock, top_bar: top_bar.map(Rc::downgrade), bar_mode, avoids_notch,
                 positioned_layout, horizontal, orientation, edge, requested_float_mode: Cell::new(float),
                 float_mode: Cell::new(float), has_maximized: Cell::new(false), hover: RefCell::new(hover),
-                preview: OnceCell::new(), menu: OnceCell::new(), context_menu: RefCell::new(None),
+                preview: OnceCell::new(), menu: OnceCell::new(), search: OnceCell::new(), context_menu: RefCell::new(None),
                 buttons: RefCell::default(), utility_buttons: RefCell::default(), utility_items: RefCell::default(),
                 render_items: RefCell::default(), source_items: RefCell::new(Rc::new(Vec::new())),
                 utility_enabled: Cell::new(None), utility_handlers: RefCell::new(None), destroyed: Cell::new(false),
@@ -301,6 +302,8 @@ impl DockSurface {
         let _ = self.preview.set(WindowPreview::new(preview_host));
         let menu_host: Weak<dyn MenuHost> = self.this.clone();
         let _ = self.menu.set(AppMenu::new(menu_host));
+        let search_host: Weak<dyn MenuHost> = self.this.clone();
+        let _ = self.search.set(super::search::SearchPanel::new(search_host));
         let weak = self.this.clone();
         let weak2 = self.this.clone();
         super::host::motion(&self.sensor_catcher,
@@ -848,7 +851,24 @@ impl DockSurface {
         }
     }
 
-    pub fn toggle_app_menu(&self) { self.app_menu().toggle(); }
+    pub fn toggle_app_menu(&self) {
+        self.close_search();
+        self.app_menu().toggle();
+    }
+
+    pub fn search_panel(&self) -> Rc<super::search::SearchPanel> { self.search.get().expect("search").clone() }
+
+    pub fn close_search(&self) {
+        if let Some(search) = self.search.get() {
+            search.close();
+        }
+    }
+
+    /// The Search button: its own flyout, not the application menu.
+    pub fn toggle_search(&self, anchor: &gtk::Widget) {
+        self.close_app_menu();
+        self.search_panel().toggle(anchor);
+    }
 
     pub fn destroy(&self) {
         if self.destroyed.replace(true) {
@@ -860,6 +880,7 @@ impl DockSurface {
         }
         self.close_preview();
         self.close_app_menu();
+        self.close_search();
         let context = self.context_menu.borrow().clone();
         if let Some(menu) = context {
             menu.popdown();
@@ -1017,6 +1038,7 @@ impl MenuHost for DockSurface {
             for dock in app.docks() {
                 if dock.as_ref() as *const _ != self as *const _ {
                     dock.close_app_menu();
+                    dock.close_search();
                 }
             }
         }

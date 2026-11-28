@@ -124,7 +124,7 @@ impl DockSurface {
             }
         });
         self.add_group_widgets("app_menu", &core, &[menu_button.clone().upcast()], true);
-        // Search: opens the application menu, whose search field takes the keys.
+        // Search: its own flyout for applications, settings and files.
         let search_button = gtk::Button::new();
         search_button.add_css_class("tessel-dock-search");
         let search_content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -140,9 +140,9 @@ impl DockSurface {
         search_button.set_tooltip_text(Some(&tr!("Search")));
         accessible_name(&search_button, &tr!("Search"));
         let weak = self.this.clone();
-        search_button.connect_clicked(move |_| {
+        search_button.connect_clicked(move |button| {
             if let Some(dock) = weak.upgrade() {
-                dock.toggle_app_menu();
+                dock.toggle_search(button.upcast_ref());
             }
         });
         self.add_group_widgets("search", &core, &[search_button.upcast()], true);

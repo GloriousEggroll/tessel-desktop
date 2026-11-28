@@ -243,6 +243,20 @@ fn weather_uses_explicit_search_target() {
     assert!(f.controls.borrow()["weather"].has_css_class("settings-search-target"));
 }
 
+/// `--section weather --key location` (what the panel's search runs for a
+/// settings result): the page opens with that setting pointed out, and an
+/// unknown key just opens the page.
+fn show_setting_opens_the_page_at_the_setting() {
+    let f = fixture(true);
+    f.window.show_setting("weather", "location");
+    settle(0.3);
+    assert_eq!(f.window.current_section().as_deref(), Some("weather"));
+    assert!(f.controls.borrow()["weather"].has_css_class("settings-search-target"));
+    f.window.show_setting("audio", "no-such-setting");
+    settle(0.2);
+    assert_eq!(f.window.current_section().as_deref(), Some("audio"));
+}
+
 fn no_match_and_escape_do_not_close_window_or_launch_a_page() {
     let f = fixture(true);
     search(&f, "fixture-no-such-setting-zxy");
@@ -548,6 +562,7 @@ fn main() {
         ("search_is_lazy_and_restores_page_lifecycle", search_is_lazy_and_restores_page_lifecycle),
         ("activating_match_opens_and_scrolls_to_control_without_changing_it", activating_match_opens_and_scrolls_to_control_without_changing_it),
         ("weather_uses_explicit_search_target", weather_uses_explicit_search_target),
+        ("show_setting_opens_the_page_at_the_setting", show_setting_opens_the_page_at_the_setting),
         ("no_match_and_escape_do_not_close_window_or_launch_a_page", no_match_and_escape_do_not_close_window_or_launch_a_page),
         ("pages_share_one_header_and_sidebar_icons_are_symbolic", pages_share_one_header_and_sidebar_icons_are_symbolic),
         ("async_page_errors_use_the_shared_error_state", async_page_errors_use_the_shared_error_state),

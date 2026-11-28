@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Ukazovateľ pracovných plôch",
   "Dots": "Bodky",
   "Names": "Názvy",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Zobraziť každú pracovnú plochu ako bodku, aktuálnu širšiu, alebo jej názvom."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Zobraziť každú pracovnú plochu ako bodku, aktuálnu širšiu, alebo jej názvom.",
+  "Search for apps, settings and files": "Hľadať aplikácie, nastavenia a súbory",
+  "No results found": "Nič sa nenašlo",
+  "Recent files": "Nedávne súbory",
+  "Try a different search.": "Skúste iné hľadanie.",
+  "Trash": "Kôš"
 }

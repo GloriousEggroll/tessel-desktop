@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Arbetsyteindikator",
   "Dots": "Prickar",
   "Names": "Namn",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Visa varje arbetsyta som en prick, med den aktuella bredare, eller med dess namn."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Visa varje arbetsyta som en prick, med den aktuella bredare, eller med dess namn.",
+  "Search for apps, settings and files": "Sök efter appar, inställningar och filer",
+  "No results found": "Inga resultat hittades",
+  "Recent files": "Senaste filer",
+  "Try a different search.": "Prova en annan sökning.",
+  "Trash": "Papperskorg"
 }

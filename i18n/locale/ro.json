@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Indicator de spații de lucru",
   "Dots": "Puncte",
   "Names": "Nume",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Arată fiecare spațiu de lucru ca un punct, cu cel curent mai lat, sau după nume."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Arată fiecare spațiu de lucru ca un punct, cu cel curent mai lat, sau după nume.",
+  "Search for apps, settings and files": "Caută aplicații, setări și fișiere",
+  "No results found": "Niciun rezultat găsit",
+  "Recent files": "Fișiere recente",
+  "Try a different search.": "Încercați o altă căutare.",
+  "Trash": "Coș de gunoi"
 }

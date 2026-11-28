@@ -2465,5 +2465,10 @@
   "Workspace indicator": "작업 공간 표시기",
   "Dots": "점",
   "Names": "이름",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "각 작업 공간을 점으로 표시하고 현재 작업 공간은 더 넓게 표시하거나, 이름으로 표시합니다."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "각 작업 공간을 점으로 표시하고 현재 작업 공간은 더 넓게 표시하거나, 이름으로 표시합니다.",
+  "Search for apps, settings and files": "앱, 설정, 파일 검색",
+  "No results found": "결과를 찾을 수 없습니다",
+  "Recent files": "최근 파일",
+  "Try a different search.": "다른 검색어를 사용해 보세요.",
+  "Trash": "휴지통"
 }

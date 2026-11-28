@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Työtilojen ilmaisin",
   "Dots": "Pisteet",
   "Names": "Nimet",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Näytä jokainen työtila pisteenä, nykyinen leveämpänä, tai nimellään."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Näytä jokainen työtila pisteenä, nykyinen leveämpänä, tai nimellään.",
+  "Search for apps, settings and files": "Etsi sovelluksia, asetuksia ja tiedostoja",
+  "No results found": "Tuloksia ei löytynyt",
+  "Recent files": "Viimeisimmät tiedostot",
+  "Try a different search.": "Kokeile toista hakua.",
+  "Trash": "Roskakori"
 }

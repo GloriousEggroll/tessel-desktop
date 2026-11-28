@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Munkaterület-jelző",
   "Dots": "Pontok",
   "Names": "Nevek",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Minden munkaterület pontként jelenik meg, az aktuális szélesebb, vagy a nevével."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Minden munkaterület pontként jelenik meg, az aktuális szélesebb, vagy a nevével.",
+  "Search for apps, settings and files": "Alkalmazások, beállítások és fájlok keresése",
+  "No results found": "Nincs találat",
+  "Recent files": "Legutóbbi fájlok",
+  "Try a different search.": "Próbáljon más keresést.",
+  "Trash": "Kuka"
 }

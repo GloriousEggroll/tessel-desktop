@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Wskaźnik obszarów roboczych",
   "Dots": "Kropki",
   "Names": "Nazwy",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Pokazuj każdy obszar roboczy jako kropkę, a bieżący jako szerszy, albo za pomocą nazwy."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Pokazuj każdy obszar roboczy jako kropkę, a bieżący jako szerszy, albo za pomocą nazwy.",
+  "Search for apps, settings and files": "Szukaj aplikacji, ustawień i plików",
+  "No results found": "Nie znaleziono wyników",
+  "Recent files": "Ostatnie pliki",
+  "Try a different search.": "Spróbuj innego wyszukiwania.",
+  "Trash": "Kosz"
 }

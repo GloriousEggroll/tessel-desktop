@@ -2286,5 +2286,10 @@
   "Workspace indicator": "מחוון סביבות עבודה",
   "Dots": "נקודות",
   "Names": "שמות",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "הצגת כל סביבת עבודה כנקודה, כשהנוכחית רחבה יותר, או לפי שמה."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "הצגת כל סביבת עבודה כנקודה, כשהנוכחית רחבה יותר, או לפי שמה.",
+  "Search for apps, settings and files": "חיפוש יישומים, הגדרות וקבצים",
+  "No results found": "לא נמצאו תוצאות",
+  "Recent files": "קבצים אחרונים",
+  "Try a different search.": "נסו חיפוש אחר.",
+  "Trash": "אשפה"
 }

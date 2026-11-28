@@ -84,8 +84,14 @@ impl GlobalSettingsApplication {
             self.app.quit();
         } else if args.shortcuts {
             self.toggle_shortcuts();
-        } else {
+        } else if args.find.is_none() {
             self.show(args.section.as_deref());
+            if let (Some(section), Some(key)) = (args.section.as_deref(), args.key.as_deref()) {
+                let window = self.window.borrow().clone();
+                if let Some(window) = window.filter(|w| !w.closed.get()) {
+                    window.show_setting(section, key);
+                }
+            }
         }
         0
     }
@@ -147,6 +153,13 @@ pub fn main(argv: Vec<String>) -> i32 {
         return code;
     }
     tessel_core::i18n::initialize();
+    // `--find`: answer from the search index alone, without a window or GTK.
+    if let Ok(cli::Arguments { find: Some(query), .. }) = cli::parse(&argv[1.min(argv.len())..]) {
+        let translate = |text: &str| tessel_core::i18n::translate(text);
+        let index = crate::search::SearchIndex::new(crate::window::SECTIONS, &translate);
+        println!("{}", index.find_json(&query, 8, &translate));
+        return 0;
+    }
     let app = GlobalSettingsApplication::new(APPLICATION_ID, None, None);
     i32::from(app.app.run_with_args(&argv).get())
 }

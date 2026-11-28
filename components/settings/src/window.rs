@@ -421,6 +421,19 @@ impl GlobalSettingsWindow {
     pub fn search_result_activated(&self, row: Option<&gtk::ListBoxRow>) {
         let Some(row) = row else { return };
         let Some(index) = tags::get_str(row, "setting").and_then(|s| s.parse::<usize>().ok()) else { return };
+        self.open_setting(index);
+    }
+
+    /// Open the page of a setting and point it out (`--section S --key K`,
+    /// what the panel's search runs). An unknown key just shows the page.
+    pub fn show_setting(&self, section: &str, key: &str) {
+        match self.search_index.items.iter().position(|item| item.section == section && item.key == key) {
+            Some(index) => self.open_setting(index),
+            None => { let _ = self.show_section(section); }
+        }
+    }
+
+    fn open_setting(&self, index: usize) {
         let setting = self.search_index.items[index].clone();
         let _ = self.show_section(setting.section);
         if setting.key != "__section__" {

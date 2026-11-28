@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Індикатор робочих просторів",
   "Dots": "Крапки",
   "Names": "Назви",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Показувати кожен робочий простір крапкою, поточний — ширшою, або за назвою."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Показувати кожен робочий простір крапкою, поточний — ширшою, або за назвою.",
+  "Search for apps, settings and files": "Пошук програм, налаштувань і файлів",
+  "No results found": "Нічого не знайдено",
+  "Recent files": "Нещодавні файли",
+  "Try a different search.": "Спробуйте інший запит.",
+  "Trash": "Смітник"
 }

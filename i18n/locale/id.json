@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Indikator ruang kerja",
   "Dots": "Titik",
   "Names": "Nama",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Tampilkan setiap ruang kerja sebagai titik, dengan yang aktif lebih lebar, atau dengan namanya."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Tampilkan setiap ruang kerja sebagai titik, dengan yang aktif lebih lebar, atau dengan namanya.",
+  "Search for apps, settings and files": "Cari aplikasi, pengaturan, dan berkas",
+  "No results found": "Tidak ada hasil",
+  "Recent files": "Berkas terbaru",
+  "Try a different search.": "Coba pencarian lain.",
+  "Trash": "Tempat Sampah"
 }

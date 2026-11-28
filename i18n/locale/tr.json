@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Çalışma alanı göstergesi",
   "Dots": "Noktalar",
   "Names": "Adlar",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Her çalışma alanını nokta olarak, geçerli olanı daha geniş göster ya da adıyla göster."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Her çalışma alanını nokta olarak, geçerli olanı daha geniş göster ya da adıyla göster.",
+  "Search for apps, settings and files": "Uygulama, ayar ve dosya ara",
+  "No results found": "Sonuç bulunamadı",
+  "Recent files": "Son dosyalar",
+  "Try a different search.": "Farklı bir arama deneyin.",
+  "Trash": "Çöp Kutusu"
 }

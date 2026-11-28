@@ -36,7 +36,7 @@ use super::ordered::OrderedMap;
 
 pub const GROUPS: &[(&str, &str)] = &[
     ("app_menu", "Application menu"),
-    // A search button that opens the application menu at its search field.
+    // The Search button and its flyout (`ui::search`).
     ("search", "Search"),
     ("pinned", "Pinned applications"),
     ("running", "Open windows"),

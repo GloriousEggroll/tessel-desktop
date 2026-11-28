@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Индикатор рабочих столов",
   "Dots": "Точки",
   "Names": "Названия",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Показывать каждый рабочий стол точкой, текущий — шире, или по названию."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Показывать каждый рабочий стол точкой, текущий — шире, или по названию.",
+  "Search for apps, settings and files": "Поиск приложений, настроек и файлов",
+  "No results found": "Ничего не найдено",
+  "Recent files": "Недавние файлы",
+  "Try a different search.": "Попробуйте другой запрос.",
+  "Trash": "Корзина"
 }

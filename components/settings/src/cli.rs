@@ -9,6 +9,10 @@ pub struct Arguments {
     pub section: Option<String>,
     pub shortcuts: bool,
     pub quit: bool,
+    /// `--key KEY` with `--section`: open that page at this setting.
+    pub key: Option<String>,
+    /// `--find QUERY`: print the matching settings as JSON and exit.
+    pub find: Option<String>,
 }
 
 /// `Err((exit code, stdout text, stderr text))` = argparse's SystemExit.
@@ -29,7 +33,9 @@ fn error(message: &str) -> Exit {
     (2, String::new(), format!("{}{PROG}: error: {message}\n", usage()))
 }
 
-const LONG: [&str; 4] = ["--help", "--section", "--shortcuts", "--quit"];
+/// `--quit`, `--key` and `--find` are not in the usage text: the panel and
+/// scripts use them, not people.
+const LONG: [&str; 6] = ["--help", "--section", "--shortcuts", "--quit", "--key", "--find"];
 
 fn resolve(option: &str) -> Result<Option<&'static str>, Exit> {
     if let Some(exact) = LONG.iter().find(|o| **o == option) {
@@ -92,6 +98,19 @@ pub fn parse(argv: &[String]) -> Result<Arguments, Exit> {
                 }
                 args.section = Some(value);
             }
+            "--key" | "--find" => {
+                let value = match explicit {
+                    Some(value) => value,
+                    None => match argv.get(index) {
+                        Some(next) if option == "--find" || !(next.starts_with('-') && next.len() > 1) => {
+                            index += 1;
+                            next.clone()
+                        }
+                        _ => return Err(error(&format!("argument {option}: expected one argument"))),
+                    },
+                };
+                if option == "--key" { args.key = Some(value) } else { args.find = Some(value) }
+            }
             flag => {
                 if let Some(value) = explicit {
                     let shown = if flag == "--help" { "-h/--help" } else { flag };
@@ -123,6 +142,11 @@ mod tests {
         assert_eq!(parse(&v(&["--section=dock"])).unwrap().section.as_deref(), Some("dock"));
         assert!(parse(&v(&["--q"])).unwrap().quit);
         assert!(parse(&v(&["--sh"])).unwrap().shortcuts);
+        let deep = parse(&v(&["--section", "dock", "--key", "tray_icon_size"])).unwrap();
+        assert_eq!((deep.section.as_deref(), deep.key.as_deref()), (Some("dock"), Some("tray_icon_size")));
+        assert_eq!(parse(&v(&["--find", "-x y"])).unwrap().find.as_deref(), Some("-x y"));
+        assert_eq!(parse(&v(&["--find=wifi"])).unwrap().find.as_deref(), Some("wifi"));
+        assert!(parse(&v(&["--key"])).unwrap_err().2.ends_with("error: argument --key: expected one argument\n"));
         let (code, _, err) = parse(&v(&["--s"])).unwrap_err();
         assert_eq!(code, 2);
         assert!(err.ends_with("tessel-settings: error: ambiguous option: --s could match --section, --shortcuts\n"));

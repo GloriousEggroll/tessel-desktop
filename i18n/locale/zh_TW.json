@@ -2465,5 +2465,10 @@
   "Workspace indicator": "工作區指示器",
   "Dots": "圓點",
   "Names": "名稱",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "將每個工作區顯示為圓點，目前的工作區較寬，或顯示其名稱。"
+  "Show each workspace as a dot, with the current one wider, or by its name.": "將每個工作區顯示為圓點，目前的工作區較寬，或顯示其名稱。",
+  "Search for apps, settings and files": "搜尋應用程式、設定和檔案",
+  "No results found": "找不到結果",
+  "Recent files": "最近的檔案",
+  "Try a different search.": "請嘗試其他搜尋。",
+  "Trash": "垃圾桶"
 }

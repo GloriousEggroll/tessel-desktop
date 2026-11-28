@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Arbejdsområdeindikator",
   "Dots": "Prikker",
   "Names": "Navne",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Vis hvert arbejdsområde som en prik, med det aktuelle bredere, eller med dets navn."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Vis hvert arbejdsområde som en prik, med det aktuelle bredere, eller med dets navn.",
+  "Search for apps, settings and files": "Søg efter apps, indstillinger og filer",
+  "No results found": "Ingen resultater fundet",
+  "Recent files": "Seneste filer",
+  "Try a different search.": "Prøv en anden søgning.",
+  "Trash": "Papirkurv"
 }

@@ -2286,5 +2286,10 @@
   "Workspace indicator": "مؤشر مساحات العمل",
   "Dots": "نقاط",
   "Names": "أسماء",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "إظهار كل مساحة عمل كنقطة، مع جعل الحالية أعرض، أو باسمها."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "إظهار كل مساحة عمل كنقطة، مع جعل الحالية أعرض، أو باسمها.",
+  "Search for apps, settings and files": "ابحث عن التطبيقات والإعدادات والملفات",
+  "No results found": "لم يُعثر على نتائج",
+  "Recent files": "الملفات الأخيرة",
+  "Try a different search.": "جرّب بحثًا مختلفًا.",
+  "Trash": "سلة المهملات"
 }

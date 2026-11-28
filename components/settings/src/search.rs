@@ -324,6 +324,19 @@ impl SearchIndex {
         matches.into_iter().map(|(_, index)| index).collect()
     }
 
+    /// `--find`: the best `limit` matches as a JSON array of
+    /// `{section, key, title, section_title, detail, icon}` (texts translated),
+    /// for the panel's search.
+    pub fn find_json(&self, query: &str, limit: usize, translate: &dyn Fn(&str) -> String) -> String {
+        let hits: Vec<serde_json::Value> = self.search_indices(query).into_iter().take(limit).map(|index| {
+            let item = &self.items[index];
+            let (section_title, icon) = &self.sections[item.section];
+            serde_json::json!({"section": item.section, "key": item.key, "title": translate(item.title),
+                "section_title": section_title, "detail": translate(self.detail(index)), "icon": icon})
+        }).collect();
+        serde_json::Value::Array(hits).to_string()
+    }
+
     pub fn search(&self, query: &str) -> Vec<&Setting> {
         self.search_indices(query).into_iter().map(|i| &self.items[i]).collect()
     }
@@ -339,6 +352,18 @@ mod tests {
 
     fn keys(index: &SearchIndex, query: &str) -> Vec<(&'static str, &'static str)> {
         index.search(query).iter().map(|s| (s.section, s.key)).collect()
+    }
+
+    #[test]
+    fn find_json_lists_the_best_matches_for_the_panel() {
+        let index = SearchIndex::new(SECTIONS, &plain);
+        let hits: serde_json::Value = serde_json::from_str(&index.find_json("System tray icon size", 3, &plain)).unwrap();
+        let hits = hits.as_array().unwrap();
+        assert!(!hits.is_empty() && hits.len() <= 3);
+        assert_eq!((hits[0]["section"].as_str(), hits[0]["key"].as_str()), (Some("dock"), Some("tray_icon_size")));
+        assert_eq!(hits[0]["title"], "System tray icon size");
+        assert!(hits[0]["section_title"].as_str().is_some_and(|s| !s.is_empty()) && hits[0]["icon"].as_str().is_some());
+        assert_eq!(index.find_json("   ", 3, &plain), "[]");
     }
 
     #[test]

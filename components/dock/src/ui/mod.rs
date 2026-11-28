@@ -8,6 +8,7 @@ pub mod tray;
 pub mod media;
 pub mod capture_controls;
 pub mod app_menu;
+pub mod search;
 pub mod app_audio;
 pub mod preview;
 pub mod surface;

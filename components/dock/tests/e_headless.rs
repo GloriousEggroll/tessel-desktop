@@ -1248,6 +1248,49 @@ fn more_apps_opens_a_popup_and_right_click_its_options() -> Result<(), String> {
     Ok(())
 }
 
+/// In the real dock, the Search button opens its own flyout below the bar and
+/// a click outside closes it. Shots go to `$TMPDIR/proof-search`.
+fn search_button_opens_its_flyout() -> Result<(), String> {
+    let out = root().join("proof-search");
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let layout: Value = serde_json::from_str(include_str!("../../settings/desktop/layouts/win.layout")).map_err(|e| e.to_string())?;
+    let mut config = layout["dock"].clone();
+    config["monitor"] = Value::from("HEADLESS-1");
+    config["edge"] = Value::from("top");
+    // Search alone in the middle of the bar: it is at the middle of the output.
+    config["group_layouts"]["bar"] = serde_json::json!({"start": ["workspaces"], "center": ["search"],
+        "end": ["app_menu", "files", "pinned", "running", "media", "service_apps", "clock", "session", "weather", "activities", "focused_title"]});
+    let dock = Dock::start_with("search", config, |home| {
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        std::fs::write(home.join("Documents/quarterly-zebra-report.txt"), b"stripes").unwrap();
+    })?;
+    let shot = |name: &str| { let _ = Command::new("grim").args(["-g", H1_REGION]).arg(out.join(name)).status(); };
+    let below = format!("{},70 900x560", H1 + 190);
+    pointer(H1 + 100, 600);
+    settle(0.4);
+    let closed = frame(&below);
+    shot("0-closed.png");
+    // The pill is as wide as the Windows search box: a click well off its middle still hits it.
+    pointer(H1 + 640 - 80, 28);
+    settle(0.3);
+    click("left");
+    ensure!(wait_for(4.0, || frame(&below) != closed), "a click on Search opened nothing: {}", dock.log());
+    settle(0.8);
+    let open = frame(&below);
+    shot("1-open.png");
+    // (Typing is covered in f1: this headless seat hands no surface the keyboard.)
+    // It is the search flyout, not the application menu: a list beside a detail pane.
+    ensure!(open != closed, "the flyout drew nothing");
+    // The application menu is a different surface: it never opened here.
+    pointer(H1 + 100, 600);
+    settle(0.3);
+    click("left");
+    ensure!(wait_for(4.0, || frame(&below) == closed), "a click outside left the flyout open");
+    ensure!(dock.check().is_ok_and(|check| check["ready"] == Value::Bool(true)), "dock unhealthy: {}", dock.log());
+    dock.stop()?;
+    Ok(())
+}
+
 /// Small, Medium and Large tray icons, applied live over D-Bus (`Apply`,
 /// no dock restart) on docks and bars at the default and the smallest icon
 /// size: the panel is never thicker than at Small, the tray visibly changes,
@@ -1363,6 +1406,7 @@ fn main() {
         ("menu_churn_does_not_grow_memory", menu_churn_does_not_grow_memory),
         ("menu_icon_follows_a_dark_and_a_light_bar", menu_icon_follows_a_dark_and_a_light_bar),
         ("more_apps_opens_a_popup_and_right_click_its_options", more_apps_opens_a_popup_and_right_click_its_options),
+        ("search_button_opens_its_flyout", search_button_opens_its_flyout),
         ("tray_icon_sizes_apply_live_and_never_thicken_the_panel", tray_icon_sizes_apply_live_and_never_thicken_the_panel),
         ("chosen_colors_publish_while_matching_is_off", chosen_colors_publish_while_matching_is_off),
     ];

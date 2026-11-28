@@ -2286,5 +2286,10 @@
   "Workspace indicator": "Ukazatel pracovních ploch",
   "Dots": "Tečky",
   "Names": "Názvy",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "Zobrazit každou pracovní plochu jako tečku, aktuální širší, nebo jejím názvem."
+  "Show each workspace as a dot, with the current one wider, or by its name.": "Zobrazit každou pracovní plochu jako tečku, aktuální širší, nebo jejím názvem.",
+  "Search for apps, settings and files": "Hledat aplikace, nastavení a soubory",
+  "No results found": "Nic nenalezeno",
+  "Recent files": "Nedávné soubory",
+  "Try a different search.": "Zkuste jiné hledání.",
+  "Trash": "Koš"
 }

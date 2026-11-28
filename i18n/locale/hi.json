@@ -2286,5 +2286,10 @@
   "Workspace indicator": "कार्यस्थान संकेतक",
   "Dots": "बिंदु",
   "Names": "नाम",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "हर कार्यस्थान को एक बिंदु के रूप में दिखाएँ, वर्तमान को चौड़ा, या उसके नाम से।"
+  "Show each workspace as a dot, with the current one wider, or by its name.": "हर कार्यस्थान को एक बिंदु के रूप में दिखाएँ, वर्तमान को चौड़ा, या उसके नाम से।",
+  "Search for apps, settings and files": "ऐप, सेटिंग और फ़ाइलें खोजें",
+  "No results found": "कोई परिणाम नहीं मिला",
+  "Recent files": "हाल की फ़ाइलें",
+  "Try a different search.": "कोई दूसरी खोज आज़माएँ।",
+  "Trash": "रद्दी"
 }

@@ -2286,5 +2286,10 @@
   "Workspace indicator": "ตัวบ่งชี้พื้นที่ทำงาน",
   "Dots": "จุด",
   "Names": "ชื่อ",
-  "Show each workspace as a dot, with the current one wider, or by its name.": "แสดงแต่ละพื้นที่ทำงานเป็นจุด โดยพื้นที่ปัจจุบันกว้างกว่า หรือแสดงด้วยชื่อ"
+  "Show each workspace as a dot, with the current one wider, or by its name.": "แสดงแต่ละพื้นที่ทำงานเป็นจุด โดยพื้นที่ปัจจุบันกว้างกว่า หรือแสดงด้วยชื่อ",
+  "Search for apps, settings and files": "ค้นหาแอป การตั้งค่า และไฟล์",
+  "No results found": "ไม่พบผลลัพธ์",
+  "Recent files": "ไฟล์ล่าสุด",
+  "Try a different search.": "ลองค้นหาด้วยคำอื่น",
+  "Trash": "ถังขยะ"
 }
