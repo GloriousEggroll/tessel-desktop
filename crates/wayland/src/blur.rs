@@ -320,6 +320,19 @@ fn find_panels(widget: &gtk::Widget, class_name: Option<&str>, found: &mut Vec<g
     }
 }
 
+/// Commit a GDK surface's pending Wayland state without a new buffer. Only
+/// called from the main thread, between GTK's own frames, so nothing of GTK's
+/// is half set.
+fn commit_surface(surface: &gdk::Surface, conn: &Connection) {
+    if surface.is_destroyed() {
+        return;
+    }
+    if let Some(wl_surface) = surface.downcast_ref::<gdk_wayland::WaylandSurface>().and_then(|surface| surface.wl_surface()) {
+        wl_surface.commit();
+        let _ = conn.flush();
+    }
+}
+
 /// The corners of a rounded blur region, in pixels: the radius of the surface
 /// drawn over it. This crate stands apart from the desktop's shared values, so
 /// `tessel-gtk` has a test that it is `tessel_core::look::CORNER_RADIUS`.
@@ -415,17 +428,20 @@ impl Group {
         let _ = manager.conn.flush();
         widget.queue_draw();
         surface.queue_render();
-        // The region takes effect with a surface commit. One set while the
-        // surface is being mapped can precede its first buffer, and a surface
-        // that then draws nothing more (a popup without a text cursor) would
-        // stay unblurred until something on it changed: draw it again shortly.
-        for delay in [40, 220] {
-            let weak = widget.downgrade();
+        // The region takes effect with a surface commit, and GTK commits only
+        // when something it draws has changed: asking it to draw an unchanged
+        // popup again commits nothing. A popup without a text cursor or other
+        // animation therefore stayed unblurred until something on it changed
+        // (a row under the pointer). Commit the surface ourselves: now, and
+        // again shortly, in case this region was set before the surface had
+        // its first buffer.
+        commit_surface(&surface, &manager.conn);
+        for delay in [60, 250] {
+            let (weak, conn) = (widget.downgrade(), manager.conn.clone());
             glib::timeout_add_local_once(Duration::from_millis(delay), move || {
                 let Some(widget) = weak.upgrade().filter(|widget| widget.is_mapped()) else { return };
-                widget.queue_draw();
                 if let Some(surface) = widget.native().and_then(|native| native.surface()) {
-                    surface.queue_render();
+                    commit_surface(&surface, &conn);
                 }
             });
         }
