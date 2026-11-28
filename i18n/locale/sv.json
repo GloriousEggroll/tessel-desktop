@@ -2300,5 +2300,11 @@
   "Open file location": "Öppna filens plats",
   "Just now": "Just nu",
   "Today": "I dag",
-  "Yesterday": "I går"
+  "Yesterday": "I går",
+  "Session buttons": "Sessionsknappar",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Visa knappar för lås, logga ut, strömsparläge, omstart och stäng av i programmenyns nedre hörn.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Visa Aviseringar som en egen knapp i panelen i stället för i systemfältet.",
+  "Sleep": "Strömsparläge",
+  "Power Off": "Stäng av",
+  "Log Out": "Logga ut"
 }

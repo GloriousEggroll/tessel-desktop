@@ -1039,6 +1039,13 @@ impl App {
         crate::ui::settings::error_dialog(Some(&self.application), self.settings_parent().as_ref(), message);
     }
 
+    /// A session action chosen in the application menu.
+    pub fn session_action(&self, action: &str) {
+        if let Some(actions) = self.panel_actions.borrow().clone() {
+            actions.session(action);
+        }
+    }
+
     pub fn show_settings(&self) {
         self.close_popups();
         let app: Rc<dyn SettingsApp> = self.dock_app();

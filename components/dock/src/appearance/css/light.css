@@ -31,6 +31,8 @@ window.tessel-dock-surface { color: #23262d; }
 .tessel-dock-app-menu button.tessel-dock-app-pin:hover { color: #23262d; }
 .tessel-dock-app-menu button.tessel-dock-app-menu-settings { background: rgba(0,0,0,0.035); }
 .tessel-dock-app-menu button.tessel-dock-app-menu-settings:hover { background: rgba(0,0,0,0.08); }
+.tessel-dock-app-menu .tessel-dock-app-menu-session { border-top-color: rgba(0,0,0,0.08); }
+.tessel-dock-app-menu button.tessel-dock-app-menu-session-button:hover { background: rgba(0,0,0,0.08); }
 .tessel-dock-app-menu entry { background: #ffffff; border-color: rgba(0,0,0,0.12); }
 .tessel-dock-app-menu entry:focus, .tessel-dock-app-menu entry:focus-within { border-color: #2470d2; outline-color: #2470d2; }
 .tessel-dock-panel button.tessel-dock-workspace.active { background: rgba(36,112,210,0.24); color: #23262d; }

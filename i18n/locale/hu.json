@@ -2300,5 +2300,11 @@
   "Open file location": "Fájl helyének megnyitása",
   "Just now": "Éppen most",
   "Today": "Ma",
-  "Yesterday": "Tegnap"
+  "Yesterday": "Tegnap",
+  "Session buttons": "Munkamenet gombok",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "A zárolás, kijelentkezés, alvás, újraindítás és kikapcsolás gombjainak megjelenítése az alkalmazásmenü alsó sarkában.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Az Értesítések megjelenítése saját gombként a panelen a rendszertálca helyett.",
+  "Sleep": "Alvás",
+  "Power Off": "Kikapcsolás",
+  "Log Out": "Kijelentkezés"
 }

@@ -2632,5 +2632,10 @@
   "Open file location": "Ouvrir l’emplacement du fichier",
   "Just now": "À l’instant",
   "Today": "Aujourd’hui",
-  "Yesterday": "Hier"
+  "Yesterday": "Hier",
+  "Session buttons": "Boutons de session",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Afficher les boutons de verrouillage, de déconnexion, de mise en veille, de redémarrage et d’extinction dans le coin inférieur du menu des applications.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Afficher Notifications comme un bouton à part dans le panneau plutôt que dans la zone de notification.",
+  "Sleep": "Mettre en veille",
+  "Power Off": "Éteindre"
 }

@@ -535,8 +535,14 @@ mod tests {
             if *key != "win" {
                 assert_eq!(config.utility_items, ["home", "settings", "trash"], "{key}");
                 assert!(!config.is_group_visible("search"), "{key}");
+                assert!(config.is_group_visible("session") && !config.is_group_visible("notifications"), "{key}");
                 continue;
             }
+            // Win has no session button (the application menu has those
+            // actions): Notifications takes its place after the clock.
+            assert!(!config.is_group_visible("session") && config.is_group_visible("notifications"));
+            assert_eq!(preset.dock["group_layouts"]["bar"]["end"],
+                       serde_json::json!(["media", "service_apps", "clock", "notifications", "session"]));
             assert_eq!(config.utility_items, ["home"]);
             assert!(config.is_group_visible("search") && config.is_group_visible("files"));
             assert_eq!(preset.dock["group_layouts"]["bar"]["center"],

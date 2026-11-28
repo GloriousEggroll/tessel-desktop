@@ -409,6 +409,12 @@ pub fn tray_info(item: &TrayItem) -> TrayItemInfo {
                    desktop_entry: item.string("DesktopEntry"), title: item.string("Title") }
 }
 
+/// Whether the system tray holds this applet: Notifications leaves it while
+/// it has a button of its own (the `notifications` group).
+fn in_tray(config: &DockConfig, name: &str) -> bool {
+    name != "notifications" || !config.is_group_visible("notifications")
+}
+
 fn always_tray_item(config: &DockConfig, item: &TrayItem) -> bool {
     config.always_show_tray.contains(&tray_identity(&tray_info(item)))
 }
@@ -604,6 +610,7 @@ struct Inner {
     time_label: gtk::Label,
     date_label: gtk::Label,
     logout: RefCell<Option<Rc<StatusButton>>>,
+    notifications: RefCell<Option<Rc<StatusButton>>>,
     timer: RefCell<Option<glib::SourceId>>,
 }
 
@@ -666,7 +673,7 @@ impl DockIndicators {
             clock: gtk::Button::new(), clock_store: RefCell::new(app.clock_store()), clock_settings: RefCell::new(None),
             clock_content: gtk::Box::new(gtk::Orientation::Horizontal, 6),
             clock_box: gtk::Box::new(gtk::Orientation::Vertical, 0), weekday_label: gtk::Label::new(None),
-            time_label: gtk::Label::new(None), date_label: gtk::Label::new(None), logout: RefCell::new(None),
+            time_label: gtk::Label::new(None), date_label: gtk::Label::new(None), logout: RefCell::new(None), notifications: RefCell::new(None),
             timer: RefCell::new(None),
         };
         let panel = Self(Rc::new(inner));
@@ -816,6 +823,11 @@ impl DockIndicators {
             Self::upgrade(&weak).is_some_and(|panel| panel.right_click(event.button, "calendar"))
         });
         dock.add_group("clock", &inner.root, inner.clock.upcast_ref(), true);
+        // Notifications as a button of its own (the `notifications` group);
+        // the system tray leaves the applet out while that group is shown.
+        let notifications = self.make_indicator("notifications", applet_size);
+        dock.add_group("notifications", &inner.root, notifications.button.upcast_ref(), true);
+        inner.notifications.replace(Some(notifications));
         // The same icon size as the system tray beside it.
         let logout = glyph_button("\u{f011}", &tr!("Lock, log out, sleep or power off"), "logout", applet_size);
         let weak = self.weak();
@@ -906,6 +918,8 @@ impl DockIndicators {
     pub fn time_label(&self) -> gtk::Label { self.0.time_label.clone() }
     pub fn date_label(&self) -> gtk::Label { self.0.date_label.clone() }
     pub fn weekday_label(&self) -> gtk::Label { self.0.weekday_label.clone() }
+    /// The Notifications button of the `notifications` group.
+    pub fn notifications(&self) -> gtk::Button { self.0.notifications.borrow().as_ref().expect("notifications").button.clone() }
     pub fn logout(&self) -> gtk::Button { self.0.logout.borrow().as_ref().expect("logout").button.clone() }
     pub fn showdesktop(&self) -> gtk::Button { self.button("showdesktop").expect("showdesktop") }
     pub fn weather(&self) -> gtk::Button { self.button("weather").expect("weather") }
@@ -982,7 +996,8 @@ impl DockIndicators {
         let config = dock.config();
         let visibility = self.0.status_visibility.borrow();
         let applets = INDICATORS.iter().any(|name| {
-            visibility.get(*name).copied().unwrap_or(false) && !config.always_visible_apps.iter().any(|known| known == name)
+            visibility.get(*name).copied().unwrap_or(false) && in_tray(&config, name)
+                && !config.always_visible_apps.iter().any(|known| known == name)
         });
         applets || self.hidden_tray_items(&config)
     }
@@ -1033,7 +1048,8 @@ impl DockIndicators {
         let config = dock.config();
         let always = &config.always_visible_apps;
         let visibility = self.0.status_visibility.borrow().clone();
-        let available: Vec<&'static str> = INDICATORS.iter().copied().filter(|name| visibility.get(*name).copied().unwrap_or(false)).collect();
+        let available: Vec<&'static str> = INDICATORS.iter().copied()
+            .filter(|name| visibility.get(*name).copied().unwrap_or(false) && in_tray(&config, name)).collect();
         let expanded = self.apps_expanded();
         // The panel shows the always-visible applets, the popup all of them.
         for name in INDICATORS {
@@ -1156,7 +1172,7 @@ impl DockIndicators {
         let visibility = self.0.status_visibility.borrow().clone();
         let mut heading = Some(tr!("Always-visible applets"));
         for name in INDICATORS {
-            if !visibility.get(name).copied().unwrap_or(false) {
+            if !visibility.get(name).copied().unwrap_or(false) || !in_tray(&config, name) {
                 continue;
             }
             let chosen = config.always_visible_apps.iter().any(|known| known == name);
@@ -1289,7 +1305,10 @@ impl DockIndicators {
         let tray_items = config.as_ref().is_some_and(|config| {
             items.iter().any(|item| item.ready() && (always_tray_item(config, item) || regular_tray_item(config, item)))
         });
-        result.insert("service_apps", tray_items || INDICATORS.iter().any(|name| visibility.get(*name).copied().unwrap_or(false)));
+        result.insert("service_apps", tray_items || INDICATORS.iter().any(|name| {
+            visibility.get(*name).copied().unwrap_or(false) && config.as_ref().is_none_or(|config| in_tray(config, name))
+        }));
+        result.insert("notifications", visibility.get("notifications").copied().unwrap_or(true));
         result.insert("weather", visibility.get("weather").copied().unwrap_or(true));
         result.insert("media", true);
         result.insert("clock", true);
@@ -1336,7 +1355,7 @@ impl DockIndicators {
         }
         // The session button beside the tray keeps the tray's icon size.
         let buttons: Vec<Rc<StatusButton>> = INDICATORS.iter().filter_map(|name| self.status_button(name))
-            .chain(inner.popup_buttons.borrow().values().cloned()).chain(inner.logout.borrow().clone()).collect();
+            .chain(inner.popup_buttons.borrow().values().cloned()).chain(inner.logout.borrow().clone()).chain(inner.notifications.borrow().clone()).collect();
         for button in buttons {
             button.tray_sized.set(layout.is_some());
             button.glyph_floor.set(status_icon_size(&config));
@@ -1561,7 +1580,8 @@ impl DockIndicators {
         let status = self.0.app.status();
         let (size, applet_size) = (self.icon_size(), self.applet_icon_size());
         let buttons: Vec<(String, Rc<StatusButton>)> = self.0.buttons.borrow().iter()
-            .chain(self.0.popup_buttons.borrow().iter()).map(|(name, button)| (name.clone(), button.clone())).collect();
+            .chain(self.0.popup_buttons.borrow().iter()).map(|(name, button)| (name.clone(), button.clone()))
+            .chain(self.0.notifications.borrow().iter().map(|button| ("notifications".to_owned(), button.clone()))).collect();
         let empty = Map::new();
         for (name, button) in buttons {
             let state = status.get(&name).and_then(|value| value.as_object()).unwrap_or(&empty);

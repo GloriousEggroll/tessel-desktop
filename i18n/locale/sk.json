@@ -2300,5 +2300,11 @@
   "Open file location": "Otvoriť umiestnenie súboru",
   "Just now": "Práve teraz",
   "Today": "Dnes",
-  "Yesterday": "Včera"
+  "Yesterday": "Včera",
+  "Session buttons": "Tlačidlá relácie",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Zobraziť tlačidlá uzamknutia, odhlásenia, uspania, reštartu a vypnutia v dolnom rohu ponuky aplikácií.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Zobraziť Oznámenia ako samostatné tlačidlo na paneli namiesto systémovej lišty.",
+  "Sleep": "Uspať",
+  "Power Off": "Vypnúť",
+  "Log Out": "Odhlásiť sa"
 }

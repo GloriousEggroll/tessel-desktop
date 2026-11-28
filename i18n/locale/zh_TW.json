@@ -2479,5 +2479,11 @@
   "Open file location": "開啟檔案位置",
   "Just now": "剛剛",
   "Today": "今天",
-  "Yesterday": "昨天"
+  "Yesterday": "昨天",
+  "Session buttons": "工作階段按鈕",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "在應用程式選單的底角顯示鎖定、登出、睡眠、重新啟動和關機按鈕。",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "將通知顯示為面板上的獨立按鈕，而不是放在系統匣中。",
+  "Sleep": "睡眠",
+  "Power Off": "關機",
+  "Log Out": "登出"
 }

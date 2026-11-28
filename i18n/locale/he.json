@@ -2300,5 +2300,11 @@
   "Open file location": "פתיחת מיקום הקובץ",
   "Just now": "ממש עכשיו",
   "Today": "היום",
-  "Yesterday": "אתמול"
+  "Yesterday": "אתמול",
+  "Session buttons": "לחצני הפעלה",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "הצגת לחצני נעילה, יציאה, שינה, הפעלה מחדש וכיבוי בפינה התחתונה של תפריט היישומים.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "הצגת ההתראות כלחצן נפרד בלוח במקום במגש המערכת.",
+  "Sleep": "שינה",
+  "Power Off": "כיבוי",
+  "Log Out": "יציאה"
 }

@@ -334,6 +334,9 @@ impl Controller {
 pub struct SessionPopup {
     pub menu: bool,
     pub pending: RefCell<Option<String>>,
+    /// Opened at one action's question (`--action`): Cancel closes the
+    /// popup instead of listing the other actions.
+    pub direct: Cell<bool>,
     pub window: gtk::ApplicationWindow,
     pub system_info: gtk::Button,
     pub buttons: Vec<(String, gtk::Button)>,
@@ -438,7 +441,7 @@ impl SessionPopup {
         content.append(&status);
 
         let popup = Rc::new(Self {
-            menu, pending: RefCell::new(None), window: window.clone(), system_info, buttons, actions, confirmation, question,
+            menu, pending: RefCell::new(None), direct: Cell::new(false), window: window.clone(), system_info, buttons, actions, confirmation, question,
             confirm_button, remaining, remaining_title, remaining_detail, remaining_list, remaining_cancel,
             anyway_button, status, controller: RefCell::new(None), app: Rc::downgrade(&app.0),
         });
@@ -450,7 +453,12 @@ impl SessionPopup {
         let weak = Rc::downgrade(&popup);
         popup.system_info.connect_clicked(move |_| if let Some(popup) = weak.upgrade() { popup.open_system_info() });
         let weak = Rc::downgrade(&popup);
-        cancel.connect_clicked(move |_| if let Some(popup) = weak.upgrade() { popup.cancel() });
+        cancel.connect_clicked(move |_| if let Some(popup) = weak.upgrade() {
+            popup.cancel();
+            if popup.direct.replace(false) {
+                popup.controller().dismiss();
+            }
+        });
         let weak = Rc::downgrade(&popup);
         popup.confirm_button.connect_clicked(move |_| if let Some(popup) = weak.upgrade() { popup.confirm() });
         let weak = Rc::downgrade(&popup.app.upgrade().unwrap());
@@ -645,6 +653,8 @@ pub struct AppInner {
     busy: Cell<bool>,
     ending: RefCell<Option<Rc<dyn Ending>>>,
     ending_action: RefCell<Option<String>>,
+    /// An `--action` waiting for the backend to report that it is possible.
+    waiting: RefCell<Option<String>>,
     backend: RefCell<Option<Rc<dyn Backend>>>,
     holds: RefCell<Vec<gio::ApplicationHoldGuard>>,
 }
@@ -657,7 +667,7 @@ impl SessionApplication {
         let app = gtk::Application::new(Some(application_id), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
         let this = Self(Rc::new(AppInner {
             app: app.clone(), popup: RefCell::new(None), busy: Cell::new(false), ending: RefCell::new(None),
-            ending_action: RefCell::new(None), backend: RefCell::new(None), holds: RefCell::default(),
+            ending_action: RefCell::new(None), waiting: RefCell::new(None), backend: RefCell::new(None), holds: RefCell::default(),
         }));
         let weak = Rc::downgrade(&this.0);
         let changed: Rc<dyn Fn()> = Rc::new(move || if let Some(inner) = weak.upgrade() { SessionApplication(inner).changed() });
@@ -697,6 +707,10 @@ impl SessionApplication {
         let prog = args::prog(arguments.first().map(String::as_str).unwrap_or("tessel-session"));
         match args::parse(arguments.get(1..).unwrap_or(&[])) {
             Outcome::Run(parsed) => {
+                if let Some(action) = &parsed.action {
+                    self.start_action(action);
+                    return glib::ExitCode::SUCCESS;
+                }
                 self.show(&parsed.popup_edge, parsed.popup_offset as i32, parsed.menu);
                 glib::ExitCode::SUCCESS
             }
@@ -739,6 +753,54 @@ impl SessionApplication {
         }
     }
 
+    /// `--action`: one action chosen elsewhere (the dock's application
+    /// menu). Those that end the session open the centered popup at their
+    /// question; Lock, Sleep and Switch User run without showing anything.
+    pub fn start_action(&self, action: &str) {
+        if self.busy() || self.0.waiting.borrow().is_some() {
+            return;
+        }
+        if confirmation(action).is_some() {
+            if !self.popup().is_some_and(|popup| popup.menu && popup.window.get_visible()) {
+                self.show("bottom", 76, true);
+            }
+            if let Some(popup) = self.popup() {
+                popup.direct.set(true);
+                popup.choose(action);
+            }
+            return;
+        }
+        // A popup to report a failure in; shown only then.
+        if self.popup().is_none() {
+            let popup = SessionPopup::new(self, "bottom", 76, true);
+            self.0.popup.replace(Some(popup));
+        }
+        if action == "lock" || self.backend().is_some_and(|backend| backend.capabilities().get(action)) {
+            self.perform(action);
+            return;
+        }
+        // The backend is still asking what this PC can do: wait for it,
+        // then run the action either way so a refusal is reported.
+        self.0.waiting.replace(Some(action.into()));
+        self.hold();
+        let weak = Rc::downgrade(&self.0);
+        glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || {
+            if let Some(inner) = weak.upgrade() { SessionApplication(inner).run_waiting(true) }
+        });
+    }
+
+    fn run_waiting(&self, anyway: bool) {
+        let ready = self.0.waiting.borrow().as_ref()
+            .is_some_and(|action| anyway || self.backend().is_some_and(|backend| backend.capabilities().get(action)));
+        if !ready {
+            return;
+        }
+        if let Some(action) = self.0.waiting.take() {
+            self.perform(&action);
+            self.release();
+        }
+    }
+
     fn is_popup_window(&self, window: &gtk::Window) -> bool {
         self.popup().is_some_and(|popup| popup.window.upcast_ref::<gtk::Window>() == window)
     }
@@ -760,6 +822,7 @@ impl SessionApplication {
     }
 
     pub fn changed(&self) {
+        self.run_waiting(false);
         if let Some(popup) = self.popup() {
             popup.apply_state();
         }

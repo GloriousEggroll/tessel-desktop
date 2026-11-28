@@ -2300,5 +2300,11 @@
   "Open file location": "Dosya konumunu aç",
   "Just now": "Az önce",
   "Today": "Bugün",
-  "Yesterday": "Dün"
+  "Yesterday": "Dün",
+  "Session buttons": "Oturum düğmeleri",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Uygulama menüsünün alt köşesinde kilitle, oturumu kapat, uyku, yeniden başlat ve kapat düğmelerini göster.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Bildirimleri sistem tepsisi yerine panelde ayrı bir düğme olarak göster.",
+  "Sleep": "Uyku",
+  "Power Off": "Kapat",
+  "Log Out": "Oturumu kapat"
 }

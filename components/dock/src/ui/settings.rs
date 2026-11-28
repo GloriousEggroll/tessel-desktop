@@ -346,6 +346,8 @@ pub struct SettingsControls {
     pub workspace_indicator: gtk::ComboBoxText,
     /// Home, Settings, Trash: which buttons the Home and Trash group shows.
     pub utility_switches: IndexMap<String, gtk::Switch>,
+    /// The application menu's session buttons (under its group's switch).
+    pub app_menu_session: gtk::Switch,
     pub tray_rows: gtk::Box,
     pub tray_refresh: gtk::Button,
     pub fullscreen: gtk::Switch,
@@ -779,6 +781,8 @@ impl SettingsWindow {
         let mut group_switches = IndexMap::new();
         let mut group_labels = IndexMap::new();
         let mut utility_switches = IndexMap::new();
+        let app_menu_session = switch(config.app_menu_session);
+        accessible_name(&app_menu_session, &tr!("Session buttons"));
         for (name, title) in GROUPS {
             let title = tr!(title);
             let toggle = switch(config.is_group_visible(name));
@@ -787,6 +791,13 @@ impl SettingsWindow {
             let detail = (*name == "media").then(|| tr!("Show what is playing in the panel, with playback controls. When off, the panel stops following media players."));
             group_labels.insert(name.to_string(), b.row(&title, &toggle, detail.as_deref()));
             group_switches.insert(name.to_string(), toggle);
+            if *name == "app_menu" {
+                b.row(
+                    &format!("    {}", tr!("Session buttons")),
+                    &app_menu_session,
+                    Some(&tr!("Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.")),
+                );
+            }
             if *name == "files" {
                 // The group's own buttons, each with a switch.
                 for (role, title) in UTILITY_ITEMS {
@@ -986,6 +997,7 @@ impl SettingsWindow {
             tray_icon_size,
             workspace_indicator,
             utility_switches,
+            app_menu_session,
             tray_rows,
             tray_refresh,
             fullscreen,
@@ -1287,6 +1299,7 @@ impl Inner {
         config.tray_icon_size = active_id(&c.tray_icon_size);
         config.workspace_indicator = active_id(&c.workspace_indicator);
         config.utility_items = c.utility_switches.iter().filter(|(_, t)| t.is_active()).map(|(name, _)| name.clone()).collect();
+        config.app_menu_session = c.app_menu_session.is_active();
         config.monitor = active_id(&c.monitor);
         config.monitor_overrides = overrides;
         config.icon_size = c.size.value_as_int() as i64;

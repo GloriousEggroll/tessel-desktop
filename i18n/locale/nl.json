@@ -2300,5 +2300,11 @@
   "Open file location": "Bestandslocatie openen",
   "Just now": "Zojuist",
   "Today": "Vandaag",
-  "Yesterday": "Gisteren"
+  "Yesterday": "Gisteren",
+  "Session buttons": "Sessieknoppen",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Knoppen voor vergrendelen, afmelden, slaapstand, opnieuw opstarten en uitschakelen tonen in de onderhoek van het toepassingenmenu.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Meldingen als eigen knop in het paneel tonen in plaats van in het systeemvak.",
+  "Sleep": "Slaapstand",
+  "Power Off": "Uitschakelen",
+  "Log Out": "Afmelden"
 }

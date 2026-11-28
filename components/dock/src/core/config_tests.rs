@@ -274,8 +274,8 @@ fn effective_monitor_config_does_not_mutate_or_alias_global_preferences() {
 fn legacy_config_defaults_fullscreen_menu_hotkey_off_and_all_groups_but_media_visible() {
     let config = from(json!({"version": 1, "pins": ["app.desktop"]}));
     assert!(!config.menu_hotkey_fullscreen);
-    assert_eq!(config.group_visibility, GROUPS.iter().map(|(n, _)| (*n, !["media", "search"].contains(n))).collect());
-    assert!(GROUPS.iter().all(|(name, _)| config.is_group_visible(name) == !["media", "search"].contains(name)));
+    assert_eq!(config.group_visibility, GROUPS.iter().map(|(n, _)| (*n, !["media", "search", "notifications"].contains(n))).collect());
+    assert!(GROUPS.iter().all(|(name, _)| config.is_group_visible(name) == !["media", "search", "notifications"].contains(name)));
     assert!(!config.media_enabled());
     assert_eq!(config.pins, s(&["app.desktop"]));
     // Python: True == 1 == 1.0.
@@ -703,7 +703,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 68);
+    assert_eq!(field_names().len(), 69);
 }
 
 #[test]
@@ -720,7 +720,7 @@ fn bar_islands_is_off_by_default_and_only_splits_bars() {
 fn media_is_off_by_default_and_a_saved_choice_is_kept() {
     let default = DockConfig::default();
     assert!(!default.media_enabled() && !default.group_visibility["media"]);
-    assert!(GROUPS.iter().filter(|(n, _)| !["media", "search"].contains(n)).all(|(n, _)| default.is_group_visible(n)));
+    assert!(GROUPS.iter().filter(|(n, _)| !["media", "search", "notifications"].contains(n)).all(|(n, _)| default.is_group_visible(n)));
     let mut missing = DockConfig::default();
     missing.group_visibility.remove("media");
     assert!(!missing.is_group_visible("media"));
@@ -745,6 +745,14 @@ fn new_users_start_with_media_off() {
 #[test]
 fn search_is_off_by_default_and_goes_after_the_menu_in_older_layouts() {
     assert!(!DockConfig::default().is_group_visible("search") && !new_user_config().is_group_visible("search"));
+    // Notifications as its own button is off too, and goes after the clock
+    // in a layout saved before it existed.
+    assert!(!DockConfig::default().is_group_visible("notifications") && !new_user_config().is_group_visible("notifications"));
+    assert!(from(json!({"group_visibility": {"notifications": true}})).is_group_visible("notifications"));
+    let saved = from(json!({"group_layouts": {"bar": {"start": ["app_menu"], "center": [], "end": ["service_apps", "clock", "session"]}}}));
+    assert_eq!(saved.group_layouts["bar"]["end"], s(&["media", "service_apps", "clock", "notifications", "session"]));
+    // The application menu's session buttons are on unless switched off.
+    assert!(DockConfig::default().app_menu_session && !from(json!({"app_menu_session": false})).app_menu_session);
     assert!(from(json!({"group_visibility": {"search": true}})).is_group_visible("search"));
     let old = from(json!({"group_layouts": {"bar": {"start": ["workspaces"], "center": ["pinned", "app_menu", "running"], "end": ["clock"]}}}));
     assert_eq!(old.group_layouts["bar"]["center"][..4], s(&["pinned", "app_menu", "search", "running"]));

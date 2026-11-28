@@ -2479,5 +2479,11 @@
   "Open file location": "ファイルの場所を開く",
   "Just now": "たった今",
   "Today": "今日",
-  "Yesterday": "昨日"
+  "Yesterday": "昨日",
+  "Session buttons": "セッションボタン",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "アプリケーションメニューの下隅に、ロック、ログアウト、スリープ、再起動、電源オフのボタンを表示します。",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "通知をシステムトレイではなく、パネル上の独立したボタンとして表示します。",
+  "Sleep": "スリープ",
+  "Power Off": "電源オフ",
+  "Log Out": "ログアウト"
 }

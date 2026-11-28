@@ -2300,5 +2300,11 @@
   "Open file location": "Apri percorso file",
   "Just now": "Proprio ora",
   "Today": "Oggi",
-  "Yesterday": "Ieri"
+  "Yesterday": "Ieri",
+  "Session buttons": "Pulsanti di sessione",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Mostra i pulsanti per bloccare, uscire, sospendere, riavviare e spegnere nell’angolo inferiore del menu delle applicazioni.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Mostra Notifiche come pulsante a sé nel pannello anziché nell’area di notifica.",
+  "Sleep": "Sospendi",
+  "Power Off": "Spegni",
+  "Log Out": "Esci"
 }

@@ -2300,5 +2300,11 @@
   "Open file location": "เปิดตำแหน่งไฟล์",
   "Just now": "เมื่อสักครู่",
   "Today": "วันนี้",
-  "Yesterday": "เมื่อวาน"
+  "Yesterday": "เมื่อวาน",
+  "Session buttons": "ปุ่มเซสชัน",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "แสดงปุ่มล็อก ออกจากระบบ พักเครื่อง รีสตาร์ต และปิดเครื่องที่มุมล่างของเมนูแอปพลิเคชัน",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "แสดงการแจ้งเตือนเป็นปุ่มแยกบนแผงแทนในถาดระบบ",
+  "Sleep": "พักเครื่อง",
+  "Power Off": "ปิดเครื่อง",
+  "Log Out": "ออกจากระบบ"
 }

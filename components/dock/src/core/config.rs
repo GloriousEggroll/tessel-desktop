@@ -48,6 +48,9 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("service_apps", "System tray"),
     ("weather", "Weather"),
     ("clock", "Time and date"),
+    // The Notifications applet as a button of its own, outside the system
+    // tray (which then leaves it out).
+    ("notifications", "Notifications"),
     ("session", "Logout and Show Desktop"),
     ("activities", "Activities"),
     ("focused_title", "Focused window title"),
@@ -59,7 +62,7 @@ pub const LEGACY_TRAY_GROUP: &str = "system_tray";
 
 /// Groups that are off until the user turns them on. Media also stops the
 /// dock watching media players while it is off.
-pub const GROUPS_OFF_BY_DEFAULT: &[&str] = &["media", "search"];
+pub const GROUPS_OFF_BY_DEFAULT: &[&str] = &["media", "search", "notifications"];
 
 /// Whether a group is shown when the settings do not say.
 pub fn group_default_visible(name: &str) -> bool {
@@ -194,6 +197,9 @@ pub struct DockConfig {
     /// Legacy key name; now means "keep behind windows" for all overlap.
     pub hide_on_fullscreen: bool,
     pub menu_hotkey_fullscreen: bool,
+    /// The session buttons (lock, log out, sleep, restart, power off) in the
+    /// application menu's bottom corner.
+    pub app_menu_session: bool,
     pub group_visibility: OrderedMap<bool>,
     pub hot_corners: OrderedMap<Vec<String>>,
     pub hot_corner_delay_ms: i64,
@@ -212,7 +218,7 @@ const FIELD_NAMES: &[&str] = &[
     "apps_transparency", "apps_transparency_enabled", "apps_frosted", "apps_frost_strength", "apps_rounded_corners",
     "window_buttons_left", "colored_window_buttons", "window_shadows", "match_wallpaper", "background_color",
     "accent_color", "apps_background_color", "rounded_corners", "float_mode", "bar_rounded_corners", "bar_float_mode", "bar_border_enabled", "bar_border_sides",
-    "bar_border_color", "hide_on_fullscreen", "menu_hotkey_fullscreen", "group_visibility", "hot_corners",
+    "bar_border_color", "hide_on_fullscreen", "menu_hotkey_fullscreen", "app_menu_session", "group_visibility", "hot_corners",
     "hot_corner_delay_ms", "auto_hide", "reveal_delay_ms", "hide_delay_ms",
 ];
 
@@ -291,6 +297,7 @@ impl Default for DockConfig {
             bar_border_color: "#777777".into(),
             hide_on_fullscreen: true,
             menu_hotkey_fullscreen: false,
+            app_menu_session: true,
             group_visibility: GROUPS.iter().map(|(name, _)| (*name, group_default_visible(name))).collect(),
             hot_corners: OrderedMap::new(),
             hot_corner_delay_ms: 150,
@@ -520,6 +527,7 @@ impl DockConfig {
         put("bar_border_color", Value::from(self.bar_border_color.clone()));
         put("hide_on_fullscreen", Value::from(self.hide_on_fullscreen));
         put("menu_hotkey_fullscreen", Value::from(self.menu_hotkey_fullscreen));
+        put("app_menu_session", Value::from(self.app_menu_session));
         put(
             "group_visibility",
             Value::Object(self.group_visibility.iter().map(|(k, v)| (k.to_owned(), Value::from(*v))).collect()),
@@ -698,6 +706,9 @@ impl DockConfig {
         if !c["menu_hotkey_fullscreen"].is_boolean() {
             return Err("Invalid fullscreen application menu hotkey setting.".into());
         }
+        if !c["app_menu_session"].is_boolean() {
+            return Err("Invalid application menu session buttons setting.".into());
+        }
         let Some(visibility) = c["group_visibility"].as_object() else {
             return Err("Dock group visibility must be an object.".into());
         };
@@ -856,6 +867,7 @@ impl DockConfig {
             bar_border_color: text(&c["bar_border_color"]),
             hide_on_fullscreen: flag("hide_on_fullscreen"),
             menu_hotkey_fullscreen: flag("menu_hotkey_fullscreen"),
+            app_menu_session: flag("app_menu_session"),
             group_visibility,
             hot_corners,
             hot_corner_delay_ms: int("hot_corner_delay_ms"),

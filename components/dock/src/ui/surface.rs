@@ -1042,6 +1042,27 @@ impl MenuHost for DockSurface {
             app.show_settings();
         }
     }
+    fn session_action(&self, action: &str) {
+        if let Some(app) = self.app() {
+            app.session_action(action);
+        }
+    }
+    fn session_buttons(&self) -> bool { self.config.app_menu_session }
+    fn can_switch_user(&self, done: Box<dyn FnOnce(bool)>) {
+        // As the session popup decides it: the display manager lists this seat.
+        const MANAGER: &str = "org.freedesktop.DisplayManager";
+        gio::bus_get(gio::BusType::System, gio::Cancellable::NONE, move |bus| {
+            let Ok(bus) = bus else { return done(false) };
+            bus.set_exit_on_close(false);
+            bus.call(Some(MANAGER), "/org/freedesktop/DisplayManager", "org.freedesktop.DBus.Properties", "Get",
+                     Some(&(MANAGER, "Seats").to_variant()), None, gio::DBusCallFlags::NO_AUTO_START, 3000, gio::Cancellable::NONE,
+                     move |reply| {
+                         let seat = std::env::var("XDG_SEAT_PATH").unwrap_or_else(|_| "/org/freedesktop/DisplayManager/Seat0".into());
+                         done(reply.ok().and_then(|value| value.try_child_value(0)).and_then(|value| value.as_variant())
+                             .is_some_and(|seats| seats.is_container() && seats.iter().any(|path| path.str() == Some(seat.as_str()))));
+                     });
+        });
+    }
     fn before_toggle(&self) {
         if let Some(app) = self.app() {
             for dock in app.docks() {

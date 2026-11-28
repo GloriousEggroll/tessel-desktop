@@ -2300,5 +2300,11 @@
   "Open file location": "Открыть расположение файла",
   "Just now": "Только что",
   "Today": "Сегодня",
-  "Yesterday": "Вчера"
+  "Yesterday": "Вчера",
+  "Session buttons": "Кнопки сеанса",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Показывать кнопки блокировки, выхода, сна, перезапуска и выключения в нижнем углу меню приложений.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Показывать уведомления отдельной кнопкой на панели, а не в системном лотке.",
+  "Sleep": "Сон",
+  "Power Off": "Выключить",
+  "Log Out": "Выйти"
 }

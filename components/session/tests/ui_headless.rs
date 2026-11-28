@@ -322,6 +322,43 @@ fn lock_button_and_error_recovery() {
     assert!(!fx.app.busy());
 }
 
+fn action_argument_asks_first_or_runs_at_once() {
+    // Restart from the application menu: the question, nothing else.
+    let fx = setup();
+    fx.popup().controller().dismiss();
+    settle(0.12);
+    fx.app.start_action("restart");
+    settle(1.8);
+    let popup = fx.popup();
+    assert!(popup.menu && popup.window.get_visible());
+    assert!(popup.confirmation.get_visible() && !popup.actions.get_visible());
+    assert_eq!(popup.question.text(), "Restart the PC? Save your work before continuing.");
+    assert!(fx.backend.last_action().is_none());
+    // Cancel closes it rather than listing the other actions.
+    let cancel = popup.confirm_button.prev_sibling().and_downcast::<gtk::Button>().expect("cancel");
+    cancel.emit_clicked();
+    settle(0.2);
+    assert!(fx.app.popup().is_none());
+    assert!(fx.backend.last_action().is_none());
+    // Lock runs without showing anything.
+    fx.app.start_action("lock");
+    assert_eq!(fx.backend.last_action().as_deref(), Some("lock"));
+    assert!(!fx.popup().window.get_visible());
+    fx.backend.complete(false, "Fixture lock error");
+    settle(1.8);
+    assert!(fx.popup().window.get_visible(), "a failure is reported");
+    assert_eq!(fx.popup().status.text(), "Fixture lock error");
+    fx.popup().controller().dismiss();
+    settle(0.2);
+    // Sleep waits until the backend says the PC can sleep.
+    fx.backend.capabilities.set(Capabilities { sleep: false, ..Capabilities::all() });
+    fx.app.start_action("sleep");
+    assert_eq!(fx.backend.performed.borrow().len(), 1);
+    fx.backend.capabilities.set(Capabilities::all());
+    fx.app.changed();
+    assert_eq!(fx.backend.last_action().as_deref(), Some("sleep"));
+}
+
 fn remaining_view_texts_and_note() {
     let fx = setup();
     let popup = fx.popup();
@@ -437,7 +474,7 @@ fn main() {
         return;
     }
     gtk::init().expect("gtk init");
-    let tests: [(&str, fn()); 14] = [
+    let tests: [(&str, fn()); 15] = [
         ("system_information_row_opens_settings", system_information_row_opens_settings),
         ("header_glyph_is_centered", header_glyph_is_centered),
         ("logout_closes_apps_first_and_proceeds_when_all_closed", logout_closes_apps_first_and_proceeds_when_all_closed),
@@ -451,6 +488,7 @@ fn main() {
         ("capabilities_and_outside_click", capabilities_and_outside_click),
         ("restart_confirmation_runs_only_restart", restart_confirmation_runs_only_restart),
         ("lock_button_and_error_recovery", lock_button_and_error_recovery),
+        ("action_argument_asks_first_or_runs_at_once", action_argument_asks_first_or_runs_at_once),
         ("remaining_view_texts_and_note", remaining_view_texts_and_note),
     ];
     let filter: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();

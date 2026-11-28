@@ -357,6 +357,7 @@ popover.{scope}.tessel-dock-context-menu {{ background-image: none; background-c
 {menu} button:focus-visible {{ outline-color: rgb({accent}); }}
 {popup} .tessel-dock-indicator.focused {{ background-color: rgb({accent}); }}
 {popup} .tessel-dock-app-menu-header {{ border-bottom-color: rgba({foreground}, 0.10); }}
+{popup} .tessel-dock-app-menu-session {{ border-top-color: rgba({foreground}, 0.10); }}
 {popup} separator {{ background-color: rgba({foreground}, 0.10); }}
 {popup} button.tessel-dock-app-pin {{ color: rgba({foreground}, 0.65); }}
 {popup} button.tessel-dock-app-pin.pinned {{ color: rgb({accent}); }}

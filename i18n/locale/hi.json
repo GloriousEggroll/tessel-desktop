@@ -2300,5 +2300,11 @@
   "Open file location": "फ़ाइल का स्थान खोलें",
   "Just now": "अभी-अभी",
   "Today": "आज",
-  "Yesterday": "कल"
+  "Yesterday": "कल",
+  "Session buttons": "सत्र बटन",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "एप्लिकेशन मेनू के निचले कोने में लॉक, लॉग आउट, स्लीप, रीस्टार्ट और पावर ऑफ़ बटन दिखाएँ।",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "सूचनाओं को सिस्टम ट्रे के बजाय पैनल में एक अलग बटन के रूप में दिखाएँ।",
+  "Sleep": "स्लीप",
+  "Power Off": "पावर ऑफ़",
+  "Log Out": "लॉग आउट"
 }

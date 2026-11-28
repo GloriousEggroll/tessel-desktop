@@ -2300,5 +2300,11 @@
   "Open file location": "Deschide locația fișierului",
   "Just now": "Chiar acum",
   "Today": "Azi",
-  "Yesterday": "Ieri"
+  "Yesterday": "Ieri",
+  "Session buttons": "Butoane de sesiune",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Afișează butoanele de blocare, deconectare, repaus, repornire și oprire în colțul de jos al meniului de aplicații.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Afișează Notificările ca buton separat în panou, în loc de zona de notificare.",
+  "Sleep": "Repaus",
+  "Power Off": "Oprește",
+  "Log Out": "Deconectare"
 }

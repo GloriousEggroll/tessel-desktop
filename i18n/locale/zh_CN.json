@@ -2479,5 +2479,11 @@
   "Open file location": "打开文件位置",
   "Just now": "刚刚",
   "Today": "今天",
-  "Yesterday": "昨天"
+  "Yesterday": "昨天",
+  "Session buttons": "会话按钮",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "在应用程序菜单的底角显示锁定、注销、睡眠、重启和关机按钮。",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "将通知显示为面板上的独立按钮，而不是放在系统托盘中。",
+  "Sleep": "睡眠",
+  "Power Off": "关机",
+  "Log Out": "注销"
 }

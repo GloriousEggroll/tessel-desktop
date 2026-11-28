@@ -2632,5 +2632,10 @@
   "Open file location": "Dateispeicherort öffnen",
   "Just now": "Gerade eben",
   "Today": "Heute",
-  "Yesterday": "Gestern"
+  "Yesterday": "Gestern",
+  "Session buttons": "Sitzungsschaltflächen",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Schaltflächen zum Sperren, Abmelden, Bereitschaft, Neustarten und Ausschalten in der unteren Ecke des Anwendungsmenüs anzeigen.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Benachrichtigungen als eigene Schaltfläche in der Leiste statt in der Kontrollleiste anzeigen.",
+  "Sleep": "Bereitschaft",
+  "Power Off": "Ausschalten"
 }

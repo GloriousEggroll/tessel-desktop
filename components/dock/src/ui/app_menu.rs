@@ -45,6 +45,18 @@ use tessel_core::tr;
 /// Settings and System both resolve to a gear in common icon themes.
 pub const MENU_CATEGORY_ICONS: &[(&str, &str)] = &[("System", "computer-symbolic")];
 
+/// The session buttons in the menu's bottom corner, `(action, title, icon)`:
+/// the rows of the session popup, in its order.
+pub const SESSION_ACTIONS: [(&str, &str, &str); 7] = [
+    ("system_info", "System Information", "computer-symbolic"),
+    ("lock", "Lock Screen", "changes-prevent-symbolic"),
+    ("switch_user", "Switch User", "system-users-symbolic"),
+    ("logout", "Log Out", "system-log-out-symbolic"),
+    ("sleep", "Sleep", "system-suspend-symbolic"),
+    ("restart", "Restart", "system-reboot-symbolic"),
+    ("poweroff", "Power Off", "system-shutdown-symbolic"),
+];
+
 /// What the application menu needs from its dock surface and the app
 /// (Python `self` / `self.app` attributes of the same names).
 pub trait MenuHost: PopupHost {
@@ -58,6 +70,17 @@ pub trait MenuHost: PopupHost {
     fn toggle_pin(&self, desktop_id: &str);
     /// `self.app.show_settings()`.
     fn show_settings(&self);
+    /// Run one of [`SESSION_ACTIONS`], chosen in the menu's bottom corner.
+    fn session_action(&self, action: &str);
+    /// `config.app_menu_session`: whether the menu has its session buttons.
+    fn session_buttons(&self) -> bool {
+        true
+    }
+    /// Whether Switch User can work here (the display manager offers this
+    /// seat); the button stays hidden until this answers yes.
+    fn can_switch_user(&self, done: Box<dyn FnOnce(bool)>) {
+        done(false)
+    }
     /// Start of `toggle_app_menu`: every *other* dock clone closes its menu,
     /// the tray expander and the applications expander collapse.
     fn before_toggle(&self);
@@ -129,6 +152,8 @@ pub struct MenuWidgets {
     pub settings: gtk::Button,
     pub search: gtk::SearchEntry,
     pub categories: gtk::ListBox,
+    /// The session buttons under the categories (hidden when switched off).
+    pub session: gtk::Box,
     pub section: gtk::Label,
     pub listing: gtk::FlowBox,
     pub scroll: gtk::ScrolledWindow,
@@ -342,7 +367,44 @@ impl AppMenu {
             category_rows.push((id, row, name));
         }
         category_scroll.set_child(Some(&categories));
-        body.append(&category_scroll);
+        category_scroll.set_vexpand(true);
+        // The categories, with the session buttons in the corner below them.
+        let side = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        side.append(&category_scroll);
+        let session = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        session.add_css_class("tessel-dock-app-menu-session");
+        session.set_visible(host.session_buttons());
+        if host.session_buttons() {
+            for (action, title, icon) in SESSION_ACTIONS {
+                let title = tr!(title);
+                let button = gtk::Button::new();
+                button.set_child(Some(&named_image(icon, 16)));
+                button.add_css_class("tessel-dock-app-menu-session-button");
+                button.set_tooltip_text(Some(&title));
+                accessible_name(&button, &title);
+                let (menu, weak_host) = (self.this.clone(), self.host.clone());
+                button.connect_clicked(move |_| {
+                    if let Some(menu) = menu.upgrade() {
+                        menu.close();
+                    }
+                    if let Some(host) = weak_host.upgrade() {
+                        host.session_action(action);
+                    }
+                });
+                session.append(&button);
+                if action == "switch_user" {
+                    button.set_visible(false);
+                    let weak = button.downgrade();
+                    host.can_switch_user(Box::new(move |possible| {
+                        if let Some(button) = weak.upgrade() {
+                            button.set_visible(possible);
+                        }
+                    }));
+                }
+            }
+        }
+        side.append(&session);
+        body.append(&side);
         body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         let browser = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).hexpand(true).build();
         let section = gtk::Label::builder().label(tr!("All Applications")).xalign(0.0).build();
@@ -399,7 +461,7 @@ impl AppMenu {
         let state = Rc::new(MenuState {
             widgets: MenuWidgets {
                 popup: popup.clone(), content: content.clone(), header, count, settings, search: search.clone(),
-                categories: categories.clone(), section, listing: listing.clone(), scroll, results, frequent, frequent_list,
+                categories: categories.clone(), session, section, listing: listing.clone(), scroll, results, frequent, frequent_list,
                 columns,
             },
             menu: self.this.clone(),

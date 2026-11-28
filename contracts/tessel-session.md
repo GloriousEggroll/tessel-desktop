@@ -22,6 +22,11 @@ and shared `tray_popup.py` / `popup_placement.py` (`PointerMonitor`).
 `--popup` (flag), `--menu` (centered on pointer monitor, keyboard EXCLUSIVE),
 `--popup-edge {top,bottom,left,right}` default bottom, `--popup-offset INT` default 76
 (negative → argparse error). Validated in the launching process (line 423) and in the primary.
+`--action {lock,switch_user,logout,sleep,restart,poweroff}` (Tessel addition, used by the dock's
+application menu): start one action without listing them. `logout`, `restart` and `poweroff` open
+the centered (`--menu`) popup at their question, and Cancel there closes the popup; `lock` runs at
+once; `sleep` and `switch_user` run as soon as the backend reports them possible (after 3 s they
+run anyway, so a refusal is reported in the popup). Ignored while busy.
 - `show()` while `busy`: only re-activates the popup if the end-session report is shown, else
   ignored (310-314). Switching between menu and edge mode destroys and recreates the popup (315-317).
 

@@ -2300,5 +2300,11 @@
   "Open file location": "Åpne filplassering",
   "Just now": "Akkurat nå",
   "Today": "I dag",
-  "Yesterday": "I går"
+  "Yesterday": "I går",
+  "Session buttons": "Øktknapper",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Vis knapper for lås, logg ut, hvilemodus, omstart og slå av i nedre hjørne av programmenyen.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Vis Varsler som en egen knapp i panelet i stedet for i systemkurven.",
+  "Sleep": "Hvilemodus",
+  "Power Off": "Slå av",
+  "Log Out": "Logg ut"
 }

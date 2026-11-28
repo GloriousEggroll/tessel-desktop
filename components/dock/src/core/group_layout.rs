@@ -28,6 +28,7 @@ pub const LAYOUT_GROUPS: &[(&str, &str)] = &[
     ("activities", "Activities"),
     ("focused_title", "Focused window title"),
     ("clock", "Time and date"),
+    ("notifications", "Notifications"),
     ("media", "Media"),
     ("service_apps", "System tray"),
     ("session", "Session manager"),
@@ -47,13 +48,13 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
             zones([
                 &["app_menu", "search", "weather", "workspaces", "files", "pinned", "running", "activities", "focused_title"],
                 &["clock"],
-                &["media", "service_apps", "session"],
+                &["media", "service_apps", "notifications", "session"],
             ])
         } else {
             zones([
                 &["weather", "workspaces"],
                 &["app_menu", "search", "pinned", "running", "activities", "focused_title", "files"],
-                &["media", "service_apps", "clock", "session"],
+                &["media", "service_apps", "clock", "notifications", "session"],
             ])
         }
     } else if display == "title" {
@@ -61,7 +62,7 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
             &[],
             &[
                 "app_menu", "search", "workspaces", "files", "pinned", "running", "activities", "focused_title", "media",
-                "service_apps", "weather", "clock", "session",
+                "service_apps", "weather", "clock", "notifications", "session",
             ],
             &[],
         ])
@@ -70,7 +71,7 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
             &[],
             &[
                 "app_menu", "search", "pinned", "running", "activities", "focused_title", "files", "workspaces", "media",
-                "service_apps", "weather", "clock", "session",
+                "service_apps", "weather", "clock", "notifications", "session",
             ],
             &[],
         ])
@@ -176,6 +177,17 @@ pub fn validate_layouts(layouts: &Value, display: &str) -> Result<Layouts, Strin
                 if let Some(index) = names.iter().position(|n| n == "app_menu") {
                     names.insert(index + 1, "search".into());
                     seen.push("search".into());
+                    break;
+                }
+            }
+        }
+        // Notifications as its own button, new in older custom layouts, goes
+        // after the clock.
+        if !seen.iter().any(|s| s == "notifications") {
+            for (_, names) in normalized.iter_mut() {
+                if let Some(index) = names.iter().position(|n| n == "clock") {
+                    names.insert(index + 1, "notifications".into());
+                    seen.push("notifications".into());
                     break;
                 }
             }
@@ -317,7 +329,8 @@ mod tests {
         let result = validate_layouts(&json!({"dock": {"end": ["clock"], "start": ["weather"], "center": []}}), "icons").unwrap();
         assert_eq!(result["dock"].keys().collect::<Vec<_>>(), ["start", "center", "end"]);
         assert_eq!(result["dock"]["start"], ["weather"]);
-        assert_eq!(result["dock"]["end"], ["clock"]);
+        // (Notifications, new since such a layout was saved, follows the clock.)
+        assert_eq!(result["dock"]["end"], ["clock", "notifications"]);
     }
 
     #[test]

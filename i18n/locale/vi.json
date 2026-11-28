@@ -2300,5 +2300,11 @@
   "Open file location": "Mở vị trí tệp",
   "Just now": "Vừa xong",
   "Today": "Hôm nay",
-  "Yesterday": "Hôm qua"
+  "Yesterday": "Hôm qua",
+  "Session buttons": "Nút phiên",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Hiện các nút khóa, đăng xuất, ngủ, khởi động lại và tắt máy ở góc dưới của menu ứng dụng.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Hiện Thông báo thành một nút riêng trên bảng điều khiển thay vì trong khay hệ thống.",
+  "Sleep": "Ngủ",
+  "Power Off": "Tắt máy",
+  "Log Out": "Đăng xuất"
 }

@@ -2300,5 +2300,11 @@
   "Open file location": "Avaa tiedoston sijainti",
   "Just now": "Juuri nyt",
   "Today": "Tänään",
-  "Yesterday": "Eilen"
+  "Yesterday": "Eilen",
+  "Session buttons": "Istuntopainikkeet",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Näytä lukitus-, uloskirjautumis-, lepotila-, uudelleenkäynnistys- ja sammutuspainikkeet sovellusvalikon alakulmassa.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Näytä Ilmoitukset omana painikkeenaan paneelissa ilmoitusalueen sijaan.",
+  "Sleep": "Lepotila",
+  "Power Off": "Sammuta",
+  "Log Out": "Kirjaudu ulos"
 }

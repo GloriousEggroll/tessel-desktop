@@ -80,6 +80,7 @@
           "media",
           "service_apps",
           "clock",
+          "notifications",
           "session"
         ]
       }
@@ -95,7 +96,8 @@
       "service_apps": true,
       "weather": true,
       "clock": true,
-      "session": true
+      "notifications": true,
+      "session": false
     },
     "hide_delay_ms": 500,
     "hide_on_fullscreen": true,

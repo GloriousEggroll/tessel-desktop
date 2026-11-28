@@ -2479,5 +2479,11 @@
   "Open file location": "파일 위치 열기",
   "Just now": "방금",
   "Today": "오늘",
-  "Yesterday": "어제"
+  "Yesterday": "어제",
+  "Session buttons": "세션 버튼",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "애플리케이션 메뉴의 아래쪽 모서리에 잠금, 로그아웃, 절전, 다시 시작, 전원 끄기 버튼을 표시합니다.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "알림을 시스템 트레이 대신 패널의 별도 버튼으로 표시합니다.",
+  "Sleep": "절전",
+  "Power Off": "전원 끄기",
+  "Log Out": "로그아웃"
 }

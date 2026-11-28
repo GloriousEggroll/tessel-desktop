@@ -2300,5 +2300,11 @@
   "Open file location": "Otevřít umístění souboru",
   "Just now": "Právě teď",
   "Today": "Dnes",
-  "Yesterday": "Včera"
+  "Yesterday": "Včera",
+  "Session buttons": "Tlačítka relace",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Zobrazit tlačítka zamknutí, odhlášení, uspání, restartu a vypnutí v dolním rohu nabídky aplikací.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Zobrazit Oznámení jako samostatné tlačítko v panelu místo v systémové liště.",
+  "Sleep": "Uspat",
+  "Power Off": "Vypnout",
+  "Log Out": "Odhlásit se"
 }

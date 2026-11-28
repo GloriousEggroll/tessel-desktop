@@ -2300,5 +2300,11 @@
   "Open file location": "Åbn filplacering",
   "Just now": "Lige nu",
   "Today": "I dag",
-  "Yesterday": "I går"
+  "Yesterday": "I går",
+  "Session buttons": "Sessionsknapper",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Vis knapper til lås, log ud, slumre, genstart og sluk i nederste hjørne af programmenuen.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Vis Notifikationer som en selvstændig knap i panelet i stedet for i systembakken.",
+  "Sleep": "Slumre",
+  "Power Off": "Sluk",
+  "Log Out": "Log ud"
 }

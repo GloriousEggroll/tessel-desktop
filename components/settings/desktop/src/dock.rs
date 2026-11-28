@@ -366,6 +366,10 @@ impl DockPage {
             page.add_target("app_dock_layout_controls", c.app_dock_layout_controls.widget());
             page.add_target("tray_icon_size", &c.tray_icon_size);
             page.add_target("workspace_indicator", &c.workspace_indicator);
+            page.add_target("app_menu_session", &c.app_menu_session);
+            if let Some(notifications) = c.group_switches.get("notifications") {
+                page.add_target("group_notifications", notifications);
+            }
             if let Some(media) = c.group_switches.get("media") {
                 page.add_target("group_media", media);
             }

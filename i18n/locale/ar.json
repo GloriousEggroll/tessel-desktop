@@ -2300,5 +2300,11 @@
   "Open file location": "فتح موقع الملف",
   "Just now": "الآن",
   "Today": "اليوم",
-  "Yesterday": "أمس"
+  "Yesterday": "أمس",
+  "Session buttons": "أزرار الجلسة",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "إظهار أزرار القفل وتسجيل الخروج والسكون وإعادة التشغيل وإيقاف التشغيل في الزاوية السفلية من قائمة التطبيقات.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "إظهار الإشعارات كزر مستقل في اللوحة بدلًا من علبة النظام.",
+  "Sleep": "سكون",
+  "Power Off": "إيقاف التشغيل",
+  "Log Out": "تسجيل الخروج"
 }

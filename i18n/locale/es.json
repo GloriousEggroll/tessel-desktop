@@ -2632,5 +2632,10 @@
   "Open file location": "Abrir ubicación del archivo",
   "Just now": "Ahora mismo",
   "Today": "Hoy",
-  "Yesterday": "Ayer"
+  "Yesterday": "Ayer",
+  "Session buttons": "Botones de sesión",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Mostrar los botones de bloquear, cerrar sesión, suspender, reiniciar y apagar en la esquina inferior del menú de aplicaciones.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Mostrar Notificaciones como un botón propio en el panel en lugar de en la bandeja del sistema.",
+  "Sleep": "Suspender",
+  "Power Off": "Apagar"
 }

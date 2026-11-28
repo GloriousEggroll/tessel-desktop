@@ -11,10 +11,16 @@ pub struct Arguments {
     pub menu: bool,
     pub popup_edge: String,
     pub popup_offset: i64,
+    /// Start this action at once instead of listing them all (the dock's
+    /// application menu): the ones that end the session still ask first.
+    pub action: Option<String>,
 }
 
+/// What `--action` accepts: the session popup's actions.
+pub const ACTIONS: [&str; 6] = ["lock", "switch_user", "logout", "sleep", "restart", "poweroff"];
+
 impl Default for Arguments {
-    fn default() -> Self { Self { popup: false, menu: false, popup_edge: "bottom".into(), popup_offset: 76 } }
+    fn default() -> Self { Self { popup: false, menu: false, popup_edge: "bottom".into(), popup_offset: 76, action: None } }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,7 +32,7 @@ pub enum Outcome {
     Error(String),
 }
 
-const OPTIONS: [&str; 5] = ["--help", "--popup", "--menu", "--popup-edge", "--popup-offset"];
+const OPTIONS: [&str; 6] = ["--help", "--popup", "--menu", "--popup-edge", "--popup-offset", "--action"];
 
 /// Python `int(text)` for decimal strings: surrounding whitespace, a sign,
 /// single underscores between digits.
@@ -158,6 +164,13 @@ pub fn parse<S: AsRef<str>>(argv: &[S]) -> Outcome {
                     python_repr_body(&value)));
             }
             args.popup_edge = value;
+        } else if option == "--action" {
+            if !ACTIONS.contains(&value.as_str()) {
+                return Outcome::Error(format!(
+                    "argument --action: invalid choice: '{}' (choose from 'lock', 'switch_user', 'logout', 'sleep', 'restart', 'poweroff')",
+                    python_repr_body(&value)));
+            }
+            args.action = Some(value);
         } else {
             match python_int(&value) {
                 Some(number) => args.popup_offset = number,
@@ -188,7 +201,8 @@ pub fn prog(argv0: &str) -> String {
 pub fn usage(prog: &str) -> String {
     let text_width = 78usize;
     let parts: Vec<String> = ["[-h]", "[--popup]", "[--menu]", "[--popup-edge {top,bottom,left,right}]",
-                              "[--popup-offset POPUP_OFFSET]"].iter().map(|s| s.to_string()).collect();
+                              "[--popup-offset POPUP_OFFSET]",
+                              "[--action {lock,switch_user,logout,sleep,restart,poweroff}]"].iter().map(|s| s.to_string()).collect();
     let prefix = "usage: ";
     let full = format!("{prog} {}", parts.join(" "));
     if prefix.len() + full.len() <= text_width {
@@ -217,7 +231,7 @@ pub fn usage(prog: &str) -> String {
 }
 
 pub fn help(prog: &str) -> String {
-    format!("{}\n{DESCRIPTION}\n\noptions:\n  -h, --help            show this help message and exit\n  --popup\n  --menu                open centered on the pointer monitor (keyboard\n                        shortcuts, power button)\n  --popup-edge {{top,bottom,left,right}}\n  --popup-offset POPUP_OFFSET\n",
+    format!("{}\n{DESCRIPTION}\n\noptions:\n  -h, --help            show this help message and exit\n  --popup\n  --menu                open centered on the pointer monitor (keyboard\n                        shortcuts, power button)\n  --popup-edge {{top,bottom,left,right}}\n  --popup-offset POPUP_OFFSET\n  --action {{lock,switch_user,logout,sleep,restart,poweroff}}\n                        start one action at once (the application menu)\n",
             usage(prog))
 }
 
@@ -254,6 +268,10 @@ mod tests {
         assert_eq!(run(&["--popup-o=4"]).popup_offset, 4);
         assert_eq!(run(&["--popup-offset", " 4_5 "]).popup_offset, 45);
         assert!(run(&["--popup", "--popup", "--menu"]).popup);
+        assert_eq!(run(&["--action", "restart"]).action.as_deref(), Some("restart"));
+        assert_eq!(run(&["--a=lock"]).action.as_deref(), Some("lock"));
+        assert_eq!(error(&["--action", "explode"]),
+                   "argument --action: invalid choice: 'explode' (choose from 'lock', 'switch_user', 'logout', 'sleep', 'restart', 'poweroff')");
         assert_eq!(parse(&["-h"]), Outcome::Help);
         assert_eq!(parse(&["--he"]), Outcome::Help);
     }
@@ -272,7 +290,7 @@ mod tests {
 
     #[test]
     fn usage_and_help_match_argparse() {
-        let usage_text = "usage: tessel-session [-h] [--popup] [--menu]\n                      [--popup-edge {top,bottom,left,right}]\n                      [--popup-offset POPUP_OFFSET]\n";
+        let usage_text = "usage: tessel-session [-h] [--popup] [--menu]\n                      [--popup-edge {top,bottom,left,right}]\n                      [--popup-offset POPUP_OFFSET]\n                      [--action {lock,switch_user,logout,sleep,restart,poweroff}]\n";
         assert_eq!(usage("tessel-session"), usage_text);
         assert_eq!(error_text("tessel-session", "unrecognized arguments: extra"),
                    format!("{usage_text}tessel-session: error: unrecognized arguments: extra\n"));

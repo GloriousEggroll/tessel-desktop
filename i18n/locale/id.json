@@ -2300,5 +2300,11 @@
   "Open file location": "Buka lokasi berkas",
   "Just now": "Baru saja",
   "Today": "Hari ini",
-  "Yesterday": "Kemarin"
+  "Yesterday": "Kemarin",
+  "Session buttons": "Tombol sesi",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Tampilkan tombol kunci, keluar, tidur, mulai ulang, dan matikan di sudut bawah menu aplikasi.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Tampilkan Notifikasi sebagai tombol tersendiri di panel, bukan di baki sistem.",
+  "Sleep": "Tidur",
+  "Power Off": "Matikan",
+  "Log Out": "Keluar"
 }

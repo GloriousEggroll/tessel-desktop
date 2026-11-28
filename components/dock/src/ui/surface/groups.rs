@@ -22,17 +22,17 @@ pub fn legacy_group_zones(title_mode: bool, bar_mode: bool) -> Zones {
     if title_mode {
         if bar_mode {
             return zones(&[&["app_menu", "search", "weather", "workspaces", "files", "pinned", "activities", "focused_title"], &["clock"],
-                           &["media", "service_apps", "session"]]);
+                           &["media", "service_apps", "notifications", "session"]]);
         }
         return zones(&[&["app_menu", "search", "workspaces", "files", "applications", "focused_title", "media",
-                         "service_apps", "weather", "clock", "session"], &["pinned", "running"]]);
+                         "service_apps", "weather", "clock", "notifications", "session"], &["pinned", "running"]]);
     }
     if bar_mode {
         return zones(&[&["weather", "workspaces"], &["app_menu", "search", "pinned", "running", "files"],
-                       &["media", "service_apps", "clock", "session"]]);
+                       &["media", "service_apps", "clock", "notifications", "session"]]);
     }
     zones(&[&["app_menu", "search", "pinned", "running", "files", "workspaces", "media", "service_apps", "weather", "clock",
-              "session"]])
+              "notifications", "session"]])
 }
 
 /// `_custom_layout_limits` arithmetic (sides, center) for three requests.
@@ -391,7 +391,7 @@ impl DockSurface {
         if !title_mode {
             self.move_group("applications", &end);
         }
-        for name in ["media", "service_apps", "weather", "clock", "session"] {
+        for name in ["media", "service_apps", "weather", "clock", "notifications", "session"] {
             if name != "weather" || !self.bar_mode {
                 self.move_group(name, if name == "clock" && title_mode && self.bar_mode { &groups.center_strip } else { &end });
             }
@@ -591,9 +591,9 @@ impl DockSurface {
         }));
         if let Some(scroll) = self.utility_scroll() {
             let mut utilities: Vec<&str> = if title_mode && self.bar_mode {
-                vec!["media", "service_apps", "session"]
+                vec!["media", "service_apps", "notifications", "session"]
             } else {
-                vec!["media", "service_apps", "clock", "session"]
+                vec!["media", "service_apps", "clock", "notifications", "session"]
             };
             if !self.bar_mode {
                 if title_mode { utilities.push("weather") } else { utilities.extend(["workspaces", "weather"]) }

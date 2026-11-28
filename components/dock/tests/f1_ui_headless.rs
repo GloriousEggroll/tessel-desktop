@@ -185,6 +185,7 @@ struct Fake {
     catalog: Rc<RefCell<AppCatalog>>,
     pins: RefCell<Vec<String>>,
     history: RefCell<Vec<(String, String)>>,
+    no_session: Cell<bool>,
     holds: RefCell<Vec<String>>,
     launch_history: RefCell<Option<Rc<RefCell<LaunchHistory>>>>,
     launcher: RefCell<Option<(Launcher, Rc<FakeSpawner>)>>,
@@ -256,6 +257,7 @@ impl Fake {
             catalog: Rc::new(RefCell::new(AppCatalog::from_infos(infos))),
             pins: RefCell::new(vec!["browser.desktop".into(), "terminal.desktop".into()]),
             history: RefCell::new(Vec::new()),
+            no_session: Cell::new(false),
             holds: RefCell::new(Vec::new()),
             launch_history: RefCell::new(None),
             launcher: RefCell::new(None),
@@ -452,6 +454,12 @@ impl MenuHost for Fake {
     fn show_settings(&self) {
         self.record("settings", "");
     }
+    fn session_action(&self, action: &str) {
+        self.record("session", action);
+    }
+    fn session_buttons(&self) -> bool {
+        !self.no_session.get()
+    }
     fn before_toggle(&self) {}
     fn close_preview(&self) {
         self.preview().close();
@@ -589,6 +597,24 @@ fn search_pin_unpin_and_launch(monitor: &gdk::Monitor) -> Result<(), String> {
     w.settings.emit_clicked();
     ensure!(fake.last() == Some(("settings".into(), "".into())), "settings");
     ensure!(w.popup.has_css_class("tessel-dock-palette-f1-applications"), "menu class");
+    fake.menu().close();
+    // The session buttons sit under the categories, in the bottom corner.
+    let w = open(&fake)?;
+    let buttons = children(&w.session);
+    let titles: Vec<String> = buttons.iter().filter_map(|b| b.tooltip_text().map(|t| t.to_string())).collect();
+    ensure!(titles == ["System Information", "Lock Screen", "Switch User", "Log Out", "Sleep", "Restart", "Power Off"], "{titles:?}");
+    ensure!(w.session.get_visible() && !buttons[2].get_visible(), "Switch User waits for a display manager");
+    settle(0.3);
+    let (corner, list) = (w.session.compute_bounds(&w.content).unwrap(), w.categories.compute_bounds(&w.content).unwrap());
+    ensure!(corner.x() == list.x() && corner.y() > list.y() && corner.y() > w.content.height() as f32 / 2.0,
+            "session buttons at {corner:?}, categories at {list:?}");
+    buttons[5].clone().downcast::<gtk::Button>().unwrap().emit_clicked();
+    ensure!(fake.last() == Some(("session".into(), "restart".into())), "{:?}", fake.last());
+    ensure!(!fake.menu().is_open(), "a session action closes the menu");
+    fake.no_session.set(true);
+    let w = open(&fake)?;
+    ensure!(!w.session.get_visible() && children(&w.session).is_empty(), "switched off");
+    fake.no_session.set(false);
     fake.menu().close();
     let holds = fake.holds.borrow().clone();
     ensure!(holds.iter().filter(|h| *h == "enter:menu").count() == holds.iter().filter(|h| *h == "leave:menu").count(), "{holds:?}");

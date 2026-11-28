@@ -2300,5 +2300,11 @@
   "Open file location": "Otwórz lokalizację pliku",
   "Just now": "Przed chwilą",
   "Today": "Dzisiaj",
-  "Yesterday": "Wczoraj"
+  "Yesterday": "Wczoraj",
+  "Session buttons": "Przyciski sesji",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Pokazuj przyciski blokady, wylogowania, uśpienia, ponownego uruchomienia i wyłączenia w dolnym rogu menu aplikacji.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Pokazuj Powiadomienia jako osobny przycisk na panelu zamiast w zasobniku systemowym.",
+  "Sleep": "Uśpij",
+  "Power Off": "Wyłącz",
+  "Log Out": "Wyloguj"
 }

@@ -2300,5 +2300,11 @@
   "Open file location": "Άνοιγμα θέσης αρχείου",
   "Just now": "Μόλις τώρα",
   "Today": "Σήμερα",
-  "Yesterday": "Χθες"
+  "Yesterday": "Χθες",
+  "Session buttons": "Κουμπιά συνεδρίας",
+  "Show lock, log out, sleep, restart and power off buttons in the bottom corner of the application menu.": "Εμφάνιση κουμπιών κλειδώματος, αποσύνδεσης, αναστολής, επανεκκίνησης και τερματισμού στην κάτω γωνία του μενού εφαρμογών.",
+  "Show Notifications as a button of its own in the panel instead of in the system tray.": "Εμφάνιση των Ειδοποιήσεων ως ξεχωριστού κουμπιού στον πίνακα αντί στην περιοχή ειδοποιήσεων.",
+  "Sleep": "Αναστολή",
+  "Power Off": "Τερματισμός",
+  "Log Out": "Αποσύνδεση"
 }

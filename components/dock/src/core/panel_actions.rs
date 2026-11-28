@@ -189,6 +189,25 @@ impl PanelActions {
         self.run(vec!["labwc".into(), "--exit".into()])
     }
 
+    /// One session action from the application menu: `tessel-session
+    /// --action` asks before ending the session and runs the rest at once;
+    /// `system_info` opens Settings at System Information.
+    pub fn session(&self, action: &str) -> bool {
+        let (binary, arguments, missing) = if action == "system_info" {
+            ("tessel-settings", ["--section", "systeminfo"], "Settings is not installed.")
+        } else {
+            ("tessel-session", ["--action", action], "The session app is not installed.")
+        };
+        let program = (self.program)(binary);
+        if !(self.is_file)(&program) {
+            self.fail(missing);
+            return false;
+        }
+        let mut command = vec![program.to_string_lossy().into_owned()];
+        command.extend(arguments.map(String::from));
+        self.run_independent(command)
+    }
+
     pub fn open_global_settings(&self) -> bool {
         let command = (self.program)("tessel-settings");
         if !(self.is_file)(&command) {
@@ -435,6 +454,11 @@ mod tests {
         let mut expected = prefix;
         expected.push(format!("{BIN}/tessel-system-monitor"));
         assert_eq!(h.spawner.last_argv(), expected);
+        // The application menu's session buttons.
+        assert!(h.actions.session("restart"));
+        assert_eq!(h.spawner.last_argv()[9..], v(&[&format!("{BIN}/tessel-session"), "--action", "restart"]));
+        assert!(h.actions.session("system_info"));
+        assert_eq!(h.spawner.last_argv()[9..], v(&[&format!("{BIN}/tessel-settings"), "--section", "systeminfo"]));
         let missing = harness(&[], false);
         assert!(!missing.actions.open_global_settings());
         assert!(!missing.actions.open_system_monitor());
