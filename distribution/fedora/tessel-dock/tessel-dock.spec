@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit ed643b6af16aefb189303959957120cc52b7a28a}
+%{!?commit:%global commit de93d71ad5693e20ff88e8e9b406ec73c1f94906}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        29%{?dist}
+Release:        30%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -50,7 +50,7 @@ Recommends:     lm_sensors
 Recommends:     /usr/bin/ffmpeg
 Recommends:     tessel-capture
 Recommends:     tessel-media
-Recommends:     tessel-session
+Recommends:     tessel-session >= 0.1.0-5
 
 %description
 Tessel Dock: application dock, panel and system tray. Part of the Tessel desktop.
@@ -100,6 +100,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-30
+- Session buttons (lock, log out, sleep, restart, power off) in the application menu's bottom corner
+- Notifications can be a panel button of its own, after the clock
+
 * Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-29
 - The search flyout and other popups without a text cursor are blurred as soon as they open
 
