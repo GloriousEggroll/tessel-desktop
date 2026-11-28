@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit de93d71ad5693e20ff88e8e9b406ec73c1f94906}
+%{!?commit:%global commit 42855d728f0aa421b8bc8e2f90f11f637b7bb3e6}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        30%{?dist}
+Release:        31%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -100,6 +100,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Sat Nov 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-31
+- The application menu lists the session actions with their titles and descriptions
+
 * Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-30
 - Session buttons (lock, log out, sleep, restart, power off) in the application menu's bottom corner
 - Notifications can be a panel button of its own, after the clock
