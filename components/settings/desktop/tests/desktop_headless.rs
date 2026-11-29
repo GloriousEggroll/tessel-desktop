@@ -1867,11 +1867,12 @@ fn lock_tests(app: &gtk::Application) {
         }).unwrap();
         show(&test_host, &page);
         let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
-        assert_eq!(c.sessions.iter().map(|s| s.ident.as_str()).collect::<Vec<_>>(), ["tessel", "other"]);
+        assert_eq!(c.sessions.iter().map(|s| s.ident.as_str()).collect::<Vec<_>>(), ["other", "tessel"]);
+        assert_eq!(c.session.selected(), 1, "the built-in default session is Tessel");
         c.picture.set_text("  /usr/share/wallpapers/x.png ");
         c.clock.set_active(true);
         c.scales[0].1.set_value(70.4);
-        c.session.set_selected(1);
+        c.session.set_selected(0);
         c.apply.emit_clicked();
         assert!(wait(|| !c.busy.get() && !c.status.text().is_empty()));
         assert_eq!(c.status.text(), "Login screen settings saved.");
