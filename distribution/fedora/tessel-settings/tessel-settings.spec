@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit de93d71ad5693e20ff88e8e9b406ec73c1f94906}
+%{!?commit:%global commit d28350c8aea8568de34e19afeb75012d1c9b96aa}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        38%{?dist}
+Release:        39%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -43,6 +43,8 @@ BuildRequires:  rust
 BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
+# Desktop Layout sends the desktop's desktop-icons request
+Conflicts:      tessel-shell < 0.1.0-8
 Conflicts:      tessel-tiling < 0.1.0-5
 Requires:       labwc >= 0.20.2-31
 # The Remote control switch is read by the picker from this release on
@@ -115,6 +117,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-39
+- Desktop layouts show or hide the desktop icons: shown in Tessel, Win, Mac and KDE, hidden in the GNOME layouts
+
 * Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-38
 - The Win layout shows Notifications in place of the session button
 - Settings for the application menu's session buttons and the Notifications button
