@@ -3,7 +3,7 @@
 # repository (xdg-desktop-portal-wlr 0.8.4); see components/portal/TESSEL.md.
 # It shares no file, bus name or configuration with xdg-desktop-portal-wlr, so
 # both can be installed side by side.
-%{!?commit:%global commit 0000000000000000000000000000000000000000}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
 
 Name:           xdg-desktop-portal-tessel
 Version:        0.8.4

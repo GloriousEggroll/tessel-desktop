@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 4c25c60a15b6aa6da96616eef58229122201fa78}
-%{!?vendorlock:%global vendorlock ace8d23feae6}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-keyring
 Version:        0.1.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Tessel saved passwords (Secret Service)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -104,6 +104,9 @@ fi
 %{_libdir}/security/pam_tessel_keyring.so
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
+- Runs on tessel-wc, Tessel's own compositor (was labwc)
+
 * Thu Nov 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-4
 - Can be installed alongside gnome-keyring: the Tessel session starts the keyring itself instead of D-Bus activation
 

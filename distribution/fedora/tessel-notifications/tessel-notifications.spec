@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 839b47aed1e9549cd97437533b9965d6cb657d81}
-%{!?vendorlock:%global vendorlock ace8d23feae6}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-notifications
 Version:        0.1.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Tessel notifications
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -85,6 +85,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Notifications.desktop
 %{_datadir}/applications/org.tessel.Notifications.desktop
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
+- Runs on tessel-wc, Tessel's own compositor (was labwc)
+
 * Thu Nov 12 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-4
 - Avatars and small or square images are shown as a thumbnail beside the text, and pictures are bounded in height, so popups are no longer oversized
 - New setting: Notification size (Small, Medium, Large)

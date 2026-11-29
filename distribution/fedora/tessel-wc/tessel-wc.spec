@@ -3,7 +3,7 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 0000000000000000000000000000000000000000}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
 
 Name:           tessel-wc
 Version:        0.20.2

@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit d28350c8aea8568de34e19afeb75012d1c9b96aa}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-shell
 Version:        0.1.0
-Release:        8%{?dist}
+Release:        9%{?dist}
 Summary:        Tessel Shell: desktop, window switcher, overview and prompts
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -89,6 +89,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-shell.service
 %{_userunitdir}/tessel-shell.service
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-9
+- Runs on tessel-wc, Tessel's own compositor (was labwc)
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
 - A desktop-icons request shows or hides the desktop icons for Desktop Layout
 

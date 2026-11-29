@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit eee33a77118a95721cedfea1bf189053f1ba1a81}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        15%{?dist}
+Release:        16%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -29,6 +29,20 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
 Requires:       tessel-wc >= 0.20.2-1
+# Releases from before tessel-wc read and write labwc's files: all move together.
+Conflicts:      tessel-capture < 0.1.0-5
+Conflicts:      tessel-capture-picker < 0.1.0-5
+Conflicts:      tessel-common < 0.1.0-30
+Conflicts:      tessel-displays < 0.1.0-13
+Conflicts:      tessel-dock < 0.1.0-32
+Conflicts:      tessel-hdr-calibration < 0.1.0-5
+Conflicts:      tessel-keyboard < 0.1.0-4
+Conflicts:      tessel-login < 0.1.0-10
+Conflicts:      tessel-prompt < 0.1.0-4
+Conflicts:      tessel-session < 0.1.0-6
+Conflicts:      tessel-settings < 0.1.0-40
+Conflicts:      tessel-shell < 0.1.0-9
+Conflicts:      tessel-tiling < 0.1.0-6
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
 Requires:       ptyxis
@@ -115,6 +129,11 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-16
+- The session runs on tessel-wc, Tessel's own compositor, and xdg-desktop-portal-tessel instead of labwc and xdg-desktop-portal-wlr
+- A user's labwc configuration is copied to ~/.config/tessel-wc once at login; labwc's own files are left alone
+- XDG_CURRENT_DESKTOP is Tessel:wlroots
+
 * Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-15
 - A new user's clock shows the time above the date, as the Tessel layout does
 

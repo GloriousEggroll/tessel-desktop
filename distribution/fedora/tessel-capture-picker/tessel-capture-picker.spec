@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 0422110d4b0bf4f4acaccc0d754ca12355093a36}
-%{!?vendorlock:%global vendorlock ace8d23feae6}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-capture-picker
 Version:        0.1.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Tessel screen-share picker
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -75,6 +75,9 @@ install -Dm644 packaging/defaults/etc/xdg/xdg-desktop-portal-tessel/config %{bui
 %config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-tessel/config
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
+- The picker is the chooser of xdg-desktop-portal-tessel (/etc/xdg/xdg-desktop-portal-tessel/config)
+
 * Fri Nov 13 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-4
 - Answer remote-control requests without the picker when Global Settings
   allows it (Screenshots, Remote control), so the desktop can be reached

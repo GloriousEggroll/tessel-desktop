@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit d9045793147414369c5aaaacca11d8002fbbbadc}
-%{!?vendorlock:%global vendorlock ace8d23feae6}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-language
 Version:        0.1.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Tessel language settings
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -69,6 +69,9 @@ ln -s ../lib/tessel/tessel-language %{buildroot}%{_bindir}/tessel-language
 %{_bindir}/tessel-language
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
+- Runs on tessel-wc, Tessel's own compositor (was labwc)
+
 * Thu Nov 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-4
 - Keep running when the system bus drops the connection
 

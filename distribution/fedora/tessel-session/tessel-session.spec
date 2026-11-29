@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit de93d71ad5693e20ff88e8e9b406ec73c1f94906}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-session
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Tessel session menu
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -70,6 +70,9 @@ ln -s ../lib/tessel/tessel-session %{buildroot}%{_bindir}/tessel-session
 %{_bindir}/tessel-session
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- Runs on tessel-wc, Tessel's own compositor (was labwc)
+
 * Fri Nov 27 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - --action starts one action directly, for the application menu's session buttons
 

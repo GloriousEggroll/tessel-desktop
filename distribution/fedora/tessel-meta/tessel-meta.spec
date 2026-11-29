@@ -1,7 +1,7 @@
 # Installs the complete Tessel desktop. It ships no files of its own.
 Name:           tessel-meta
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        The complete Tessel desktop
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -68,6 +68,9 @@ compositor, the Ptyxis terminal and the xdg-desktop-portal-tessel screen-share p
 %files
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- Require tessel-wc and xdg-desktop-portal-tessel instead of labwc and xdg-desktop-portal-wlr
+
 * Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - Require tessel-printers, the new printer and print queue manager
 

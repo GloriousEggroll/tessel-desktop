@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit f37a65c70406ca6bcc8a4d075946c5d3d8bd5f50}
-%{!?vendorlock:%global vendorlock ace8d23feae6}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-pictures
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Tessel picture viewer
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -73,6 +73,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Pictures.desktop
 %{_datadir}/applications/org.tessel.Pictures.desktop
 
 %changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- Runs on tessel-wc, Tessel's own compositor (was labwc)
+
 * Fri Nov 20 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - A crop or red-eye selection can be applied: Apply selection and Cancel appear over the picture, and Enter applies it
 - Typed selection coordinates move the selection on the picture
