@@ -66,7 +66,7 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 
 %changelog
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-30
-- Defaults for tessel-wc: /etc/xdg paths, tessel-mimeapps.list and translations name the new compositor
+- Default applications are in tessel-mimeapps.list (was labwc-mimeapps.list); the portal file of the keyring is used in the Tessel desktop; translations name tessel-wc
 
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-29
 - Translations for the desktop icons layout setting
