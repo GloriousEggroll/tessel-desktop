@@ -3,7 +3,7 @@ name = "tessel-prompt"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Port of tessel_prompt.py: on-demand labwc promptCommand/errorCommand dialog (+ install_prompts.py pure logic)."
+description = "Port of tessel_prompt.py: on-demand tessel-wc promptCommand/errorCommand dialog (+ install_prompts.py pure logic)."
 
 [lib]
 name = "tessel_prompt"

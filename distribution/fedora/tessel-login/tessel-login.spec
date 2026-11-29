@@ -42,7 +42,7 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
 Requires:       greetd
-Requires:       labwc >= 0.20.2-17
+Requires:       tessel-wc >= 0.20.2-1
 Requires:       /usr/bin/dbus-run-session
 Requires:       pam
 Requires(post): coreutils
@@ -86,8 +86,8 @@ done
 install -Dm644 packaging/defaults/etc/pam.d/tessel-login %{buildroot}%{_sysconfdir}/pam.d/tessel-login
 install -Dm644 packaging/defaults/etc/greetd/tessel-config.toml %{buildroot}%{_sysconfdir}/greetd/tessel-config.toml
 install -Dm644 packaging/defaults/etc/tessel/login/appearance.json %{buildroot}%{_sysconfdir}/tessel/login/appearance.json
-install -Dm644 packaging/defaults/etc/tessel/login/labwc/rc.xml %{buildroot}%{_sysconfdir}/tessel/login/labwc/rc.xml
-install -Dm755 packaging/defaults/etc/tessel/login/labwc/autostart %{buildroot}%{_sysconfdir}/tessel/login/labwc/autostart
+install -Dm644 packaging/defaults/etc/tessel/login/tessel-wc/rc.xml %{buildroot}%{_sysconfdir}/tessel/login/tessel-wc/rc.xml
+install -Dm755 packaging/defaults/etc/tessel/login/tessel-wc/autostart %{buildroot}%{_sysconfdir}/tessel/login/tessel-wc/autostart
 install -Dm644 packaging/defaults/usr/lib/systemd/system/tessel-login.service %{buildroot}%{_unitdir}/tessel-login.service
 
 %post
@@ -131,11 +131,11 @@ fi
 %config(noreplace) %{_sysconfdir}/pam.d/tessel-login
 %dir %{_sysconfdir}/tessel
 %dir %{_sysconfdir}/tessel/login
-%dir %{_sysconfdir}/tessel/login/labwc
+%dir %{_sysconfdir}/tessel/login/tessel-wc
 %config(noreplace) %{_sysconfdir}/greetd/tessel-config.toml
 %config(noreplace) %{_sysconfdir}/tessel/login/appearance.json
-%config(noreplace) %{_sysconfdir}/tessel/login/labwc/rc.xml
-%config(noreplace) %{_sysconfdir}/tessel/login/labwc/autostart
+%config(noreplace) %{_sysconfdir}/tessel/login/tessel-wc/rc.xml
+%config(noreplace) %{_sysconfdir}/tessel/login/tessel-wc/autostart
 %{_unitdir}/tessel-login.service
 
 %changelog

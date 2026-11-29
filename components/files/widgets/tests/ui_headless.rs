@@ -2,7 +2,7 @@
 //! test_open_with.py and the standalone-widget parts of test_files_information.py,
 //! test_files_browsing.py and test_files_devices.py (DiskUsage), plus job widgets.
 //!
-//! Runs only inside the private nested headless labwc started by
+//! Runs only inside the private nested headless tessel-wc started by
 //! tests/run_headless.sh (private D-Bus without service activation, private HOME
 //! and XDG dirs, private desktop entries, no portals, local VFS). Under plain
 //! `cargo test` it skips itself. Every fixture lives under $TMPDIR (private).

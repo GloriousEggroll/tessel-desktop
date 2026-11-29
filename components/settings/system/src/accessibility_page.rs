@@ -53,7 +53,7 @@ impl AccessibilityBackend {
         if let Some(interface) = &self.interface {
             let _ = interface.set_int("cursor-size", size);
         }
-        // labwc and X11 clients read the size from the session environment.
+        // tessel-wc and X11 clients read the size from the session environment.
         labwc_settings::update_environment(&labwc_settings::env_values(&[("XCURSOR_SIZE", Some(&size.to_string()))]), self.environment.as_deref())
     }
 

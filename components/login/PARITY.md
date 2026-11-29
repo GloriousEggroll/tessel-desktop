@@ -8,7 +8,7 @@ Binaries: `tessel-login` (login_ui.py), `tessel-login-helper` (login_settings_he
 
 Tests: `cargo test -p tessel-login` (unit: 14 protocol + 14 helper incl. login_model copy; 4 helper_cli)
 and `cargo test -p tessel-locking --lib login_model` (7); UI: `tests/run_headless.sh` (15 checks, private
-2-output headless labwc, private bus as session+system bus, fails on any service activation);
+2-output headless tessel-wc, private bus as session+system bus, fails on any service activation);
 measurements: `tests/measure.sh`.
 
 | Contract item | Status | Test |
@@ -24,7 +24,7 @@ measurements: `tests/measure.sh`.
 | start_session only from `ready` + current generation, once; launching not cancellable | yes | protocol::fade_completion_cannot_launch_without_current_authentication |
 | Username ≤256 / response ≤4096 UTF-8 bytes, NUL | yes (inclusive limits) | protocol::invalid_credentials_are_rejected_before_transmission |
 | Timeouts 5 s connect / 120 s IO | implemented (poll connect, SO_RCV/SNDTIMEO) | not timed in tests |
-| Session.request quoting, labwc `--startup` rule | yes | login_model::session_request_quotes_for_greetd_shell |
+| Session.request quoting, tessel-wc `--startup` rule | yes | login_model::session_request_quotes_for_greetd_shell |
 | users() (UID_MIN, shells, gecos, casefold sort) | yes (NSS via getpwent) | login_model::users_follow_python_rules |
 | Root helper: euid/argv refusal, 32768 limit, symlink refusal, exact keys, Python `==` on `expected`, from_dict errors, session check, realpath(strict) error texts, suffix, S_IROTH/S_IXOTH | yes; error strings diffed against Python | helper tests (9) + helper_cli (production binary, unprivileged) |
 | Helper output `json.dump(indent=2)`+`\n`, 0644, atomic, temp removed on failure | byte-identical | config_bytes_match_python_json_dump, writes_atomically_*, failed_replace_removes_the_temporary |
@@ -48,7 +48,7 @@ measurements: `tests/measure.sh`.
 - Security review fixes (parity restored, crates/locking login_model): `shlex_split` no longer treats `\$`, ``\` `` and `\<newline>` as escapes inside double quotes (Python posix shlex only escapes `\"`/`\\`; the old port silently changed session `Exec=` argv) — test `login_model::shlex_double_quote_escapes_match_python`; an `UID_MIN` too large for i64 now saturates like Python's unbounded `int()` (hides every account) instead of falling back to 1000 — test `login_model::oversized_uid_min_saturates_like_python`.
 - Root helper links libglib/libgio/libgobject (via tessel-core) though it calls no GLib API; Python's helper loaded no GLib. Acceptable under pkexec's sanitized environment; noted for a future tessel-core split.
 
-## Measurements (release, private headless labwc, GSK cairo, 3 rounds, `--preview`)
+## Measurements (release, private headless tessel-wc, GSK cairo, 3 rounds, `--preview`)
 | | Rust | Python |
 |---|---|---|
 | time to toplevel mapped | 186–298 ms | 263–330 ms |

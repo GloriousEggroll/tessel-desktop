@@ -6,7 +6,7 @@ reads (`procfs::ProcFs::new(root)`, root `/` live or a fake tree in tests) behin
 trait that mirrors the psutil calls monitor_backend.py makes.
 
 Tests: `env -u TMPDIR cargo test -p tessel-system-monitor` (28 unit tests + 1 ignored live-dump helper),
-`tests/run_headless.sh` (15 GTK checks in a private nested headless labwc),
+`tests/run_headless.sh` (15 GTK checks in a private nested headless tessel-wc),
 `tests/measure_headless.sh` (Rust vs Python startup/RSS/PSS + screenshots, same private compositor).
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap

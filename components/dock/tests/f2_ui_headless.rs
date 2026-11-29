@@ -1,5 +1,5 @@
 //! W-f part 1 widgets (ui::indicators / tray / media / capture_controls) in a
-//! private headless labwc with a fake DockView/DockApp and real pointer input
+//! private headless tessel-wc with a fake DockView/DockApp and real pointer input
 //! (wlrctl on the PRIVATE compositor). Ports of test_always_tray_ui,
 //! test_tray_expander, test_tray_refresh_ui, test_inline_media_ui,
 //! test_default_apps_ui (indicator parts), test_tray_coordinates (UI part) and

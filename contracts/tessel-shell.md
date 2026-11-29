@@ -8,8 +8,8 @@ Tessel Shell owns four things:
    window, and the `tessel-shell.sock` CLI socket.
 2. **Window switcher / Activities overview**: Alt+Tab plus hot-corner overview. It runs inside
    the daemon.
-3. **`tessel-prompt`**: on-demand labwc promptCommand/errorCommand dialog.
-4. **`tessel-capture-picker`**: on-demand xdg-desktop-portal-wlr dmenu chooser.
+3. **`tessel-prompt`**: on-demand tessel-wc promptCommand/errorCommand dialog.
+4. **`tessel-capture-picker`**: on-demand xdg-desktop-portal-tessel dmenu chooser.
 
 `tessel-shell-lock` lives in `~/.local/bin` but belongs to tessel-lock and is out of scope here.
 
@@ -20,24 +20,24 @@ Tessel Shell owns four things:
 | Executable | Installed at | Started by | Notes |
 |---|---|---|---|
 | `tessel-shell` (python, GApplication) | `~/.local/share/tessel-shell/tessel-shell` (0755) | `tessel-shell.service` | Daemon, and also a CLI client (see §2.1). |
-| `tessel_shell.py` | `~/.local/share/tessel-shell/tessel_shell.py` | labwc `A-Tab`/`A-S-Tab` keybinds, tessel-dock hot corners | Lightweight client: no GTK import. |
+| `tessel_shell.py` | `~/.local/share/tessel-shell/tessel_shell.py` | tessel-wc `A-Tab`/`A-S-Tab` keybinds, tessel-dock hot corners | Lightweight client: no GTK import. |
 | `tessel-shell-toplevel` (C) | `~/.local/share/tessel-shell/tessel-shell-toplevel` | spawned by the daemon (switcher backend) | Same binary as `tessel-dock/tessel-dock-toplevel` (built from `tessel-dock/toplevel_helper.c`, install_switcher.py:84). |
 | `tessel-overview` (C) | `~/.local/share/tessel-shell/tessel-overview` | spawned per Activities open | Built from `overview_capture.c` by `build_overview.py` into `$XDG_CACHE_HOME/tessel/tessel-overview`, then copied. |
-| `tessel-prompt` | `~/.local/bin/tessel-prompt` = `#!/bin/sh exec /usr/bin/python3 ~/.local/share/tessel-shell/tessel_shell_prompt.py "$@"` | labwc `core/promptCommand`, `core/errorCommand` | install_prompts.py:100 |
+| `tessel-prompt` | `~/.local/bin/tessel-prompt` = `#!/bin/sh exec /usr/bin/python3 ~/.local/share/tessel-shell/tessel_shell_prompt.py "$@"` | tessel-wc `core/promptCommand`, `core/errorCommand` | install_prompts.py:100 |
 | `tessel-capture-picker` | `~/.local/bin/tessel-capture-picker` → `capture_picker.py` | xdpw `chooser_cmd` | install_capture_picker.py:45 |
 
 ### systemd user unit `tessel-shell.service`
 - Base template: `tessel-session-startup/units/tessel-shell.service`, created only if missing (configure_session.py:586-592).
-  It contains `Type=simple`, `EnvironmentFile=-%h/.config/labwc/environment`,
+  It contains `Type=simple`, `EnvironmentFile=-%h/.config/tessel-wc/environment`,
   `ExecStart=%h/.local/share/tessel-shell/tessel-shell`, `Restart=on-failure`, `After=graphical-session.target`.
 - The live `~/.config/systemd/user/tessel-shell.service` is older (`ExecStart=/usr/bin/tessel-shell`, a stale
   Sept copy). It is overridden by drop-ins:
   - `tessel-shell.service.d/palette.conf`: `ExecStart=` then `ExecStart=%h/.local/share/tessel-shell/tessel-shell`.
   - `tessel-shell.service.d/50-tessel-recovery.conf` (configure_session.py:596): `StartLimitIntervalSec=60`,
     `StartLimitBurst=5`, `OnFailure=tessel-failed@%n.service`, `Restart=on-failure`, `RestartSec=1`,
-    `EnvironmentFile=-%h/.config/labwc/environment.d/90-local.env`.
+    `EnvironmentFile=-%h/.config/tessel-wc/environment.d/90-local.env`.
 - **Rust swap:** flip the ExecStart in the `palette.conf` drop-in (or a new drop-in). Do not edit the base unit.
-- The unit is not enabled. labwc `autostart:57` runs `systemctl --user start tessel-shell.service`, and
+- The unit is not enabled. tessel-wc `autostart:57` runs `systemctl --user start tessel-shell.service`, and
   `shutdown` runs `systemctl --user stop tessel-shell.service` (install_switcher.py:125).
 - Readiness probe used by installers: `tessel-shell switcher-status` / `tessel_shell.py switcher-status`,
   which must print JSON with `ready` and `can_activate` true (install_switcher.py:250, shared/install_gtk4.py:332).
@@ -48,7 +48,7 @@ Tessel Shell owns four things:
 - `tessel-settings/about_page.py:16` lists `tessel-shell.service` as a shell service.
   `desktop_suite_failed.py:20` labels it "Desktop shell".
 
-### labwc integration (`~/.config/labwc/`)
+### tessel-wc integration (`~/.config/tessel-wc/`)
 - `rc.xml` keybinds (written by install_switcher.py:99-103):
   - `A-Tab` → `/usr/bin/python3 ~/.local/share/tessel-shell/tessel_shell.py switch-window`
   - `A-S-Tab` → `… switch-window --reverse`
@@ -190,8 +190,8 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
 | `~/.config/tessel-shell/desktop_view_order.json` (`GLib.get_user_config_dir()`) | JSON, compact. `{"<filename in ~/Desktop>": [global_x, global_y]}`. Coordinates are global compositor pixels. Example: `{"computer.desktop":[12,22],"user-home.desktop":[12,150]}`. | daemon only. `save_all_positions` skips the write when the content is unchanged, to avoid waking file monitors (tessel-shell:2732). | daemon |
 | `~/Desktop/` | directory, watched with `Gio.FileMonitor` | user/daemon | |
 | `$XDG_CACHE_HOME/tessel-dock/palette.json` | Written by tessel-dock. Validated (tessel_shell_theme.py:13): ≤128 KiB, `version==1`, `is_dark` bool, `apps_transparency` int 0–100 (default 5), `apps_transparency_enabled` (default False), `apps_frost_strength` 0–100, `apps_frosted`, `apps_rounded_corners` (default True), `monitors[1..64]` each with `name`, `geometry[4 ints, w,h>0]` and `background/foreground/accent` [3 × 0–255]. Malformed input means plain GTK theme. Watched with a file monitor (WATCH_MOVES, rate limit 100 ms). | tessel-dock | tessel-shell daemon, prompt, capture picker |
-| `~/.config/labwc/environment` and `environment.d/*.env` (sorted) | labwc env syntax | tessel-session-startup | `labwc_launch_environment()` (tessel-shell:110-185): `$VAR` and `${VAR}` expansion, **every `~` replaced with HOME**, values >1024 bytes skipped, names with NUL skipped. A fresh environment is built for every launch. |
-| `~/.config/xdg-desktop-portal-wlr/{wlroots,labwc}` | INI. `[screencast] chooser_type=dmenu`, `chooser_cmd=exec '<launcher>'` | install_capture_picker | xdpw. Inherits from the first of local/desktop, local/config, /etc/xdg/…/desktop, /etc/xdg/…/config. Only these two keys are replaced; a trailing `[screencast]` section is appended if needed (capture_portal_config.py). |
+| `~/.config/tessel-wc/environment` and `environment.d/*.env` (sorted) | tessel-wc env syntax | tessel-session-startup | `labwc_launch_environment()` (tessel-shell:110-185): `$VAR` and `${VAR}` expansion, **every `~` replaced with HOME**, values >1024 bytes skipped, names with NUL skipped. A fresh environment is built for every launch. |
+| `~/.config/xdg-desktop-portal-tessel/{wlroots,tessel-wc}` | INI. `[screencast] chooser_type=dmenu`, `chooser_cmd=exec '<launcher>'` | install_capture_picker | xdpw. Inherits from the first of local/desktop, local/config, /etc/xdg/…/desktop, /etc/xdg/…/config. Only these two keys are replaced; a trailing `[screencast]` section is appended if needed (capture_portal_config.py). |
 | `$XDG_CACHE_HOME/tessel/tessel-overview` | build artefact | build_overview | installers |
 | `~/.local/state/tessel-shell/backups/switcher-*`, `~/.local/state/tessel/backups/overview-*` | installer backups + `manifest.json` | installers | |
 | `trash:///` | GIO `trash::item-count` | | TrashWatcher. 150 ms debounce, async, shared by all monitors. |
@@ -220,7 +220,7 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
   dictionary. The explicit decode avoids a glycin WebP 200×200 fallback bug (tessel-shell:1393).
 - Video (`.mp4 .m4v .mov .webm .gif`): spawns `mpvpaper -l background -o "no-audio osc=no cursor-autohide=no
   keep-open=yes loop-file=inf loop-playlist=inf [keepaspect=yes for Fit/Fill]" <connector> <path>` with the
-  labwc environment.
+  tessel-wc environment.
   - Afterwards the grids bounce BACKGROUND→BOTTOM→BACKGROUND at idle, +120 ms and +300 ms (tessel-shell:4513)
     so they stay above mpvpaper.
   - mpvpaper is stopped with terminate, wait 2 s, then kill.
@@ -598,7 +598,7 @@ asynchronously (tessel-shell:1757). Paste prefers the gnome format.
 | `desktop_workarea.py` | 141 | Tessel Dock workarea D-Bus client and validator. |
 | `desktop_icon_layout.py` | 92 | Pure grid placement maths. |
 | `desktop_file_ops.py` | 498 | Transfer planning, conflicts, worker copy, notify, browser lookup, TrashWatcher. |
-| `tessel_shell_prompt.py` | 264 | labwc prompt and error dialog. |
+| `tessel_shell_prompt.py` | 264 | tessel-wc prompt and error dialog. |
 | `capture_picker.py` | 125 | xdpw dmenu entry, env hardening, preselect/report. |
 | `capture_picker_ui.py` | 338 | Picker window. |
 | `capture_sources.py` | 66 | Record parse and write. |

@@ -22,9 +22,9 @@ pub enum Parsed {
     Exit { code: i32, stdout: String, stderr: String },
 }
 
-const DESCRIPTION: &str = "On-demand GTK4 confirmations and configuration errors for labwc.
+const DESCRIPTION: &str = "On-demand GTK4 confirmations and configuration errors for tessel-wc.
 
-labwc's action protocol is 0=yes, 254=dismiss (run neither branch), and any
+tessel-wc's action protocol is 0=yes, 254=dismiss (run neither branch), and any
 other status=no. This helper displays text only; it never executes an action.
 ";
 

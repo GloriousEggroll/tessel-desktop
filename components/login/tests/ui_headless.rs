@@ -1,5 +1,5 @@
 //! Port of test_login_ui.py (+ end-to-end greetd, fake logind and --preview
-//! checks). Runs ONLY inside the private nested headless labwc started by
+//! checks). Runs ONLY inside the private nested headless tessel-wc started by
 //! tests/run_headless.sh: two outputs, a private D-Bus used as session *and*
 //! system bus (no service activation), private HOME/XDG dirs, wtype/wlrctl/grim
 //! talking to that compositor only. greetd is a FakeClient or a fake socket
@@ -96,7 +96,7 @@ fn launched() -> Vec<String> {
 }
 
 fn sessions() -> Vec<Session> {
-    vec![Session { ident: "labwc".into(), name: "labwc".into(), argv: vec!["labwc".into()], desktops: "labwc".into() },
+    vec![Session { ident: "tessel-wc".into(), name: "tessel-wc".into(), argv: vec!["tessel-wc".into()], desktops: "tessel-wc".into() },
          Session { ident: "plasma".into(), name: "Plasma".into(), argv: vec!["/bin/true".into()], desktops: "KDE".into() }]
 }
 

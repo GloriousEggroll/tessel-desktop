@@ -1,5 +1,5 @@
 //! Port of test_calendar.py (isolated GUI tests with a fake clock/backend).
-//! Runs only inside the private nested headless labwc started by
+//! Runs only inside the private nested headless tessel-wc started by
 //! tests/run_headless.sh (own XDG dirs and D-Bus); under a plain `cargo test`
 //! it skips itself. The real system clock and timedated are never used.
 #![allow(deprecated)]

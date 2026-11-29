@@ -1,6 +1,6 @@
-//! Tessel Tiling: the client side of labwc's native tiling (tessel-tiling).
+//! Tessel Tiling: the client side of tessel-wc's native tiling (tessel-tiling).
 //!
-//! The layout engine lives inside labwc; this crate is the datagram client
+//! The layout engine lives inside tessel-wc; this crate is the datagram client
 //! (`client`, also used by tessel-shell's capture picker), the status stream,
 //! the byte-preserving rc.xml keybinding overlay (`config`, `gaps`), the
 //! focus-outline palette sync (`outline`) and the GTK shortcut popup /

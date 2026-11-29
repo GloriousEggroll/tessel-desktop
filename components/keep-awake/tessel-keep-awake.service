@@ -5,7 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-EnvironmentFile=-%h/.config/labwc/environment
+EnvironmentFile=-%h/.config/tessel-wc/environment
 ExecStart=%h/.local/lib/tessel/tessel-keep-awake --background
 Restart=on-failure
 RestartSec=2

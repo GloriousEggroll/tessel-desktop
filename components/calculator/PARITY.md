@@ -2,7 +2,7 @@
 
 Crate `components/calculator`, binary `calculator` (GApplication `org.tessel.Calculator`).
 Tests: `env -u TMPDIR cargo test -p calculator` (24 unit tests), `tests/run_headless.sh` (9 GTK checks = all 9
-Python `CalculatorUITests`, private nested headless labwc + private D-Bus), `tests/measure_headless.sh`
+Python `CalculatorUITests`, private nested headless tessel-wc + private D-Bus), `tests/measure_headless.sh`
 (Rust vs Python, same compositor; the two idle windows' screenshots are **byte-identical**).
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap

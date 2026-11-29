@@ -1,11 +1,11 @@
 #!/bin/sh
 # Real-configuration memory harness: Python vs Rust tessel-dock + tessel-shell in a
-# private headless labwc (tools/headless.md) with two 3840x2160 outputs, the
-# live session's renderer (labwc WLR_RENDERER=vulkan on the GPU render node,
+# private headless tessel-wc (tools/headless.md) with two 3840x2160 outputs, the
+# live session's renderer (tessel-wc WLR_RENDERER=vulkan on the GPU render node,
 # GTK's default GSK renderer) and a fake HOME made of copies of the real config
 # (make_home.sh). Never touches the live session or the real ~/.config/~/.local.
 # Usage: run.sh [impls=python,rust] [idle-seconds=20]
-# Env: RENDERER=vulkan|pixman (labwc), GSK=<GSK_RENDERER or empty>, OUTPUTS=WxH,
+# Env: RENDERER=vulkan|pixman (tessel-wc), GSK=<GSK_RENDERER or empty>, OUTPUTS=WxH,
 #      REBUILD_HOME=1, ACTIVITY=1 (menu twice + 8 windows, then ACTIVITY_IDLE s), EXTRA_ENV_RUST/EXTRA_ENV_PYTHON="K=V ...", KEEP_SMAPS=1, SHOT=1,
 #      TRAY_ITEMS=N (fake StatusNotifierItems, each with its own IconThemePath)
 set -eu
@@ -28,7 +28,7 @@ printf '<labwc_config><core><gap>0</gap><xwaylandPersistence>no</xwaylandPersist
 MODE=${OUTPUTS:-3840x2160}
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 wlr-randr --output HEADLESS-1 --custom-mode $MODE --pos 0,0 >/dev/null 2>&1
 wlr-randr --output HEADLESS-2 --custom-mode $MODE --pos ${MODE%x*},0 >/dev/null 2>&1
 wlr-randr > "$R/outputs.txt" 2>&1
@@ -38,12 +38,12 @@ RUST_DOCK="$RUST_DOCK" RUST_SHELL="$RUST_SHELL" KEEP_SMAPS="${KEEP_SMAPS:-}" SHO
 EXTRA_ENV_RUST="${EXTRA_ENV_RUST:-}" EXTRA_ENV_PYTHON="${EXTRA_ENV_PYTHON:-}" \
 WRAP_RUST_TESSEL_DOCK="${WRAP_RUST_TESSEL_DOCK:-}" WRAP_RUST_TESSEL_SHELL="${WRAP_RUST_TESSEL_SHELL:-}" \
   timeout 900 python3 -I "$HERE/driver.py" "$R" "$TEMPLATE" "$IMPLS" "$IDLE" > "$R/driver.log" 2>&1
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$TEMPLATE" PATH="$PATH" LANG=en_US.UTF-8 XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R/tmp" WLR_BACKENDS=headless \
   WLR_HEADLESS_OUTPUTS=2 WLR_RENDERER="${RENDERER:-vulkan}" WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 cat "$R/driver.log"

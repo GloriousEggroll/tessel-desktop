@@ -1,4 +1,4 @@
-//! Touchpad gestures: labwc's `<touchpad>` section of rc.xml, edited in place
+//! Touchpad gestures: tessel-wc's `<touchpad>` section of rc.xml, edited in place
 //! with the rest of the file kept byte for byte.
 //!
 //! ```xml
@@ -153,7 +153,7 @@ pub fn read_state(data: &[u8]) -> Result<GestureState> {
             Some(id) => Binding::Choice(id.to_owned()),
             None => Binding::Custom(node.to_xml()),
         };
-        // A later duplicate replaces an earlier one, as with labwc's keybinds.
+        // A later duplicate replaces an earlier one, as with tessel-wc's keybinds.
         if let Some(slot) = state.bindings.iter_mut().find(|(k, _)| *k == key) {
             slot.1 = binding;
         } else {

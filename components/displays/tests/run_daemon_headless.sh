@@ -1,12 +1,12 @@
 #!/bin/sh
-# tessel-displays --daemon in a PRIVATE nested headless labwc with two outputs
+# tessel-displays --daemon in a PRIVATE nested headless tessel-wc with two outputs
 # (tools/headless.md): own XDG_RUNTIME_DIR, HOME and D-Bus. Never touches the
 # live session. Prints each resulting layout, so another daemon can be compared:
 #   DAEMON="/usr/bin/way-displays" SOCK=way-displays.sock CONF=way-displays run_daemon_headless.sh
 set -eu
 R=${RUNROOT:-/run/user/1000/cbt/rust-${AGENT:-displays-daemon}}/${SOCK:-tessel}
 rm -rf "$R"; mkdir -p "$R/rt" "$R/cfg" "$R/home" "$R/tmp"; chmod 700 "$R/rt"
-# The nested labwc's own rc.xml: the daemon keeps each screen's adaptive sync mode in it.
+# The nested tessel-wc's own rc.xml: the daemon keeps each screen's adaptive sync mode in it.
 printf '<labwc_config>\n</labwc_config>\n' > "$R/cfg/rc.xml"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 if [ -z "${DAEMON:-}" ]; then
@@ -29,7 +29,7 @@ sys.stdout.write(out.decode())
 PY
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export HOME="$R/home" XDG_CONFIG_HOME="$R/home/.config" PATH="\$PATH"
 C="\$XDG_CONFIG_HOME/$CONF"; mkdir -p "\$C"
 cat > "\$C/cfg.yaml" <<'YAML'
@@ -100,11 +100,11 @@ sed -i 's/ARRANGE: .*/ARRANGE: ROW/; s/ALIGN: .*/ALIGN: TOP/' "\$C/cfg.yaml"
 layout "file edited: row, top"
 kill \$D; wait \$D 2>/dev/null
 echo "daemon exit \$?" > "$R/tmp/exit"
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 HOME="$R/home" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" \
   WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  timeout 120 dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" > "$R/labwc.log" 2>&1 || true
-grep '==\|^HEADLESS' "$R/labwc.log"
+  timeout 120 dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
+grep '==\|^HEADLESS' "$R/tessel-wc.log"
 echo "$R"

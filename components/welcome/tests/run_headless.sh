@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build tests/welcome_headless.rs and run it in the private headless labwc
+# Build tests/welcome_headless.rs and run it in the private headless tessel-wc
 # (../tessel-settings/tests/headless.sh). Extra arguments filter check names.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)

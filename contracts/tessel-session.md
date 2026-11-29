@@ -1,7 +1,7 @@
 # tessel-session — external contract
 
 Source: `~/tessel-bluetooth/tessel-session/` (1211 LOC): `session_manager.py` 424 (CLI, GApplication,
-popup + centered menu), `session_backend.py` 163 (lock/labwc/logind/DisplayManager actions),
+popup + centered menu), `session_backend.py` 163 (lock/tessel-wc/logind/DisplayManager actions),
 `session_end.py` 179 (graceful close of all windows + inhibitor report), tests 445.
 Depends on tessel-dock's `window_backend.py` + `tessel-dock-toplevel` helper (wlr-foreign-toplevel)
 and shared `tray_popup.py` / `popup_placement.py` (`PointerMonitor`).
@@ -48,8 +48,8 @@ GApplication `org.tessel.Session` only.
 ### Commands spawned (session_backend.py)
 - Lock: `systemctl --user start tessel-lock.service` (LOCK_COMMAND, line 8). Success
   of `systemctl start` = lock service ready.
-- Log out: `labwc --exit`, only if `$LABWC_PID` > 1 and `/proc/$LABWC_PID/comm` == `labwc`
-  (22-28,105-109); else `The labwc session is unavailable.`
+- Log out: `tessel-wc --exit`, only if `$TESSEL_WC_PID` > 1 and `/proc/$TESSEL_WC_PID/comm` == `tessel-wc`
+  (22-28,105-109); else `The tessel-wc session is unavailable.`
 - stdout silenced, stderr captured and appended to errors.
 
 ## 3. Action semantics
@@ -57,7 +57,7 @@ GApplication `org.tessel.Session` only.
 |---|---|---|---|
 | lock | no | no | lock |
 | switch_user | no | no | lock → SwitchToGreeter; failed lock → `The screen could not be locked. Switch User was cancelled. <err>`; hidden when unsupported |
-| logout | yes | yes | close windows → `labwc --exit` |
+| logout | yes | yes | close windows → `tessel-wc --exit` |
 | sleep | no | no | lock → Suspend(true); failed lock → `… Sleep was cancelled. <err>`; disabled when CanSuspend no |
 | restart | yes | yes | close windows → Reboot(true) |
 | poweroff | yes | yes | close windows → PowerOff(true) |
@@ -80,7 +80,7 @@ Unknown action → `Unknown session action.`
   killed. Windows newly opened after the snapshot never get a close request.
 
 ## 4. Files
-None read or written (no config/state). Uses env `LABWC_PID`, `XDG_SEAT_PATH`.
+None read or written (no config/state). Uses env `TESSEL_WC_PID`, `XDG_SEAT_PATH`.
 
 ## 5. UI surface (session_manager.py)
 - Window title `Session`, default width 380, CSS `tessel-session` + `tray-popup`, CSS provider at
@@ -114,7 +114,7 @@ None read or written (no config/state). Uses env `LABWC_PID`, `XDG_SEAT_PATH`.
    `SwitchToGreeter` (89-105).
 4. Restart → `_power('Reboot')`, never lock; checks its own `restart` capability (not poweroff);
    argument `(True,)` (107-123). CanReboot queried on connect (125-131).
-5. Logout requires `/proc/$LABWC_PID/comm == labwc` (133-140).
+5. Logout requires `/proc/$TESSEL_WC_PID/comm == tessel-wc` (133-140).
 6. EndSession: one close per window, proceeds with `([], [], '')`; stuck windows reported after
    timeout, later close updates list without 2nd close request; no windows → proceeds; helper
    missing → note + blocking; cancel → no report and helper stopped; inhibitor filtering by action

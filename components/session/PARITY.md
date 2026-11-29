@@ -2,8 +2,8 @@
 
 Rust crate `components/session`, binary `tessel-session` (= `session_manager.py`).
 Tests: `cargo test -p tessel-session` (unit + fake-helper + private-bus), `tests/run_headless.sh`
-(the 11 Python UITests + 1 extra in a private nested headless labwc), `tests/measure_headless.sh`
-(Rust vs Python timing/RSS + screenshots, private labwc, nothing clicked).
+(the 11 Python UITests + 1 extra in a private nested headless tessel-wc), `tests/measure_headless.sh`
+(Rust vs Python timing/RSS + screenshots, private tessel-wc, nothing clicked).
 **Safety:** every test uses a fake backend, a recording command runner and/or fake logind on a
 private bus. Nothing can lock, log out, suspend, reboot or power off.
 
@@ -25,7 +25,7 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 | `Seat.SwitchToGreeter` 5000 ms NO_AUTO_START after a successful lock | ✅ | `switch_user_locks_before_greeter`, private_bus |
 | `Suspend/Reboot/PowerOff(b true)`, flags NONE, 120000 ms, refused without capability (`That action is unavailable.`) | ✅ | `sleep_locks_first_*`, `restart_checks_its_own_capability_*`, private_bus |
 | `ListInhibitors` 3000 ms → `parse_inhibitors` (block/delay, `shutdown` in the colon list, logout = own uid) | ✅ | `end_tests::inhibitors_filtered_by_action`, private_bus |
-| Lock = `systemctl --user start tessel-lock.service`; logout = `labwc --exit` only if `/proc/$LABWC_PID/comm` == `labwc`; stdout silenced, stripped stderr as error | ✅ | `lock_is_manual_*`, `logout_requires_our_compositor_session`, `command_runner_reports_status_and_stderr` |
+| Lock = `systemctl --user start tessel-lock.service`; logout = `tessel-wc --exit` only if `/proc/$TESSEL_WC_PID/comm` == `tessel-wc`; stdout silenced, stripped stderr as error | ✅ | `lock_is_manual_*`, `logout_requires_our_compositor_session`, `command_runner_reports_status_and_stderr` |
 | `tessel-dock-toplevel` helper protocol (window_backend.py subset): JSON events ready/window/closed/output/output-removed/error, ids `<session>:<native>`, `close N\n` writes (queue ≤128), 8 s startup timeout, relaunch 1 s doubling to 15 s, invalid output → lost | ✅ | `helper_windows::*` (fake helper script) |
 
 ## §3 Action semantics / graceful end session
@@ -39,7 +39,7 @@ auto-continue, cancel = no report + helper stopped: ✅ end_tests (6), helper_wi
 (`end_session_through_the_helper`), ui_headless (`list_updates_*`, `remaining_apps_*`).
 
 ## §4 Files
-None (env `LABWC_PID`, `XDG_SEAT_PATH` only). ✅
+None (env `TESSEL_WC_PID`, `XDG_SEAT_PATH` only). ✅
 
 ## §5 UI
 Title `Session`, width 380, classes `tessel-session tray-popup popup-surface title subtitle

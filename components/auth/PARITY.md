@@ -6,7 +6,7 @@ Crate `components/auth`: binary `tessel-auth` (replaces
 Tests:
 - `cargo test -p tessel-auth`: unit tests, `private_bus` (real binary, fake BlueZ),
   `polkit_register` (real libpolkit registration against a fake Authority).
-- `tests/run_headless.sh`: GTK + end-to-end checks in a private nested headless labwc, where the
+- `tests/run_headless.sh`: GTK + end-to-end checks in a private nested headless tessel-wc, where the
   private dbus-daemon is also the "system" bus. `MEASURE=1` also times the release binary and the
   Python agent.
 
@@ -21,11 +21,11 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 | No display → stderr `Authentication agent requires an active graphical session.`, exit 1, nothing registered, no READY | ✅ | private_bus `headless_start_exits_before_registering_authentication` |
 | `org.tessel.Authentication`, default flags; second launch only activates the first | ✅ | ui_headless e2e (`second instance did not register`) |
 | activate once: hold, agent, register, Bluetooth, READY | ✅ | ui_headless e2e |
-| Subject = `UnixSession.new_for_process_sync($LABWC_PID or getpid())`, object path `/org/tessel/Authentication`, flags NONE | ✅ | polkit_register; ui_headless e2e (Rust and Python send the same subject, locale and path) |
+| Subject = `UnixSession.new_for_process_sync($TESSEL_WC_PID or getpid())`, object path `/org/tessel/Authentication`, flags NONE | ✅ | polkit_register; ui_headless e2e (Rust and Python send the same subject, locale and path) |
 | Registration failure → `Could not register authentication agent: <msg>`, quit, no READY | ✅ | ui_headless `e2e_registration_failure_quits_without_ready` |
 | READY=1 on `$NOTIFY_SOCKET` (`@` = abstract) only after registration; Bluetooth failure doesn't block it | ✅ | `app::tests::ready_is_sent_to_path_and_abstract_sockets`, ui_headless e2e (READY timestamp ≥ Register) |
 | SIGTERM/SIGINT → quit; shutdown: bluetooth.close → agent.close → unregister | ✅ | ui_headless e2e (exit 0, `UnregisterAuthenticationAgent` seen) |
-| Invalid `$LABWC_PID` | ⚠ | Python raises ValueError inside activate and hangs until systemd times out. Rust reports it as a registration failure and quits. `listener::tests::session_pid_prefers_labwc_pid` |
+| Invalid `$TESSEL_WC_PID` | ⚠ | Python raises ValueError inside activate and hangs until systemd times out. Rust reports it as a registration failure and quits. `listener::tests::session_pid_prefers_labwc_pid` |
 | `i18n.initialize()` order | ⚠ | Rust runs it before `gtk::init` (suite rule); Python runs it after `Gtk.init_check`. No observable effect. |
 
 ## §2 IPC

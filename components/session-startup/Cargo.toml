@@ -3,7 +3,7 @@ name = "tessel-session-startup"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "labwc session generators (tessel-configure-session, tessel-xdg-autostart), the one-time tessel-migrate and the tessel-failed crash notifier."
+description = "tessel-wc session generators (tessel-configure-session, tessel-xdg-autostart), the one-time tessel-migrate and the tessel-failed crash notifier."
 
 [lib]
 name = "tessel_session_startup"

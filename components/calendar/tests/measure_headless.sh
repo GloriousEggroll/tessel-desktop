@@ -1,6 +1,6 @@
 #!/bin/sh
 # Measure time-to-ready and idle RSS of tessel-calendar in a private nested
-# headless labwc. A private D-Bus serves as session AND
+# headless tessel-wc. A private D-Bus serves as session AND
 # "system" bus, where examples/fake_timedate provides a FAKE timedate1. Ready =
 # the primary answers org.gtk.Actions.List on its object (startup done, the
 # --popup command line handled, popup shown). Never touches the live session.
@@ -15,7 +15,7 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 REL="$ROOT/target/release"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" XDG_CONFIG_HOME="$R/xdg/config" XDG_CACHE_HOME="$R/xdg/cache"
 export XDG_DATA_HOME="$R/xdg/data" GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GDK_BACKEND=wayland
 export TMPDIR="$R/tmp" LANG=C.UTF-8
@@ -41,13 +41,13 @@ measure() { # name launcher...
 }
 measure rust "$REL/tessel-calendar"
 kill -TERM \$FAKE; wait \$FAKE 2>/dev/null
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 \
-  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" \
-  > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
+  > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 ls -l "$REL/tessel-calendar" | awk '{print $9, $5}'
-grep -E "ready_ms|rss|exit=|roundtrip" "$R/labwc.log" || { tail -30 "$R/labwc.log"; exit 1; }
+grep -E "ready_ms|rss|exit=|roundtrip" "$R/tessel-wc.log" || { tail -30 "$R/tessel-wc.log"; exit 1; }

@@ -1,10 +1,10 @@
-//! Configure only the wlroots/labwc backend's chooser, retaining other options
+//! Configure only the Tessel portal backend's chooser, retaining other options
 //! (capture_portal_config.py).
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-pub const DESKTOPS: [&str; 2] = ["wlroots", "labwc"];
+pub const DESKTOPS: [&str; 2] = ["Tessel", "wlroots"];
 
 /// Python's `\s` for `str` patterns.
 const PY_SPACE: &str = r"[\t\n\x0B\x0C\r\x1C-\x1F \x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]";
@@ -129,8 +129,8 @@ pub type Planned = (PathBuf, Vec<u8>, u32);
 /// The effective configuration per desktop (local/desktop, local/config,
 /// system/desktop, system/config), with only the chooser overridden.
 pub fn configuration_files(config_home: &Path, launcher: &Path, system_root: &Path) -> Result<Vec<Planned>, ConfigError> {
-    let local = config_home.join("xdg-desktop-portal-wlr");
-    let system = system_root.join("xdg-desktop-portal-wlr");
+    let local = config_home.join("xdg-desktop-portal-tessel");
+    let system = system_root.join("xdg-desktop-portal-tessel");
     let mut result = Vec::new();
     for desktop in DESKTOPS {
         // Match backend precedence, including a user generic config taking

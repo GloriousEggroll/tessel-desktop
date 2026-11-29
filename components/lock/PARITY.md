@@ -2,7 +2,7 @@
 
 Contract: `contracts/tessel-lock.md`. Binaries: `tessel-lock` (lock_screen.py), `tessel-lock-pam` (pam_helper.c).
 Tests: `cargo test -p tessel-lock` (unit + `pam_helper`, TMPDIR may be unset) and
-`tests/run_headless.sh` (private 2-output headless labwc, private bus = session + system bus,
+`tests/run_headless.sh` (private 2-output headless tessel-wc, private bus = session + system bus,
 fake HOME/XDG, fails on any D-Bus activation). `LOCK_MEASURE_PYTHON=1` / `LOCK_SCREEN_BIN=` for measurements.
 
 ## Contract item → implemented → test
@@ -51,7 +51,7 @@ fake HOME/XDG, fails on any D-Bus activation). `LOCK_MEASURE_PYTHON=1` / `LOCK_S
 - Test harness note: the persistent `wtype -s` virtual keyboard must outlive the run; when it vanished mid-run,
   later wtype text arrived with a wrong keymap (wlroots virtual-keyboard keymap switching), not a locker bug.
 
-## Measurements (private headless labwc, pixman, 2 outputs, 3 runs each)
+## Measurements (private headless tessel-wc, pixman, 2 outputs, 3 runs each)
 | | Rust (release) | Python lock_screen.py |
 |---|---|---|
 | Binary size | tessel-lock 3.39 MB, tessel-lock-pam 334 KB | tessel-lock-pam (C) 13.6 KB + .py |

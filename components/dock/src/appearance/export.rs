@@ -2,7 +2,7 @@
 //! `sync_wallpaper_preferences`, the per-dock routing of
 //! `refresh_backgrounds`) as pure functions, plus [`Publisher`], which owns
 //! the four publishers and applies one export in Python's order:
-//! palette.json → gtk.css/tessel-dock-colors.css → labwc title-bar palette +
+//! palette.json → gtk.css/tessel-dock-colors.css → tessel-wc title-bar palette +
 //! window buttons → Papirus (only once the saved wallpaper colour is known).
 //!
 //! The app maps its `DockConfig` (W-a) onto [`ExportSettings`] /
@@ -226,7 +226,7 @@ impl Publisher {
         self.palette_state.publish(is_dark, settings.transparency, &plan.monitors, &plan.app_options);
         let saved = self.gtk_color_scheme.select_palette(&plan.gtk_monitors).cloned();
         self.gtk_color_scheme.publish(plan.gtk_enabled, is_dark, saved.as_ref(), settings.colored_window_buttons);
-        // labwc title bars use the same palette as GTK header bars.
+        // tessel-wc title bars use the same palette as GTK header bars.
         self.window_buttons.set_palette(is_dark, saved.as_ref().and_then(palette_of).as_ref());
         self.window_buttons.apply(settings.window_buttons_left, settings.colored_window_buttons, settings.window_shadows,
                                  settings.apps_rounded_corners);
@@ -419,8 +419,8 @@ mod tests {
         use super::super::window_buttons::WindowButtonsOptions;
         let root = std::env::temp_dir().join(format!("d-export-chosen-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("config/labwc")).unwrap();
-        std::fs::write(root.join("config/labwc/rc.xml"), "<labwc_config/>\n").unwrap();
+        std::fs::create_dir_all(root.join("config/tessel-wc")).unwrap();
+        std::fs::write(root.join("config/tessel-wc/rc.xml"), "<labwc_config/>\n").unwrap();
         let (sender, received) = std::sync::mpsc::channel();
         let mut publisher = Publisher {
             palette_state: PaletteState::new(Some(root.join("cache/palette.json"))),

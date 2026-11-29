@@ -1,5 +1,5 @@
 //! Port of test_tessel_shell_prompt.py `PromptUITests`. Runs only inside the
-//! private nested headless labwc (tests/run_headless.sh); under a plain
+//! private nested headless tessel-wc (tests/run_headless.sh); under a plain
 //! `cargo test` it skips itself.
 #![allow(deprecated)]
 

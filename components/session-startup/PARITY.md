@@ -13,7 +13,7 @@ Not wired into `install_all.py` or anything else.
 
 Shipped files (`desktop_suite_failed.py`, `shared/{suite_i18n,language_data,suite_catalogs}.py`,
 `tessel-failed@.service`, `tessel-action`, `units/*.service`,
-`labwc-xdg-autostart.target`) are read at run time from the suite tree:
+`tessel-xdg-autostart.target`) are read at run time from the suite tree:
 `$DESKTOP_SUITE_SOURCE`, else the first ancestor of the executable that holds
 `tessel-session-startup/tessel-action`, else `~/tessel-bluetooth` (Python: the script's own directory).
 argparse's program name is `argv[0]`'s basename, so shims exec with the Python script name.
@@ -21,7 +21,7 @@ argparse's program name is `argv[0]`'s basename, so shims exec with the Python s
 Tests: `TMPDIR=/run/user/1000/cbt/rust-session-startup cargo test -p tessel-session-startup`
 (55 tests: 12 unit, 20 `configure_session`, 9 `python_parity`, 9 `shell_scripts`,
 5 `failure_helper`). Every home is a fresh directory under `$TMPDIR`; external commands
-(`systemctl`, `labwc`, `dbus-update-activation-environment`, `sh` for the failure case) are
+(`systemctl`, `tessel-wc`, `dbus-update-activation-environment`, `sh` for the failure case) are
 logging fakes first on `PATH`; D-Bus is a private `dbus-daemon` with no service directories.
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap
@@ -31,8 +31,8 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 |---|---|---|
 | `configure_session` argparse: `--check \| --apply` exclusive, `-h`, prefixes (`--a`), `--x=1`, `--`, unrecognized → exit 2 with argparse text | ✅ | `python_parity::failures_match_python` (argv), `configure_session::argument_errors_match_argparse` |
 | Preview: unified diff per changed file (`difflib` port incl. autojunk), notes, `N files prepared…` | ✅ | `python_parity::*` (byte-identical stdout), `difflib::tests` |
-| Apply: snapshot re-check, backup `~/.local/state/tessel/backups/session-<%Y%m%dT%H%M%S%f>/`, `atomic_write` (`.labwc-services-*`, chmod, replace), `sh -n` autostart(+.local), XML re-parse of rc/menu, rollback (restore / unlink new) | ✅ | `python_parity::{live_home_matches_python, failures_match_python}` (shfail: rollback tree identical) |
-| After apply: `systemctl --user daemon-reload` (30 s), `labwc --reconfigure` (10 s) iff `$LABWC_PID` and rc/menu written; errors → `sys.exit(str)` text, exit 1 | ✅ | `python_parity::{live_home_inside_labwc_reconfigures, failures_match_python}` (nosystemctl), fake command logs compared |
+| Apply: snapshot re-check, backup `~/.local/state/tessel/backups/session-<%Y%m%dT%H%M%S%f>/`, `atomic_write` (`.tessel-wc-services-*`, chmod, replace), `sh -n` autostart(+.local), XML re-parse of rc/menu, rollback (restore / unlink new) | ✅ | `python_parity::{live_home_matches_python, failures_match_python}` (shfail: rollback tree identical) |
+| After apply: `systemctl --user daemon-reload` (30 s), `tessel-wc --reconfigure` (10 s) iff `$TESSEL_WC_PID` and rc/menu written; errors → `sys.exit(str)` text, exit 1 | ✅ | `python_parity::{live_home_inside_labwc_reconfigures, failures_match_python}` (nosystemctl), fake command logs compared |
 | `configure_xdg_autostart`: plan (env/start/stop blocks, desktop identity, target, nm-applet/blueman exclusions from `~/.config` + `$XDG_CONFIG_DIRS`), mode kept, backup `xdg-autostart-<ts>`, `sh -n` autostart+shutdown, byte re-read, rollback | ✅ | `python_parity::{xdg_autostart_matches_python, xdg_failures_match_python}`, `shell_scripts::xdg_*`, `xdg::tests` |
 | `desktop_suite_failed`: exactly one `[A-Za-z0-9:_.\\-]+\.service` arg else usage + exit 2; always 0 otherwise | ✅ | `failure_helper::invalid_unit_names_are_rejected`, `failed::tests` |
 | `configure.py` (legacy one-time migration writing `.migration.json` into the source tree) | ❌ | not ported (historic, already applied; contract marks generators optional) |
@@ -52,7 +52,7 @@ unknown → 2 — ✅ `shell_scripts::*`.
 | menu.xml terminals → `tessel-action terminal` | ✅ | `menu_opens_configured_terminal` |
 | autostart template verbatim, statement parser (continuations, nesting with Python's lookarounds, `# Begin/End` blocks), identity keys, personal lines → autostart.local once (header / newline rules) | ✅ | `personal_startup_*`, `new_personal_lines_*`, `statements_follow_shell_nesting_*`, parity `env` |
 | environment template, kept Settings variables, tessel-displays + language blocks (exact marker lines), personal vars → `environment.d/90-local.env` (last value, comments, local de-dup) | ✅ | `environment_effective_values_are_unchanged`, parity `env` (CRLF, `export`, unterminated block, local w/o newline) |
-| Base units created only when missing (not over symlinks), suite units + `*.conf` drop-ins (dotfiles included, sorted) → `%h/`, recovery drop-in with env-file iff `/.config/labwc/environment` mentioned, no drop-in for absent units | ✅ | `units_use_home_specifier_*`, `missing_base_units_*`, `units_are_portable_*`, parity `units` |
+| Base units created only when missing (not over symlinks), suite units + `*.conf` drop-ins (dotfiles included, sorted) → `%h/`, recovery drop-in with env-file iff `/.config/tessel-wc/environment` mentioned, no drop-in for absent units | ✅ | `units_use_home_specifier_*`, `missing_base_units_*`, `units_are_portable_*`, parity `units` |
 | Runtime files (helper + 3 shared modules, template unit, dispatcher 0755) | ✅ | `units_use_home_specifier_*`, parity trees |
 | Symlinked targets refused (`Refusing to replace a symlink: …`) | ✅ | parity `symlink` |
 | `read_text` universal newlines (CRLF files are rewritten with LF, like Python) | ✅ | parity `rc-crlf`, `env` |

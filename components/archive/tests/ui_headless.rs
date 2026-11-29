@@ -1,5 +1,5 @@
 //! Archive Manager GUI checks. Runs only inside the private nested headless
-//! labwc started by tests/run_headless.sh (own XDG_RUNTIME_DIR and Wayland
+//! tessel-wc started by tests/run_headless.sh (own XDG_RUNTIME_DIR and Wayland
 //! socket, private D-Bus without service activation, GIO_USE_VFS=local,
 //! private HOME/XDG dirs); a private virtual pointer drives that compositor
 //! only. Every fixture lives below $TMPDIR (= $R/tmp). Under plain

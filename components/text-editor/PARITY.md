@@ -2,7 +2,7 @@
 
 Crate `components/text-editor`, binary `tessel-text-editor` (= the `/usr/local/bin/tessel-text-editor` command), GApplication
 `org.tessel.TextEditor` (HANDLES_OPEN). Tests: `env -u TMPDIR cargo test -p tessel-text-editor` (31 unit tests; the UI
-test skips itself), `tests/run_headless.sh` (21 GTK checks in a private nested headless labwc + private D-Bus +
+test skips itself), `tests/run_headless.sh` (21 GTK checks in a private nested headless tessel-wc + private D-Bus +
 private XDG dirs), `tests/measure_headless.sh` (Rust vs Python, same small file, 2 runs each).
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap

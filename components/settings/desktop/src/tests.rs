@@ -520,7 +520,7 @@ mod window_positions {
         positions.set(browser());
         positions.set(Position { x: 10, ..discord() });
         assert_eq!(positions.positions.iter().map(|p| (p.app_id.as_str(), p.x)).collect::<Vec<_>>(), [("discord", 10), ("firefox", 0)]);
-        // labwc matches identifiers case-insensitively: one entry per app.
+        // tessel-wc matches identifiers case-insensitively: one entry per app.
         positions.set(Position { app_id: "Discord".into(), ..discord() });
         assert_eq!(positions.positions.len(), 2);
         assert_eq!(positions.get("DISCORD").unwrap().app_id, "Discord");
@@ -666,7 +666,7 @@ mod window_positions {
     #[test]
     fn windows_reply_is_parsed_and_filtered() {
         let own = vec![OWN_APP_ID.to_owned()];
-        // labwc before 0.20.2-29: no flag, or false.
+        // tessel-wc before 0.20.2-29: no flag, or false.
         let old = reply(json!({"version": 1, "ready": true, "windows": [{"id": 1, "x": 0, "y": 0, "width": 10, "height": 10}]}));
         assert_eq!(parse_windows(&old, &own), Windows::Unsupported);
         let mut off = old.clone();

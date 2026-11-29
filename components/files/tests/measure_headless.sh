@@ -3,7 +3,7 @@
 # app_id org.tessel.Files), idle RSS/PSS after 3 s on an empty folder, and
 # RSS/PSS after browsing (a second invocation opens a 2,000-file folder with
 # 120 PNG images in icon view, 4 s later), two runs each, in a private nested
-# headless labwc with a private D-Bus (no service activation) and private
+# headless tessel-wc with a private D-Bus (no service activation) and private
 # HOME/XDG dirs. Never touches the live session.
 set -eu
 AGENT=${AGENT:-file-manager}
@@ -24,7 +24,7 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 REL="$ROOT/target/release"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export HOME="$R/home" TMPDIR="$R/tmp" XDG_CONFIG_HOME="$R/xdg/config" XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data"
 export XDG_STATE_HOME="$R/xdg/state" GSETTINGS_BACKEND=memory GIO_USE_VFS=local NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo
 export GDK_BACKEND=wayland GTK_USE_PORTAL=0 GDK_DEBUG=no-portals PATH="$R/bin:\$PATH"
@@ -45,13 +45,13 @@ measure() {
 for i in 1 2; do
   measure rust "$REL/tessel-files"
 done
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u TMPDIR -i HOME="$R/home" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" \
   WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" > "$R/labwc.log" 2>&1 || true
+  dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
 ls -l "$REL/tessel-files" | awk '{print $9, $5}'
-grep -E "window_ms|rss" "$R/labwc.log" || { tail -30 "$R/labwc.log"; exit 1; }
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+grep -E "window_ms|rss" "$R/tessel-wc.log" || { tail -30 "$R/tessel-wc.log"; exit 1; }
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 echo "fake calls:"; sort "$R/calls.log" 2>/dev/null | uniq -c || true

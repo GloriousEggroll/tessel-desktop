@@ -11,7 +11,7 @@ dashboard ~7.4 MB private RSS and start-up time; no .pc files or `.cargo/config.
 
 Tests: `cargo test -p home-assistant-screen` (unit, TMPDIR unset OK), `cargo test -p tessel-locking
 --features gtk` (widget unit tests), `tests/run_headless.sh` (11 scenario checks in a private
-headless labwc + private bus that fails on any activation), `tests/measure_headless.sh`.
+headless tessel-wc + private bus that fails on any activation), `tests/measure_headless.sh`.
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap
 
@@ -89,7 +89,7 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
    (userinfo, `#@`, suffix hosts, ports, IPv6/decimal IPv4, `blob:`/`view-source:`) added to
    `navigation_policy_matches_admin_panel_py` (all Ignore, same as Python's urlsplit check).
 
-## Measurements (`tests/measure_headless.sh`: private headless labwc, fake HOME, same config,
+## Measurements (`tests/measure_headless.sh`: private headless tessel-wc, fake HOME, same config,
 ready = primary answers `--status` with `"visible": true`; RSS/PSS from smaps_rollup 5 s later;
 runs 2–3, run 1 is a cold shader cache)
 | | ready | RSS | PSS |

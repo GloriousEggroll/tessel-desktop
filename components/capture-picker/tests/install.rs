@@ -39,7 +39,7 @@ fn plan_bundles_the_binary_launcher_and_only_desktop_chooser_configs() {
     assert!(paths.contains(&home.join(".local/lib/tessel/tessel-capture-picker").as_path()));
     let configs: std::collections::BTreeSet<String> = paths.iter().filter(|p| p.starts_with(home.join(".config")))
         .map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    assert_eq!(configs, ["labwc".to_owned(), "wlroots".to_owned()].into());
+    assert_eq!(configs, ["Tessel".to_owned(), "wlroots".to_owned()].into());
     assert!(!paths.iter().any(|p| p.exists()));
     let launcher = &files.iter().find(|(p, _, _)| p.ends_with(".local/bin/tessel-capture-picker")).unwrap().1;
     assert_eq!(String::from_utf8(launcher.clone()).unwrap(),
@@ -53,7 +53,7 @@ fn plan_bundles_the_binary_launcher_and_only_desktop_chooser_configs() {
 #[test]
 fn failed_restart_rolls_back_files_without_enabling_services() {
     let home = scratch("rollback");
-    let target = home.join(".config/xdg-desktop-portal-wlr/wlroots");
+    let target = home.join(".config/xdg-desktop-portal-tessel/wlroots");
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     let original = b"[screencast]\nmax_fps=60\n";
     std::fs::write(&target, original).unwrap();

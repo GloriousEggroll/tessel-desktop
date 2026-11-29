@@ -1,8 +1,8 @@
 #![allow(deprecated)]
 //! Port of test_capture_results.py and test_capture_portal.py. Runs only inside
-//! the private nested headless labwc started by tests/run_headless.sh (two
+//! the private nested headless tessel-wc started by tests/run_headless.sh (two
 //! outputs, private D-Bus as session *and* system bus, private HOME/XDG dirs,
-//! logging fakes for pactl/wpctl/wl-copy/labwc first on PATH, an ffmpeg wrapper
+//! logging fakes for pactl/wpctl/wl-copy/tessel-wc first on PATH, an ffmpeg wrapper
 //! that refuses PulseAudio). Under plain `cargo test` it skips itself.
 //!
 //! No xdg-desktop-portal, PipeWire or notification daemon is started: this file
@@ -712,7 +712,7 @@ fn test_preferences_round_trip_and_legacy_encoder_migration(c: &Context) -> Resu
 
 fn test_shortcuts_apply_in_private_config_reloads_labwc(c: &Context) -> Result<(), String> {
     let root = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap());
-    let rc = root.join("labwc/rc.xml");
+    let rc = root.join("tessel-wc/rc.xml");
     std::fs::create_dir_all(rc.parent().unwrap()).unwrap();
     std::fs::write(&rc, "<labwc_config><keyboard><default/></keyboard></labwc_config>\n").unwrap();
     let window = c.window();
@@ -726,7 +726,7 @@ fn test_shortcuts_apply_in_private_config_reloads_labwc(c: &Context) -> Result<(
     let text = std::fs::read_to_string(&rc).unwrap();
     ensure!(text.contains(&format!("<keybind key=\"C-A-r\"><action name=\"Execute\"><command>{}</command>", tessel_capture::shortcuts::command("record"))), "{text}");
     let log = std::fs::read_to_string(c.fakes.scratch.join("calls.log")).unwrap_or_default();
-    ensure!(log.lines().any(|l| l == "labwc --reconfigure"), "{log}");
+    ensure!(log.lines().any(|l| l == "tessel-wc --reconfigure"), "{log}");
     let help = tessel_capture::ui::shortcut_help();
     ensure!(help[0].1.iter().any(|s| s.keys[0] == "Ctrl+Alt+r" && s.label == "Start / stop recording"), "menu shortcuts");
     entries[1].1.set_text("Ctrl+Alt+r");

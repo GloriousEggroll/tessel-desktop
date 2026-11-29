@@ -2,7 +2,7 @@
 
 Library crate `tessel-theme` (`tessel_shell_theme`), used by `tessel-shell` and `tessel-prompt`.
 Tests: `cargo test -p tessel-theme` (pure + Python parity);
-widgets: `components/theme/tests/run_headless.sh` (private nested headless labwc, 2 outputs).
+widgets: `components/theme/tests/run_headless.sh` (private nested headless tessel-wc, 2 outputs).
 
 | Contract item | Status | Test |
 |---|---|---|

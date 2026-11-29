@@ -8,7 +8,7 @@
   pkexec /usr/bin/python3 -I install.py --system --rollback
 
 User scope (no root): programs into ~/.local/lib/tessel with ~/.local/bin links, units,
-desktop files, translations, the logo, the wallpaper, the Secret Service activation file, the labwc
+desktop files, translations, the logo, the wallpaper, the Secret Service activation file, the tessel-wc
 session files (tessel-configure-session, tessel-xdg-autostart), and the old desktop-suite
 desktop files moved out of the menu. Nothing is started, stopped, enabled or restarted:
 the new session starts at the next login, where tessel-migrate moves old settings over.
@@ -253,11 +253,13 @@ def user_plan(home, parts, binaries, target_dir):
             plan.notes.append("Kept the waycapture-portal-wlr override: install xdg-desktop-portal-wlr 0.8.4-4 or "
                               "newer first (it carries the chooser-session and RemoteDesktop patches).")
     if "session" in parts:
-        environment = {k: v for k, v in os.environ.items() if k != "LABWC_PID"}
+        environment = {k: v for k, v in os.environ.items() if k not in ("LABWC_PID", "TESSEL_WC_PID")}
         environment["HOME"] = str(home)
+        # A home that ran Tessel on labwc: copy that configuration to tessel-wc's once.
+        plan.commands.append(([str(libdir / "tessel-migrate"), "--compositor"], environment))
         for program in ("tessel-configure-session", "tessel-xdg-autostart"):
             plan.commands.append(([str(libdir / program), "--apply"], environment))
-        plan.notes.append("labwc's autostart, rc.xml keybindings and environment are regenerated after the "
+        plan.notes.append("tessel-wc's autostart, rc.xml keybindings and environment are regenerated after the "
                           "programs are in place (they take effect at the next login).")
     return plan
 
@@ -320,9 +322,12 @@ def system_plan(root, parts, target_dir):
             if data.get("default_session") == "labwc":
                 data["default_session"] = "tessel"
             plan.write(new / "appearance.json", (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode(), 0o644)
-        for name in ("labwc/rc.xml", "labwc/autostart"):
-            if (old / name).is_file() and not (new / name).exists():
-                plan.write(new / name, (old / name).read_bytes(), (old / name).stat().st_mode & 0o7777)
+        # The greeter's compositor is tessel-wc: its files move to a directory of that name.
+        for name in ("rc.xml", "autostart"):
+            for source in (new / "labwc" / name, old / "labwc" / name):
+                if source.is_file() and not (new / "tessel-wc" / name).exists():
+                    plan.write(new / "tessel-wc" / name, source.read_bytes(), source.stat().st_mode & 0o7777)
+                    break
         for config in (new / "greetd.toml", old / "greetd.toml"):
             if config.is_file():
                 text = config.read_text()

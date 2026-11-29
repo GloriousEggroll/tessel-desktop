@@ -1,4 +1,4 @@
-//! labwc_settings.py: safe edits of the session's labwc rc.xml keyboard
+//! labwc_settings.py: safe edits of the session's tessel-wc rc.xml keyboard
 //! section and environment file.
 //!
 //! Edits splice only the bytes they change, so comments, formatting and
@@ -40,9 +40,9 @@ pub fn config_home() -> PathBuf { env_or("XDG_CONFIG_HOME", || tessel_core::path
 
 pub fn state_home() -> PathBuf { env_or("XDG_STATE_HOME", || tessel_core::paths::home().join(".local/state")) }
 
-/// The rc.xml the running labwc reads, or the per-user default.
+/// The rc.xml the running tessel-wc reads, or the per-user default.
 pub fn rc_path() -> PathBuf {
-    crate::workspace_config::session_config().map(|(path, _)| path).unwrap_or_else(|_| config_home().join("labwc/rc.xml"))
+    crate::workspace_config::session_config().map(|(path, _)| path).unwrap_or_else(|_| config_home().join("tessel-wc/rc.xml"))
 }
 
 pub fn environment_path(rc: Option<&Path>) -> PathBuf {
@@ -125,10 +125,10 @@ pub type Done = Box<dyn FnOnce(bool, String)>;
 /// `reconfigure(done)` and its injectable replacements.
 pub type Reconfigure = Rc<dyn Fn(Option<Done>)>;
 
-/// Ask labwc to reload, without blocking the GTK main loop.
+/// Ask tessel-wc to reload, without blocking the GTK main loop.
 pub fn reconfigure(done: Option<Done>) {
     let flags = gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE;
-    match gio::Subprocess::newv(&[std::ffi::OsStr::new("labwc"), std::ffi::OsStr::new("--reconfigure")], flags) {
+    match gio::Subprocess::newv(&[std::ffi::OsStr::new("tessel-wc"), std::ffi::OsStr::new("--reconfigure")], flags) {
         Err(error) => {
             if let Some(done) = done {
                 done(false, error.message().to_owned());
@@ -167,7 +167,7 @@ pub fn parse_environment(text: &str) -> HashMap<String, String> {
     let mut values = HashMap::new();
     for line in compat::splitlines(text, false) {
         if let Some((name, value)) = assignment(&line) {
-            values.insert(name, value); // labwc applies lines in order; the last wins.
+            values.insert(name, value); // tessel-wc applies lines in order; the last wins.
         }
     }
     values
@@ -235,7 +235,7 @@ fn decode(data: &[u8]) -> Result<&str> {
 
 pub fn update_environment(values: &[(String, Option<String>)], path: Option<&Path>) -> Result<bool> {
     let path = path.map(Path::to_path_buf).unwrap_or_else(|| environment_path(None));
-    update(&path, |data| Ok(edit_environment(decode(data)?, values)?.into_bytes()), "labwc-environment")
+    update(&path, |data| Ok(edit_environment(decode(data)?, values)?.into_bytes()), "tessel-wc-environment")
 }
 
 pub fn read_environment(path: Option<&Path>) -> Result<HashMap<String, String>> {
@@ -372,7 +372,7 @@ impl Walk<'_> {
 
 pub fn read_keyboard(data: &[u8]) -> Result<KeyboardSection> {
     if data.len() > MAX_BYTES {
-        return value("The labwc configuration is too large.");
+        return value("The tessel-wc configuration is too large.");
     }
     let mut section = KeyboardSection::default();
     if bytes_strip(data).is_empty() {
@@ -514,7 +514,7 @@ pub fn set_keyboard_values(data: &[u8], values: &[(String, Option<String>)]) -> 
     Ok(data)
 }
 
-/// labwc's `parse_bool` words; None for anything else.
+/// tessel-wc's `parse_bool` words; None for anything else.
 pub fn labwc_bool(text: &str) -> Option<bool> {
     match text.to_ascii_lowercase().as_str() {
         "yes" | "true" | "on" | "1" => Some(true),
@@ -534,7 +534,7 @@ pub fn set_numlock(data: &[u8], on: bool) -> Result<Vec<u8>> {
     let word = if on { "on" } else { "off" };
     let section = read_keyboard(data)?;
     if let Some((start, end)) = section.span.filter(|_| !section.values.contains_key("numlock")) {
-        // An empty `<numlock/>` has no value labwc reads; replace it rather than add a second element.
+        // An empty `<numlock/>` has no value tessel-wc reads; replace it rather than add a second element.
         let masked = COMMENT.replace_all(&data[start..end], |c: &regex::bytes::Captures| vec![b' '; c[0].len()]).into_owned();
         if let Some(found) = EMPTY_NUMLOCK.find(&masked) {
             let element = format!("<numlock>{word}</numlock>");
@@ -589,7 +589,7 @@ pub fn rebind_many(data: &[u8], changes: &[(usize, String, String)]) -> Result<V
 
 pub fn update_rc(transform: impl FnOnce(&[u8]) -> Result<Vec<u8>>, path: Option<&Path>) -> Result<bool> {
     let path = path.map(Path::to_path_buf).unwrap_or_else(rc_path);
-    update(&path, transform, "labwc-rc")
+    update(&path, transform, "tessel-wc-rc")
 }
 
 #[cfg(test)]
@@ -632,7 +632,7 @@ pub(crate) mod tests {
 
     #[test]
     fn update_backs_up_once_keeps_mode_and_reports_no_change() {
-        let root = scratch("labwc-update");
+        let root = scratch("tessel-wc-update");
         let _env = EnvGuard::set(&[("XDG_STATE_HOME", root.join("state").to_str().unwrap()),
                                    ("XDG_CONFIG_HOME", root.join("config").to_str().unwrap())]);
         let path = root.join("environment");
@@ -642,7 +642,7 @@ pub(crate) mod tests {
         assert!(update_environment(&env_values(&[("A", Some("2"))]), Some(&path)).unwrap());
         assert!(update_environment(&env_values(&[("A", Some("3"))]), Some(&path)).unwrap());
         assert!(!update_environment(&env_values(&[("A", Some("3"))]), Some(&path)).unwrap());
-        let backup = root.join("state/tessel/backups/labwc-environment/environment.orig");
+        let backup = root.join("state/tessel/backups/tessel-wc-environment/environment.orig");
         assert_eq!(std::fs::read_to_string(backup).unwrap(), "A=1\n");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "A=3\n");
         assert_eq!(compat::file_mode(&path), Some(0o640));
@@ -685,7 +685,7 @@ pub(crate) mod tests {
         let created = set_numlock(b"", true).unwrap();
         assert!(numlock_enabled(&read_keyboard(&created).unwrap()));
         assert!(String::from_utf8_lossy(&created).contains("<numlock>on</numlock>"));
-        // labwc reads no value from `<numlock/>`: it becomes the written element.
+        // tessel-wc reads no value from `<numlock/>`: it becomes the written element.
         let empty = b"<labwc_config><keyboard><!-- <numlock/> --><NumLock /><default/></keyboard></labwc_config>";
         assert_eq!(set_numlock(empty, false).unwrap(),
                    b"<labwc_config><keyboard><!-- <numlock/> --><numlock>off</numlock><default/></keyboard></labwc_config>");

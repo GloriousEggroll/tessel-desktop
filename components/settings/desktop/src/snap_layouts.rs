@@ -1,6 +1,6 @@
 //! Desktop Behavior "Snap layouts": per-screen grids of areas that windows
 //! snap into. `$XDG_CONFIG_HOME/tessel/snap-layouts.json` is the source of
-//! truth; rc.xml gets a managed `<regions>` block of labwc regions limited to
+//! truth; rc.xml gets a managed `<regions>` block of tessel-wc regions limited to
 //! one output each, regenerated from it ([`sync_rc`]).
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -83,7 +83,7 @@ impl Layout {
         Self { columns: split(columns.clamp(1, MAX_COLUMNS)), rows: split(rows.clamp(1, MAX_ROWS)) }
     }
 
-    /// One area: the screen keeps labwc's halves at the edges.
+    /// One area: the screen keeps tessel-wc's halves at the edges.
     pub fn is_default(&self) -> bool { self.columns.len() == 1 && self.rows.len() == 1 }
 
     pub fn valid(&self) -> bool { valid_sizes(&self.columns, MAX_COLUMNS) && valid_sizes(&self.rows, MAX_ROWS) }
@@ -365,13 +365,13 @@ pub fn write_block_with(path: &Path, block: Option<&str>, replace: Replace) -> R
 }
 
 /// Regenerate rc.xml's block from `layouts`; only when that changed the
-/// file, have labwc read it again.
+/// file, have tessel-wc read it again.
 pub fn sync_rc_with(rc: &Path, layouts: &SnapLayouts, replace: Replace,
                     reconfigure: &dyn Fn() -> (bool, Option<String>)) -> Result<BlockWrite, String> {
     let written = write_block_with(rc, block_text(&layouts.outputs).as_deref(), replace)?;
     if written == BlockWrite::Written {
         if let (false, error) = reconfigure() {
-            return Err(format!("labwc did not reload rc.xml: {}", error.unwrap_or_default()));
+            return Err(format!("tessel-wc did not reload rc.xml: {}", error.unwrap_or_default()));
         }
     }
     Ok(written)
@@ -695,7 +695,7 @@ impl SnapLayoutsGroup {
         self.sync_controls(true);
     }
 
-    /// What the preview draws: the default shows labwc's two halves.
+    /// What the preview draws: the default shows tessel-wc's two halves.
     fn shown(&self) -> Layout {
         let current = self.current.borrow();
         if current.is_default() { Layout::equal(2, 1) } else { current.clone() }

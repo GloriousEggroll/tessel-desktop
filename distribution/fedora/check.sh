@@ -9,7 +9,8 @@ import subprocess
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
-RPMS = sorted((REPO / "build-fedora/RPMS").glob("*.rpm"))
+# The compositor and the portal backend (C) also make debuginfo packages.
+RPMS = sorted(rpm for rpm in (REPO / "build-fedora/RPMS").glob("*.rpm") if "-debuginfo-" not in rpm.name and "-debugsource-" not in rpm.name)
 owners = collections.defaultdict(list)
 for rpm in RPMS:
     listed = subprocess.run(["rpm", "-qlp", str(rpm)], capture_output=True, text=True, check=True).stdout

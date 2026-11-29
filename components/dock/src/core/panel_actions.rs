@@ -35,7 +35,7 @@ pub const APPLICATIONS: &[(&str, &str)] = &[
 /// Session variables forwarded by name to the detached popup service.
 pub const FORWARDED_ENVIRONMENT: &[&str] = &[
     "WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_CURRENT_DESKTOP",
-    "XDG_SESSION_TYPE", "LABWC_PID",
+    "XDG_SESSION_TYPE", "TESSEL_WC_PID",
 ];
 
 /// Finds a Tessel program (`tessel_core::paths::program`; injectable for tests).
@@ -186,7 +186,7 @@ impl PanelActions {
 
     /// Called only after the logout dialog's affirmative response.
     pub fn logout(&self) -> bool {
-        self.run(vec!["labwc".into(), "--exit".into()])
+        self.run(vec!["tessel-wc".into(), "--exit".into()])
     }
 
     /// One session action from the application menu: `tessel-session
@@ -494,7 +494,7 @@ mod tests {
     fn logout_uses_only_explicit_compositor_exit_command() {
         let h = harness(&[], true);
         assert!(h.actions.logout());
-        assert_eq!(h.spawner.last_argv(), v(&["labwc", "--exit"]));
+        assert_eq!(h.spawner.last_argv(), v(&["tessel-wc", "--exit"]));
     }
 
     #[test]

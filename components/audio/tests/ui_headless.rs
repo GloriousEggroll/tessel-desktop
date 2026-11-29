@@ -1,6 +1,6 @@
 //! UI tests (test_audio.py, test_popup_mixer.py, test_loopback_ui.py,
 //! test_volume_app.py) with the in-memory fake backend. Runs only inside the
-//! private headless labwc of tests/run_headless.sh; under plain `cargo test`
+//! private headless tessel-wc of tests/run_headless.sh; under plain `cargo test`
 //! it skips. Every case runs in its own process (fresh GtkApplication).
 
 #![allow(deprecated)]
@@ -842,7 +842,7 @@ const CASES: &[Case] = &[
 
 fn main() {
     if std::env::var("AUDIO_MANAGER_UI").as_deref() != Ok("1") {
-        println!("skipped: run components/audio/tests/run_headless.sh (private headless labwc)");
+        println!("skipped: run components/audio/tests/run_headless.sh (private headless tessel-wc)");
         return;
     }
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();

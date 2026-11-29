@@ -1,5 +1,5 @@
 //! Port of test_calculator_ui.py (CalculatorUITests). Runs only inside the
-//! private nested headless labwc started by tests/run_headless.sh (own
+//! private nested headless tessel-wc started by tests/run_headless.sh (own
 //! XDG_RUNTIME_DIR, D-Bus and XDG dirs); under plain `cargo test` it skips itself.
 
 use calculator::app::create_application;

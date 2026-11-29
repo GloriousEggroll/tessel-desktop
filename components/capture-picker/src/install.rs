@@ -8,8 +8,8 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-pub const PORTAL_UNIT: &str = "xdg-desktop-portal-wlr.service";
-pub const PORTAL_BUS: &str = "org.freedesktop.impl.portal.desktop.wlr";
+pub const PORTAL_UNIT: &str = "xdg-desktop-portal-tessel.service";
+pub const PORTAL_BUS: &str = "org.freedesktop.impl.portal.desktop.tessel";
 /// Where the binary goes (beside the other Tessel programs, where the picker
 /// finds `tessel-dock-toplevel`).
 pub const BINARY: &str = ".local/lib/tessel/tessel-capture-picker";

@@ -14,7 +14,7 @@ together with the D-Bus calls they become.
 | Status streamer | `/usr/bin/python3 -u …/tessel-network/network_status.py` (no args), started by tessel-dock | network_status.py; tessel-dock/status_backend.py:29,272 |
 | GApplication id | `org.tessel.NetworkManager`, flags `HANDLES_COMMAND_LINE`; `GLib.set_prgname(id)`, so the Wayland app_id is also the id | network_manager.py:32,60-61 |
 | systemd user unit | `~/.config/systemd/user/tessel-network.service`, **static** (no `[Install]`), `Type=simple`, `Restart=on-failure`, `After=graphical-session.target`, `Description=Waybar Network Manager and authentication agent`, `ExecStart=/usr/bin/python3 %h/.config/waybar/scripts/tessel-network/network_manager.py --background` | live unit; install_waybar.py:73-91 |
-| Started by | `~/.config/labwc/autostart:46` → `systemctl --user start tessel-network.service >/dev/null 2>&1 &` | |
+| Started by | `~/.config/tessel-wc/autostart:46` → `systemctl --user start tessel-network.service >/dev/null 2>&1 &` | |
 | .desktop | `~/.local/share/applications/org.tessel.NetworkManager.desktop`: `Name=Network Settings`, `Comment=Manage network, Wi-Fi, and VPN connections`, `Exec=/usr/bin/python3 <dest>/network_manager.py --settings`, `Icon=network-workgroup`, `Terminal=false`, `Categories=Settings;Network;` | install_waybar.py:24,144-147 |
 | Keybinds | none (`tessel-action` and rc.xml have no network actions) | |
 | Install step | `install_all.py:81` key `network`, kind `waybar`, `update=False`, destination `.config/waybar/scripts/tessel-network` | |

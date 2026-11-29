@@ -1,7 +1,7 @@
 //! `argparse` twin of `keep_awake.arguments()`: same flags, prefix
 //! abbreviations, mutual exclusion, `int()` parsing and error/usage text.
 
-pub const DESCRIPTION: &str = "Manual Keep Awake controls, explicitly started for the labwc session.";
+pub const DESCRIPTION: &str = "Manual Keep Awake controls, explicitly started for the tessel-wc session.";
 pub const MODES: [&str; 6] = ["background", "popup", "status", "enable", "disable", "toggle"];
 pub const EDGES: [&str; 4] = ["top", "bottom", "left", "right"];
 

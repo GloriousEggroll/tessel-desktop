@@ -26,7 +26,7 @@ impl InputDevice {
 
     pub fn supports(&self, key: &str) -> bool {
         if !self.known() {
-            return true; // labwc safely ignores unsupported options.
+            return true; // tessel-wc safely ignores unsupported options.
         }
         let prop = match key {
             "pointerSpeed" | "accelProfile" => "Accel profiles",
@@ -49,7 +49,7 @@ impl InputDevice {
     /// The device's own on/off default for a boolean option, or None if unknown.
     pub fn default_enabled(&self, key: &str) -> Option<bool> {
         if key == "tap" {
-            return Some(true); // labwc enables tapping unless a profile turns it off.
+            return Some(true); // tessel-wc enables tapping unless a profile turns it off.
         }
         let prop = match key {
             "naturalScroll" => Some("Nat.scrolling"),

@@ -1,5 +1,5 @@
 //! Widget-level port of test_ui.py / test_popup.py / test_single_instance.py.
-//! Runs only inside the private nested headless labwc (tests/run_headless.sh);
+//! Runs only inside the private nested headless tessel-wc (tests/run_headless.sh);
 //! under a plain `cargo test` it skips itself. BlueZ is the in-memory
 //! `FakeBluez`; transfers use a fake sender; the single-instance checks run
 //! the real binary against examples/fake_bluez on the private buses.

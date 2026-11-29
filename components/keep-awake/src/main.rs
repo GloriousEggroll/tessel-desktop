@@ -21,7 +21,7 @@ fn main() -> glib::ExitCode {
         }
     };
     // Reading status or clicking a stale icon in another desktop cannot create
-    // a new inhibitor daemon. Only labwc's explicit --background starts it.
+    // a new inhibitor daemon. Only tessel-wc's explicit --background starts it.
     let app = KeepAwakeApplication::new(APPLICATION_ID, login_factory(), !parsed.background(), None);
     app.run_with_args(&argv)
 }

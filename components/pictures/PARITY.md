@@ -2,7 +2,7 @@
 
 Crate `components/pictures`, binary `tessel-pictures` (GApplication `org.tessel.Pictures`).
 Tests: `env -u TMPDIR cargo test -p tessel-pictures` (15 unit tests), `tests/run_headless.sh` (10 GTK checks: all 9 Python
-`PicturesUITests` + a second-process command-line check; private nested headless labwc, private D-Bus, private
+`PicturesUITests` + a second-process command-line check; private nested headless tessel-wc, private D-Bus, private
 XDG dirs and Pictures folder), `tests/measure_headless.sh` (Rust vs Python with the same photo open; the screenshots
 differ only in 242 thumbnail-strip pixels by one level — Lanczos rounding; the window, canvas and sidebar are identical).
 

@@ -6,7 +6,7 @@
     <item label="Fullscreen"><action name="ToggleFullscreen"/></item>
     <item label="Decorations"><action name="ToggleDecorations"/></item>
     <item label="AlwaysOnTop"><action name="ToggleAlwaysOnTop"/></item>
-    <!-- labwc hides a menu with the id "workspaces" when there is only one workspace. -->
+    <!-- tessel-wc hides a menu with the id "workspaces" when there is only one workspace. -->
     <menu id="workspaces" label="Workspace">
       <item label="Move left"><action name="SendToDesktop" to="left"/></item>
       <item label="Move right"><action name="SendToDesktop" to="right"/></item>

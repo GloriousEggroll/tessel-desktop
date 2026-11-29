@@ -1,4 +1,4 @@
-//! Owned labwc bindings, preserving unrelated keys and rejecting conflicts
+//! Owned tessel-wc bindings, preserving unrelated keys and rejecting conflicts
 //! (capture_shortcuts.py). rc.xml is edited in place: everything except our
 //! own `<keybind>` elements is byte-preserved.
 
@@ -70,7 +70,7 @@ fn is_py_space(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 
-/// Canonical labwc key: `C-A-S-W-<keysym>` (raises the Python ValueError texts).
+/// Canonical tessel-wc key: `C-A-S-W-<keysym>` (raises the Python ValueError texts).
 pub fn normalize(value: &str) -> Result<String, String> {
     let value = value.trim_matches(is_py_space);
     if value.is_empty() {
@@ -203,13 +203,13 @@ pub fn shortcut(data: &[u8], values: Option<&Values>) -> Result<Vec<u8>, String>
         let tree = roxmltree::Document::parse(text).map_err(xml_error)?;
         let root = tree.root_element();
         if root.tag_name().name() != "labwc_config" || root.tag_name().namespace().is_some() || children(root, "keyboard").len() != 1 {
-            return Err(tr!("Expected a single labwc keyboard section."));
+            return Err(tr!("Expected a single tessel-wc keyboard section."));
         }
     }
     let mut text = text.to_string();
     let masked = mask(&text);
     let Some(section) = section_pattern().captures(&masked).and_then(|c| c.get(1)) else {
-        return Err(tr!("Missing labwc keyboard section."));
+        return Err(tr!("Missing tessel-wc keyboard section."));
     };
     let mut replacements = Vec::new();
     for found in keybind_pattern().find_iter(&masked[section.start()..section.end()]) {
@@ -234,7 +234,7 @@ pub fn shortcut(data: &[u8], values: Option<&Values>) -> Result<Vec<u8>, String>
         } else {
             let Ok(key) = normalize(node.attribute("key").unwrap_or("")) else { continue };
             if used.contains(&key.as_str()) {
-                return Err(tr!("{shortcut} is already assigned in labwc. Choose another shortcut.", shortcut = display(&key)));
+                return Err(tr!("{shortcut} is already assigned in tessel-wc. Choose another shortcut.", shortcut = display(&key)));
             }
         }
     }
@@ -242,7 +242,7 @@ pub fn shortcut(data: &[u8], values: Option<&Values>) -> Result<Vec<u8>, String>
         text.replace_range(start..end, "");
     }
     let masked = mask(&text);
-    let section = section_pattern().captures(&masked).and_then(|c| c.get(1)).ok_or_else(|| tr!("Missing labwc keyboard section."))?;
+    let section = section_pattern().captures(&masked).and_then(|c| c.get(1)).ok_or_else(|| tr!("Missing tessel-wc keyboard section."))?;
     let bindings: Vec<String> = normalized.iter().filter(|(_, v)| !v.is_empty()).map(|(key, value)| {
         format!("    <keybind key=\"{}\"><action name=\"Execute\"><command>{}</command></action></keybind>",
                 escape_attribute(value), escape_text(&command(key)))
@@ -280,9 +280,9 @@ fn timestamp() -> String {
     format!("{}{:06}", now.format("%Y%m%dT%H%M%S").unwrap(), now.microsecond())
 }
 
-/// `labwc --reconfigure` (check=True, 10 s).
+/// `tessel-wc --reconfigure` (check=True, 10 s).
 pub fn reconfigure() -> Result<(), String> {
-    let args = vec!["labwc".to_string(), "--reconfigure".to_string()];
+    let args = vec!["tessel-wc".to_string(), "--reconfigure".to_string()];
     let output = crate::process::run(&args, b"", std::time::Duration::from_secs(10)).map_err(|e| e.to_string())?;
     if output.status != 0 {
         return Err(crate::process::called_process_error(&args, output.status));
@@ -290,11 +290,11 @@ pub fn reconfigure() -> Result<(), String> {
     Ok(())
 }
 
-/// Save the bindings and reload labwc; any failure restores rc.xml and shortcuts.json.
+/// Save the bindings and reload tessel-wc; any failure restores rc.xml and shortcuts.json.
 pub fn apply(values: &Values, root: Option<&Path>, reload: Option<&dyn Fn() -> Result<(), String>>) -> Result<Values, String> {
     use std::os::unix::fs::PermissionsExt;
     let root = root.map(Path::to_path_buf).unwrap_or_else(config_root);
-    let configured = root.join("labwc/rc.xml");
+    let configured = root.join("tessel-wc/rc.xml");
     let rc = std::fs::canonicalize(&configured).unwrap_or(configured);
     let before = std::fs::read(&rc).map_err(|e| tessel_core::pyerr::os_error_path(&e, &rc))?;
     let mode = std::fs::metadata(&rc).map_err(|e| tessel_core::pyerr::os_error_path(&e, &rc))?.permissions().mode() & 0o777;
@@ -395,15 +395,15 @@ mod tests {
             assert!(shortcut(CONFIG, Some(&values)).is_err(), "{values:?}");
         }
         assert_eq!(shortcut(CONFIG, Some(&with(&[("record", "Super+r")]))).unwrap_err(),
-                   "Super+r is already assigned in labwc. Choose another shortcut.");
-        assert_eq!(shortcut(b"<labwc_config/>", None).unwrap_err(), "Expected a single labwc keyboard section.");
+                   "Super+r is already assigned in tessel-wc. Choose another shortcut.");
+        assert_eq!(shortcut(b"<labwc_config/>", None).unwrap_err(), "Expected a single tessel-wc keyboard section.");
     }
 
     #[test]
     fn test_transaction_and_reload_failure_rollback() {
         let root = std::env::temp_dir().join(format!("capture-shortcuts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let rc = root.join("labwc/rc.xml");
+        let rc = root.join("tessel-wc/rc.xml");
         std::fs::create_dir_all(rc.parent().unwrap()).unwrap();
         std::fs::write(&rc, CONFIG).unwrap();
         apply(&defaults(), Some(&root), Some(&|| Ok(()))).unwrap();

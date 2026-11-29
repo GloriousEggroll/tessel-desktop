@@ -1,5 +1,5 @@
-//! XWayland / application primary output: the labwc `environment` block, the
-//! labwc `xinitrc` block, the `CALLBACK_CMD` managed block and `xrandr`
+//! XWayland / application primary output: the tessel-wc `environment` block, the
+//! tessel-wc `xinitrc` block, the `CALLBACK_CMD` managed block and `xrandr`
 //! (tessel-displays:44-182, 368-539).
 
 use crate::compat::fsx::{self, Replace};
@@ -56,10 +56,10 @@ static XRANDR_PRIMARY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\S+)\s+
 /// `(ok, error, changed)` of the Python writers.
 pub type WriteResult = (bool, Option<String>, bool);
 
-/// `$XDG_CONFIG_HOME/labwc/environment` (absolute).
+/// `$XDG_CONFIG_HOME/tessel-wc/environment` (absolute).
 pub fn labwc_environment_path() -> PathBuf {
     let config = tessel_core::paths::config_home();
-    std::path::absolute(&config).unwrap_or(config).join("labwc").join("environment")
+    std::path::absolute(&config).unwrap_or(config).join("tessel-wc").join("environment")
 }
 
 /// The primary output stored in our managed environment block.
@@ -85,7 +85,7 @@ fn clean_output(output: &str) -> String {
     output.replace(['\r', '\n'], "").trim().to_owned()
 }
 
-/// The labwc environment block for Wayland-aware applications.
+/// The tessel-wc environment block for Wayland-aware applications.
 pub fn compose_labwc_primary_environment(primary_output: Option<&str>) -> String {
     let output = clean_output(primary_output.unwrap_or(""));
     if output.is_empty() {
@@ -97,7 +97,7 @@ pub fn compose_labwc_primary_environment(primary_output: Option<&str>) -> String
     lines.join("\n")
 }
 
-/// Atomically add, update or remove our managed labwc environment block.
+/// Atomically add, update or remove our managed tessel-wc environment block.
 pub fn write_labwc_primary_environment(path: &Path, primary_output: Option<&str>) -> WriteResult {
     write_labwc_primary_environment_with(path, primary_output, &fsx::os_replace)
 }
@@ -171,7 +171,7 @@ pub fn compose_primary_callback(user_command: &str, primary_output: Option<&str>
     parts.join("\n")
 }
 
-/// Persist the selected primary whenever labwc starts/restarts XWayland.
+/// Persist the selected primary whenever tessel-wc starts/restarts XWayland.
 pub fn write_labwc_primary_xinitrc(path: &Path, primary_output: Option<&str>) -> WriteResult {
     write_labwc_primary_xinitrc_with(path, primary_output, &fsx::os_replace)
 }

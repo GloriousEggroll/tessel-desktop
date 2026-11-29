@@ -3,8 +3,8 @@
 Rust crate `components/power`: binaries `tessel-power` (= `power_manager.py`)
 and `tessel-power-status` (= `power_status.py`), example `fake_power_services` (measurement
 fakes). Tests: `cargo test -p tessel-power` (unit + private-bus end-to-end),
-`tests/run_headless.sh` (GTK checks in a private nested headless labwc),
-`tests/measure_headless.sh` (Rust vs Python timing/RSS + screenshots, private labwc).
+`tests/run_headless.sh` (GTK checks in a private nested headless tessel-wc),
+`tests/measure_headless.sh` (Rust vs Python timing/RSS + screenshots, private tessel-wc).
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap
 

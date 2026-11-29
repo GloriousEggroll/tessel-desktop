@@ -129,7 +129,7 @@ impl NightLightStore {
     }
 }
 
-/// `(global HDR, {output: enabled})` from labwc's rc.xml.
+/// `(global HDR, {output: enabled})` from tessel-wc's rc.xml.
 pub fn hdr_policy(rc_text: &str) -> (bool, HashMap<String, bool>) {
     let (global, overrides) = tessel_core::labwc_hdr::parse_labwc_hdr_xml(rc_text);
     (global, overrides.into_iter().collect())

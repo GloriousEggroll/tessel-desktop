@@ -11,8 +11,8 @@ Type=notify
 NotifyAccess=main
 TimeoutStartSec=30
 Environment=GDK_BACKEND=wayland
-EnvironmentFile=-%h/.config/labwc/environment
-EnvironmentFile=-%h/.config/labwc/environment.d/90-local.env
+EnvironmentFile=-%h/.config/tessel-wc/environment
+EnvironmentFile=-%h/.config/tessel-wc/environment.d/90-local.env
 ExecStart=%h/.local/lib/tessel/tessel-dock
 # The dock comes back after any exit that systemd or `tessel-dock --quit`
 # (exit status 75) did not ask for. A signal from elsewhere ends it with a

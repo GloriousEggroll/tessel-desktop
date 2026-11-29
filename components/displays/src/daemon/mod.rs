@@ -9,7 +9,7 @@
 //!
 //! Adaptive sync is not switched through the protocol. The daemon writes each
 //! screen's choice (VRR_OFF, VRR_ALWAYS or neither: only while fullscreen) into
-//! a block of labwc's rc.xml, and tests each screen once per mode to tell
+//! a block of tessel-wc's rc.xml, and tests each screen once per mode to tell
 //! whether the compositor accepts adaptive sync there.
 
 pub mod config;
@@ -213,8 +213,8 @@ impl Daemon {
         if self.heads.is_empty() || !std::mem::take(&mut self.vrr_sync) {
             return;
         }
-        if std::env::var_os("LABWC_PID").is_none_or(|pid| pid.is_empty()) {
-            return self.note(Level::Debug, "Not running under labwc: adaptive sync is left to the compositor.");
+        if std::env::var_os("TESSEL_WC_PID").is_none_or(|pid| pid.is_empty()) {
+            return self.note(Level::Debug, "Not running under tessel-wc: adaptive sync is left to the compositor.");
         }
         let modes = layout::vrr_modes(&self.cfg, &self.heads);
         let path = crate::labwc::labwc_config_path();
@@ -570,10 +570,10 @@ fn transform(value: i32) -> wl_output::Transform {
     }
 }
 
-/// `labwc --reconfigure`, not waited for: children of the daemon are reaped
+/// `tessel-wc --reconfigure`, not waited for: children of the daemon are reaped
 /// by the kernel (SIGCHLD is ignored), so there is no exit status to read.
 fn reconfigure_labwc() -> (bool, Option<String>) {
-    let mut command = std::process::Command::new("labwc");
+    let mut command = std::process::Command::new("tessel-wc");
     command.arg("--reconfigure").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
@@ -584,7 +584,7 @@ fn reconfigure_labwc() -> (bool, Option<String>) {
     }
     match command.spawn() {
         Ok(_) => (true, None),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (false, Some("labwc is not installed".into())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (false, Some("tessel-wc is not installed".into())),
         Err(error) => (false, Some(error.to_string())),
     }
 }

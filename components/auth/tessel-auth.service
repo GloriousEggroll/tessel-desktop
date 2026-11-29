@@ -10,4 +10,4 @@ Restart=on-failure
 RestartSec=2
 TimeoutStartSec=15
 
-# Started explicitly by labwc's autostart; not enabled for other sessions.
+# Started explicitly by tessel-wc's autostart; not enabled for other sessions.

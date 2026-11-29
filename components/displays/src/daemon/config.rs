@@ -72,7 +72,7 @@ impl VrrMode {
         }
     }
 
-    /// The `mode` of labwc's `<adaptiveSyncOutputs><output>`.
+    /// The `mode` of tessel-wc's `<adaptiveSyncOutputs><output>`.
     pub fn labwc(self) -> &'static str {
         match self {
             Self::Auto => "fullscreen",

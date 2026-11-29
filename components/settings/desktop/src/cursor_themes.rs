@@ -2,7 +2,7 @@
 //! the installed themes ([`tessel_core::cursor_theme::discover`]) and its
 //! size. A theme is written to gsettings `org.gnome.desktop.interface
 //! cursor-theme`, `gtk-cursor-theme-name` in both GTK settings.ini files,
-//! `XCURSOR_THEME` in labwc's environment (then `labwc --reconfigure`),
+//! `XCURSOR_THEME` in tessel-wc's environment (then `tessel-wc --reconfigure`),
 //! `icons/default/index.theme` and `~/.config/tessel/cursor-theme`. The size
 //! uses the Accessibility page's backend.
 //! Adwaita is selected when nothing installed is configured.
@@ -52,7 +52,7 @@ pub struct CursorPaths {
     pub config_home: PathBuf,
     pub data_home: PathBuf,
     pub home: PathBuf,
-    /// labwc's environment file (`None`: the running session's).
+    /// tessel-wc's environment file (`None`: the running session's).
     pub environment: Option<PathBuf>,
 }
 
@@ -64,7 +64,7 @@ impl CursorPaths {
 }
 
 /// gsettings (when the schema is installed), both GTK settings.ini files,
-/// labwc's environment, the `default` theme and the recorded choice.
+/// tessel-wc's environment, the `default` theme and the recorded choice.
 pub struct SystemCursorThemeSettings {
     gsettings: Option<Rc<dyn ColorSettings>>,
     /// The same settings for `cursor-size` (an integer key).
@@ -87,7 +87,7 @@ impl SystemCursorThemeSettings {
         Self::new(gsettings, interface, CursorPaths::from_session(), labwc_settings::default_reconfigure())
     }
 
-    /// Reload labwc when its environment changed, then report.
+    /// Reload tessel-wc when its environment changed, then report.
     fn finish(&self, mut applied: Applied, reload: bool, done: AppliedDone) {
         if !reload {
             done(applied);
@@ -121,7 +121,7 @@ impl CursorThemeSettings for SystemCursorThemeSettings {
         if let Err(error) = cursors::write_gtk_inis(&self.paths.config_home, theme) {
             applied.errors.push(error);
         }
-        // labwc reads XCURSOR_THEME from its environment on --reconfigure.
+        // tessel-wc reads XCURSOR_THEME from its environment on --reconfigure.
         let values = labwc_settings::env_values(&[(cursors::ENV_KEY, Some(theme))]);
         let reload = match labwc_settings::update_environment(&values, self.paths.environment.as_deref()) {
             Ok(changed) => changed,
@@ -475,7 +475,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gs-cursor-themes-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("config/gtk-3.0")).unwrap();
-        std::fs::create_dir_all(dir.join("config/labwc")).unwrap();
+        std::fs::create_dir_all(dir.join("config/tessel-wc")).unwrap();
         let gsettings = Rc::new(FakeGsettings(RefCell::new("Adwaita".into()), Cell::new(true), RefCell::default()));
         let reloads = Rc::new(RefCell::new(Vec::new()));
         let reload_ok = Rc::new(Cell::new(true));
@@ -487,7 +487,7 @@ mod tests {
             }
         });
         let paths = CursorPaths { config_home: dir.join("config"), data_home: dir.join("home/.local/share"), home: dir.join("home"),
-                                  environment: Some(dir.join("config/labwc/environment")) };
+                                  environment: Some(dir.join("config/tessel-wc/environment")) };
         let backend = SystemCursorThemeSettings::new(Some(gsettings.clone()), None, paths, reconfigure);
         Fixture { dir, gsettings, reloads, reload_ok, backend }
     }
@@ -527,19 +527,19 @@ mod tests {
         let config = fx.dir.join("config");
         let gtk3 = "# mine\n[Settings]\ngtk-icon-theme-name=Papirus-Dark\ngtk-cursor-theme-name=breeze_cursors\n; x\ngtk-font-name=Sans 10\n";
         std::fs::write(config.join("gtk-3.0/settings.ini"), gtk3).unwrap();
-        let environment = "# labwc\nXKB_DEFAULT_LAYOUT=us\nXCURSOR_SIZE=32\nXCURSOR_THEME=breeze_cursors\n\nexport MOZ_ENABLE_WAYLAND=1\n";
-        std::fs::write(config.join("labwc/environment"), environment).unwrap();
+        let environment = "# tessel-wc\nXKB_DEFAULT_LAYOUT=us\nXCURSOR_SIZE=32\nXCURSOR_THEME=breeze_cursors\n\nexport MOZ_ENABLE_WAYLAND=1\n";
+        std::fs::write(config.join("tessel-wc/environment"), environment).unwrap();
         assert_eq!(fx.backend.current().as_deref(), Some("Adwaita"));
         assert_eq!(apply(&fx.backend, "Bibata-Modern-Ice"), Applied::default());
         assert_eq!(*fx.gsettings.2.borrow(), ["Bibata-Modern-Ice"]);
         assert_eq!(fx.backend.current().as_deref(), Some("Bibata-Modern-Ice"));
         assert_eq!(read(&config.join("gtk-3.0/settings.ini")), gtk3.replace("=breeze_cursors", "=Bibata-Modern-Ice"));
         assert_eq!(read(&config.join("gtk-4.0/settings.ini")), "[Settings]\ngtk-cursor-theme-name=Bibata-Modern-Ice\n");
-        assert_eq!(read(&config.join("labwc/environment")), environment.replace("=breeze_cursors", "=Bibata-Modern-Ice"));
+        assert_eq!(read(&config.join("tessel-wc/environment")), environment.replace("=breeze_cursors", "=Bibata-Modern-Ice"));
         assert_eq!(read(&fx.dir.join("home/.local/share/icons/default/index.theme")), "[Icon Theme]\nInherits=Bibata-Modern-Ice\n");
         assert!(!fx.dir.join("home/.icons").exists());
         assert_eq!(read(&config.join("tessel/cursor-theme")), "Bibata-Modern-Ice\n");
-        assert_eq!(*fx.reloads.borrow(), [true], "labwc reloads once");
+        assert_eq!(*fx.reloads.borrow(), [true], "tessel-wc reloads once");
         // The same theme again writes nothing and does not reload.
         let before = snapshot(&fx.dir);
         assert_eq!(apply(&fx.backend, "Bibata-Modern-Ice"), Applied::default());
@@ -547,9 +547,9 @@ mod tests {
         assert_eq!(fx.gsettings.2.borrow().len(), 1);
         assert_eq!(fx.reloads.borrow().len(), 1);
         // An environment without the variable gets it appended.
-        std::fs::write(config.join("labwc/environment"), "A=1").unwrap();
+        std::fs::write(config.join("tessel-wc/environment"), "A=1").unwrap();
         apply(&fx.backend, "Adwaita");
-        assert_eq!(read(&config.join("labwc/environment")), "A=1\nXCURSOR_THEME=Adwaita\n");
+        assert_eq!(read(&config.join("tessel-wc/environment")), "A=1\nXCURSOR_THEME=Adwaita\n");
         // Without gsettings the GTK 4 file is the configured value.
         let other = SystemCursorThemeSettings::new(None, None, fx.backend.paths.clone(), labwc_settings::default_reconfigure());
         assert_eq!(other.current().as_deref(), Some("Adwaita"));
@@ -564,7 +564,7 @@ mod tests {
         // gsettings refuses, gtk-4.0/settings.ini is a directory, the environment is not UTF-8.
         fx.gsettings.1.set(false);
         std::fs::create_dir_all(config.join("gtk-4.0/settings.ini")).unwrap();
-        std::fs::write(config.join("labwc/environment"), b"A=\xff\n").unwrap();
+        std::fs::write(config.join("tessel-wc/environment"), b"A=\xff\n").unwrap();
         let applied = apply(&fx.backend, "Bibata");
         assert_eq!(applied.errors.len(), 3, "{applied:?}");
         assert_eq!(applied.errors[0], "The shared pointer theme setting could not be changed.");
@@ -576,7 +576,7 @@ mod tests {
         assert_eq!(read(&config.join("tessel/cursor-theme")), "Bibata\n");
         assert!(fx.reloads.borrow().is_empty(), "nothing to reload");
         // The default theme and the record failing do not stop the environment and the reload.
-        std::fs::write(config.join("labwc/environment"), "").unwrap();
+        std::fs::write(config.join("tessel-wc/environment"), "").unwrap();
         std::fs::remove_dir_all(fx.dir.join("home/.local/share/icons/default")).unwrap();
         std::fs::write(fx.dir.join("home/.local/share/icons/default"), "not a directory").unwrap();
         std::fs::remove_file(config.join("tessel/cursor-theme")).unwrap();
@@ -586,7 +586,7 @@ mod tests {
         // gsettings already names Adwaita: not written, no error.
         assert_eq!(applied.errors.len(), 3, "{applied:?}");
         assert!(applied.reload_failed);
-        assert_eq!(read(&config.join("labwc/environment")), "XCURSOR_THEME=Adwaita\n");
+        assert_eq!(read(&config.join("tessel-wc/environment")), "XCURSOR_THEME=Adwaita\n");
         assert_eq!(*fx.reloads.borrow(), [false]);
         // An id that cannot be written anywhere is refused before any write.
         let before = snapshot(&fx.dir);
@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn size_uses_the_accessibility_backend_and_reloads() {
         let fx = fixture("size");
-        let environment = fx.dir.join("config/labwc/environment");
+        let environment = fx.dir.join("config/tessel-wc/environment");
         std::fs::write(&environment, "# keep\nXCURSOR_THEME=Adwaita\n").unwrap();
         let result = Rc::new(RefCell::new(None));
         let slot = result.clone();

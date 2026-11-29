@@ -1,6 +1,6 @@
 #!/bin/sh
 # tessel-network-discovery: release size, `--status` time, popup
-# time-to-registered and RSS, in a private nested headless labwc whose private
+# time-to-registered and RSS, in a private nested headless tessel-wc whose private
 # D-Bus also serves as the "system" bus with examples/fake_systemd. Avahi is
 # never queried or changed (avahi-browse cannot reach a daemon on that bus).
 set -eu
@@ -14,7 +14,7 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 REL="$ROOT/target/release"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GDK_BACKEND=wayland
 "$REL/examples/fake_systemd" "$R/fake.ready" & FAKE=\$!
 while [ ! -e "$R/fake.ready" ]; do sleep 0.01; done
@@ -29,13 +29,13 @@ popup() { name=\$1; shift; t0=\$(ms); "\$@" --popup >/dev/null 2>&1 & pid=\$!
 status rust "$REL/tessel-network-discovery"
 popup rust "$REL/tessel-network-discovery"
 kill -TERM \$FAKE; wait \$FAKE 2>/dev/null || true
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 \
-  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" \
-  > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
+  > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 ls -l "$REL/tessel-network-discovery" | awk '{print $9, $5}'
-grep -E "_ms=|rss_kb" "$R/labwc.log" || { tail -30 "$R/labwc.log"; exit 1; }
+grep -E "_ms=|rss_kb" "$R/tessel-wc.log" || { tail -30 "$R/tessel-wc.log"; exit 1; }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run tests/ui_headless.rs inside a private nested headless labwc (tools/headless.md).
+# Run tests/ui_headless.rs inside a private nested headless tessel-wc (tools/headless.md).
 # Never touches the live session or CUPS: own XDG_RUNTIME_DIR, own D-Bus session
 # bus (no service directories, so nothing can be bus-activated), private HOME and
 # XDG dirs, no input devices; CUPS_SERVER points at a socket that does not exist
@@ -36,22 +36,22 @@ run() {
   rm -f "$R/result"
   cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export PRINTERS_UI_ISOLATED_TEST=1 TESSEL_PRINTERS_UI_ISOLATED_TEST=1 PRINTERS_TEST_ROOT="$R/tmp" HOME="$R/home"
 export GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GTK_USE_PORTAL=0
 export GDK_DEBUG=no-portals GIO_USE_VFS=local CUPS_SERVER="$R/no-cups.sock" TMPDIR="$R/tmp"
 export XDG_CONFIG_HOME="$R/xdg/config" XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data" XDG_STATE_HOME="$R/xdg/state"
 export XDG_CONFIG_DIRS="$R/none" ${EXTRA_ENV:-}
 timeout 600 "$BIN" $* > "$R/log" 2>&1; echo \$? > "$R/result"
-labwc --exit
+tessel-wc --exit
 RUN
   chmod +x "$R/run.sh"
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
     HOME="$R/home" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 \
     WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 RUST_BACKTRACE=1 \
-    dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" > "$R/labwc.log" 2>&1 || true
+    dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
   cat "$R/log"
-  if grep "Activating service" "$R/labwc.log"; then echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; fi
+  if grep "Activating service" "$R/tessel-wc.log"; then echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; fi
   return "$(cat "$R/result" 2>/dev/null || echo 1)"
 }
 theme light

@@ -40,7 +40,7 @@ pub fn chmod(path: &Path, mode: u32) {
 /// The live files of the suite's development machine with the home replaced
 /// (test_configure_session.LiveMigrationTests.setUp).
 pub fn live_home(home: &Path) {
-    let labwc = home.join(".config/labwc");
+    let labwc = home.join(".config/tessel-wc");
     let units = home.join(".config/systemd/user");
     fs::create_dir_all(&labwc).unwrap();
     fs::create_dir_all(&units).unwrap();
@@ -55,12 +55,12 @@ pub fn live_home(home: &Path) {
     );
     write(
         &units.join("tessel-power.service"),
-        &format!("[Service]\nType=simple\nEnvironmentFile=-%h/.config/labwc/environment\nExecStart=/usr/bin/python3 {home_text}/.config/waybar/scripts/tessel-power/power_manager.py --background\nRestart=on-failure\nRestartSec=2\n"),
+        &format!("[Service]\nType=simple\nEnvironmentFile=-%h/.config/tessel-wc/environment\nExecStart=/usr/bin/python3 {home_text}/.config/waybar/scripts/tessel-power/power_manager.py --background\nRestart=on-failure\nRestartSec=2\n"),
     );
     write(&units.join("tessel-lock.service"), "[Service]\nExecStart=/bin/true\n");
     write(
         &units.join("tessel-notifications.service.d/tessel.conf"),
-        "[Service]\nEnvironmentFile=-%h/.config/labwc/environment\nExecStart=\nExecStart=/usr/bin/true\n",
+        "[Service]\nEnvironmentFile=-%h/.config/tessel-wc/environment\nExecStart=\nExecStart=/usr/bin/true\n",
     );
 }
 

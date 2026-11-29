@@ -1,7 +1,7 @@
 # PARITY-F2 — W-f part 1: panel widgets (indicators, tray, expander, media, capture controls)
 
 Owner: sub-agent F2. Files: `src/ui/{host,indicators,tray,media,capture_controls}.rs`,
-`tests/f2_ui_headless.rs` (harness=false), `tests/run_f2_headless.sh` (private headless labwc,
+`tests/f2_ui_headless.rs` (harness=false), `tests/run_f2_headless.sh` (private headless tessel-wc,
 2 outputs, private D-Bus with service activation disabled, wlrctl virtual pointer on the private
 compositor only).
 

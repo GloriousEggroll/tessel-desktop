@@ -1,8 +1,8 @@
 #!/bin/sh
 # tessel-hdr-calibration: time until the window is mapped (wlrctl sees
 # app_id org.desktop.HDRCalibration) and idle RSS/PSS after 3 s, 2 runs each, in a
-# private nested headless labwc with a private D-Bus and private XDG dirs.
-# It reads only the private compositor's own status file ($R/rt/labwc-color-*.ini,
+# private nested headless tessel-wc with a private D-Bus and private XDG dirs.
+# It reads only the private compositor's own status file ($R/rt/tessel-wc-color-*.ini,
 # which lists no HDR output) and is never clicked, so it writes no rc.xml,
 # profiles or reports and signals nothing. Display/colour tools on PATH are
 # logging fakes; hdr-pattern is a fake too.
@@ -21,7 +21,7 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 REL="$ROOT/target/release"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" PATH="$R/bin:\$PATH" TMPDIR="$R/tmp" XDG_CONFIG_HOME="$R/xdg/config"
 export XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data" XDG_STATE_HOME="$R/xdg/state" GSETTINGS_BACKEND=memory
 export NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GDK_BACKEND=wayland GTK_USE_PORTAL=0
@@ -41,16 +41,16 @@ measure() {
 for i in 1 2; do
   measure rust "$REL/tessel-hdr-calibration"
 done
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -u WAYLAND_DISPLAY -u DISPLAY -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless \
   WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 ls -l "$REL/tessel-hdr-calibration" | awk '{print $9, $5}'
-grep -E "window_ms|rss" "$R/labwc.log" || { tail -30 "$R/labwc.log"; exit 1; }
+grep -E "window_ms|rss" "$R/tessel-wc.log" || { tail -30 "$R/tessel-wc.log"; exit 1; }
 echo "private XDG files written:"; find "$R/xdg" -type f | sed "s|$R/||"
 echo "rc.xml unchanged: $(cat "$R/cfg/rc.xml")"
 echo "fake tool calls:"; cat "$R/calls.log" 2>/dev/null || echo "(none)"

@@ -10,7 +10,7 @@ use std::time::Duration;
 use tessel_core::tr;
 
 /// Shown before and after changes that the running compositor cannot load.
-pub const SIGN_OUT_REQUIRED: &str = "Sign out and back in to load the labwc tiling update.";
+pub const SIGN_OUT_REQUIRED: &str = "Sign out and back in to load the tessel-wc tiling update.";
 
 /// `Unavailable` (a RuntimeError subclass), a compositor `RuntimeError`
 /// reply, or an `OSError` from the socket calls.
@@ -44,17 +44,17 @@ fn runtime_dir() -> PathBuf {
     }
 }
 
-/// The control socket's file name prefix. labwc's tiling patch creates it
-/// (rpm-sources labwc 0007): both sides must change together.
+/// The control socket's file name prefix. tessel-wc's tiling patch creates it
+/// (rpm-sources tessel-wc 0007): both sides must change together.
 pub const SOCKET_PREFIX: &str = "tessel-tiling-";
-/// The prefix before labwc 0.20.2-21, used only when the new socket is absent.
+/// The prefix before tessel-wc 0.20.2-1, used only when the new socket is absent.
 pub const LEGACY_SOCKET_PREFIX: &str = "waytile-";
 
 /// `$XDG_RUNTIME_DIR/tessel-tiling-$WAYLAND_DISPLAY.sock` for a valid display name.
 pub fn socket_path(command: &str) -> Result<PathBuf, ClientError> {
     let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_default();
     if display.is_empty() || display.contains('/') || command.len() > 255 {
-        return Err(ClientError::Unavailable(tr!("Tiling requires a labwc Wayland session.")));
+        return Err(ClientError::Unavailable(tr!("Tiling requires a tessel-wc Wayland session.")));
     }
     let runtime = runtime_dir();
     let current = runtime.join(format!("{SOCKET_PREFIX}{display}.sock"));
@@ -166,8 +166,8 @@ pub fn compositor_pid(state: &Reply) -> Option<i64> { as_int(state.get("composit
 
 #[cfg(test)]
 mod tests {
-    /// labwc's tiling patch binds these names. Changing only this side once made
-    /// every toggle report "sign out", so an older labwc's name still works.
+    /// tessel-wc's tiling patch binds these names. Changing only this side once made
+    /// every toggle report "sign out", so an older tessel-wc's name still works.
     #[test]
     fn the_socket_names_are_the_ones_labwc_creates() {
         assert_eq!(super::SOCKET_PREFIX, "tessel-tiling-");

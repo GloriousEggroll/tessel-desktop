@@ -1,5 +1,5 @@
 //! Port of test_tessel_shell_theme.py `ThemeUITests`. Runs only inside the private
-//! nested headless labwc (tests/run_headless.sh, two outputs); under a plain
+//! nested headless tessel-wc (tests/run_headless.sh, two outputs); under a plain
 //! `cargo test` it skips itself.
 #![allow(deprecated)]
 

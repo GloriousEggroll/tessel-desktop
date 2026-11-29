@@ -192,7 +192,7 @@ impl MonitorWidget {
         vrr_hint.add_css_class("dim-label");
         let hdr_switch = gtk::Switch::new();
         hdr_switch.set_active(hdr);
-        // Without the Vulkan renderer labwc refuses HDR: the switch can only
+        // Without the Vulkan renderer tessel-wc refuses HDR: the switch can only
         // turn a saved HDR setting off, and says why.
         let hdr_renderer = crate::color_config::renderer_supports_color(&crate::color_config::read_status());
         hdr_switch.set_sensitive(enabled && hdr_available && (hdr_renderer || hdr));

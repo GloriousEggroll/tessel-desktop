@@ -79,7 +79,7 @@ fn launches_leave_the_cgroup_through_systemd_run() {
         fake(&dir, "foot", "exit 0");
         with_terminal.insert("TERMINAL".into(), "foot".into());
         assert_eq!(launch::resolve_terminal(&with_terminal, "/h").unwrap().0, ["foot"]);
-        // $TERMINAL with arguments (a Flatpak, or flags) as lab-sensible-terminal runs it.
+        // $TERMINAL with arguments (a Flatpak, or flags) as tessel-wc-terminal runs it.
         fake(&dir, "kitty", "exit 0");
         fake(&dir, "flatpak", "exit 0");
         with_terminal.insert("TERMINAL".into(), "kitty --class Chosen".into());
@@ -148,7 +148,7 @@ fn mpvpaper_is_supervised_with_the_labwc_environment() {
     fake(&dir, "mpvpaper", &format!("for a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{0}'\nprintf 'ENV_MARK=%s\\n' \"$ENV_MARK\" >> '{0}'\nexec sleep 30", log.display()));
     let mut environment: BTreeMap<String, String> = BTreeMap::new();
     environment.insert("PATH".into(), format!("{}:/usr/bin:/bin", dir.join("bin").display()));
-    environment.insert("ENV_MARK".into(), "labwc".into());
+    environment.insert("ENV_MARK".into(), "tessel-wc".into());
     let mut supervisor = MpvSupervisor::default();
     supervisor.start("HEADLESS-1", "HEADLESS-1", "/videos/loop.mp4", "Fill", &environment).unwrap();
     let pid = supervisor.running("HEADLESS-1").unwrap();
@@ -156,7 +156,7 @@ fn mpvpaper_is_supervised_with_the_labwc_environment() {
     while !std::fs::read_to_string(&log).unwrap_or_default().contains("ENV_MARK") && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "-l\nbackground\n-o\nno-audio osc=no cursor-autohide=no keep-open=yes loop-file=inf loop-playlist=inf keepaspect=yes\nHEADLESS-1\n/videos/loop.mp4\nENV_MARK=labwc\n");
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "-l\nbackground\n-o\nno-audio osc=no cursor-autohide=no keep-open=yes loop-file=inf loop-playlist=inf keepaspect=yes\nHEADLESS-1\n/videos/loop.mp4\nENV_MARK=tessel-wc\n");
     // Restarting the same monitor stops the previous player first.
     supervisor.start("HEADLESS-1", "HEADLESS-1", "/videos/b.webm", "Center", &environment).unwrap();
     assert_ne!(supervisor.running("HEADLESS-1"), Some(pid));

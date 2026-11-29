@@ -9,7 +9,7 @@ port; the Rust binary runs `<exe dir>/hdr-pattern`, else `<exe dir>/build/hdr-pa
 with a Rust-only `HDR_CALIBRATION_PATTERN` override for development runs.
 
 Tests: `env -u TMPDIR cargo test -p tessel-hdr-calibration` (19 unit tests incl. compat::etree), `tests/run_headless.sh`
-(6 GTK checks in a private nested headless labwc, fake backend, logging fakes on PATH),
+(6 GTK checks in a private nested headless tessel-wc, fake backend, logging fakes on PATH),
 `tests/measure_headless.sh` (Rust vs Python startup/RSS/PSS in the same private compositor; both only read the
 private compositor's own status file, never write or signal; verified rc.xml unchanged, no XDG files, no tool calls).
 
@@ -26,7 +26,7 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 ## §2–§4 Storage, rc.xml and apply transaction
 | Item | | Test |
 |---|---|---|
-| `config_path` from labwc argv (`-c`, `--config=`, `-cFILE`, `-C`, `--config-dir=`, `-CDIR`, cwd for relative, refuses `-m`/non-labwc) | ✅ | `active_config_file_takes_precedence` |
+| `config_path` from tessel-wc argv (`-c`, `--config=`, `-cFILE`, `-C`, `--config-dir=`, `-CDIR`, cwd for relative, refuses `-m`/non-tessel-wc) | ✅ | `active_config_file_takes_precedence` |
 | `validate` (version, identity, connector, mode, method/instrument, ranges, presets, correction ref, single line; floats, key order, preset appended) | ✅ | `limits_and_provenance`, `separate_presets_same_picture_mode` |
 | `check_monitor` | ✅ | `monitor_identity_sdr_and_8bit_rejected` |
 | `write_config`: merge per connector, keep other XML/comments/colour block/trailing comments, reset `enabled="false"`, self-closing root, lock, backup, mode | ✅ | `independent_monitors_preserve_sdr_vrr_and_comments`, `managed_block_bytes_match_python` (bytes equal to CPython ElementTree output, incl. escaping and `.9g`), `malformed_config_does_not_write` |

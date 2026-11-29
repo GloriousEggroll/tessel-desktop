@@ -2,8 +2,8 @@
 //! (gsettings `org.gnome.desktop.interface` `font-name`,
 //! `document-font-name`, `monospace-font-name`; `gtk-font-name` in
 //! `~/.config/gtk-{3,4}.0/settings.ini`) and the window title font in
-//! labwc's rc.xml (`<theme><font place="ActiveWindow">` and
-//! `place="InactiveWindow"`). Every path, the settings object and the labwc
+//! tessel-wc's rc.xml (`<theme><font place="ActiveWindow">` and
+//! `place="InactiveWindow"`). Every path, the settings object and the tessel-wc
 //! reload are injected so tests never touch the real session.
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -19,12 +19,12 @@ use crate::util::{accessible_label, label};
 
 /// GTK `settings.ini` key of the interface font.
 pub const INI_KEY: &str = "gtk-font-name";
-/// What labwc uses when rc.xml names no font (rcxml.c `init_font_defaults`).
+/// What tessel-wc uses when rc.xml names no font (rcxml.c `init_font_defaults`).
 pub const LABWC_DEFAULT_NAME: &str = "sans";
 pub const LABWC_DEFAULT_SIZE: i32 = 10;
 /// The places this page sets: both window title bars.
 pub const TITLE_PLACES: [&str; 2] = ["ActiveWindow", "InactiveWindow"];
-/// labwc's weight keywords and the Pango weights they stand for.
+/// tessel-wc's weight keywords and the Pango weights they stand for.
 const WEIGHTS: [(&str, i32); 12] = [("thin", 100), ("ultralight", 200), ("light", 300), ("semilight", 350), ("book", 380),
     ("normal", 400), ("medium", 500), ("semibold", 600), ("bold", 700), ("ultrabold", 800), ("heavy", 900), ("ultraheavy", 1000)];
 /// The monospace sample: characters that look alike in other fonts.
@@ -71,7 +71,7 @@ impl FontRole {
     }
 }
 
-// ------------------------------------------------------------ labwc fonts
+// ------------------------------------------------------------ tessel-wc fonts
 
 /// The window title font `tessel-configure-session` writes into rc.xml
 /// (session.rs `TITLE_FONT`, like GTK header bar titles).
@@ -79,13 +79,13 @@ pub fn tessel_title_font() -> LabwcFont {
     LabwcFont { name: "Sans".into(), size: 10, slant: "normal".into(), weight: "semibold".into() }
 }
 
-/// Whether labwc draws both fonts alike (it ignores case in these values).
+/// Whether tessel-wc draws both fonts alike (it ignores case in these values).
 pub fn same_font(a: &LabwcFont, b: &LabwcFont) -> bool {
     a.name.eq_ignore_ascii_case(&b.name) && a.size == b.size && a.slant.eq_ignore_ascii_case(&b.slant)
         && a.weight.eq_ignore_ascii_case(&b.weight)
 }
 
-/// One labwc `<font>`: `<name>`, `<size>` (whole points), `<slant>`, `<weight>`.
+/// One tessel-wc `<font>`: `<name>`, `<size>` (whole points), `<slant>`, `<weight>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LabwcFont {
     pub name: String,
@@ -100,8 +100,8 @@ impl Default for LabwcFont {
     }
 }
 
-/// The labwc font for a Pango description such as "Fira Code Bold 11".
-/// labwc reads whole sizes only (`atoi`); a missing size is labwc's 10.
+/// The tessel-wc font for a Pango description such as "Fira Code Bold 11".
+/// tessel-wc reads whole sizes only (`atoi`); a missing size is tessel-wc's 10.
 pub fn labwc_font(description: &str) -> LabwcFont {
     let desc = pango::FontDescription::from_string(description);
     let name = desc.family().map(|f| f.to_string()).filter(|f| !f.is_empty()).unwrap_or_else(|| LABWC_DEFAULT_NAME.into());
@@ -139,8 +139,8 @@ fn weight_value(weight: pango::Weight) -> i32 {
     }
 }
 
-/// The Pango description of a labwc font (unknown slants and weights are
-/// normal, as labwc reads them).
+/// The Pango description of a tessel-wc font (unknown slants and weights are
+/// normal, as tessel-wc reads them).
 pub fn pango_description(font: &LabwcFont) -> String {
     let mut desc = pango::FontDescription::new();
     desc.set_family(&font.name);
@@ -359,7 +359,7 @@ fn place_is(place: &Option<String>, wanted: &str) -> bool {
     place.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(wanted))
 }
 
-/// The window title font labwc uses (the active window's), and whether rc.xml
+/// The window title font tessel-wc uses (the active window's), and whether rc.xml
 /// sets a title bar font of its own (`place="ActiveWindow"`/`"InactiveWindow"`).
 pub fn titlebar_font(text: &str) -> Result<(LabwcFont, bool), String> {
     let elements = scan(text)?;
@@ -648,10 +648,10 @@ pub trait FontSettings {
     fn disconnect(&self, id: u64);
 }
 
-/// `labwc --reconfigure` result: `(ok, error)`.
+/// `tessel-wc --reconfigure` result: `(ok, error)`.
 pub type Reconfigure = Rc<dyn Fn() -> (bool, Option<String>)>;
 
-/// gsettings, both GTK settings.ini files and labwc's rc.xml.
+/// gsettings, both GTK settings.ini files and tessel-wc's rc.xml.
 pub struct SystemFontSettings {
     keys: Option<Rc<dyn InterfaceKeys>>,
     config_home: PathBuf,
@@ -668,9 +668,9 @@ impl SystemFontSettings {
 
     pub fn from_session() -> Self {
         let keys = GioInterfaceKeys::from_session().map(|k| Rc::new(k) as Rc<dyn InterfaceKeys>);
-        // Only a running labwc can be asked to reload.
+        // Only a running tessel-wc can be asked to reload.
         let reconfigure: Reconfigure = Rc::new(|| {
-            if std::env::var_os("LABWC_PID").is_some_and(|v| !v.is_empty()) {
+            if std::env::var_os("TESSEL_WC_PID").is_some_and(|v| !v.is_empty()) {
                 tessel_displays::labwc::reconfigure_labwc()
             } else {
                 (true, None)
@@ -687,7 +687,7 @@ impl SystemFontSettings {
         read_optional(&self.rc).map_err(|e| tessel_core::pyerr::os_error_path(&e, &self.rc))
     }
 
-    /// Edit rc.xml under the shared rc.xml lock; reload labwc when it changed.
+    /// Edit rc.xml under the shared rc.xml lock; reload tessel-wc when it changed.
     fn edit_rc(&self, font: Option<&LabwcFont>) -> Result<(), String> {
         let path = std::fs::canonicalize(&self.rc).unwrap_or_else(|_| self.rc.clone());
         if font.is_none() && !path.exists() {
@@ -1267,9 +1267,9 @@ mod tests {
         let dir = scratch(name);
         let config = dir.join("config");
         std::fs::create_dir_all(config.join("gtk-3.0")).unwrap();
-        std::fs::create_dir_all(config.join("labwc")).unwrap();
+        std::fs::create_dir_all(config.join("tessel-wc")).unwrap();
         std::fs::write(config.join("gtk-3.0/settings.ini"), "[Settings]\n# keep\ngtk-icon-theme-name=Papirus-Dark\n").unwrap();
-        std::fs::write(config.join("labwc/rc.xml"), "<?xml version=\"1.0\"?>\n<labwc_config>\n  <core><gap>10</gap></core>\n</labwc_config>\n").unwrap();
+        std::fs::write(config.join("tessel-wc/rc.xml"), "<?xml version=\"1.0\"?>\n<labwc_config>\n  <core><gap>10</gap></core>\n</labwc_config>\n").unwrap();
         let keys = FakeKeys::new();
         let reloads = Rc::new(Cell::new(0));
         let counter = reloads.clone();
@@ -1277,7 +1277,7 @@ mod tests {
             counter.set(counter.get() + 1);
             if reload_ok { (true, None) } else { (false, Some("no compositor".into())) }
         });
-        let backend = SystemFontSettings::new(Some(keys.clone()), config.clone(), config.join("labwc/rc.xml"), reconfigure);
+        let backend = SystemFontSettings::new(Some(keys.clone()), config.clone(), config.join("tessel-wc/rc.xml"), reconfigure);
         Fixture { dir, keys, reloads, backend }
     }
 
@@ -1302,16 +1302,16 @@ mod tests {
         assert_eq!(f.reloads.get(), 0);
         f.backend.set(FontRole::Titlebar, "Fira Code Bold 11").unwrap();
         assert_eq!(f.reloads.get(), 1);
-        assert!(f.read("labwc/rc.xml").contains("<theme>\n    <font place=\"ActiveWindow\">\n      <name>Fira Code</name>\n      <size>11</size>"));
+        assert!(f.read("tessel-wc/rc.xml").contains("<theme>\n    <font place=\"ActiveWindow\">\n      <name>Fira Code</name>\n      <size>11</size>"));
         assert_eq!(f.backend.current(FontRole::Titlebar).as_deref(), Some("Fira Code Bold 11"));
         // No temporary files left; no lock file inside the gtk folders.
         assert_eq!(std::fs::read_dir(f.dir.join("config/gtk-4.0")).unwrap().count(), 1);
 
-        // Unchanged: nothing is written, labwc is not reloaded.
-        let before = (f.read("gtk-3.0/settings.ini"), f.read("labwc/rc.xml"), f.keys.writes.borrow().len());
+        // Unchanged: nothing is written, tessel-wc is not reloaded.
+        let before = (f.read("gtk-3.0/settings.ini"), f.read("tessel-wc/rc.xml"), f.keys.writes.borrow().len());
         f.backend.set(FontRole::Interface, "Noto Sans 10.5").unwrap();
         f.backend.set(FontRole::Titlebar, "Fira Code Bold 11").unwrap();
-        assert_eq!((f.read("gtk-3.0/settings.ini"), f.read("labwc/rc.xml"), f.keys.writes.borrow().len()), before);
+        assert_eq!((f.read("gtk-3.0/settings.ini"), f.read("tessel-wc/rc.xml"), f.keys.writes.borrow().len()), before);
         assert_eq!(f.reloads.get(), 1);
 
         // Reset: gsettings reset, ini key removed, Tessel's title font, one reload.
@@ -1319,7 +1319,7 @@ mod tests {
         assert_eq!(f.keys.writes.borrow()[3..], ["reset font-name", "reset document-font-name", "reset monospace-font-name"]);
         assert_eq!(f.read("gtk-3.0/settings.ini"), "[Settings]\n# keep\ngtk-icon-theme-name=Papirus-Dark\n");
         assert_eq!(f.read("gtk-4.0/settings.ini"), "[Settings]\n");
-        assert!(f.read("labwc/rc.xml").contains("<font place=\"InactiveWindow\">\n      <name>Sans</name>\n      <size>10</size>\n      <slant>normal</slant>\n      <weight>semibold</weight>\n    </font>\n  </theme>"));
+        assert!(f.read("tessel-wc/rc.xml").contains("<font place=\"InactiveWindow\">\n      <name>Sans</name>\n      <size>10</size>\n      <slant>normal</slant>\n      <weight>semibold</weight>\n    </font>\n  </theme>"));
         assert_eq!(f.backend.current(FontRole::Titlebar).as_deref(), Some("Sans Semi-Bold 10"));
         assert_eq!(f.reloads.get(), 2);
         assert!(f.backend.is_default());
@@ -1345,19 +1345,19 @@ mod tests {
         assert!(error.contains("gtk-3.0/settings.ini"), "{error}");
         assert_eq!(f.keys.get("font-name"), "Inter 11");
         assert_eq!(f.read("gtk-4.0/settings.ini"), "[Settings]\ngtk-font-name=Inter 11\n");
-        // labwc not reloading is reported, rc.xml is written.
+        // tessel-wc not reloading is reported, rc.xml is written.
         let error = f.backend.set(FontRole::Titlebar, "Inter 12").unwrap_err();
         assert_eq!(error, "The window manager did not reload its settings: no compositor");
-        assert!(f.read("labwc/rc.xml").contains("<name>Inter</name>"));
+        assert!(f.read("tessel-wc/rc.xml").contains("<name>Inter</name>"));
         // A broken rc.xml is not written; the reset still resets the rest.
         std::fs::remove_dir(f.dir.join("config/gtk-3.0/settings.ini")).unwrap();
-        std::fs::write(f.dir.join("config/labwc/rc.xml"), "<labwc_config><theme>").unwrap();
+        std::fs::write(f.dir.join("config/tessel-wc/rc.xml"), "<labwc_config><theme>").unwrap();
         let error = f.backend.set(FontRole::Titlebar, "Inter 10").unwrap_err();
         assert_eq!(error, "rc.xml is not valid XML.");
         f.backend.reset().unwrap();
         assert!(f.keys.is_default("font-name"));
         assert_eq!(f.read("gtk-4.0/settings.ini"), "[Settings]\n");
-        assert_eq!(f.read("labwc/rc.xml"), "<labwc_config><theme>");
+        assert_eq!(f.read("tessel-wc/rc.xml"), "<labwc_config><theme>");
         let _ = std::fs::remove_dir_all(&f.dir);
     }
 
@@ -1365,11 +1365,11 @@ mod tests {
     fn the_title_font_tessel_configure_session_writes_is_the_default() {
         let f = fixture("tessel-title", true);
         // As tessel-configure-session writes it (session.rs font_block).
-        std::fs::write(f.dir.join("config/labwc/rc.xml"), "<labwc_config>\n  <theme>\n  <font place=\"ActiveWindow\">\n    <name>Sans</name>\n    <size>10</size>\n    <weight>SemiBold</weight>\n  </font>\n  <font place=\"InactiveWindow\">\n    <name>Sans</name>\n    <size>10</size>\n    <weight>SemiBold</weight>\n  </font>\n  </theme>\n</labwc_config>\n").unwrap();
+        std::fs::write(f.dir.join("config/tessel-wc/rc.xml"), "<labwc_config>\n  <theme>\n  <font place=\"ActiveWindow\">\n    <name>Sans</name>\n    <size>10</size>\n    <weight>SemiBold</weight>\n  </font>\n  <font place=\"InactiveWindow\">\n    <name>Sans</name>\n    <size>10</size>\n    <weight>SemiBold</weight>\n  </font>\n  </theme>\n</labwc_config>\n").unwrap();
         assert!(f.backend.is_default());
-        let before = f.read("labwc/rc.xml");
+        let before = f.read("tessel-wc/rc.xml");
         f.backend.reset().unwrap();
-        assert_eq!(f.read("labwc/rc.xml"), before);
+        assert_eq!(f.read("tessel-wc/rc.xml"), before);
         assert_eq!(f.reloads.get(), 0);
         f.backend.set(FontRole::Titlebar, "Sans Bold 10").unwrap();
         assert!(!f.backend.is_default());
@@ -1382,23 +1382,23 @@ mod tests {
     #[test]
     fn rc_xml_is_created_for_a_title_font_and_left_alone_otherwise() {
         let f = fixture("norc", true);
-        std::fs::remove_file(f.dir.join("config/labwc/rc.xml")).unwrap();
+        std::fs::remove_file(f.dir.join("config/tessel-wc/rc.xml")).unwrap();
         f.backend.reset().unwrap();
-        assert!(!f.dir.join("config/labwc/rc.xml").exists());
+        assert!(!f.dir.join("config/tessel-wc/rc.xml").exists());
         f.backend.set(FontRole::Titlebar, "Inter 12").unwrap();
-        assert!(f.read("labwc/rc.xml").starts_with("<?xml version=\"1.0\"?>\n<labwc_config>\n  <theme>\n    <font place=\"ActiveWindow\">"));
+        assert!(f.read("tessel-wc/rc.xml").starts_with("<?xml version=\"1.0\"?>\n<labwc_config>\n  <theme>\n    <font place=\"ActiveWindow\">"));
         assert_eq!(f.reloads.get(), 1);
         let _ = std::fs::remove_dir_all(&f.dir);
     }
 
-    /// Manual end-to-end check inside a private nested labwc only:
+    /// Manual end-to-end check inside a private nested tessel-wc only:
     /// `FONTS_E2E_RC=<rc.xml> FONTS_E2E_FONT="Serif Bold Italic 16" cargo test … -- --ignored labwc_title_font`.
     #[test]
     #[ignore]
     fn labwc_title_font_in_a_nested_session() {
         let (Some(rc), Some(font)) = (std::env::var_os("FONTS_E2E_RC"), std::env::var("FONTS_E2E_FONT").ok()) else { return };
         let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
-        assert!(!runtime.is_empty() && runtime != "/run/user/1000" && std::env::var_os("LABWC_PID").is_some(), "nested session only");
+        assert!(!runtime.is_empty() && runtime != "/run/user/1000" && std::env::var_os("TESSEL_WC_PID").is_some(), "nested session only");
         let rc = PathBuf::from(rc);
         let config = rc.parent().unwrap().join("gtk-config");
         let backend = SystemFontSettings::new(None, config, rc, Rc::new(tessel_displays::labwc::reconfigure_labwc));

@@ -41,7 +41,7 @@ Requires:       pipewire
 Requires:       /usr/bin/ffmpeg
 Requires:       /usr/bin/ffprobe
 Requires:       xdg-desktop-portal
-Requires:       xdg-desktop-portal-wlr >= 0.8.4-4
+Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
 Requires:       tessel-capture-picker
 Requires:       libxkbcommon
 Requires:       vulkan-loader

@@ -1,5 +1,5 @@
 //! Window dragging: which modifier moves (left drag) and resizes (right drag)
-//! windows. labwc's built-in defaults bind Super; the rc.xml template adds Alt
+//! windows. tessel-wc's built-in defaults bind Super; the rc.xml template adds Alt
 //! for moving. A managed block, the last thing in rc.xml's `<mouse>`, keeps only
 //! one of them; with no block both work. The rest of the file is kept byte for byte.
 //!
@@ -51,7 +51,7 @@ pub fn read_mode(data: &[u8]) -> Result<String> {
 fn is_space(byte: u8) -> bool { matches!(byte, b' ' | b'\t' | b'\r' | b'\n') }
 
 /// rc.xml with `mode`. Only the block (and the whitespace before it) changes; a
-/// missing or self-closing `<mouse>` becomes one with labwc's defaults. A mode
+/// missing or self-closing `<mouse>` becomes one with tessel-wc's defaults. A mode
 /// changed elsewhere since `expected` was read is a conflict.
 pub fn with_mode(data: &[u8], mode: &str, expected: &str) -> Result<Vec<u8>> {
     if !WINDOW_DRAG_MODES.contains(&mode) {

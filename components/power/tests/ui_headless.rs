@@ -1,6 +1,6 @@
 //! Port of test_power_ui.py (PowerUITests) with a fake backend. Runs only
 #![allow(deprecated)]
-//! inside the private nested headless labwc (tests/run_headless.sh); under a
+//! inside the private nested headless tessel-wc (tests/run_headless.sh); under a
 //! plain `cargo test` it skips itself. No real power/idle modules are used.
 
 use gtk::glib;

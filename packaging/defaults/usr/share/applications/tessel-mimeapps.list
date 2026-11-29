@@ -1,4 +1,4 @@
-# Tessel defaults for the labwc session (XDG_CURRENT_DESKTOP=wlroots:labwc).
+# Tessel defaults for the tessel-wc session (XDG_CURRENT_DESKTOP=Tessel:wlroots).
 # Archive Manager (org.tessel.ArchiveManager) opens every archive type it supports;
 # the list is the MimeType= line of components/archive/data/org.tessel.ArchiveManager.desktop.
 # Pictures (org.tessel.Pictures) opens every image type it supports: the image/* part of the

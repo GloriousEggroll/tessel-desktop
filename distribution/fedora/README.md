@@ -6,10 +6,12 @@ One folder per packaged part, each with its `.spec`:
 - `wayland-helpers/`: the programs of `crates/wayland`;
 - `common/`: translations, the logo, the program directory and `packaging/defaults`;
 - `tessel-wallpapers/`: the Slate wallpaper of `branding/wallpaper`;
-- `tessel-meta/`: requires all of the above, plus labwc, Ptyxis and xdg-desktop-portal-wlr.
+- `tessel-wc/`: the compositor, built with meson from `components/wc` (labwc with Tessel's changes);
+- `xdg-desktop-portal-tessel/`: the portal backend, built with meson from `components/portal`;
+- `tessel-meta/`: requires all of the above, plus Ptyxis.
 
 `components/theme` is a library with no programs. `components/home-assistant-screen` (Kasumi)
-is its own device with its own installer. labwc, Ptyxis and xdg-desktop-portal-wlr come from the Nobara repositories.
+is its own device with its own installer. Ptyxis comes from the Nobara repositories.
 
 ## Building
 
@@ -52,8 +54,8 @@ Raise `Version:` in every spec together, because every package requires at least
 
 - Programs are in `/usr/lib/tessel`, linked from `/usr/bin`. Specs set `TESSEL_PACKAGED=1` at build
   time, which points generated configuration at those paths (`tessel_core::paths::PACKAGED`).
-- The session entry runs `tessel-session-launch`, which sets up each user's labwc files once per
-  package release, then starts labwc. A user with a `~/.local` install is left alone.
+- The session entry runs `tessel-session-launch`, which sets up each user's tessel-wc files once per
+  package release, then starts tessel-wc. A user with a `~/.local` install is left alone.
 - `tessel-login` runs its own greetd instance with `/etc/greetd/tessel-config.toml`. greetd's own
   service and `/etc/greetd/config.toml` are not changed. A first install enables it when no display
   manager is enabled, or in place of `greetd.service`; another display manager is left alone.

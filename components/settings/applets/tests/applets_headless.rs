@@ -1095,7 +1095,7 @@ fn test_system_info_page_reads_the_fake_root_and_copies_plain_text(fx: &Fx) {
     check!(software("Kernel version") == "6.20.1-100.fc44.x86_64 (64-bit)", "{}", software("Kernel version"));
     check!(software("Desktop environment") == format!("Tessel {}", gs_applets::TESSEL_VERSION));
     // A fake root says nothing about the running compositor.
-    check!(software("Windowing system") == "Wayland (labwc)", "{}", software("Windowing system"));
+    check!(software("Windowing system") == "Wayland (tessel-wc)", "{}", software("Windowing system"));
     check!(software("GTK version") == format!("{}.{}.{}", gtk::major_version(), gtk::minor_version(), gtk::micro_version()));
     check!(hardware("Manufacturer") == "LENOVO");
     check!(hardware("Model") == "21KC ThinkPad X1 Carbon Gen 12");

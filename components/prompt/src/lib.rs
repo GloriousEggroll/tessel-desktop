@@ -1,7 +1,7 @@
-//! Port of `~/tessel-bluetooth/tessel-shell/tessel_shell_prompt.py` (labwc promptCommand /
+//! Port of `~/tessel-bluetooth/tessel-shell/tessel_shell_prompt.py` (tessel-wc promptCommand /
 //! errorCommand dialog) and the pure parts of `install_prompts.py`.
 //!
-//! labwc's action protocol is 0=yes, 254=dismiss (run neither branch), and any
+//! tessel-wc's action protocol is 0=yes, 254=dismiss (run neither branch), and any
 //! other status=no. This helper displays text only; it never executes an action.
 
 pub mod cli;
@@ -23,7 +23,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use tessel_theme::TesselShellTheme;
 
-/// `main(argv)`: parse, run the GApplication, return the labwc exit status.
+/// `main(argv)`: parse, run the GApplication, return the tessel-wc exit status.
 pub fn run(argv0: &str, args: &[String]) -> i32 {
     let prog = std::path::Path::new(argv0).file_name().map_or_else(|| argv0.to_owned(), |n| n.to_string_lossy().into_owned());
     let options = match cli::parse(&prog, args) {

@@ -1,4 +1,4 @@
-//! Edit labwc's native tiling gap without rewriting other config sections
+//! Edit tessel-wc's native tiling gap without rewriting other config sections
 //! (tiling_gaps.py `with_gap`).
 
 use crate::compat::{python_int, repr_string};
@@ -13,12 +13,12 @@ pub fn with_gap(data: &[u8], gap: i64) -> Result<(Vec<u8>, i64), String> {
         return Err("Invalid window gap.".into());
     }
     if data.len() > 2 * 1024 * 1024 {
-        return Err("The labwc configuration is too large.".into());
+        return Err("The tessel-wc configuration is too large.".into());
     }
     let document = xml::parse(data, Some(DOCTYPE_REJECTED)).map_err(|e| e.to_string())?;
     let root = &document.root;
     if root.name != "labwc_config" {
-        return Err("Expected labwc configuration.".into());
+        return Err("Expected tessel-wc configuration.".into());
     }
     let cores: Vec<&xml::Element> = root.elements().filter(|e| e.name == "core").collect();
     if cores.len() > 1 {

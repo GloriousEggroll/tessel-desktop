@@ -3,7 +3,7 @@
 New component (no Python twin): replaces KDE's Ark (24.x/25.x feature set). Tests:
 `cargo test -p tessel-archive` (unit: `src/**`, engine: `tests/engine.rs` against the real
 tools and libarchive), `cargo test -p tessel-archive-settings`, and the GUI suite
-`components/archive/tests/run_headless.sh` (private nested headless labwc + private
+`components/archive/tests/run_headless.sh` (private nested headless tessel-wc + private
 dbus-daemon without service dirs; fails on any D-Bus activation). Test names below are
 `unit::<module>::<test>`, `engine::<test>`, `ui::<test>`, `gs::<test>`
 (components/settings/applets/tests/applets_headless.rs), `install::<test>` (tools/test_install.py).
@@ -117,9 +117,9 @@ border via `:dir()`; context menu aligned to the text direction).
 `tools/install.py --system` entry `tessel-archive` (fresh install, rollback removes it:
 install::test_archive_manager_is_a_fresh_install_and_rolls_back_to_nothing) and the user-scope
 `archive-manager-mime` default-handler entry (install::test_archive_mime_defaults_only_when_named_and_revert_only_our_keys).
-Packaged default: `packaging/defaults/usr/share/applications/labwc-mimeapps.list`.
+Packaged default: `packaging/defaults/usr/share/applications/tessel-mimeapps.list`.
 
-## Measurements (release, private headless labwc, GSK_RENDERER=cairo as Files' measurement)
+## Measurements (release, private headless tessel-wc, GSK_RENDERER=cairo as Files' measurement)
 
 Binary 3.2 MB (stripped). Time from exec to the toplevel being listed with a 7z archive open:
 ≈ 45 ms warm (≈ 1.1 s first cold run); idle PSS ≈ 23 MB, RSS ≈ 57 MB.

@@ -4,7 +4,7 @@ Files: `src/ui/app_menu.rs` (+ `app_menu/{logic,popup,drag}.rs`), `src/ui/previe
 `src/ui/app_audio.rs`, `tests/f1_ui_headless.rs`, `tests/run_f1_headless.sh`.
 
 Run: `cargo test -p tessel-dock --lib ui::` (30 unit tests) and
-`components/dock/tests/run_f1_headless.sh [filter]` (17 cases, private labwc, 2 outputs,
+`components/dock/tests/run_f1_headless.sh [filter]` (17 cases, private tessel-wc, 2 outputs,
 private bus without service dirs, wlrctl/wtype only inside it). Both pass.
 
 | Contract item | Done | Test |

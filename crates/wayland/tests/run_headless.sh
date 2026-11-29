@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and run tests/headless.rs inside a private nested headless labwc
+# Build and run tests/headless.rs inside a private nested headless tessel-wc
 # (tests/headless.sh, tools/headless.md).
 set -eu
 AGENT=${AGENT:-wayland}

@@ -1,4 +1,4 @@
-//! input_page.py: mouse and touchpad controls for the active labwc session.
+//! input_page.py: mouse and touchpad controls for the active tessel-wc session.
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -22,7 +22,7 @@ use crate::window_drag_config;
 pub const SWITCHES: &[&str] = &["naturalScroll", "middleEmulation", "tap", "tapAndDrag", "disableWhileTyping"];
 const BOOL: &[(Option<&str>, &str)] = &[(None, "Default"), (Some("yes"), "On"), (Some("no"), "Off")];
 
-/// Map a GDK button number to the Linux input code labwc expects (BTN_LEFT = 272).
+/// Map a GDK button number to the Linux input code tessel-wc expects (BTN_LEFT = 272).
 pub fn linux_button(gdk_button: u32) -> Option<u32> {
     match gdk_button {
         1 => Some(272),
@@ -838,7 +838,7 @@ impl InputControls {
                 Control::ScrollButton { container: row, capture, number, default }, None);
         }
         if kind == "touchpad" {
-            let taps = self.card("Taps & click areas", "Tapping is enabled by default in labwc. Options you have not changed use the device or compositor default.");
+            let taps = self.card("Taps & click areas", "Tapping is enabled by default in tessel-wc. Options you have not changed use the device or compositor default.");
             self.choice(&taps, "tap", "Tap to click", "Tap with one finger to click; two and three fingers use the button map below.");
             self.choice(&taps, "tapButtonMap", "One / two / three-finger taps", "Choose which mouse button each finger count represents.");
             self.choice(&taps, "clickMethod", "Physical click method", "Button areas uses the bottom left/right regions. Finger count uses one finger for left-click, two for right-click, and three for middle-click.");
@@ -982,7 +982,7 @@ impl InputControls {
         let backend = self.backend.borrow().clone();
         let weak = Rc::downgrade(self);
         run_in_thread(self.closed.clone(), move || {
-            let backend = backend.ok_or_else(|| "Input settings require a running labwc session.".to_string())?;
+            let backend = backend.ok_or_else(|| "Input settings require a running tessel-wc session.".to_string())?;
             backend.save_all(&updates, &expected, &gestures, &gestures_expected, window_drag.as_deref(), &window_drag_expected)
                 .map_err(|e| e.to_string())
         }, move |result| if let Some(t) = weak.upgrade() { t.applied(result) });

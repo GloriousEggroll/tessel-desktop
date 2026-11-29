@@ -25,14 +25,14 @@ for your module are binding).
 ## Hard safety
 - export TMPDIR=/run/user/1000/cbt/rust-tessel-dock/<your-agent-letter> (mkdir -p it). Put scratch there.
 - Never touch the live session: WAYLAND_DISPLAY=wayland-0 in /run/user/1000, the real session bus,
-  running processes. Never restart/kill tessel-dock/tessel-shell/labwc or anything (no pkill, no
+  running processes. Never restart/kill tessel-dock/tessel-shell/tessel-wc or anything (no pkill, no
   systemctl --user start/stop/restart, no sudo/pkexec). Never run installers with --apply.
 - Never write real ~/.config, ~/.cache (palette.json!), ~/.local, gtk.css, rc.xml, settings.ini,
   gsettings, portal settings. All file-writing code must take injectable paths and tests must use
-  TMPDIR copies; GSettings/portal/gsettings/labwc --reconfigure via injectable fakes.
+  TMPDIR copies; GSettings/portal/gsettings/tessel-wc --reconfigure via injectable fakes.
 - Never take over a running StatusNotifierWatcher outside a private bus.
 - Never launch real apps: process spawning goes through injectable spawners in tests.
-- GUI tests only in a private headless labwc (tools/headless.md recipe; run.sh must begin with the
+- GUI tests only in a private headless tessel-wc (tools/headless.md recipe; run.sh must begin with the
   case guard line). Keep socket paths short.
 - Do not git commit.
 

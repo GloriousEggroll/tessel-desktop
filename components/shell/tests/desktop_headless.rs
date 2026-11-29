@@ -1,4 +1,4 @@
-//! Desktop layer in a PRIVATE nested headless labwc with 2 outputs
+//! Desktop layer in a PRIVATE nested headless tessel-wc with 2 outputs
 //! (tests/run_headless_desktop.sh). Ports test_desktop_workarea,
 //! test_desktop_visibility, test_desktop_efficiency and the desktop parts of
 //! test_shell_integration, plus layer-shell, menu, keyboard, clipboard,

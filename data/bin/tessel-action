@@ -1,6 +1,6 @@
 #!/bin/sh
-# Tessel shortcut actions for labwc keybindings and menus.
-# labwc runs commands without a shell and without ~/.local/bin on PATH, so
+# Tessel shortcut actions for tessel-wc keybindings and menus.
+# tessel-wc runs commands without a shell and without ~/.local/bin on PATH, so
 # rc.xml calls this script as ~/.local/bin/tessel-action <action>.
 # Each action uses the Tessel program and falls back to a standard tool.
 
@@ -24,7 +24,7 @@ run() {
 terminal() {
     if have xdg-terminal-exec; then exec xdg-terminal-exec; fi
     if [ -n "${TERMINAL:-}" ]; then
-        # TERMINAL may carry arguments, as in lab-sensible-terminal; a stale
+        # TERMINAL may carry arguments, as in tessel-wc-terminal; a stale
         # value naming a removed terminal falls through to the next choice.
         set -- ${TERMINAL}
         if have "$1"; then exec "$@"; fi
@@ -33,7 +33,7 @@ terminal() {
                      kitty wezterm ghostty xfce4-terminal tilix terminator xterm; do
         if have "$candidate"; then exec "$candidate"; fi
     done
-    exec lab-sensible-terminal
+    exec tessel-wc-terminal
 }
 
 media() {

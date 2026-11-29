@@ -34,7 +34,7 @@ name = "private_cupsd"
 path = "tests/private_cupsd.rs"
 harness = false
 
-# GTK checks: run only through tests/run_headless.sh (private nested labwc and
+# GTK checks: run only through tests/run_headless.sh (private nested tessel-wc and
 # bus, FakeBackend); under plain `cargo test` they skip.
 [[test]]
 name = "ui_headless"

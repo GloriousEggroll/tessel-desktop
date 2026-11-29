@@ -1,7 +1,7 @@
 # Example environment file
 
-# This allows xdg-desktop-portal-wlr to function (e.g. for screen-recording)
-XDG_CURRENT_DESKTOP=wlroots:labwc
+# This allows xdg-desktop-portal-tessel to function (e.g. for screen-recording)
+XDG_CURRENT_DESKTOP=Tessel:wlroots
 XDPW_FORCE_PRIMARIES=bt2020
 XDPW_FORCE_XFER=pq
 XDPW_FORCE_RANGE=full

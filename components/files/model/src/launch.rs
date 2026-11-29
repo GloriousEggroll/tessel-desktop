@@ -239,17 +239,17 @@ pub fn launch_terminal(directory: &gio::File, context: Option<Rc<dyn LaunchConte
     FileLauncher::default().launch_terminal(directory, context, on_done)
 }
 
-/// `TERMINAL` as labwc's environment files set it now (`labwc/environment`, then
-/// `labwc/environment.d/*.env` in order; the last assignment wins), or None.
+/// `TERMINAL` as tessel-wc's environment files set it now (`tessel-wc/environment`, then
+/// `tessel-wc/environment.d/*.env` in order; the last assignment wins), or None.
 pub fn desktop_terminal(environment: &OrderedMap<String>) -> Option<String> {
     let config = match (environment.get("XDG_CONFIG_HOME").filter(|v| v.starts_with('/')), environment.get("HOME").filter(|v| !v.is_empty())) {
         (Some(config), _) => std::path::PathBuf::from(config),
         (None, Some(home)) => Path::new(home).join(".config"),
         (None, None) => tessel_core::paths::config_home(),
     };
-    let main = config.join("labwc/environment");
+    let main = config.join("tessel-wc/environment");
     let mut files = vec![main.clone()];
-    if let Ok(entries) = std::fs::read_dir(config.join("labwc/environment.d")) {
+    if let Ok(entries) = std::fs::read_dir(config.join("tessel-wc/environment.d")) {
         let mut extra: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "env")).collect();
         extra.sort();
         files.extend(extra);

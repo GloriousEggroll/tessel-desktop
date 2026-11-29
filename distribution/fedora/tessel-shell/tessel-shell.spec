@@ -37,7 +37,7 @@ BuildRequires:  rust
 BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
-Requires:       labwc >= 0.20.2-17
+Requires:       tessel-wc >= 0.20.2-1
 Requires:       ptyxis
 Requires:       wl-clipboard
 Requires:       /usr/bin/ffprobe

@@ -1,5 +1,5 @@
 //! GTK checks (port of the test_network.py UI cases that need a display).
-//! Runs only inside the private nested headless labwc of
+//! Runs only inside the private nested headless tessel-wc of
 //! tests/run_headless.sh (NETWORK_UI_ISOLATED_TEST=1); under plain
 //! `cargo test` it skips itself. The FAKE NetworkManager runs in-process on
 //! the private session bus, which is also the "system" bus.

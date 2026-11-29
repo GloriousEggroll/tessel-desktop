@@ -1,6 +1,6 @@
 //! Pure parts of ~/tessel-bluetooth/shared/test_wallpaper_chooser.py (listing,
 //! default folder, ffprobe validation, previews). Widget tests live in
-//! wallpaper_chooser_ui.rs (private headless labwc only).
+//! wallpaper_chooser_ui.rs (private headless tessel-wc only).
 #![cfg(feature = "fileops")]
 
 use std::fs;

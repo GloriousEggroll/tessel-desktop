@@ -1,5 +1,5 @@
 //! test_keep_awake_ui.py: singleton popup controls in a private headless
-//! labwc (tests/run_headless.sh). Under plain `cargo test` it skips itself.
+//! tessel-wc (tests/run_headless.sh). Under plain `cargo test` it skips itself.
 
 mod common;
 

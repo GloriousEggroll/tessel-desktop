@@ -37,7 +37,7 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
 # Per-screen adaptive sync modes in rc.xml
-Requires:       labwc >= 0.20.2-28
+Requires:       tessel-wc >= 0.20.2-1
 Requires:       wlr-randr
 Requires:       libnotify
 Requires:       lcms2

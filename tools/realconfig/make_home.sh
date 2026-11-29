@@ -2,7 +2,7 @@
 # Build a fake HOME from READ-ONLY COPIES of the real tessel-dock/tessel-shell
 # configuration (never symlinks, never writes to the originals).
 # Output names are rewritten in the copies only: DP-2 -> HEADLESS-1,
-# HDMI-A-1 -> HEADLESS-2 (the private headless labwc's outputs), and the
+# HDMI-A-1 -> HEADLESS-2 (the private headless tessel-wc's outputs), and the
 # wallpaper paths point at copies inside the fake HOME.
 # Usage: make_home.sh <dest>
 set -eu
@@ -12,11 +12,11 @@ rm -rf "$DEST"
 mkdir -p "$DEST/.config" "$DEST/.local/share/tessel-dock" "$DEST/.local/share/themes" "$DEST/.local/state" \
          "$DEST/.cache" "$DEST/Desktop" "$DEST/wallpapers"
 cp -r --no-preserve=ownership "$SRC/.config/tessel-dock" "$SRC/.config/tessel-shell" "$SRC/.config/gtk-4.0" "$DEST/.config/"
-mkdir -p "$DEST/.config/labwc"
+mkdir -p "$DEST/.config/tessel-wc"
 for f in rc.xml menu.xml themerc themerc-override environment autostart; do
-  [ -f "$SRC/.config/labwc/$f" ] && cp "$SRC/.config/labwc/$f" "$DEST/.config/labwc/"
+  [ -f "$SRC/.config/tessel-wc/$f" ] && cp "$SRC/.config/tessel-wc/$f" "$DEST/.config/tessel-wc/"
 done
-[ -d "$SRC/.config/labwc/environment.d" ] && cp -r "$SRC/.config/labwc/environment.d" "$DEST/.config/labwc/"
+[ -d "$SRC/.config/tessel-wc/environment.d" ] && cp -r "$SRC/.config/tessel-wc/environment.d" "$DEST/.config/tessel-wc/"
 [ -f "$SRC/.config/user-dirs.dirs" ] && cp "$SRC/.config/user-dirs.dirs" "$DEST/.config/"
 cp -r "$SRC/.local/share/tessel-dock/papirus-icons" "$DEST/.local/share/tessel-dock/"
 # User icon dir: real dirs copied, the Papirus mirror symlinks re-created to

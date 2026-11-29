@@ -8,7 +8,7 @@ OnFailure=tessel-failed@%n.service
 [Service]
 Type=dbus
 BusName=org.freedesktop.secrets
-EnvironmentFile=-%h/.config/labwc/environment
+EnvironmentFile=-%h/.config/tessel-wc/environment
 ExecStart=/usr/local/lib/tessel/tessel-keyring
 Restart=on-failure
 RestartSec=1

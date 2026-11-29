@@ -1,5 +1,5 @@
-//! labwc rc.xml lookup, the HDR overrides and adaptive sync blocks and
-//! `labwc --reconfigure` (tessel-displays:61-69, 184-365).
+//! tessel-wc rc.xml lookup, the HDR overrides and adaptive sync blocks and
+//! `tessel-wc --reconfigure` (tessel-displays:61-69, 184-365).
 
 use crate::compat::fsx::{self, Replace};
 use crate::daemon::config::VrrMode;
@@ -210,27 +210,27 @@ pub fn parse_adaptive_sync_block(text: &str) -> BTreeMap<String, String> {
 }
 
 /// Make rc.xml's adaptive sync block say `modes`, and only when that changed
-/// it, have labwc read it again. Never creates an rc.xml. `Ok(true)` when it
+/// it, have tessel-wc read it again. Never creates an rc.xml. `Ok(true)` when it
 /// wrote the file.
 pub fn sync_adaptive_sync_with(path: &Path, modes: &BTreeMap<String, VrrMode>, replace: Replace,
                                reconfigure: &dyn Fn() -> (bool, Option<String>)) -> Result<BlockWrite, String> {
     let written = write_managed_block_with(path, &adaptive_sync_block(modes), false, replace)?;
     if written == BlockWrite::Written {
         if let (false, error) = reconfigure() {
-            return Err(format!("labwc did not reload rc.xml: {}", error.unwrap_or_default()));
+            return Err(format!("tessel-wc did not reload rc.xml: {}", error.unwrap_or_default()));
         }
     }
     Ok(written)
 }
 
-/// `labwc --reconfigure` (timeout 5 s).
+/// `tessel-wc --reconfigure` (timeout 5 s).
 pub fn reconfigure_labwc() -> (bool, Option<String>) {
-    match run(&["labwc", "--reconfigure"], Duration::from_secs(5)) {
-        Err(None) => (false, Some("labwc is not installed".into())),
+    match run(&["tessel-wc", "--reconfigure"], Duration::from_secs(5)) {
+        Err(None) => (false, Some("tessel-wc is not installed".into())),
         Err(Some(error)) => (false, Some(error)),
         Ok(result) if result.status != 0 => {
             let detail = [result.stderr.trim(), result.stdout.trim()].into_iter().find(|s| !s.is_empty())
-                .map(String::from).unwrap_or_else(|| format!("labwc exited with status {}", result.status));
+                .map(String::from).unwrap_or_else(|| format!("tessel-wc exited with status {}", result.status));
             (false, Some(detail))
         }
         Ok(_) => (true, None),

@@ -354,7 +354,7 @@ impl App {
     }
 
     /// Electron tray clients may give up when started before the watcher
-    /// exists: labwc waits for the actual host handshake.
+    /// exists: tessel-wc waits for the actual host handshake.
     fn notify_ready(&self) {
         let tray = self.tray_backend();
         let readiness: Option<&dyn TrayReadiness> = tray.as_deref().map(|t| t as &dyn TrayReadiness);
@@ -866,7 +866,7 @@ impl App {
     // ---------------------------------------------------------------- primary
 
     /// The primary display chosen in Displays, or the first one. Wayland has no
-    /// primary output: Displays saves it in labwc's `environment`.
+    /// primary output: Displays saves it in tessel-wc's `environment`.
     pub fn primary_monitor(&self) -> Option<gdk::Monitor> {
         let monitors = crate::ui::surface::display_monitors();
         let names = self.primary_outputs.borrow();
@@ -875,7 +875,7 @@ impl App {
     }
 
     fn primary_path() -> std::path::PathBuf {
-        tessel_core::paths::config_home().join("labwc").join("environment")
+        tessel_core::paths::config_home().join("tessel-wc").join("environment")
     }
 
     /// Read the saved primary; true if it changed.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build and run tests/g_settings_headless.rs (Dock Settings, W-g) inside a
-# private nested headless labwc (tools/headless.md): own XDG_RUNTIME_DIR, own
+# private nested headless tessel-wc (tools/headless.md): own XDG_RUNTIME_DIR, own
 # D-Bus without service activation, 2 outputs, no input devices, fake HOME and
 # XDG dirs under $TMPDIR. Never touches the live session. Optional $1 filters
 # cases. Screenshots + pixel diff land in $TMPDIR/screens/.
@@ -25,19 +25,19 @@ printf '<?xml version="1.0"?>\n<labwc_config/>\n' > "$R/cfg/rc.xml"
 rm -f "$R/result" "$R/log"
 {
   echo '#!/bin/sh'
-  echo 'case "$XDG_RUNTIME_DIR:$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac'
+  echo 'case "$XDG_RUNTIME_DIR:$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac'
   printf 'TESSEL_DOCK_G_HEADLESS=1 GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GTK_USE_PORTAL=0 GIO_USE_VFS=local DBUS_SYSTEM_BUS_ADDRESS=unix:path=/no-tessel-dock-test-system-bus timeout %s' "${TIMEOUT:-300}"
   printf " '%s' %s" "$BIN" "${1:-}"
   printf ' > "%s/log" 2>&1; echo $? > "%s/result"\n' "$R" "$R"
-  echo 'labwc --exit'
+  echo 'tessel-wc --exit'
 } > "$R/run.sh"
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$R/home" PATH="$PATH" LANG=C.UTF-8 XDG_RUNTIME_DIR="$R/rt" TMPDIR="$TMPDIR" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 \
   WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 RUST_BACKTRACE=1 \
   XDG_CONFIG_HOME="$R/xdg-config" XDG_CACHE_HOME="$R/cache" XDG_DATA_HOME="$R/data" XDG_STATE_HOME="$R/state" \
-  dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" \
-  > "$R/labwc.log" 2>&1 || true
+  dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
+  > "$R/tessel-wc.log" 2>&1 || true
 cat "$R/log" 2>/dev/null || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 exit "$(cat "$R/result" 2>/dev/null || echo 1)"

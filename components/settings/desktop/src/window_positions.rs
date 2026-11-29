@@ -1,9 +1,9 @@
 //! Desktop Behavior "Window positions": the user saves where an app's window
-//! is, and labwc opens that app's first window there.
+//! is, and tessel-wc opens that app's first window there.
 //! `$XDG_CONFIG_HOME/tessel/window-positions.json` is the source of truth;
 //! rc.xml gets a managed `<windowRules>` block of `PlaceOnOutput` rules,
 //! regenerated from it ([`sync_rc`]). Open windows come from the compositor's
-//! `windows` reply (labwc 0.20.2-29 adds `positions_supported` and the keys
+//! `windows` reply (tessel-wc 0.20.2-1 adds `positions_supported` and the keys
 //! read here).
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -35,7 +35,7 @@ fn int(value: Option<&Value>) -> Option<i64> {
 
 fn text(value: Option<&Value>) -> String { value.and_then(Value::as_str).unwrap_or_default().to_owned() }
 
-/// labwc matches identifiers case-insensitively.
+/// tessel-wc matches identifiers case-insensitively.
 pub fn same_app(a: &str, b: &str) -> bool { a.to_lowercase() == b.to_lowercase() }
 
 /// One saved place: where `app_id`'s first window opens.
@@ -166,7 +166,7 @@ pub fn config_path() -> PathBuf { tessel_core::paths::config_home().join("tessel
 
 // ------------------------------------------------------------------ rc.xml
 
-/// labwc's identifier is an fnmatch glob: `* ? [ ] \` match only themselves.
+/// tessel-wc's identifier is an fnmatch glob: `* ? [ ] \` match only themselves.
 pub fn glob_escape(app_id: &str) -> String {
     let mut escaped = String::with_capacity(app_id.len());
     for c in app_id.chars() {
@@ -258,13 +258,13 @@ pub fn write_block_with(path: &Path, block: Option<&str>, replace: Replace) -> R
 }
 
 /// Regenerate rc.xml's block from `positions`; only when that changed the
-/// file, have labwc read it again.
+/// file, have tessel-wc read it again.
 pub fn sync_rc_with(rc: &Path, positions: &WindowPositions, replace: Replace,
                     reconfigure: &dyn Fn() -> (bool, Option<String>)) -> Result<BlockWrite, String> {
     let written = write_block_with(rc, block_text(&positions.positions).as_deref(), replace)?;
     if written == BlockWrite::Written {
         if let (false, error) = reconfigure() {
-            return Err(format!("labwc did not reload rc.xml: {}", error.unwrap_or_default()));
+            return Err(format!("tessel-wc did not reload rc.xml: {}", error.unwrap_or_default()));
         }
     }
     Ok(written)
@@ -301,7 +301,7 @@ pub struct OpenWindow {
 /// What the compositor said about its windows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Windows {
-    /// No `positions_supported` (labwc before 0.20.2-29).
+    /// No `positions_supported` (tessel-wc before 0.20.2-29).
     Unsupported,
     /// No answer; the reason.
     Unavailable(String),
@@ -642,7 +642,7 @@ impl WindowPositionsGroup {
         let mut message = None;
         if written == BlockWrite::Written {
             if let (false, error) = (self.reconfigure)() {
-                let error = format!("labwc did not reload rc.xml: {}", error.unwrap_or_default());
+                let error = format!("tessel-wc did not reload rc.xml: {}", error.unwrap_or_default());
                 message = Some(tr!("Could not apply the window positions: {error}", error = error));
             }
         }
@@ -761,7 +761,7 @@ impl WindowPositionsGroup {
         *self.choices.borrow_mut() = choices;
     }
 
-    /// The one-line state under the button: while choosing, or when labwc is too old.
+    /// The one-line state under the button: while choosing, or when tessel-wc is too old.
     fn sync_status(&self) {
         let windows = self.windows();
         let message = match (self.picker.is_visible(), self.loading.get(), windows.as_ref()) {
@@ -781,4 +781,4 @@ impl WindowPositionsGroup {
 }
 
 /// Shown when the compositor cannot place windows yet.
-pub fn unsupported_text() -> String { tr!("Window positions need a newer labwc; after updating it, sign out and back in.") }
+pub fn unsupported_text() -> String { tr!("Window positions need a newer tessel-wc; after updating it, sign out and back in.") }

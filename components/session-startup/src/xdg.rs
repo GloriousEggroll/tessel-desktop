@@ -1,4 +1,4 @@
-//! Port of `configure_xdg_autostart.py`: labwc's systemd-backed XDG application autostart.
+//! Port of `configure_xdg_autostart.py`: tessel-wc's systemd-backed XDG application autostart.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -10,69 +10,55 @@ use crate::fsops::{self, Snapshot};
 use crate::pystr::rstrip;
 use crate::session::Error;
 
-pub const TARGET: &str = "labwc-xdg-autostart.target";
+pub const TARGET: &str = "tessel-xdg-autostart.target";
 /// The target unit itself (`data/units/`).
-pub const TARGET_UNIT: &str = include_str!("../../../data/units/labwc-xdg-autostart.target");
-pub const ENV_BEGIN: &str = "# Begin labwc XDG session environment";
-pub const ENV_END: &str = "# End labwc XDG session environment";
-pub const START_BEGIN: &str = "# Begin labwc XDG application autostart";
-pub const START_END: &str = "# End labwc XDG application autostart";
-pub const STOP_BEGIN: &str = "# Begin labwc XDG session cleanup";
-pub const STOP_END: &str = "# End labwc XDG session cleanup";
+pub const TARGET_UNIT: &str = include_str!("../../../data/units/tessel-xdg-autostart.target");
+pub const ENV_BEGIN: &str = "# Begin tessel-wc XDG session environment";
+pub const ENV_END: &str = "# End tessel-wc XDG session environment";
+pub const START_BEGIN: &str = "# Begin tessel-wc XDG application autostart";
+pub const START_END: &str = "# End tessel-wc XDG application autostart";
+pub const STOP_BEGIN: &str = "# Begin tessel-wc XDG session cleanup";
+pub const STOP_END: &str = "# End tessel-wc XDG session cleanup";
 
-pub const ENV_BLOCK: &str = r#"# Begin labwc XDG session environment
-# The portal chooses its backends by the first desktop name. A name left by
-# another desktop (KDE, GNOME) would send screen capture to that desktop's
-# backend, which cannot capture here: such a value is replaced.
-tessel_foreign_desktop=
-tessel_saved_ifs=$IFS
-IFS=:
-for tessel_desktop_name in ${XDG_CURRENT_DESKTOP:-}; do
-    case "$tessel_desktop_name" in
-        wlroots|labwc|'') ;;
-        *) tessel_foreign_desktop=1 ;;
-    esac
-done
-IFS=$tessel_saved_ifs
-if [ -n "$tessel_foreign_desktop" ]; then
-    XDG_CURRENT_DESKTOP=wlroots:labwc
-fi
-unset tessel_foreign_desktop tessel_saved_ifs tessel_desktop_name
-# Keep an existing wlroots first so portal backend selection is preserved.
-case ":${XDG_CURRENT_DESKTOP:-}:" in
-    *:labwc:*) ;;
-    *) XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:+$XDG_CURRENT_DESKTOP:}labwc" ;;
+pub const ENV_BLOCK: &str = r#"# Begin tessel-wc XDG session environment
+# The portal chooses its backends by the first desktop name with a
+# portals.conf, and GIO its default applications the same way: Tessel comes
+# first. A name left by another desktop (KDE, GNOME) would send screen capture
+# to that desktop's backend, which cannot capture here: such a value is replaced.
+case "${XDG_CURRENT_DESKTOP:-}" in
+    Tessel|Tessel:wlroots) ;;
+    *) XDG_CURRENT_DESKTOP=Tessel:wlroots ;;
 esac
 export XDG_CURRENT_DESKTOP
 # Import the actual compositor session before regenerating autostart units.
 # Services and the applications the dock starts get their environment from
-# here, not from labwc: the X11 cookie file (XAUTHORITY, set by labwc when
+# here, not from tessel-wc: the X11 cookie file (XAUTHORITY, set by tessel-wc when
 # Xwayland has one) and the login session's identity are passed on when set.
 dbus-update-activation-environment --systemd \
-    DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PATH LABWC_PID \
+    DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PATH TESSEL_WC_PID \
     ${XDG_CONFIG_HOME+XDG_CONFIG_HOME} ${XDG_CONFIG_DIRS+XDG_CONFIG_DIRS} \
     ${XAUTHORITY+XAUTHORITY} ${XDG_SESSION_ID+XDG_SESSION_ID} \
     ${XDG_SESSION_CLASS+XDG_SESSION_CLASS} ${XDG_SESSION_DESKTOP+XDG_SESSION_DESKTOP} \
     ${XDG_SEAT+XDG_SEAT} ${XDG_VTNR+XDG_VTNR} ${DESKTOP_SESSION+DESKTOP_SESSION}
 systemctl --user daemon-reload
-# End labwc XDG session environment"#;
-pub const START_BLOCK: &str = "# Begin labwc XDG application autostart
+# End tessel-wc XDG session environment"#;
+pub const START_BLOCK: &str = "# Begin tessel-wc XDG application autostart
 # Wait for Tessel Dock's tray host before starting applications which only try
 # to register their tray icon once. Type=notify makes this a readiness wait,
 # even if Tessel Dock's start was already requested in the background above.
 systemctl --user start tessel-dock.service
 # The installed generator handles user overrides, Hidden, desktop filters,
 # TryExec and Exec argument parsing. Active services are not launched twice.
-systemctl --user --no-block start labwc-xdg-autostart.target
-# End labwc XDG application autostart";
-pub const STOP_BLOCK: &str = "# Begin labwc XDG session cleanup
+systemctl --user --no-block start tessel-xdg-autostart.target
+# End tessel-wc XDG application autostart";
+pub const STOP_BLOCK: &str = "# Begin tessel-wc XDG session cleanup
 # Generated apps belong to graphical-session.target; stop them before the
 # compositor exits so they do not carry over into the next desktop session.
-systemctl --user stop labwc-xdg-autostart.target graphical-session.target
+systemctl --user stop tessel-xdg-autostart.target graphical-session.target
 # This session's X11 cookie and login identity must not reach the next one.
 systemctl --user unset-environment XAUTHORITY XDG_SESSION_ID XDG_SESSION_CLASS \
     XDG_SESSION_DESKTOP XDG_SEAT XDG_VTNR DESKTOP_SESSION
-# End labwc XDG session cleanup";
+# End tessel-wc XDG session cleanup";
 
 /// Replace the managed block, or insert it before `before`, or append it.
 pub fn block(text: &str, begin: &str, end: &str, content: &str, before: Option<&str>) -> Result<String, Error> {
@@ -94,19 +80,12 @@ pub fn block(text: &str, begin: &str, end: &str, content: &str, before: Option<&
 
 static DESKTOP_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^XDG_CURRENT_DESKTOP=([^\n]*)").unwrap());
 
-/// The desktop names of this session for a given `XDG_CURRENT_DESKTOP`.
-/// `wlroots` and `labwc` are kept in their order, with `labwc` added when
-/// missing. Any other name (another desktop's, which would select that
-/// desktop's portal backends) makes the whole value `wlroots:labwc`.
+/// The desktop names of this session for a given `XDG_CURRENT_DESKTOP`:
+/// `Tessel` first (the portal and GIO choose by the first name they know), then
+/// `wlroots`. Any other value, such as another desktop's name, which would
+/// select that desktop's portal backends, becomes `Tessel:wlroots`.
 pub fn session_desktop(value: &str) -> String {
-    let names: Vec<&str> = value.split(':').filter(|name| !name.is_empty()).collect();
-    if names.iter().any(|name| !matches!(*name, "wlroots" | "labwc")) {
-        return "wlroots:labwc".into();
-    }
-    if names.contains(&"labwc") {
-        return value.to_owned();
-    }
-    if value.is_empty() { "labwc".into() } else { format!("{value}:labwc") }
+    if matches!(value, "Tessel" | "Tessel:wlroots") { value.to_owned() } else { "Tessel:wlroots".into() }
 }
 
 pub fn desktop_identity(text: &str) -> String {
@@ -117,7 +96,7 @@ pub fn desktop_identity(text: &str) -> String {
             })
             .into_owned();
     }
-    format!("{}\nXDG_CURRENT_DESKTOP=labwc\n", rstrip(text))
+    format!("{}\nXDG_CURRENT_DESKTOP=Tessel:wlroots\n", rstrip(text))
 }
 
 static ENTRY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\[Desktop Entry\][ \t]*\n").unwrap());
@@ -140,14 +119,14 @@ pub fn exclude_labwc(text: &str) -> Result<String, Error> {
     let (start, end) = (header.end(), group_end(text, header.end()));
     let mut group = text[start..end].to_owned();
     if let Some(caps) = ONLY.captures(&group) {
-        // OnlyShowIn and NotShowIn may not coexist. Remove only labwc from
+        // OnlyShowIn and NotShowIn may not coexist. Remove only Tessel from
         // an allowlist. An empty allowlist is treated as unfiltered by some
-        // launchers, so use Hidden when labwc was its sole allowed desktop.
+        // launchers, so use Hidden when Tessel was its sole allowed desktop.
         let allowed = caps[1].to_owned();
         let existing: Vec<&str> = allowed.split(';').filter(|x| !x.is_empty()).collect();
-        let values: Vec<&str> = existing.iter().copied().filter(|x| *x != "labwc").collect();
+        let values: Vec<&str> = existing.iter().copied().filter(|x| *x != "Tessel").collect();
         if values.contains(&"wlroots") {
-            return Err("Review OnlyShowIn=wlroots: it also matches the labwc session".into());
+            return Err("Review OnlyShowIn=wlroots: it also matches the Tessel session".into());
         }
         if !values.is_empty() {
             let line = format!("OnlyShowIn={};", values.join(";"));
@@ -161,20 +140,20 @@ pub fn exclude_labwc(text: &str) -> Result<String, Error> {
             }
         } else {
             group = ONLY_LINE.replace_all(&group, "").into_owned();
-            group = format!("{}\nNotShowIn=labwc;\n", rstrip(&group));
+            group = format!("{}\nNotShowIn=Tessel;\n", rstrip(&group));
         }
     } else if NOT_SHOW.is_match(&group) {
         group = NOT_SHOW
             .replace_all(&group, |caps: &Captures| {
                 let mut values: Vec<&str> = caps.get(1).unwrap().as_str().split(';').filter(|x| !x.is_empty()).collect();
-                if !values.contains(&"labwc") {
-                    values.push("labwc");
+                if !values.contains(&"Tessel") {
+                    values.push("Tessel");
                 }
                 format!("NotShowIn={};", values.join(";"))
             })
             .into_owned();
     } else {
-        group = format!("{}\nNotShowIn=labwc;\n", rstrip(&group));
+        group = format!("{}\nNotShowIn=Tessel;\n", rstrip(&group));
     }
     Ok(format!("{}{group}{}", &text[..start], &text[end..]))
 }
@@ -183,7 +162,7 @@ pub type FileEntry = (PathBuf, Vec<u8>, u32);
 
 pub fn plan(home: &Path, config_dirs: Option<Vec<PathBuf>>) -> Result<Vec<FileEntry>, Error> {
     let config = home.join(".config");
-    let startup = config.join("labwc/autostart");
+    let startup = config.join("tessel-wc/autostart");
     let mut text = fsops::read_text(&startup)?;
     let anchor = "# Keep systemd's graphical session active for desktop portals.";
     if !text.contains(ENV_BEGIN) && !text.contains(anchor) {
@@ -191,8 +170,8 @@ pub fn plan(home: &Path, config_dirs: Option<Vec<PathBuf>>) -> Result<Vec<FileEn
     }
     text = block(&text, ENV_BEGIN, ENV_END, ENV_BLOCK, Some(anchor))?;
     text = block(&text, START_BEGIN, START_END, START_BLOCK, None)?;
-    let shutdown = config.join("labwc/shutdown");
-    let environment = config.join("labwc/environment");
+    let shutdown = config.join("tessel-wc/shutdown");
+    let environment = config.join("tessel-wc/environment");
     let mut changes = vec![(startup, text.into_bytes(), 0o755)];
     // A new user has neither of these yet.
     let read_if_exists = |path: &Path| if path.exists() { fsops::read_text(path) } else { Ok(String::new()) };
@@ -225,7 +204,7 @@ pub fn plan(home: &Path, config_dirs: Option<Vec<PathBuf>>) -> Result<Vec<FileEn
 pub fn parser(prog: &str) -> Parser {
     let usage = format!("usage: {prog} [-h] [--apply]");
     let help = format!(
-        "{usage}\n\nPreview or install labwc's systemd-backed XDG application autostart.\n\noptions:\n  -h, --help  show this help message and exit\n  --apply\n"
+        "{usage}\n\nPreview or install tessel-wc's systemd-backed XDG application autostart.\n\noptions:\n  -h, --help  show this help message and exit\n  --apply\n"
     );
     Parser { usage, help, flags: &["--apply"], exclusive: false }
 }
@@ -252,7 +231,7 @@ pub fn main(args: &[String], prog: &str, home: &Path) -> Result<i32, Error> {
         print!("{}", crate::difflib::file_diff(&old, &new, &path.display().to_string()));
         changes.push((path, data, mode, original));
     }
-    println!("{} files prepared; applies on the next labwc login.", changes.len());
+    println!("{} files prepared; applies on the next tessel-wc login.", changes.len());
     if !apply || changes.is_empty() {
         return Ok(0);
     }
@@ -270,7 +249,7 @@ pub fn main(args: &[String], prog: &str, home: &Path) -> Result<i32, Error> {
             written.push((path.clone(), original.clone()));
         }
         for name in ["autostart", "shutdown"] {
-            fsops::run(&["sh", "-n", &home.join(".config/labwc").join(name).display().to_string()], true, None)?;
+            fsops::run(&["sh", "-n", &home.join(".config/tessel-wc").join(name).display().to_string()], true, None)?;
         }
         for (path, data, _, _) in &changes {
             if &fsops::read_bytes(path)? != data {
@@ -301,18 +280,19 @@ mod tests {
     fn desktop_identity_preserves_portal_priority_and_is_idempotent() {
         let before = "# Session\nXDG_CURRENT_DESKTOP=wlroots\nOTHER=unchanged\n";
         let after = desktop_identity(before);
-        assert!(after.contains("XDG_CURRENT_DESKTOP=wlroots:labwc\n"));
+        assert!(after.contains("XDG_CURRENT_DESKTOP=Tessel:wlroots\n"));
         assert!(after.contains("OTHER=unchanged\n"));
         assert_eq!(desktop_identity(&after), after);
-        assert_eq!(desktop_identity("A=1\n\n"), "A=1\nXDG_CURRENT_DESKTOP=labwc\n");
-        // Another desktop's name would choose that desktop's portal backends.
-        for foreign in ["KDE", "KDE:labwc", "labwc:KDE", "GNOME:wlroots:labwc", "sway"] {
-            assert_eq!(session_desktop(foreign), "wlroots:labwc", "{foreign}");
+        assert_eq!(desktop_identity("A=1\n\n"), "A=1\nXDG_CURRENT_DESKTOP=Tessel:wlroots\n");
+        // Another desktop's name would choose that desktop's portal backends, and so
+        // would wlroots or labwc ahead of Tessel (the values of earlier releases).
+        for foreign in ["KDE", "KDE:Tessel", "Tessel:KDE", "GNOME:Tessel:wlroots", "sway", "wlroots:labwc", "wlroots:Tessel", "labwc", ""] {
+            assert_eq!(session_desktop(foreign), "Tessel:wlroots", "{foreign}");
         }
-        for own in ["wlroots:labwc", "labwc:wlroots", "labwc"] {
+        for own in ["Tessel:wlroots", "Tessel"] {
             assert_eq!(session_desktop(own), own);
         }
-        assert_eq!(desktop_identity("XDG_CURRENT_DESKTOP=KDE\n"), "XDG_CURRENT_DESKTOP=wlroots:labwc\n");
+        assert_eq!(desktop_identity("XDG_CURRENT_DESKTOP=KDE\n"), "XDG_CURRENT_DESKTOP=Tessel:wlroots\n");
     }
 
     #[test]
@@ -325,11 +305,11 @@ mod tests {
     #[test]
     fn a_new_user_without_shutdown_or_environment_files_is_planned() {
         let home = std::env::temp_dir().join(format!("tessel-xdg-new-user-{}", std::process::id()));
-        std::fs::create_dir_all(home.join(".config/labwc")).unwrap();
-        std::fs::write(home.join(".config/labwc/autostart"), "# Keep systemd's graphical session active for desktop portals.\n").unwrap();
+        std::fs::create_dir_all(home.join(".config/tessel-wc")).unwrap();
+        std::fs::write(home.join(".config/tessel-wc/autostart"), "# Keep systemd's graphical session active for desktop portals.\n").unwrap();
         let planned = plan(&home, Some(Vec::new()));
         std::fs::remove_dir_all(&home).unwrap();
-        let shutdown = home.join(".config/labwc/shutdown");
+        let shutdown = home.join(".config/tessel-wc/shutdown");
         let planned = planned.unwrap();
         let (_, text, _) = planned.iter().find(|(path, _, _)| *path == shutdown).unwrap();
         assert!(String::from_utf8_lossy(text).contains(STOP_BEGIN));
@@ -347,17 +327,17 @@ mod tests {
     fn app_exclusion_preserves_other_desktops_and_action_groups() {
         let original = "[Desktop Entry]\nType=Application\nName=Example\nExec=example\nNotShowIn=KDE;GNOME;\n\n[Desktop Action Open]\nName=Open\nExec=example --open\n";
         let updated = exclude_labwc(original).unwrap();
-        assert!(updated.contains("NotShowIn=KDE;GNOME;labwc;\n"));
+        assert!(updated.contains("NotShowIn=KDE;GNOME;Tessel;\n"));
         assert!(updated.ends_with("[Desktop Action Open]\nName=Open\nExec=example --open\n"));
         assert_eq!(exclude_labwc(&updated).unwrap(), updated);
-        let restricted = exclude_labwc("[Desktop Entry]\nOnlyShowIn=labwc;KDE;\n").unwrap();
+        let restricted = exclude_labwc("[Desktop Entry]\nOnlyShowIn=Tessel;KDE;\n").unwrap();
         assert!(restricted.contains("OnlyShowIn=KDE;\n"));
         assert!(!restricted.contains("NotShowIn="));
-        let labwc_only = exclude_labwc("[Desktop Entry]\nOnlyShowIn=labwc;\n").unwrap();
+        let labwc_only = exclude_labwc("[Desktop Entry]\nOnlyShowIn=Tessel;\n").unwrap();
         assert!(labwc_only.contains("Hidden=true\n"));
         assert!(!labwc_only.contains("OnlyShowIn="));
         let unfiltered = exclude_labwc("[Desktop Entry]\nOnlyShowIn=;\n").unwrap();
-        assert!(unfiltered.contains("NotShowIn=labwc;\n"));
+        assert!(unfiltered.contains("NotShowIn=Tessel;\n"));
         assert!(!unfiltered.contains("Hidden=true"));
         assert!(exclude_labwc("[Desktop Entry]\nOnlyShowIn=wlroots;\n").is_err());
         assert!(exclude_labwc("Name=x\n").is_err());

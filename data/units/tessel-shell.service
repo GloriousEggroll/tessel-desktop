@@ -8,8 +8,8 @@ OnFailure=tessel-failed@%n.service
 
 [Service]
 Type=simple
-EnvironmentFile=-%h/.config/labwc/environment
-EnvironmentFile=-%h/.config/labwc/environment.d/90-local.env
+EnvironmentFile=-%h/.config/tessel-wc/environment
+EnvironmentFile=-%h/.config/tessel-wc/environment.d/90-local.env
 ExecStart=%h/.local/lib/tessel/tessel-shell
 Restart=on-failure
 RestartSec=1

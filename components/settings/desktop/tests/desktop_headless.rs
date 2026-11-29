@@ -1,7 +1,7 @@
 //! GTK checks of the desktop pages: ports of test_desktop_pages.py,
 //! test_dock_pages.py, test_layout_presets.LayoutPageTests plus Lock/Login,
 //! and fake-HOME runs of the pages.
-//! Runs only inside the private headless labwc:
+//! Runs only inside the private headless tessel-wc:
 //!
 //!   AGENT=gs-desktop OUTPUTS=2 components/settings/tests/headless.sh <this binary>
 //!
@@ -1850,7 +1850,7 @@ fn lock_tests(app: &gtk::Application) {
         let dir = scratch("login");
         let sessions = dir.join("sessions");
         std::fs::create_dir_all(&sessions).unwrap();
-        std::fs::write(sessions.join("labwc.desktop"), "[Desktop Entry]\nName=labwc\nExec=sh\n").unwrap();
+        std::fs::write(sessions.join("tessel.desktop"), "[Desktop Entry]\nName=Tessel\nExec=sh\n").unwrap();
         std::fs::write(sessions.join("other.desktop"), "[Desktop Entry]\nName=Other\nExec=true\n").unwrap();
         let fake = dir.join("pkexec");
         let request = dir.join("request.json");
@@ -1867,7 +1867,7 @@ fn lock_tests(app: &gtk::Application) {
         }).unwrap();
         show(&test_host, &page);
         let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
-        assert_eq!(c.sessions.iter().map(|s| s.ident.as_str()).collect::<Vec<_>>(), ["labwc", "other"]);
+        assert_eq!(c.sessions.iter().map(|s| s.ident.as_str()).collect::<Vec<_>>(), ["tessel", "other"]);
         c.picture.set_text("  /usr/share/wallpapers/x.png ");
         c.clock.set_active(true);
         c.scales[0].1.set_value(70.4);
@@ -1876,7 +1876,7 @@ fn lock_tests(app: &gtk::Application) {
         assert!(wait(|| !c.busy.get() && !c.status.text().is_empty()));
         assert_eq!(c.status.text(), "Login screen settings saved.");
         assert_eq!(std::fs::read_to_string(&request).unwrap(),
-            "{\"expected\": {\"picture\": \"/usr/share/wallpapers/tessel/slate-3840x2160.png\", \"placement\": \"fill\", \"background_color\": \"#161820\", \"blur_strength\": 50, \"transparency\": 5, \"idle_seconds\": 30, \"clock_24h\": false, \"default_session\": \"labwc\"}, \"appearance\": {\"picture\": \"/usr/share/wallpapers/x.png\", \"placement\": \"fill\", \"background_color\": \"#161820\", \"blur_strength\": 70, \"transparency\": 5, \"idle_seconds\": 30, \"clock_24h\": true, \"default_session\": \"other\"}}");
+            "{\"expected\": {\"picture\": \"/usr/share/wallpapers/tessel/slate-3840x2160.png\", \"placement\": \"fill\", \"background_color\": \"#161820\", \"blur_strength\": 50, \"transparency\": 5, \"idle_seconds\": 30, \"clock_24h\": false, \"default_session\": \"tessel\"}, \"appearance\": {\"picture\": \"/usr/share/wallpapers/x.png\", \"placement\": \"fill\", \"background_color\": \"#161820\", \"blur_strength\": 70, \"transparency\": 5, \"idle_seconds\": 30, \"clock_24h\": true, \"default_session\": \"other\"}}");
         assert_eq!(std::fs::read_to_string(dir.join("args")).unwrap().trim(), "/usr/local/lib/tessel/tessel-login-helper");
         c.color.set_text("nope");
         c.apply.emit_clicked();
@@ -2185,7 +2185,7 @@ fn positions_screenshot(fx: &DockFx, name: &str) -> PathBuf {
     path
 }
 
-/// Moves labwc's control socket aside for a fake one; puts it back when dropped.
+/// Moves tessel-wc's control socket aside for a fake one; puts it back when dropped.
 struct FakeSocket {
     path: PathBuf,
     aside: PathBuf,
@@ -2352,14 +2352,14 @@ fn position_tests(app: &gtk::Application) {
         group.refresh();
         assert_eq!(group.windows(), Some(Windows::Unsupported));
         assert!(group.status.is_visible());
-        assert_eq!(group.status.text(), "Window positions need a newer labwc; after updating it, sign out and back in.");
+        assert_eq!(group.status.text(), "Window positions need a newer tessel-wc; after updating it, sign out and back in.");
         group.open_picker();
         assert!(group.choices().is_empty() && group.status.is_visible());
         group.close_picker();
         assert!(group.status.is_visible());
-        *fx.reply.lock().unwrap() = Err("Tiling requires a labwc Wayland session.".into());
+        *fx.reply.lock().unwrap() = Err("Tiling requires a tessel-wc Wayland session.".into());
         group.open_picker();
-        assert_eq!(group.status.text(), "Could not read the open windows: Tiling requires a labwc Wayland session.");
+        assert_eq!(group.status.text(), "Could not read the open windows: Tiling requires a tessel-wc Wayland session.");
         group.close_picker();
         assert!(!group.status.is_visible());
         assert!(!fx.positions_config.exists());
@@ -2391,7 +2391,7 @@ fn position_tests(app: &gtk::Application) {
         std::fs::write(&fx.rc, "<labwc_config/>\n").unwrap();
         fx.positions_fail.set(true);
         choose(&group, "firefox");
-        assert!(group.error.is_visible() && group.error.text().contains("labwc did not reload rc.xml: no compositor"));
+        assert!(group.error.is_visible() && group.error.text().contains("tessel-wc did not reload rc.xml: no compositor"));
         assert_eq!(group.saved().positions.len(), 2);
         assert_eq!(saved_positions(&fx.positions_config).as_array().unwrap().len(), 2);
         assert!(std::fs::read_to_string(&fx.rc).unwrap().contains("identifier=\"firefox\""));
@@ -2401,7 +2401,7 @@ fn position_tests(app: &gtk::Application) {
         let fx = dock_fx_positions(app, "desktop", None, None,
                                    PositionsSetup { windows: Some(positions::socket_source()), runner: Some(Runner::Thread), ..Default::default() });
         let group = fx.dock.extra_controls().unwrap().window_positions.clone();
-        // The private labwc's own answer: an older labwc is unsupported; a newer one lists windows.
+        // The private tessel-wc's own answer: an older tessel-wc is unsupported; a newer one lists windows.
         assert!(wait(|| group.windows().is_some() && !group.is_loading()), "no answer");
         match group.windows().unwrap() {
             Windows::Unsupported => assert!(group.status.is_visible()),
@@ -2630,7 +2630,7 @@ fn pointer_tests(app: &gtk::Application) {
         assert_eq!(chooser.selected_id().as_deref(), Some("test-cursors"));
         assert!(chooser.status.get_visible());
         assert_eq!(chooser.status.text(), "The pointer theme could not be changed: read-only no gsettings");
-        // Saved, but labwc did not reload.
+        // Saved, but tessel-wc did not reload.
         backend.result.replace(Applied { errors: Vec::new(), reload_failed: true });
         chooser.dropdown.set_selected(0);
         assert_eq!(chooser.selected_id().as_deref(), Some("Adwaita"));
@@ -2697,22 +2697,22 @@ fn pointer_tests(app: &gtk::Application) {
         finish(&test_host, &page);
     });
     run("pointer_theme_reaches_the_nested_compositor", || {
-        // The real backend against this private labwc: its environment file
-        // ($GS_ROOT/cfg/environment), `labwc --reconfigure`, and grim -c.
+        // The real backend against this private tessel-wc: its environment file
+        // ($GS_ROOT/cfg/environment), `tessel-wc --reconfigure`, and grim -c.
         let (adwaita, steam) = (Path::new("/usr/share/icons/Adwaita/cursors/default"), Path::new("/usr/share/icons/steam/cursors/default"));
         if !adwaita.is_file() || !steam.is_file() || !Path::new("/usr/bin/wlrctl").exists() {
             println!("skipped: needs the Adwaita and steam cursor themes and wlrctl");
             return;
         }
-        let pid = std::env::var("LABWC_PID").expect("LABWC_PID of the nested labwc");
+        let pid = std::env::var("TESSEL_WC_PID").expect("TESSEL_WC_PID of the nested tessel-wc");
         let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
         let private = format!("XDG_RUNTIME_DIR={}", std::env::var("XDG_RUNTIME_DIR").unwrap());
-        assert!(environ.split(|b| *b == 0).any(|v| v == private.as_bytes()), "LABWC_PID is this private session's labwc");
+        assert!(environ.split(|b| *b == 0).any(|v| v == private.as_bytes()), "TESSEL_WC_PID is this private session's tessel-wc");
         assert!(!private.ends_with("/run/user/1000"));
-        // `labwc` on PATH is a logging fake: point it at the real one for this test only.
-        let fake = root().join("bin/labwc");
+        // `tessel-wc` on PATH is a logging fake: point it at the real one for this test only.
+        let fake = root().join("bin/tessel-wc");
         let logging = std::fs::read(&fake).unwrap();
-        std::fs::write(&fake, "#!/bin/sh\nexec /usr/bin/labwc \"$@\"\n").unwrap();
+        std::fs::write(&fake, "#!/bin/sh\nexec /usr/bin/tessel-wc \"$@\"\n").unwrap();
         let dir = scratch("pointer-e2e");
         let paths = gs_desktop::cursor_themes::CursorPaths {
             config_home: dir.join("config"), data_home: dir.join("data"), home: dir.join("home"),
@@ -2903,8 +2903,8 @@ fn font_tests(app: &gtk::Application) {
     run("fonts_system_backend_writes_keyfile_gsettings_ini_and_rc_xml", || {
         let dir = scratch("fonts-system");
         let config = dir.join("config");
-        std::fs::create_dir_all(config.join("labwc")).unwrap();
-        let rc = config.join("labwc/rc.xml");
+        std::fs::create_dir_all(config.join("tessel-wc")).unwrap();
+        let rc = config.join("tessel-wc/rc.xml");
         let original = "<?xml version=\"1.0\"?>\n<labwc_config>\n  <theme>\n    <cornerRadius>8</cornerRadius>\n    <font place=\"MenuItem\"><name>Menu</name></font>\n  </theme>\n</labwc_config>\n";
         std::fs::write(&rc, original).unwrap();
         let keyfile = dir.join("dconf.ini");

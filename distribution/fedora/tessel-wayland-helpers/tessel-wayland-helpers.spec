@@ -30,7 +30,7 @@ BuildRequires:  pkgconfig(wayland-client)
 BuildRequires:  rust
 
 Requires:       tessel-common >= %{version}
-Requires:       labwc >= 0.20.2-17
+Requires:       tessel-wc >= 0.20.2-1
 
 %description
 Tessel Wayland helpers: toplevels, workspaces and overview. Part of the Tessel desktop.

@@ -1,6 +1,6 @@
 //! End-to-end CLI tests against a FAKE compositor control socket in a
 //! scratch XDG_RUNTIME_DIR. Nothing here talks to the live session: the
-//! socket, rc.xml, preferences and `labwc` on PATH are all scratch copies,
+//! socket, rc.xml, preferences and `tessel-wc` on PATH are all scratch copies,
 //! and the "compositor" PID is a renamed `sleep`.
 
 use serde_json::{json, Map, Value};
@@ -53,17 +53,17 @@ impl Env {
         }
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(root.join("rt"), std::fs::Permissions::from_mode(0o700)).unwrap();
-        // `labwc --reconfigure` on PATH only records its call; it never signals anything.
-        let script = root.join("bin/labwc");
-        std::fs::write(&script, format!("#!/bin/sh\necho \"$* LABWC_PID=$LABWC_PID\" >> '{}'\n",
+        // `tessel-wc --reconfigure` on PATH only records its call; it never signals anything.
+        let script = root.join("bin/tessel-wc");
+        std::fs::write(&script, format!("#!/bin/sh\necho \"$* TESSEL_WC_PID=$TESSEL_WC_PID\" >> '{}'\n",
                                         root.join("reconfigure.log").display())).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        // A process whose executable is named labwc, standing in for the compositor PID.
-        std::fs::copy("/usr/bin/sleep", root.join("fakelabwc/labwc")).unwrap();
+        // A process whose executable is named tessel-wc, standing in for the compositor PID.
+        std::fs::copy("/usr/bin/sleep", root.join("fakelabwc/tessel-wc")).unwrap();
         // Parallel tests fork while the copy is open for writing: retry ETXTBSY.
         let mut attempts = 0;
         let sleeper = loop {
-            match Command::new(root.join("fakelabwc/labwc")).arg("120").spawn() {
+            match Command::new(root.join("fakelabwc/tessel-wc")).arg("120").spawn() {
                 Ok(child) => break child,
                 Err(error) if error.raw_os_error() == Some(libc::ETXTBSY) && attempts < 100 => {
                     attempts += 1;
@@ -124,7 +124,7 @@ impl Env {
         serde_json::from_str::<Value>(&out).unwrap().as_object().unwrap().clone()
     }
 
-    fn rc(&self) -> PathBuf { self.root.join("config/labwc/rc.xml") }
+    fn rc(&self) -> PathBuf { self.root.join("config/tessel-wc/rc.xml") }
 
     fn commands(&self) -> Vec<String> { std::mem::take(&mut self.state.lock().unwrap().commands) }
 }
@@ -147,11 +147,11 @@ fn status_reports_the_compositor_and_every_failure_kind() {
     let state = env.status();
     assert_eq!(state["ready"], false);
     assert_eq!(state["class"], "unavailable");
-    assert_eq!(state["error"], "Sign out and back in to load the labwc tiling update.");
+    assert_eq!(state["error"], "Sign out and back in to load the tessel-wc tiling update.");
     assert_eq!(state["sign_out_required"], true);
-    assert_eq!(state["tooltip"], "Window Tiling\nSign out and back in to load the labwc tiling update.");
+    assert_eq!(state["tooltip"], "Window Tiling\nSign out and back in to load the tessel-wc tiling update.");
     let (_, raw, _) = env.run(&["--status"]);
-    assert_eq!(raw, "{\"ready\": false, \"enabled\": false, \"text\": \"\\u25a6\", \"class\": \"unavailable\", \"error\": \"Sign out and back in to load the labwc tiling update.\", \"tooltip\": \"Window Tiling\\nSign out and back in to load the labwc tiling update.\", \"sign_out_required\": true}\n");
+    assert_eq!(raw, "{\"ready\": false, \"enabled\": false, \"text\": \"\\u25a6\", \"class\": \"unavailable\", \"error\": \"Sign out and back in to load the tessel-wc tiling update.\", \"tooltip\": \"Window Tiling\\nSign out and back in to load the tessel-wc tiling update.\", \"sign_out_required\": true}\n");
     // A non-socket at the path.
     std::fs::write(env.socket(), b"").unwrap();
     assert_eq!(env.status()["error"], "The tiling control socket is not owned by this user.");
@@ -179,7 +179,7 @@ fn status_reports_the_compositor_and_every_failure_kind() {
     // Invalid display names never reach a socket.
     let output = env.command(BIN, &["--status"]).env("WAYLAND_DISPLAY", "../x").output().unwrap();
     let state: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(state["error"], "Tiling requires a labwc Wayland session.");
+    assert_eq!(state["error"], "Tiling requires a tessel-wc Wayland session.");
     // Reply directories are cleaned up.
     let leftovers = std::fs::read_dir(env.root.join("rt")).unwrap().filter_map(|e| e.ok())
         .filter(|e| e.file_name().to_string_lossy().starts_with("wt-")).count();
@@ -194,7 +194,7 @@ fn enable_disable_toggle_and_restore_edit_a_scratch_rc_xml() {
     std::fs::write(env.rc(), original).unwrap();
     // Not ready: error on stderr, exit 1, nothing touched.
     let (code, _, err) = env.run(&["--toggle"]);
-    assert_eq!((code, err.as_str()), (1, "Sign out and back in to load the labwc tiling update.\n"));
+    assert_eq!((code, err.as_str()), (1, "Sign out and back in to load the tessel-wc tiling update.\n"));
     env.serve();
     let (code, _, err) = env.run(&["--enable"]);
     assert_eq!(code, 0, "{err}");
@@ -205,7 +205,7 @@ fn enable_disable_toggle_and_restore_edit_a_scratch_rc_xml() {
     let commands = env.commands();
     assert_eq!(&commands[..3], ["status", "status", "enable"]);
     let pid = env.state.lock().unwrap().pid;
-    assert_eq!(std::fs::read_to_string(env.root.join("reconfigure.log")).unwrap(), format!("--reconfigure LABWC_PID={pid}\n"));
+    assert_eq!(std::fs::read_to_string(env.root.join("reconfigure.log")).unwrap(), format!("--reconfigure TESSEL_WC_PID={pid}\n"));
     let prefs = env.root.join("config/tessel/tiling/config.json");
     assert_eq!(std::fs::read_to_string(&prefs).unwrap(), "{\"enabled\": true}\n");
     assert!(std::fs::read_dir(env.root.join("state/tessel/tiling")).unwrap()

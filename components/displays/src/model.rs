@@ -523,7 +523,7 @@ pub struct DesiredState {
     pub transform: Option<String>,
 }
 
-/// The daemon and labwc changes of one Apply.
+/// The daemon and tessel-wc changes of one Apply.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavePlan {
     pub cfg: Value,

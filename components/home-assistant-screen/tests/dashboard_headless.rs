@@ -1,5 +1,5 @@
 //! test_dashboard.py → Rust, plus end-to-end CLI / fake-endpoint checks.
-//! Runs ONLY inside the private headless labwc of tests/run_headless.sh
+//! Runs ONLY inside the private headless tessel-wc of tests/run_headless.sh
 //! (private bus, fake HOME, fake pactl/wpctl/systemctl/swayidle on PATH, fake
 //! scheduler socket, fake HTTP server on a random 127.0.0.1 port). Never a
 //! real Home Assistant / admin endpoint or token.
@@ -775,7 +775,7 @@ fn suite_lock_widgets() -> Outcome {
 
 fn main() {
     if std::env::var("KASUMI_HEADLESS").as_deref() != Ok("1") {
-        println!("dashboard_headless: skipped (UI checks run only via tests/run_headless.sh in a private headless labwc)");
+        println!("dashboard_headless: skipped (UI checks run only via tests/run_headless.sh in a private headless tessel-wc)");
         return;
     }
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();

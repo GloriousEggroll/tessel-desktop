@@ -1,4 +1,4 @@
-//! labwc's HDR policy: the global `<core><hdr>` switch and per-output
+//! tessel-wc's HDR policy: the global `<core><hdr>` switch and per-output
 //! `<hdrOutputs>` overrides in the running instance's rc.xml.
 
 use std::collections::BTreeMap;
@@ -28,12 +28,12 @@ fn abspath(path: PathBuf) -> PathBuf {
     out
 }
 
-/// The rc.xml used by the running labwc instance when detectable
-/// (`$LABWC_PID` command line `-c/--config`, `-C/--config-dir`).
+/// The rc.xml used by the running tessel-wc instance when detectable
+/// (`$TESSEL_WC_PID` command line `-c/--config`, `-C/--config-dir`).
 pub fn labwc_config_path() -> PathBuf {
-    let mut config_dir = crate::paths::config_home().join("labwc").to_string_lossy().into_owned();
+    let mut config_dir = crate::paths::config_home().join("tessel-wc").to_string_lossy().into_owned();
     let mut config_file: Option<String> = None;
-    let pid = std::env::var("LABWC_PID").unwrap_or_default();
+    let pid = std::env::var("TESSEL_WC_PID").unwrap_or_default();
     if !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) {
         if let Ok(raw) = std::fs::read(format!("/proc/{pid}/cmdline")) {
             let args: Vec<String> = raw.split(|b| *b == 0).filter(|a| !a.is_empty())
@@ -133,13 +133,13 @@ pub fn parse_labwc_hdr_xml(text: &str) -> (bool, BTreeMap<String, bool>) {
     (global, overrides)
 }
 
-/// Whether labwc's rc.xml text turns HDR on for `connector`.
+/// Whether tessel-wc's rc.xml text turns HDR on for `connector`.
 pub fn output_hdr_enabled(text: &str, connector: &str) -> bool {
     let (global, overrides) = parse_labwc_hdr_xml(text);
     overrides.get(connector).copied().unwrap_or(global)
 }
 
-/// Whether the running labwc turns HDR on for `connector` (false when rc.xml is unreadable).
+/// Whether the running tessel-wc turns HDR on for `connector` (false when rc.xml is unreadable).
 pub fn hdr_enabled(connector: &str) -> bool {
     std::fs::read_to_string(labwc_config_path()).is_ok_and(|text| output_hdr_enabled(&text, connector))
 }

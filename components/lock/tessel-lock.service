@@ -6,7 +6,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=notify
 NotifyAccess=main
-EnvironmentFile=-%h/.config/labwc/environment
+EnvironmentFile=-%h/.config/tessel-wc/environment
 ExecStart=%h/.local/lib/tessel/tessel-lock
 Restart=on-failure
 RestartSec=1

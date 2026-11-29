@@ -1,6 +1,6 @@
 #!/bin/sh
 # Calculator: time until the window is mapped (wlrctl sees app_id
-# org.tessel.Calculator) and idle RSS/PSS, in a private nested headless labwc
+# org.tessel.Calculator) and idle RSS/PSS, in a private nested headless tessel-wc
 # with a private D-Bus and private XDG dirs. Never touches the live session.
 set -eu
 AGENT=${AGENT:-calculator}
@@ -14,7 +14,7 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 REL="$ROOT/target/release"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export TMPDIR="$R/tmp" XDG_CONFIG_HOME="$R/xdg/config" XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data"
 export XDG_STATE_HOME="$R/xdg/state" GSETTINGS_BACKEND=memory
 export NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GDK_BACKEND=wayland GTK_USE_PORTAL=0
@@ -33,13 +33,13 @@ measure() {
 for i in 1 2; do
   measure rust "$REL/calculator"
 done
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -u WAYLAND_DISPLAY -u DISPLAY -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless \
   WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 ls -l "$REL/calculator" | awk '{print $9, $5}'
-grep -E "window_ms|rss" "$R/labwc.log" || { tail -30 "$R/labwc.log"; exit 1; }
+grep -E "window_ms|rss" "$R/tessel-wc.log" || { tail -30 "$R/tessel-wc.log"; exit 1; }

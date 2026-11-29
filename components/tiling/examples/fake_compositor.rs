@@ -1,4 +1,4 @@
-//! A fake labwc tiling control socket for measurements
+//! A fake tessel-wc tiling control socket for measurements
 //! (tests/measure_headless.sh): answers every request with a fixed ready
 //! reply at `$XDG_RUNTIME_DIR/tessel-tiling-$WAYLAND_DISPLAY.sock`. Refuses the
 //! live runtime directory.

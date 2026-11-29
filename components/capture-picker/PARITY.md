@@ -8,7 +8,7 @@ logic of `install_capture_picker.py`. Contract: `contracts/tessel-shell.md` §1,
 
 Run: `TMPDIR=/run/user/1000/cbt/rust-ws-cap cargo test -p tessel-capture-picker`
 (unit + private `gio::TestDBus` bus), `tests/run_headless.sh` (GUI and real
-xdg-desktop-portal-wlr in a private nested headless labwc, service-free bus,
+xdg-desktop-portal-tessel in a private nested headless tessel-wc, service-free bus,
 private PipeWire core), `tests/measure_headless.sh` (Rust vs Python).
 
 ## Contract → implementation → test
@@ -40,7 +40,7 @@ private PipeWire core), `tests/measure_headless.sh` (Rust vs Python).
 | Escape / close-request / Cancel never share | yes | ui_headless `cancel_escape_and_window_close_never_share`, `production_chooser_escape…` |
 | Long list scrolls inside 720p | yes | ui_headless `long_source_list_scrolls_inside_720p` |
 | Portal-side destroy is not consent | yes | ui_headless `destroy_by_portal_cancellation_does_not_consent` |
-| Real xdpw: monitor/window requests return the exact record, empty output cancels | yes (real `/usr/libexec/xdg-desktop-portal-wlr`, private bus + PipeWire, no Start) | ui_headless `monitor_request…`, `window_request…`, `empty_chooser_output_cancels…` |
+| Real xdpw: monitor/window requests return the exact record, empty output cancels | yes (real `/usr/libexec/xdg-desktop-portal-tessel`, private bus + PipeWire, no Start) | ui_headless `monitor_request…`, `window_request…`, `empty_chooser_output_cancels…` |
 | xdpw INI rewrite: only chooser keys, idempotent, missing keys in a trailing `[screencast]`, inheritance chain local/desktop → local/config → system/desktop → system/config, KDE untouched, read-only plan | yes (`portal_config`, Python `splitlines` and `\s` reproduced) | portal_config `*`, python_parity `chooser_config_matches_python` |
 | Installer: plan, refuse while a capture session is active, rollback on failed restart, no enable/disable, backups + manifest | logic only (`install::install` with an injected `Commands`; no CLI, never run for real) | install `*` (scratch homes, fake runner) |
 
@@ -57,7 +57,7 @@ private PipeWire core), `tests/measure_headless.sh` (Rust vs Python).
 ## Gaps
 - None in behaviour known. `test_capture_portal.py`'s cases all run against the real xdpw headless (`run_headless.sh`); the private bus has no activatable services.
 
-## Measurements (headless labwc, pixman, 3 runs each, 3 records on stdin, SIGTERM after 2 s)
+## Measurements (headless tessel-wc, pixman, 3 runs each, 3 records on stdin, SIGTERM after 2 s)
 | | Rust | Python |
 |---|---|---|
 | release binary | 2.27 MB (stripped) | — |

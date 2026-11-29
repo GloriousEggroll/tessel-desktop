@@ -103,7 +103,7 @@ struct ProbeInner {
     css: Option<gtk::CssProvider>,
 }
 
-/// A fresh input-transparent surface selects labwc's cursor output.
+/// A fresh input-transparent surface selects tessel-wc's cursor output.
 ///
 /// Waits for wl_surface.enter, rather than guessing from keyboard focus or
 /// querying a surface before its output events have arrived. Calls back once

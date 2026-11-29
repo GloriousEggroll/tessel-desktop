@@ -68,7 +68,7 @@ pub struct SystemInfo {
     /// Bytes, every non-removable disk together.
     pub disk: u64,
     pub firmware: String,
-    /// `labwc --version` (empty if it did not answer).
+    /// `tessel-wc --version` (empty if it did not answer).
     pub labwc: String,
 }
 
@@ -279,20 +279,20 @@ impl SystemInfo {
     }
 }
 
-/// "labwc 0.20.2 (+xwayland …)" → "0.20.2".
+/// "tessel-wc 0.20.2 (+xwayland …)" → "0.20.2".
 pub fn labwc_version_from(output: &str) -> String {
     let mut words = output.split_whitespace();
     while let Some(word) = words.next() {
-        if word == "labwc" {
+        if word == "tessel-wc" {
             return words.next().unwrap_or_default().to_owned();
         }
     }
     String::new()
 }
 
-/// `labwc --version` (blocking; worker thread only).
+/// `tessel-wc --version` (blocking; worker thread only).
 pub fn labwc_version() -> String {
-    std::process::Command::new("labwc").arg("--version").stdin(std::process::Stdio::null()).output().ok()
+    std::process::Command::new("tessel-wc").arg("--version").stdin(std::process::Stdio::null()).output().ok()
         .map(|out| labwc_version_from(&String::from_utf8_lossy(&out.stdout))).unwrap_or_default()
 }
 
@@ -322,7 +322,7 @@ pub fn rows(info: &SystemInfo, gtk: &str) -> Vec<(&'static str, &'static str, St
         _ if !info.machine.is_empty() && !info.kernel.is_empty() => format!("{} ({})", info.kernel, info.machine),
         _ => info.kernel.clone(),
     };
-    let labwc = if info.labwc.is_empty() { "labwc".to_owned() } else { format!("labwc {}", info.labwc) };
+    let labwc = if info.labwc.is_empty() { "tessel-wc".to_owned() } else { format!("tessel-wc {}", info.labwc) };
     let cpu = match (info.cpu.as_str(), info.cores) {
         ("", _) => String::new(),
         (name, 0) => name.to_owned(),
@@ -459,7 +459,7 @@ impl SystemInfoPage {
         let weak = Rc::downgrade(&this);
         this.monitor.connect_clicked(move |_| if let Some(this) = weak.upgrade() { this.open_monitor() });
         let weak = Rc::downgrade(&this);
-        // labwc --version only describes the running compositor, not `root`.
+        // tessel-wc --version only describes the running compositor, not `root`.
         let live = root == Path::new("/");
         this.page.run(move || {
             let mut info = SystemInfo::gather(&root);
@@ -650,7 +650,7 @@ mod tests {
         assert_eq!(titles, ["Operating system", "Kernel version", "Desktop environment", "Windowing system", "GTK version",
                             "Processor", "Memory", "Graphics", "Disk capacity"]);
         assert_eq!(rows[1].2, "Unknown");
-        assert_eq!(rows[3].2, "Wayland (labwc)");
+        assert_eq!(rows[3].2, "Wayland (tessel-wc)");
         assert!(rows[5..].iter().all(|r| r.2 == "Unknown"));
     }
 
@@ -682,7 +682,7 @@ mod tests {
         assert_eq!(cpu("Processor\t: ARMv8\nprocessor : 0\nprocessor : 1\nprocessor : 2\n"), ("ARMv8".into(), 3));
         assert_eq!(memory("MemFree: 1 kB\nMemTotal: 2048 kB\n"), 2048 * 1024);
         assert_eq!(memory(""), 0);
-        assert_eq!(labwc_version_from("labwc 0.20.2 (+xwayland +nls +rsvg +libsfdo) wlroots-0.20.2\n"), "0.20.2");
+        assert_eq!(labwc_version_from("tessel-wc 0.20.2 (+xwayland +nls +rsvg +libsfdo) wlroots-0.20.2\n"), "0.20.2");
         assert_eq!(labwc_version_from(""), "");
     }
 
@@ -694,7 +694,7 @@ mod tests {
         let find = |title: &str| rows.iter().find(|r| r.1 == title).map(|r| r.2.clone()).unwrap();
         assert_eq!(find("Kernel version"), "7.3.0-203.nobara.fc44.x86_64 (64-bit)");
         assert_eq!(find("Desktop environment"), format!("Tessel {VERSION}"));
-        assert_eq!(find("Windowing system"), "Wayland (labwc 0.20.2)");
+        assert_eq!(find("Windowing system"), "Wayland (tessel-wc 0.20.2)");
         assert_eq!(find("GTK version"), "4.20.1");
         assert_eq!(find("Processor"), "AMD Ryzen 9 9950X3D 16-Core Processor × 2");
         assert_eq!(find("Memory"), glib::format_size_full(65536000 * 1024, glib::FormatSizeFlags::IEC_UNITS).to_string());

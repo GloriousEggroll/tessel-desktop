@@ -623,7 +623,7 @@ impl LanguageBackend {
         let mut plans = Vec::new();
         let targets = [
             (self.config.join("environment.d").join("90-tessel-language.conf"), false),
-            (self.config.join("labwc").join("environment"), false),
+            (self.config.join("tessel-wc").join("environment"), false),
             (self.home.join(".i18n"), true),
         ];
         for (path, shell) in targets {

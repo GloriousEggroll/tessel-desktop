@@ -118,7 +118,7 @@ struct RecordingRunner(Rc<RefCell<Vec<Vec<String>>>>);
 
 impl CommandRunner for RecordingRunner {
     fn run(&self, argv: &[&str], done: Done) {
-        assert_ne!(argv.first().copied(), Some("labwc"), "tests never run labwc --exit");
+        assert_ne!(argv.first().copied(), Some("tessel-wc"), "tests never run tessel-wc --exit");
         self.0.borrow_mut().push(argv.iter().map(|a| a.to_string()).collect());
         glib::idle_add_local_once(move || done(true, String::new()));
     }

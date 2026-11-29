@@ -5,7 +5,7 @@
 //! mute) and dock drops. Ports test_menu_categories_ui.py and the menu /
 //! preview / pin / drop cases of test_dock_ui.py and test_utility_ui.py.
 //!
-//! Runs only inside the private headless labwc of tests/run_f1_headless.sh
+//! Runs only inside the private headless tessel-wc of tests/run_f1_headless.sh
 //! (TESSEL_DOCK_F1_HEADLESS=1, private XDG_RUNTIME_DIR, private bus with no
 //! service directories); anywhere else it skips without connecting. Every
 //! host, backend, launch and audio source is fake.

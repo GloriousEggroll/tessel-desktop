@@ -44,7 +44,7 @@ private folder before the first libcups call and the test asserts both
 
 Tests: `ui::tests`, `args::tests`, `demo::tests` (in `--lib`), and
 `tests/ui_headless.rs` (harness = false, 14 checks) through
-`tests/run_headless.sh`: private nested headless labwc, private D-Bus without
+`tests/run_headless.sh`: private nested headless tessel-wc, private D-Bus without
 service directories (fails on any activation), private HOME/XDG dirs,
 `CUPS_SERVER` pointing at a missing socket, every backend a `FakeBackend`
 (`demo::demo_backend()` or wrappers that call the authenticator / block

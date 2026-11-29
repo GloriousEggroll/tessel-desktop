@@ -351,7 +351,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
             let sessions = root.join("sessions");
             std::fs::create_dir_all(&sessions).unwrap();
-            std::fs::write(sessions.join("labwc.desktop"), "[Desktop Entry]\nName=labwc\nExec=sh\n").unwrap();
+            std::fs::write(sessions.join("tessel.desktop"), "[Desktop Entry]\nName=tessel\nExec=sh\n").unwrap();
             Fixture { config: root.join("etc/tessel/login/appearance.json"), roots: vec![sessions], root }
         }
 
@@ -377,19 +377,19 @@ mod tests {
     }
 
     fn sessions() -> Vec<String> {
-        vec!["labwc".into()]
+        vec!["tessel".into()]
     }
 
     /// Python: `json.dumps(asdict(Appearance(...)), indent=2) + "\n"` (CPython 3.14).
-    const PY_CONFIG: &str = "{\n  \"picture\": \"/usr/share/backgrounds/caf\\u00e9 \\ud83d\\ude00.png\",\n  \"placement\": \"center\",\n  \"background_color\": \"#ABCdef\",\n  \"blur_strength\": 70,\n  \"transparency\": 20,\n  \"idle_seconds\": 60,\n  \"clock_24h\": true,\n  \"default_session\": \"labwc\"\n}\n";
-    const PY_DEFAULT: &str = "{\n  \"picture\": \"/usr/share/wallpapers/tessel/slate-3840x2160.png\",\n  \"placement\": \"fill\",\n  \"background_color\": \"#161820\",\n  \"blur_strength\": 50,\n  \"transparency\": 5,\n  \"idle_seconds\": 30,\n  \"clock_24h\": false,\n  \"default_session\": \"labwc\"\n}\n";
+    const PY_CONFIG: &str = "{\n  \"picture\": \"/usr/share/backgrounds/caf\\u00e9 \\ud83d\\ude00.png\",\n  \"placement\": \"center\",\n  \"background_color\": \"#ABCdef\",\n  \"blur_strength\": 70,\n  \"transparency\": 20,\n  \"idle_seconds\": 60,\n  \"clock_24h\": true,\n  \"default_session\": \"tessel\"\n}\n";
+    const PY_DEFAULT: &str = "{\n  \"picture\": \"/usr/share/wallpapers/tessel/slate-3840x2160.png\",\n  \"placement\": \"fill\",\n  \"background_color\": \"#161820\",\n  \"blur_strength\": 50,\n  \"transparency\": 5,\n  \"idle_seconds\": 30,\n  \"clock_24h\": false,\n  \"default_session\": \"tessel\"\n}\n";
 
     #[test]
     fn config_bytes_match_python_json_dump() {
         assert_eq!(config_bytes(&Appearance::default()), PY_DEFAULT);
         let appearance = Appearance { picture: "/usr/share/backgrounds/café 😀.png".into(), placement: "center".into(),
             background_color: "#ABCdef".into(), blur_strength: 70, transparency: 20, idle_seconds: 60, clock_24h: true,
-            default_session: "labwc".into() };
+            default_session: "tessel".into() };
         assert_eq!(config_bytes(&appearance), PY_CONFIG);
     }
 

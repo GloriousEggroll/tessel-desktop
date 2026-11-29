@@ -1,4 +1,4 @@
-//! `tessel-configure-session`: the generic labwc session (keybindings, menu, autostart,
+//! `tessel-configure-session`: the generic tessel-wc session (keybindings, menu, autostart,
 //! environment). Every rewrite keeps the user's bytes outside the managed parts. Units,
 //! `tessel-action` and the failure notifier are installed by `tools/install.py` from `data/`.
 
@@ -37,7 +37,7 @@ regex!(KEYBIND, r"(?s)<keybind\b[^>]*?(?:/>|>.*?</keybind\s*>)");
 regex!(KEYBOARD_ANY, r"(?s)<keyboard\b[^>]*?(?:/>|>.*?</keyboard\s*>)");
 regex!(KEYBOARD, r"(?s)<keyboard\b[^>]*?>.*?</keyboard\s*>");
 regex!(DEFAULT, r"<default\s*/>");
-// labwc matches element and attribute names without regard to case.
+// tessel-wc matches element and attribute names without regard to case.
 regex!(NUMLOCK_ELEMENT, r"(?i)<numlock[\s/>]");
 regex!(NUMLOCK_ATTRIBUTE, r"(?i)\snumlock\s*=");
 regex!(TOUCHPAD, r"(?i)<touchpad[\s/>]");
@@ -77,7 +77,7 @@ pub fn keybindings() -> Vec<(String, String)> {
 /// Existing bindings for these commands are earlier suite versions which the
 /// block replaces; any other binding of a block key is the user's own.
 pub const SUITE_COMMANDS: [&str; 14] = [
-    "tessel-shell-lock", "lab-sensible-terminal", "tessel-action", "tessel-settings", "playerctl",
+    "tessel-shell-lock", "tessel-wc-terminal", "tessel-action", "tessel-settings", "playerctl",
     // the desktop suite's names before Tessel
     "/audio_manager.py", "/brightness_manager.py", "/session_manager.py", "/power_manager.py",
     "wayshell-lock", "desktop-suite-action", "/global-settings", "global-settings ", "global-settings\"",
@@ -91,7 +91,7 @@ pub const LEGACY_MARKERS: [(&str, &str); 4] = [
     ("<!-- Waytile keyboard end -->", TESSEL_TILING_END),
 ];
 pub const TERMINALS: [&str; 14] = [
-    "ghostty", "lab-sensible-terminal", "x-terminal-emulator", "xdg-terminal-exec", "ptyxis", "kgx",
+    "ghostty", "tessel-wc-terminal", "x-terminal-emulator", "xdg-terminal-exec", "ptyxis", "kgx",
     "gnome-terminal", "konsole", "foot", "alacritty", "kitty", "wezterm", "xterm", "$TERMINAL",
 ];
 
@@ -103,12 +103,12 @@ pub fn mask_comments(text: &str) -> String {
 fn span(text: &str, begin: &str, end: &str) -> Result<Option<(usize, usize)>, Error> {
     let (begins, ends) = (text.matches(begin).count(), text.matches(end).count());
     if begins != ends || begins > 1 {
-        return Err(format!("Repair the markers of the labwc keybinding block: {begin}"));
+        return Err(format!("Repair the markers of the tessel-wc keybinding block: {begin}"));
     }
     let Some(start) = text.find(begin) else { return Ok(None) };
     let finish = text.find(end).unwrap();
     if finish < start {
-        return Err(format!("Reversed labwc keybinding block: {begin}"));
+        return Err(format!("Reversed tessel-wc keybinding block: {begin}"));
     }
     Ok(Some((start, finish + end.len())))
 }
@@ -177,7 +177,7 @@ fn home_prefix(home: &Path) -> String {
     format!("{}/", home.trim_end_matches('/'))
 }
 
-/// Replace the home directory in Execute commands with "~", which labwc expands.
+/// Replace the home directory in Execute commands with "~", which tessel-wc expands.
 pub fn portable_commands(text: &str, home: &Path) -> String {
     let prefix = home_prefix(home);
     let escaped = html_escape(&prefix, true);
@@ -260,7 +260,7 @@ fn apply_edits(mut text: String, mut edits: Vec<(usize, usize, String)>) -> Stri
 /// Return (rc.xml text, skipped keys) with the suite block current and portable commands.
 pub fn edit_rc(text: &str, home: &Path) -> Result<(String, Vec<String>), Error> {
     if text.contains("<!DOCTYPE") || text.contains("<!ENTITY") {
-        return Err("labwc XML document types and entities are not supported.".into());
+        return Err("tessel-wc XML document types and entities are not supported.".into());
     }
     {
         let document = xml::parse(text)?;
@@ -275,7 +275,7 @@ pub fn edit_rc(text: &str, home: &Path) -> Result<(String, Vec<String>), Error> 
     let masked = mask_comments(&text);
     let sections: Vec<_> = KEYBOARD_ANY.find_iter(&masked).map(|m| (m.start(), m.end())).collect();
     if sections.len() > 1 {
-        return Err("Multiple labwc keyboard sections are not supported.".into());
+        return Err("Multiple tessel-wc keyboard sections are not supported.".into());
     }
     if sections.is_empty() {
         let end = rindex(&text, "</labwc_config>", 0, text.len())?;
@@ -387,7 +387,7 @@ pub fn ensure_gestures(text: &str) -> Result<String, Error> {
 pub const CORNER_RADIUS: &str = "8";
 // Both title fonts match GTK header bar titles (weight 600).
 const TITLE_FONT: [(&str, &str); 3] = [("name", "Sans"), ("size", "10"), ("weight", "SemiBold")];
-// labwc ignores Openbox-style <active>/<inactive><titlebar color=…/> blocks;
+// tessel-wc ignores Openbox-style <active>/<inactive><titlebar color=…/> blocks;
 // title bar colors come from the theme's themerc (tessel-dock/labwc_titlebar_theme.py).
 const IGNORED_STATE_CHILDREN: [&str; 2] = ["titlebar", "border"];
 
@@ -525,8 +525,8 @@ pub fn edit_menu(text: &str, home: &Path) -> Result<String, Error> {
 
 pub static AUTOSTART_TEMPLATE: LazyLock<String> = LazyLock::new(|| {
     format!(
-        r#"# Tessel labwc autostart, generated by tessel-configure-session.
-# Add personal startup commands to ~/.config/labwc/autostart.local instead;
+        r#"# Tessel autostart for tessel-wc, generated by tessel-configure-session.
+# Add personal startup commands to ~/.config/tessel-wc/autostart.local instead;
 # it runs at the end of this script and is never overwritten by the installers.
 
 # Import /etc/profile(.d) settings
@@ -546,10 +546,10 @@ for tessel_lib in "$HOME/.local/lib/tessel" /usr/local/lib/tessel /usr/lib/tesse
 done
 
 # Keep systemd's graphical session active for desktop portals. The portal
-# service has Requisite=graphical-session.target, but labwc is launched
+# service has Requisite=graphical-session.target, but tessel-wc is launched
 # directly rather than through a desktop-specific systemd target.
 systemd-run --user --quiet --collect \
-  --unit=labwc-graphical-session-anchor.service \
+  --unit=tessel-wc-graphical-session-anchor.service \
   --property=Type=oneshot \
   --property=RemainAfterExit=yes \
   --property=Requires=graphical-session.target \
@@ -579,7 +579,7 @@ fi
 # started in: another desktop's session, or none when an app started it before
 # the environment above was imported. It then has no screen capture here.
 # Nothing can be sharing this session's screen yet, so restart it.
-for portal_unit in xdg-desktop-portal.service xdg-desktop-portal-wlr.service; do
+for portal_unit in xdg-desktop-portal.service xdg-desktop-portal-tessel.service; do
     portal_pid=$(systemctl --user show --property=MainPID --value "$portal_unit" 2>/dev/null)
     case "$portal_pid" in ''|0) continue ;; esac
     for portal_variable in "XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP" "WAYLAND_DISPLAY=$WAYLAND_DISPLAY"; do
@@ -592,7 +592,7 @@ done
 
 # Required for PipeWire screen/window capture (OBS, browsers, and similar).
 systemctl --user start \
-  xdg-desktop-portal-wlr.service \
+  xdg-desktop-portal-tessel.service \
   xdg-desktop-portal.service >/dev/null 2>&1
 
 # Configure monitors
@@ -623,21 +623,21 @@ systemctl --user start tessel-keep-awake.service >/dev/null 2>&1 &
 
 {START_BLOCK}
 
-# Restore optional window tiling only in the labwc session.
+# Restore optional window tiling only in the tessel-wc session.
 {TILING} --restore >/dev/null 2>&1 &
 
-# Start the automatic touch keyboard only in the labwc session.
+# Start the automatic touch keyboard only in the tessel-wc session.
 systemctl --user start tessel-keyboard.service >/dev/null 2>&1 &
 
 # Personal startup commands, kept when the suite is reinstalled.
-local_autostart="${{XDG_CONFIG_HOME:-$HOME/.config}}/labwc/{LOCAL_AUTOSTART}"
+local_autostart="${{XDG_CONFIG_HOME:-$HOME/.config}}/tessel-wc/{LOCAL_AUTOSTART}"
 if [ -f "$local_autostart" ]; then
     . "$local_autostart"
 fi
 "#
     )
 });
-pub const LOCAL_AUTOSTART_HEADER: &str = "# Personal labwc startup commands. labwc's autostart sources this file last;
+pub const LOCAL_AUTOSTART_HEADER: &str = "# Personal tessel-wc startup commands. tessel-wc's autostart sources this file last;
 # Tessel installers never overwrite it.
 ";
 
@@ -845,13 +845,13 @@ pub fn split_autostart(current: &str, local: &str) -> (String, String) {
 
 pub static ENVIRONMENT_TEMPLATE: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "# Tessel labwc environment, generated by tessel-configure-session.
-# Personal variables belong in ~/.config/labwc/{LOCAL_ENVIRONMENT}; labwc reads
+        "# Tessel environment for tessel-wc, generated by tessel-configure-session.
+# Personal variables belong in ~/.config/tessel-wc/{LOCAL_ENVIRONMENT}; tessel-wc reads
 # it after this file and Tessel installers never overwrite it.
 # Global Settings and display tools also keep their own lines below.
 
 # Desktop identity used for xdg-desktop-portal backend selection.
-XDG_CURRENT_DESKTOP=wlroots:labwc
+XDG_CURRENT_DESKTOP=Tessel:wlroots
 
 # Prefer native Wayland in Firefox.
 MOZ_ENABLE_WAYLAND=1
@@ -861,7 +861,7 @@ _JAVA_AWT_WM_NONREPARENTING=1
 "
     )
 });
-pub const LOCAL_ENVIRONMENT_HEADER: &str = "# Personal labwc environment. labwc reads this after ~/.config/labwc/environment;
+pub const LOCAL_ENVIRONMENT_HEADER: &str = "# Personal tessel-wc environment. tessel-wc reads this after ~/.config/tessel-wc/environment;
 # Tessel installers never overwrite it.
 ";
 /// Blocks and variables written into the environment file by suite tools.
@@ -987,10 +987,10 @@ pub fn split_environment(current: &str, local: &str) -> (String, String) {
     (text, format!("{prefix}\n{}", personal.concat()))
 }
 
-/// Complete labwc files for a user who has none. An existing file is never
+/// Complete tessel-wc files for a user who has none. An existing file is never
 /// replaced by these; it only gets the managed changes above.
-const DEFAULT_RC: &str = include_str!("../../../packaging/defaults/labwc/rc.xml");
-const DEFAULT_MENU: &str = include_str!("../../../packaging/defaults/labwc/menu.xml");
+const DEFAULT_RC: &str = include_str!("../../../packaging/defaults/tessel-wc/rc.xml");
+const DEFAULT_MENU: &str = include_str!("../../../packaging/defaults/tessel-wc/menu.xml");
 /// What the Tessel layout, which a new user starts on, sets outside the dock:
 /// a gap between windows (the default rc.xml has it too) and the clock.
 const NEW_USER_TILING: &str = "{\"gapless\": false, \"gapped_spacing\": 10}\n";
@@ -1009,7 +1009,7 @@ const NEW_USER_CLOCK: &str = r#"{
 }
 "#;
 
-/// Program paths for a default file: `(labwc expands "~", a shell expands "$HOME")`.
+/// Program paths for a default file: `(tessel-wc expands "~", a shell expands "$HOME")`.
 const DEFAULT_PATHS: (&str, &str) = if tessel_core::paths::PACKAGED {
     ("/usr/bin", "/usr/bin")
 } else {
@@ -1031,7 +1031,7 @@ fn labwc_file(path: &Path, template: &str) -> Result<Option<String>, Error> {
 
 /// ([(path, bytes, mode)], notes) for every file this installer manages.
 pub fn plan(home: &Path) -> Result<(Vec<FileEntry>, Vec<String>), Error> {
-    let labwc = home.join(".config/labwc");
+    let labwc = home.join(".config/tessel-wc");
     let mut files = Vec::new();
     let mut notes = Vec::new();
 
@@ -1111,12 +1111,12 @@ pub fn change_diff(change: &Change) -> Result<String, Error> {
     Ok(crate::difflib::file_diff(&old, &new, &path))
 }
 
-pub const DESCRIPTION: &str = "Preview/apply Tessel's generic labwc session: keys, menu, startup and environment.
+pub const DESCRIPTION: &str = "Preview/apply Tessel's generic tessel-wc session: keys, menu, startup and environment.
 
 The shipped autostart and environment are generic. Lines that are not part of
 them move once into files the installers preserve and never overwrite:
-  ~/.config/labwc/autostart.local            sourced at the end of autostart
-  ~/.config/labwc/environment.d/90-local.env read by labwc after environment
+  ~/.config/tessel-wc/autostart.local            sourced at the end of autostart
+  ~/.config/tessel-wc/environment.d/90-local.env read by tessel-wc after environment
 Keybindings live in one marked rc.xml block after <default/>. Keys rebound in
 Global Settings are kept; a user's own binding for a key is never replaced.
 Nothing is started, stopped or restarted.
@@ -1172,7 +1172,7 @@ pub fn main(args: &[String], prog: &str, options: &Options) -> Result<i32, Error
         println!("{note}");
     }
     println!(
-        "{} files prepared. Keybindings apply after labwc --reconfigure; startup and environment changes apply at the next labwc login.",
+        "{} files prepared. Keybindings apply after tessel-wc --reconfigure; startup and environment changes apply at the next tessel-wc login.",
         changes.len()
     );
     if !apply || changes.is_empty() {
@@ -1191,7 +1191,7 @@ pub fn main(args: &[String], prog: &str, options: &Options) -> Result<i32, Error
             fsops::atomic_write(&change.path, &change.data, change.mode)?;
             written.push((change.path.clone(), change.original.clone()));
         }
-        let labwc = home.join(".config/labwc");
+        let labwc = home.join(".config/tessel-wc");
         for name in ["autostart", LOCAL_AUTOSTART] {
             let script = labwc.join(name);
             if script.exists() {
@@ -1213,11 +1213,11 @@ pub fn main(args: &[String], prog: &str, options: &Options) -> Result<i32, Error
     }
     // Loads the changed unit definitions; running services are not restarted.
     fsops::run(&["systemctl", "--user", "daemon-reload"], false, Some(options.daemon_reload_timeout))?;
-    let labwc_pid = std::env::var("LABWC_PID").unwrap_or_default();
+    let labwc_pid = std::env::var("TESSEL_WC_PID").unwrap_or_default();
     if !labwc_pid.is_empty()
         && written.iter().any(|(path, _)| path.file_name().is_some_and(|n| n == "rc.xml" || n == "menu.xml"))
     {
-        fsops::run(&["labwc", "--reconfigure"], false, Some(options.reconfigure_timeout))?;
+        fsops::run(&["tessel-wc", "--reconfigure"], false, Some(options.reconfigure_timeout))?;
     }
     println!("Installed. No applications or services were started, stopped or restarted.");
     println!("Backup: {}", backup.display());
@@ -1326,7 +1326,7 @@ mod new_user_tests {
     #[test]
     fn an_existing_config_keeps_its_own_choices() {
         let home = home("existing");
-        let labwc = home.join(".config/labwc");
+        let labwc = home.join(".config/tessel-wc");
         std::fs::create_dir_all(&labwc).unwrap();
         std::fs::write(labwc.join("rc.xml"), "<labwc_config><keyboard><default/><keybind key=\"Print\"><action name=\"Execute\" command=\"my-shot\"/></keybind></keyboard></labwc_config>").unwrap();
         let (files, _) = plan(&home).unwrap();

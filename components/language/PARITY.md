@@ -8,7 +8,7 @@ library (`backend` = language_backend.py, `services` = `LocaleServices`, `ui` = 
 Tests: `cargo test -p tessel-language` (args unit tests, `tests/backend.rs` = every
 test_language_backend.py case + Python byte-parity, `tests/private_bus.rs` = real gio transport and
 binary on gio::TestDBus with fake localed/Accounts/systemd1), `tests/run_headless.sh` (all
-test_language_ui.py cases in a private nested headless labwc), `tests/measure_headless.sh`
+test_language_ui.py cases in a private nested headless tessel-wc), `tests/measure_headless.sh`
 (Rust vs Python timing/RSS/screenshots, fake services only).
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap

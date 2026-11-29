@@ -73,23 +73,23 @@ fn scratch(name: &str) -> PathBuf {
 fn desktop_config_inherits_effective_fallback_without_changing_kde() {
     let temporary = scratch("inherit");
     let (config, system) = (temporary.join("user"), temporary.join("system"));
-    let local = config.join("xdg-desktop-portal-wlr");
-    let shared = system.join("xdg-desktop-portal-wlr");
+    let local = config.join("xdg-desktop-portal-tessel");
+    let shared = system.join("xdg-desktop-portal-tessel");
     std::fs::create_dir_all(&local).unwrap();
     std::fs::create_dir_all(&shared).unwrap();
     std::fs::write(local.join("config"), "[screencast]\nmax_fps=72\n").unwrap();
-    std::fs::write(shared.join("labwc"), "[screencast]\nmax_fps=90\n").unwrap();
+    std::fs::write(shared.join("Tessel"), "[screencast]\nmax_fps=90\n").unwrap();
     std::fs::write(local.join("wlroots"), "[screencast]\nmax_fps=120\n").unwrap();
     std::fs::write(local.join("KDE"), "untouched").unwrap();
     let files = configuration_files(&config, Path::new("/tmp/picker"), &system).unwrap();
     let names: std::collections::BTreeSet<_> = files.iter().map(|(p, _, _)| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    assert_eq!(names, ["labwc".to_owned(), "wlroots".to_owned()].into());
+    assert_eq!(names, ["Tessel".to_owned(), "wlroots".to_owned()].into());
     let value = |name: &str| String::from_utf8(files.iter().find(|(p, _, _)| p.ends_with(name)).unwrap().1.clone()).unwrap();
     assert!(value("wlroots").contains("max_fps=120"));
-    assert!(value("labwc").contains("max_fps=72"));
+    assert!(value("Tessel").contains("max_fps=72"));
     assert!(files.iter().all(|(_, _, mode)| *mode == 0o644));
     assert_eq!(std::fs::read_to_string(local.join("KDE")).unwrap(), "untouched");
-    assert!(!local.join("labwc").exists(), "plan remains read-only");
+    assert!(!local.join("tessel-wc").exists(), "plan remains read-only");
     std::fs::remove_dir_all(&temporary).unwrap();
 }
 

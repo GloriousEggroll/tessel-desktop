@@ -30,7 +30,7 @@ impl Default for Appearance {
         Self {
             picture: tessel_core::wallpaper::LOGIN_PICTURE.into(), placement: "fill".into(),
             background_color: "#161820".into(), blur_strength: 50, transparency: 5, idle_seconds: 30, clock_24h: false,
-            default_session: "labwc".into(),
+            default_session: "tessel".into(),
         }
     }
 }
@@ -269,11 +269,11 @@ fn session_from(path: &Path, stem: &str) -> Result<Option<Session>, String> {
 /// are fixed system-scope paths (not `tessel_core::paths::program`): greetd and
 /// the greeter run as other users than the one logging in.
 pub const START_SESSION: &str = tessel_core::system_program!("tessel-start-session");
-/// labwc's one-shot desktop fade (`--startup` command).
+/// tessel-wc's one-shot desktop fade (`--startup` command).
 pub const SESSION_TRANSITION: &str = tessel_core::system_program!("tessel-session-transition");
 
-/// The packaged session's wrapper around labwc (data/session): it passes its
-/// arguments on to labwc, so `--startup` works the same.
+/// The packaged session's wrapper around tessel-wc (data/session): it passes its
+/// arguments on to tessel-wc, so `--startup` works the same.
 const SESSION_LAUNCH: &str = "tessel-session-launch";
 
 impl Session {
@@ -285,10 +285,10 @@ impl Session {
         self.request_with(SESSION_TRANSITION)
     }
 
-    /// `request()` with another labwc `--startup` command (the Rust swap).
+    /// `request()` with another tessel-wc `--startup` command (the Rust swap).
     pub fn request_with(&self, transition: &str) -> Map<String, Value> {
         let mut argv = self.argv.clone();
-        let is_labwc = argv.first().is_some_and(|first| Path::new(first).file_name().is_some_and(|name| name == "labwc" || name == SESSION_LAUNCH));
+        let is_labwc = argv.first().is_some_and(|first| Path::new(first).file_name().is_some_and(|name| name == "tessel-wc" || name == "labwc" || name == SESSION_LAUNCH));
         if is_labwc && !argv.iter().any(|arg| arg == "-s" || arg == "--startup" || arg.starts_with("--startup=")) {
             argv.push("--startup".into());
             argv.push(transition.into());
@@ -474,16 +474,16 @@ mod tests {
         let (a, b) = (root.join("a"), root.join("b"));
         std::fs::create_dir_all(&a).unwrap();
         std::fs::create_dir_all(&b).unwrap();
-        std::fs::write(a.join("labwc.desktop"), "[Desktop Entry]\nName=labwc\nExec=sh -c 'labwc'\nDesktopNames=wlroots;labwc;\n").unwrap();
-        std::fs::write(b.join("labwc.desktop"), "[Desktop Entry]\nName=Shadowed\nExec=sh\n").unwrap();
+        std::fs::write(a.join("tessel-wc.desktop"), "[Desktop Entry]\nName=tessel-wc\nExec=sh -c 'tessel-wc'\nDesktopNames=wlroots;tessel-wc;\n").unwrap();
+        std::fs::write(b.join("tessel-wc.desktop"), "[Desktop Entry]\nName=Shadowed\nExec=sh\n").unwrap();
         std::fs::write(a.join("files.desktop"), "[Desktop Entry]\nName=Files\nExec=sh %f\n").unwrap();
         std::fs::write(a.join("hidden.desktop"), "[Desktop Entry]\nName=Hidden\nExec=sh\nHidden=true\n").unwrap();
         std::fs::write(a.join("missing.desktop"), "[Desktop Entry]\nName=Missing\nExec=/nonexistent/bin\n").unwrap();
         std::fs::write(b.join("alpha.desktop"), "[Desktop Entry]\nName=alpha\nExec=sh 100%%\nTryExec=sh\n").unwrap();
         let found = sessions(&[a.clone(), b.clone()]);
-        assert_eq!(found.iter().map(|s| s.ident.as_str()).collect::<Vec<_>>(), ["alpha", "labwc"]);
-        assert_eq!(found[1].argv, ["sh", "-c", "labwc"]);
-        assert_eq!(found[1].desktops, "wlroots:labwc");
+        assert_eq!(found.iter().map(|s| s.ident.as_str()).collect::<Vec<_>>(), ["alpha", "tessel-wc"]);
+        assert_eq!(found[1].argv, ["sh", "-c", "tessel-wc"]);
+        assert_eq!(found[1].desktops, "wlroots:tessel-wc");
         assert_eq!(found[0].argv, ["sh", "100%"]);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -514,12 +514,12 @@ mod tests {
         assert_eq!(request["env"], serde_json::json!(["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=test",
                                                       "XDG_CURRENT_DESKTOP=Test", "DESKTOP_SESSION=test"]));
         assert_eq!(request.keys().collect::<Vec<_>>(), ["type", "cmd", "env"]);
-        let labwc = Session { ident: "labwc".into(), name: "labwc".into(), argv: vec!["labwc".into()], desktops: "labwc".into() };
-        assert_eq!(labwc.request()["cmd"][0], "/usr/local/lib/tessel/tessel-start-session labwc --startup /usr/local/lib/tessel/tessel-session-transition");
-        // The packaged session's wrapper passes --startup on to labwc.
-        let launch = Session { ident: "tessel".into(), name: "Tessel".into(), argv: vec!["/usr/lib/tessel/tessel-session-launch".into()], desktops: "labwc".into() };
+        let labwc = Session { ident: "tessel-wc".into(), name: "tessel-wc".into(), argv: vec!["tessel-wc".into()], desktops: "tessel-wc".into() };
+        assert_eq!(labwc.request()["cmd"][0], "/usr/local/lib/tessel/tessel-start-session tessel-wc --startup /usr/local/lib/tessel/tessel-session-transition");
+        // The packaged session's wrapper passes --startup on to tessel-wc.
+        let launch = Session { ident: "tessel".into(), name: "Tessel".into(), argv: vec!["/usr/lib/tessel/tessel-session-launch".into()], desktops: "tessel-wc".into() };
         assert_eq!(launch.request()["cmd"][0], "/usr/local/lib/tessel/tessel-start-session /usr/lib/tessel/tessel-session-launch --startup /usr/local/lib/tessel/tessel-session-transition");
-        for argv in [vec!["/usr/bin/labwc", "--startup", "existing command"], vec!["labwc", "-s", "x"], vec!["labwc", "--startup=x"],
+        for argv in [vec!["/usr/bin/tessel-wc", "--startup", "existing command"], vec!["tessel-wc", "-s", "x"], vec!["tessel-wc", "--startup=x"],
                      vec!["startplasma-wayland"]] {
             let session = Session { ident: "t".into(), name: "T".into(), argv: argv.iter().map(|s| s.to_string()).collect(), desktops: "T".into() };
             assert_eq!(shlex_split(session.request()["cmd"][0].as_str().unwrap()).unwrap()[1..], session.argv[..]);

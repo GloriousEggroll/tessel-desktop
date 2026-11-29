@@ -101,7 +101,7 @@ fn cli() {
     assert!(err.ends_with("tessel-keep-awake: error: argument --popup-offset: invalid int value: 'x'\n"), "{err}");
     let (code, out, _) = env.run(&["-h"]);
     assert_eq!(code, 0);
-    assert!(out.contains("Manual Keep Awake controls, explicitly started for the labwc session."));
+    assert!(out.contains("Manual Keep Awake controls, explicitly started for the tessel-wc session."));
 
     // Launcher-only: with no primary, controls fail and never create a daemon/backend.
     for flag in ["--toggle", "--status", "--enable", "--popup"] {

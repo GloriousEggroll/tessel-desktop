@@ -1,6 +1,6 @@
 #!/bin/sh
 # Measure time-to-ready, idle RSS and the popup/settings windows of the Rust
-# tessel-power in a private nested headless labwc with a
+# tessel-power in a private nested headless tessel-wc with a
 # private D-Bus that also serves as the "system" bus, populated only by
 # examples/fake_power_services (fake logind/UPower/PPD/notifications).
 # swayidle/wlopm/systemctl/systemd-run/tessel-lock are fakes. Never touches the
@@ -21,7 +21,7 @@ done
 printf '#!/bin/sh\nexit 0\n' > "$R/bin/tessel-lock"; chmod +x "$R/bin/tessel-lock"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" PATH="$R/bin:\$PATH" XDG_CONFIG_HOME="$R/xdg/config"
 export XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data" GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GDK_BACKEND=wayland
 unset XDG_SESSION_ID
@@ -49,13 +49,13 @@ stream() { name=\$1; shift; t0=\$(ms); "\$@" > "$R/\$name-stream.out" 2>/dev/nul
   echo "\$name-status first_profile_line_ms=\$((\$(ms)-t0))"; sleep 2; echo "\$name-status idle_rss_kb=\$(rss \$pid)"; kill -TERM \$pid; wait \$pid 2>/dev/null; }
 stream rust "$REL/tessel-power-status"
 kill -TERM \$FAKES; wait \$FAKES 2>/dev/null
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 \
-  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" \
-  > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
+  > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 ls -l "$REL/tessel-power" "$REL/tessel-power-status" | awk '{print $9, $5}'
-grep -E "ready_ms|rss|exit=|line_ms" "$R/labwc.log" || { tail -30 "$R/labwc.log"; exit 1; }
+grep -E "ready_ms|rss|exit=|line_ms" "$R/tessel-wc.log" || { tail -30 "$R/tessel-wc.log"; exit 1; }

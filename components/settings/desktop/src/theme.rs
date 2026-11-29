@@ -252,11 +252,11 @@ pub struct ThemeOptions {
     pub icon_settings: Option<Rc<dyn crate::icon_themes::IconThemeSettings>>,
     /// Icon theme search directories (default: the XDG icon paths).
     pub icon_dirs: Option<Vec<PathBuf>>,
-    /// Pointer theme storage (default: gsettings, GTK settings.ini, labwc's environment).
+    /// Pointer theme storage (default: gsettings, GTK settings.ini, tessel-wc's environment).
     pub cursor_settings: Option<Rc<dyn crate::cursor_themes::CursorThemeSettings>>,
     /// Pointer theme search directories (default: the XDG icon paths).
     pub cursor_dirs: Option<Vec<PathBuf>>,
-    /// Font storage (default: gsettings, GTK settings.ini and labwc's rc.xml).
+    /// Font storage (default: gsettings, GTK settings.ini and tessel-wc's rc.xml).
     pub font_settings: Option<Rc<dyn crate::fonts::FontSettings>>,
 }
 

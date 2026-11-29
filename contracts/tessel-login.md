@@ -1,7 +1,7 @@
 # tessel-login (Tessel Login) — external contract
 
 Source: `~/tessel-bluetooth/tessel-login/` (refs `file:line` there). A greetd greeter: GTK4 +
-gtk4-layer-shell UI running as the unprivileged `greetd` user inside a private labwc,
+gtk4-layer-shell UI running as the unprivileged `greetd` user inside a private tessel-wc,
 talking to greetd over `$GREETD_SOCK`; plus a root appearance helper used by Global
 Settings, and a one-shot post-login desktop fade. **SECURITY-CRITICAL.**
 
@@ -17,7 +17,7 @@ tessel-keyboard-input` (install_login.py:107-118).
 
 | Actor / asset | Rule |
 |---|---|
-| Greeter process | Runs as `greetd` (tessel-config.toml `[default_session] user = "greetd"`), in its own `dbus-run-session` bus, under a private labwc (`--config-dir /etc/tessel-login/labwc`, `XDG_CONFIG_HOME=XDG_CONFIG_DIRS=/etc/tessel-login`, `umask 077`). It has **no privilege**: it never authenticates, never reads shadow, never runs `su`/PAM. |
+| Greeter process | Runs as `greetd` (tessel-config.toml `[default_session] user = "greetd"`), in its own `dbus-run-session` bus, under a private tessel-wc (`--config-dir /etc/tessel-login/tessel-wc`, `XDG_CONFIG_HOME=XDG_CONFIG_DIRS=/etc/tessel-login`, `umask 077`). It has **no privilege**: it never authenticates, never reads shadow, never runs `su`/PAM. |
 | greetd | Owns PAM (`service = "tessel-login"`), account checks, credentials, logind registration and user session creation. The greeter only relays prompts/answers. |
 | Session start | `start_session` is sent **only** from state `ready`, which is reached **only** by a `success` reply to a `create_session`/`post_auth_message_response` of the **current generation**; the UI may call `start_session(generation)` only with the generation captured at the `authenticated` event (after the 250 ms fade). Any stale, cancelled or mismatched generation is a no-op. |
 | Fail closed | Malformed frames (size 0 or > 1 MiB, non-JSON, non-object, `type` not in `success/error/auth_message`), socket loss, connect/IO timeouts, unknown `auth_message_type`, or a non-`success` reply in reset/start phases → state `error` (or `idle` for unsupported prompts) with a generic message; never a session. A GUI/compositor crash cannot start a session (greetd needs `start_session`). |
@@ -27,7 +27,7 @@ tessel-keyboard-input` (install_login.py:107-118).
 | Session command injection | greetd joins `cmd` with spaces and runs `/bin/sh -c`. `Session.request()` passes exactly one `cmd` element: `shlex.join(['/usr/local/lib/tessel-login/start-session', *argv])` — every argument shell-quoted; Exec field codes (`%f` etc.) make an entry ineligible; `%%` → `%`. Sessions come only from root-owned `/usr/local/share/wayland-sessions` then `/usr/share/wayland-sessions`. |
 | Root helper | `login_settings_helper.py` is run by `pkexec` (as root) with JSON from the logged-in user on stdin: euid must be 0 and argv must be exactly the program; stdin ≤ 32768 bytes; exact key sets; full value validation; optimistic concurrency (`expected`); the session must be installed; the wallpaper is fully resolved (symlinks), must be a regular, world-readable image whose every ancestor is world-searchable; the destination is fixed (`/etc/tessel-login/appearance.json`), refused if it is a symlink, written via `mkstemp` (O_EXCL|O_NOFOLLOW, 0600) in the same root-owned directory + `fsync` + `chmod 0644` + `os.replace` (atomic). Never starts services, never touches PAM. *TOCTOU:* the wallpaper checks are advisory (the greeter only *reads* the image as `greetd`); the config's directory is root-owned 0755 so the temp/rename cannot be raced by the user. Rust uses `fchmod` on the open fd instead of `chmod(path)` (same result, no path re-resolution). Test builds inject the config path and session roots via `cfg(test)` only — the production binary has no env/flag overrides. |
 | Polkit | `50-tessel-login-power.rules`: only `subject.user == "greetd" && subject.local && subject.active` and only `org.freedesktop.login1.{power-off,reboot,suspend}` → YES. No inhibitor bypass, no multi-user actions. |
-| Compositor | Private labwc config: one keybind `F35 → None` and a no-op root right-click so no default/desktop shortcuts exist; `<numlock>on</numlock>` so number-pad passwords work; autostart is a comment only; greeter is `--session` child so labwc exits when it exits. |
+| Compositor | Private tessel-wc config: one keybind `F35 → None` and a no-op root right-click so no default/desktop shortcuts exist; `<numlock>on</numlock>` so number-pad passwords work; autostart is a comment only; greeter is `--session` child so tessel-wc exits when it exits. |
 | Faillock | `/etc/security/tessel-login-faillock.conf`: deny=5, fail_interval=900, unlock_time=300, even_deny_root, root_unlock_time=300, silent, dir=/run/faillock. |
 
 ## 2. Entry points
@@ -36,13 +36,13 @@ tessel-keyboard-input` (install_login.py:107-118).
 - argparse: `--preview` (store_true, "Windowed preview; no login or power actions"), `--config PATH` (default `/etc/tessel-login/appearance.json`). Description `Tessel Login — Python Wayland login greeter`. Unknown args → argparse error exit 2. **Rust:** exact flags only (no prefix abbreviations — argparse would accept `--prev`; Rust accepts `--preview`, `--config X`, `--config=X`, `-h/--help`).
 - Order: parse → `setrlimit(RLIMIT_CORE,(0,0))` → `prctl(4,0…)` (fail → message, exit 1) → `Appearance.load(config)` (exception → traceback, exit 1; Rust: message on stderr, exit 1) → `Gtk.Application('org.tessel.Login', NON_UNIQUE).run([argv0])`.
 - Non-preview activation requires layer-shell support **and** non-empty `$GREETD_SOCK`, else `RuntimeError('The greeter requires Wayland layer-shell and a greetd login socket')` (Rust: printed, exit 1).
-- Installed launch: `start-greeter` → `exec dbus-run-session -- labwc --config-dir /etc/tessel-login/labwc --session '/usr/bin/python3 -I /usr/local/lib/tessel-login/login_ui.py'`.
+- Installed launch: `start-greeter` → `exec dbus-run-session -- tessel-wc --config-dir /etc/tessel-login/tessel-wc --session '/usr/bin/python3 -I /usr/local/lib/tessel-login/login_ui.py'`.
 
 ### 2.2 Root helper `login_settings_helper.py` (§6)
 `pkexec /usr/bin/python3 -I /usr/local/lib/tessel-login/login_settings_helper.py` (Global Settings `HELPER_COMMAND`).
 
 ### 2.3 Desktop fade `session_transition.py`
-Appended by `Session.request()` to labwc sessions: `--startup '/usr/bin/python3 -I /usr/local/lib/tessel-login/session_transition.py'` (§5).
+Appended by `Session.request()` to tessel-wc sessions: `--startup '/usr/bin/python3 -I /usr/local/lib/tessel-login/session_transition.py'` (§5).
 
 ## 3. greetd IPC (login_protocol.py)
 
@@ -79,11 +79,11 @@ Appended by `Session.request()` to labwc sessions: `--startup '/usr/bin/python3 
 ## 4. Model (login_model.py)
 
 ### 4.1 Appearance — `/etc/tessel-login/appearance.json`
-Fields/defaults: `picture="/usr/share/wallpapers/tessel/slate-3840x2160.png"` (`tessel_core::wallpaper::LOGIN_PICTURE`, the dark Slate render from `tessel-wallpapers`; for mode `picture` each monitor shows the Slate sibling nearest its shape, see `render_for_screen`; a missing file draws `background_color`), `placement="fill"`, `background_color="#161820"`, `blur_strength=50`, `transparency=5`, `idle_seconds=30`, `clock_24h=false`, `default_session="labwc"`. Missing file → defaults. `from_dict` errors (in order): `Appearance settings must be an object`, `Invalid blur_strength|transparency` (int 0–100, bool rejected), `Invalid idle_seconds` (10–3600), `Invalid wallpaper placement` (fill/fit/stretch/center), `Wallpaper must be an absolute, system-readable path` ("" or starts with "/"), `Invalid clock or session setting`, `Invalid background color` (`#` + 6 hex). Unknown keys ignored. (Ported in `crates/locking::login_model`.)
+Fields/defaults: `picture="/usr/share/wallpapers/tessel/slate-3840x2160.png"` (`tessel_core::wallpaper::LOGIN_PICTURE`, the dark Slate render from `tessel-wallpapers`; for mode `picture` each monitor shows the Slate sibling nearest its shape, see `render_for_screen`; a missing file draws `background_color`), `placement="fill"`, `background_color="#161820"`, `blur_strength=50`, `transparency=5`, `idle_seconds=30`, `clock_24h=false`, `default_session="tessel-wc"`. Missing file → defaults. `from_dict` errors (in order): `Appearance settings must be an object`, `Invalid blur_strength|transparency` (int 0–100, bool rejected), `Invalid idle_seconds` (10–3600), `Invalid wallpaper placement` (fill/fit/stretch/center), `Wallpaper must be an absolute, system-readable path` ("" or starts with "/"), `Invalid clock or session setting`, `Invalid background color` (`#` + 6 hex). Unknown keys ignored. (Ported in `crates/locking::login_model`.)
 
 ### 4.2 Sessions
 `sessions(roots=(/usr/local/share/wayland-sessions, /usr/share/wayland-sessions))`: sorted `*.desktop` per root, first stem wins, configparser `[Desktop Entry]`, `Exec` via `shlex.split` (POSIX, no comments; inside double quotes only `\"` and `\\` are escapes), skip Hidden/NoDisplay true, Type ≠ Application, any `%` field code, `which(argv0)`/`which(TryExec)` missing; `desktops = ':'.join(DesktopNames split ';')` (default stem); sorted by `name.casefold()`.
-`Session.request()`: if `Path(argv[0]).name == 'labwc'` and no `-s`, `--startup` or `--startup=…` argument → append `--startup`, `/usr/bin/python3 -I /usr/local/lib/tessel-login/session_transition.py`. `cmd = [shlex.join(('/usr/local/lib/tessel-login/start-session', *argv))]`; env as §3.1.
+`Session.request()`: if `Path(argv[0]).name == 'tessel-wc'` and no `-s`, `--startup` or `--startup=…` argument → append `--startup`, `/usr/bin/python3 -I /usr/local/lib/tessel-login/session_transition.py`. `cmd = [shlex.join(('/usr/local/lib/tessel-login/start-session', *argv))]`; env as §3.1.
 
 ### 4.3 Users
 `users()`: `UID_MIN` from `/etc/login.defs` (default 1000; last parsable line wins, parse error stops scanning; an integer too large for i64 saturates — Python's `int` is unbounded), all `pwd.getpwall()` with `UID_MIN <= uid < 65534` and shell not in `('', '/sbin/nologin', '/usr/sbin/nologin', '/bin/false')`; `User(username=pw_name, name=gecos.split(',')[0].strip() or pw_name)`, sorted by `name.casefold()` (stable).
@@ -122,13 +122,13 @@ Fields/defaults: `picture="/usr/share/wallpapers/tessel/slate-3840x2160.png"` (`
 | `/usr/local/lib/tessel-login/start-greeter`, `start-session`, `tessel-keyboard-input` | 0755 | repo |
 | `/etc/systemd/system/tessel-login.service` | 0644 | `Type=simple`, `ExecStart=/usr/bin/greetd --config /etc/greetd/tessel-config.toml`, Restart=always, LimitCORE=0, UMask=0077, `Alias=display-manager.service`, Conflicts getty@tty1/greetd/sddm/gdm/lightdm/plasmalogin |
 | `/etc/greetd/tessel-config.toml` | 0644 | vt=1, switch, `service="tessel-login"`, `source_profile=true`, `runfile=/run/tessel-login.run`, greeter `command=/usr/local/lib/tessel-login/start-greeter`, `user="greetd"`, `service="greetd-greeter"` |
-| `/etc/tessel-login/labwc/rc.xml` 0644, `/etc/tessel-login/labwc/autostart` 0755 | | private compositor config |
+| `/etc/tessel-login/tessel-wc/rc.xml` 0644, `/etc/tessel-login/tessel-wc/autostart` 0755 | | private compositor config |
 | `/etc/polkit-1/rules.d/50-tessel-login-power.rules` | 0644 | §1 |
 | `/etc/pam.d/tessel-login`, `/etc/pam.d/tessel-lock` | 0644 | repo |
 | `/etc/pam.d/tessel-login-auth` | 0644 | generated from `/etc/pam.d/system-auth` (validated) |
 | `/etc/pam.d/tessel-lock-password`, `tessel-lock-fingerprint` | 0644 | generated when applicable |
 | `/etc/tessel-login/appearance.json`, `/etc/security/tessel-login-faillock.conf` | 0644 | only if absent |
-`tessel-start-greeter`: the greeter's compositor and the greeter itself write to the journal under the identifier `tessel-login-greeter` (`journalctl -b -t tessel-login-greeter`), through `systemd-cat` when it is available; `TESSEL_LOGIN_CONSOLE=1` leaves them on the console. It exports `WLR_RENDERER_PREFER_GLES2=1`: the Nobara labwc (0.20.2-28) tries the Vulkan renderer first for sessions, which HDR needs; the login screen keeps the upstream order (GLES2, Vulkan, software), still with every fallback.
+`tessel-start-greeter`: the greeter's compositor and the greeter itself write to the journal under the identifier `tessel-login-greeter` (`journalctl -b -t tessel-login-greeter`), through `systemd-cat` when it is available; `TESSEL_LOGIN_CONSOLE=1` leaves them on the console. It exports `WLR_RENDERER_PREFER_GLES2=1`: the Nobara tessel-wc (0.20.2-28) tries the Vulkan renderer first for sessions, which HDR needs; the login screen keeps the upstream order (GLES2, Vulkan, software), still with every fallback.
 
 `start-session`: unsets the greeter's bus vars; if `$XDG_RUNTIME_DIR/bus` is a socket, exports `DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus` and `exec "$@"`, else `exec dbus-run-session -- "$@"`.
 The installer never enables/starts a DM; the Rust port does not change any of these files (the swap only changes the greeter command, §9).

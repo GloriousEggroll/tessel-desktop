@@ -1,6 +1,6 @@
 //! Widget and daemon checks that need a compositor (ports of
 //! test_notification_ui.py and test_notification_daemon.py). They run only
-//! inside the private nested headless labwc of tests/run_headless.sh
+//! inside the private nested headless tessel-wc of tests/run_headless.sh
 //! (`NM_HEADLESS=1`, own XDG_RUNTIME_DIR, own dbus-run-session bus); under
 //! plain `cargo test` this binary skips itself.
 //!

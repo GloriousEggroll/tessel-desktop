@@ -1,4 +1,4 @@
-//! calibration.py: HDR setup storage and transactional labwc integration (no
+//! calibration.py: HDR setup storage and transactional tessel-wc integration (no
 //! GUI dependency). Everything that touches the running session goes through
 //! [`Host`], so tests (and the headless measurement) fake the compositor.
 
@@ -271,7 +271,7 @@ pub fn save_profile(profile: &Profile) -> Result<(), CalError> {
 
 fn session_from(status: Status) -> Result<Status, CalError> {
     if status.get("compositor").and_then(|c| c.get("hdr_calibration_supported")).map(String::as_str) != Some("true") {
-        return Err(value_error("Start a session with the updated labwc compositor to use HDR calibration."));
+        return Err(value_error("Start a session with the updated tessel-wc compositor to use HDR calibration."));
     }
     Ok(status)
 }
@@ -306,17 +306,17 @@ fn compositor_pid(status: &Status) -> Result<i64, CalError> {
     tessel_core::pyjson::py_int(Some(&json!(pid))).ok_or_else(|| CalError::Value(format!("invalid literal for int() with base 10: {}", py_repr(pid))))
 }
 
-/// The rc.xml labwc was started with (`-c`, `-C`, else `$XDG_CONFIG_HOME/labwc/rc.xml`).
+/// The rc.xml tessel-wc was started with (`-c`, `-C`, else `$XDG_CONFIG_HOME/tessel-wc/rc.xml`).
 pub fn config_path(status: &Status, host: &dyn Host) -> Result<PathBuf, CalError> {
     let pid = compositor_pid(status)?;
     let bytes = host.cmdline(pid).map_err(|e| CalError::Os(tessel_core::pyerr::os_error_path(&e, Path::new(&format!("/proc/{pid}/cmdline")))))?;
     let text = std::str::from_utf8(&bytes).map_err(|e| CalError::Value(e.to_string()))?;
     let args: Vec<&str> = text.split('\0').collect();
     let name = Path::new(args[0]).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if name != "labwc" || args.contains(&"--merge-config") || args.contains(&"-m") {
-        return Err(value_error("Cannot determine a single labwc configuration for this session."));
+    if name != "tessel-wc" || args.contains(&"--merge-config") || args.contains(&"-m") {
+        return Err(value_error("Cannot determine a single tessel-wc configuration for this session."));
     }
-    let mut folder = tessel_core::paths::config_home().join("labwc");
+    let mut folder = tessel_core::paths::config_home().join("tessel-wc");
     let mut config_file: Option<PathBuf> = None;
     for (i, arg) in args.iter().enumerate() {
         let next = args.get(i + 1);
@@ -402,7 +402,7 @@ pub fn write_config(path: &Path, connector: &str, profile: Option<&Profile>) -> 
     }
     let mut section = match matches.first() {
         Some(block) => etree::fromstring(&block.replace(BEGIN, "").replace(END, ""))
-            .map_err(|e| CalError::Value(format!("The labwc configuration is not valid XML: {e}")))?,
+            .map_err(|e| CalError::Value(format!("The tessel-wc configuration is not valid XML: {e}")))?,
         None => etree::Element::new("hdrCalibration"),
     };
     section.children.retain(|node| element_value(node, "name") != connector);
@@ -436,11 +436,11 @@ pub fn write_config(path: &Path, connector: &str, profile: Option<&Profile>) -> 
     let close = match find_close(&text) {
         Some(close) => close,
         None => {
-            let root = etree::fromstring(&text).map_err(|e| CalError::Value(format!("The labwc configuration is not valid XML: {e}")))?;
+            let root = etree::fromstring(&text).map_err(|e| CalError::Value(format!("The tessel-wc configuration is not valid XML: {e}")))?;
             let positions: Vec<(usize, usize)> = SELF_CLOSE.find_iter(&text)
                 .filter(|m| trailing_only(&text, m.end())).map(|m| (m.start(), m.end())).collect();
             if !root.children.is_empty() || positions.is_empty() {
-                return Err(value_error("Could not locate the labwc configuration root."));
+                return Err(value_error("Could not locate the tessel-wc configuration root."));
             }
             let mut replaced = String::new();
             let mut offset = 0;
@@ -451,7 +451,7 @@ pub fn write_config(path: &Path, connector: &str, profile: Option<&Profile>) -> 
             }
             replaced.push_str(&text[offset..]);
             text = replaced;
-            find_close(&text).ok_or_else(|| value_error("Could not locate the labwc configuration root."))?
+            find_close(&text).ok_or_else(|| value_error("Could not locate the tessel-wc configuration root."))?
         }
     };
     let after = format!("{}{block}{}", &text[..close], &text[close..]).into_bytes();

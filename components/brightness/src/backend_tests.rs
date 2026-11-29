@@ -40,7 +40,7 @@ pub struct World {
     pub output_failure: bool,
     pub logind: Vec<(String, u32)>,
     pub backlight: Option<PathBuf>,
-    /// Connectors labwc drives in HDR.
+    /// Connectors tessel-wc drives in HDR.
     pub hdr: Vec<String>,
     /// The remembered HDR locks (load/save).
     pub hdr_locks: Vec<String>,

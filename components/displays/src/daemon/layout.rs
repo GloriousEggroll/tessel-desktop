@@ -27,7 +27,7 @@ pub struct State {
     pub y: i32,
     pub transform: i32,
     /// Adaptive sync is on right now. Only read: the compositor switches it
-    /// (labwc's `<adaptiveSyncOutputs>`), the daemon never asks for it.
+    /// (tessel-wc's `<adaptiveSyncOutputs>`), the daemon never asks for it.
     pub vrr: bool,
 }
 
@@ -163,7 +163,7 @@ pub fn vrr_mode(cfg: &Cfg, head: &Head, heads: &[Head]) -> VrrMode {
     pick(&|name| matches(head, name)).or_else(|| pick(&|name| matches_moved(head, heads, name))).unwrap_or(VrrMode::Auto)
 }
 
-/// Connector name and adaptive sync choice of every connected head, for labwc.
+/// Connector name and adaptive sync choice of every connected head, for tessel-wc.
 pub fn vrr_modes(cfg: &Cfg, heads: &[Head]) -> std::collections::BTreeMap<String, VrrMode> {
     heads.iter().filter(|head| !head.name.is_empty()).map(|head| (head.name.clone(), vrr_mode(cfg, head, heads))).collect()
 }
@@ -410,7 +410,7 @@ fn positions(cfg: &Cfg, heads: &mut [Head], order: &[usize]) {
 
 /// The next change to send. Reapplying and a mode change each travel alone,
 /// because a compositor can refuse those one by one. Adaptive sync is never
-/// part of a change: labwc switches it from rc.xml.
+/// part of a change: tessel-wc switches it from rc.xml.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Plan {
     Nothing,
@@ -659,7 +659,7 @@ mod tests {
         }
         heads[1].cur.vrr = true;
         desire(&cfg, &mut heads, None);
-        assert_eq!(plan(&heads), Plan::Nothing, "a screen labwc switched is no change to make");
+        assert_eq!(plan(&heads), Plan::Nothing, "a screen tessel-wc switched is no change to make");
     }
 
     #[test]

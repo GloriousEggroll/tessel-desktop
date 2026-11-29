@@ -1,6 +1,6 @@
 #!/bin/sh
 # Switcher/overview widget tests and the real-daemon integration test
-# (tests/switcher_ui.rs) in a private nested headless labwc with two outputs
+# (tests/switcher_ui.rs) in a private nested headless tessel-wc with two outputs
 # (tools/headless.md): own XDG_RUNTIME_DIR, own D-Bus, private XDG dirs and HOME.
 #   run_headless_switcher.sh [test …]
 set -eu
@@ -22,14 +22,14 @@ REL="$ROOT/target/release"
 DAEMONCMD="$REL/tessel-shell"; KEYCLI="$REL/tessel-shell-cli"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GTK_USE_PORTAL=0
 export XDG_CONFIG_HOME="$R/xdg/config" XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data" TESSEL_DOCK_TEST_ISOLATED=1
 export TESSEL_SHELL_DAEMON="$DAEMONCMD" TESSEL_SHELL_KEY_CLI="$KEYCLI" DBUS_SYSTEM_BUS_ADDRESS=unix:path=/no-tessel-shell-test-system-bus
 export PATH="$R/fakebin:\$PATH"
 timeout 240 "$BIN" $* > "$R/log" 2>&1; echo \$? > "$R/result"
 [ -n "${EXTRA:-}" ] && timeout 60 ${EXTRA:-true} >> "$R/log" 2>&1
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 # Fakes: launches/video wallpapers must never reach real programs.
@@ -39,8 +39,8 @@ for tool in systemd-run mpvpaper wl-copy pkexec; do
 done
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 \
-  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" \
-  > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
+  > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 grep -vE "Gtk-WARNING|^$|gtk-modules" "$R/log" || true
 exit "$(cat "$R/result" 2>/dev/null || echo 1)"

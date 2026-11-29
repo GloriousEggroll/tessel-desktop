@@ -1,6 +1,6 @@
 //! Battery UI checks with a fake backend (port of test_power_ui.BatteryUITests),
 //! plus the real binaries against a fake UPower. Runs only inside a private
-//! nested headless labwc (tests/run_headless.sh); otherwise it skips itself.
+//! nested headless tessel-wc (tests/run_headless.sh); otherwise it skips itself.
 
 mod support;
 
@@ -655,7 +655,7 @@ fn main() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
     let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_default();
     if std::env::var("BATTERY_UI_HEADLESS").is_err() || runtime == "/run/user/1000" || display.is_empty() {
-        println!("skipped: run tests/run_headless.sh (private headless labwc)");
+        println!("skipped: run tests/run_headless.sh (private headless tessel-wc)");
         return;
     }
     gtk::init().expect("GTK");

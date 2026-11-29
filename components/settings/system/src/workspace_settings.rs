@@ -58,7 +58,7 @@ impl WorkspaceControls {
         let limit = muted("");
         widget.append(&limit);
         widget.append(&muted(&tr!("Shared across all monitors. Changes apply immediately when you press Apply and persist after signing out. Windows on removed workspaces move to workspace 1.")));
-        // Muted while workspaces are unavailable (e.g. outside labwc); red only
+        // Muted while workspaces are unavailable (e.g. outside tessel-wc); red only
         // when saving fails.
         let status = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(56).visible(false).build();
         status.add_css_class("gs-footer");
@@ -91,7 +91,7 @@ impl WorkspaceControls {
                 self.count.set_range(1.0, maximum as f64);
                 self.count.set_value(state.count as f64);
                 self.count.set_sensitive(true);
-                self.limit.set_text(&tr!("This control supports 1–{value1} workspaces. labwc has no fixed workspace-count cap.",
+                self.limit.set_text(&tr!("This control supports 1–{value1} workspaces. tessel-wc has no fixed workspace-count cap.",
                                          value1 = maximum));
                 self.status.set_visible(false);
                 *self.state.borrow_mut() = Some(state);

@@ -4,6 +4,6 @@ Name=Tessel icon theme check
 Comment=Use the chosen icon theme or Papirus-Dark when the configured one is missing or another desktop's default
 Exec=tessel-icon-theme
 TryExec=tessel-icon-theme
-OnlyShowIn=labwc;
+OnlyShowIn=Tessel;
 NoDisplay=true
 Terminal=false

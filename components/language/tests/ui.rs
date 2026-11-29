@@ -1,5 +1,5 @@
 //! test_language_ui.py: the wizard against a fake backend in a private
-//! headless labwc with its own session bus (tests/run_headless.sh). Under
+//! headless tessel-wc with its own session bus (tests/run_headless.sh). Under
 //! plain `cargo test` it skips itself.
 
 use gio::prelude::*;

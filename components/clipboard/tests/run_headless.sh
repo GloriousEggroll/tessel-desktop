@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build tessel-clipboard and tests/headless.rs, then run the checks inside a private
-# nested headless labwc (crates/wayland/tests/headless.sh: own
+# nested headless tessel-wc (crates/wayland/tests/headless.sh: own
 # XDG_RUNTIME_DIR, own D-Bus, no input devices; never the live session).
 set -eu
 export AGENT=${AGENT:-clipboard}

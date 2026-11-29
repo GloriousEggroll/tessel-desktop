@@ -1,6 +1,6 @@
 #!/bin/sh
 # Measure time-to-ready, idle RSS and the popup of tessel-brightness in a
-# private nested headless labwc with a private D-Bus (also the "system" bus;
+# private nested headless tessel-wc with a private D-Bus (also the "system" bus;
 # no logind there, so auto-dim guards stay blocked). wlr-randr/ddcutil/swayidle
 # are fakes first on PATH (ddcutil only reads/writes a state file) and sysfs is
 # fake. No --settings launch, no hardware writes, never touches the live session.
@@ -37,7 +37,7 @@ printf '#!/bin/sh\nexec sleep 300\n' > "$R/bin/swayidle"
 chmod +x "$R/bin/"*
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" PATH="$R/bin:\$PATH" XDG_CONFIG_HOME="$R/xdg/config" XDG_STATE_HOME="$R/xdg/state"
 export XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data" GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo
 export GDK_BACKEND=wayland BRIGHTNESS_MANAGER_SYSFS="$R/sys"
@@ -64,14 +64,14 @@ stream() { name=\$1; svc=\$2; shift 2; \$svc --background >/dev/null 2>&1 & spid
   echo "\$name-status first_state_line_ms=\$((\$(ms)-t0))"; sleep 2; echo "\$name-status idle_rss_kb=\$(rss \$pid)"
   kill -TERM \$pid; wait \$pid 2>/dev/null; kill -TERM \$spid; wait \$spid 2>/dev/null; sleep 0.5; }
 stream rust "$REL/tessel-brightness" "$REL/tessel-brightness-status"
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 \
-  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" \
-  > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
+  > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 ls -l "$REL/tessel-brightness" "$REL/tessel-brightness-status" | awk '{print $9, $5}'
-grep -E "ready_ms|rss|exit=|line_ms" "$R/labwc.log" || { tail -30 "$R/labwc.log"; exit 1; }
+grep -E "ready_ms|rss|exit=|line_ms" "$R/tessel-wc.log" || { tail -30 "$R/tessel-wc.log"; exit 1; }
 grep -c setvcp "$R/log/ddcutil" 2>/dev/null | sed 's/^/setvcp calls (must be 0): /' || echo "setvcp calls (must be 0): 0"

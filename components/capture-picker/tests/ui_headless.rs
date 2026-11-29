@@ -1,7 +1,7 @@
 //! test_capture_picker_ui.py and test_capture_portal.py in a private nested
-//! headless labwc (tests/run_headless.sh). Under plain `cargo test` it skips.
+//! headless tessel-wc (tests/run_headless.sh). Under plain `cargo test` it skips.
 //!
-//! The portal cases run the real /usr/libexec/xdg-desktop-portal-wlr on the
+//! The portal cases run the real /usr/libexec/xdg-desktop-portal-tessel on the
 //! private, service-free bus with a private minimal PipeWire core; no Start
 //! call is made. Synthetic keys (wtype) go only to the private compositor.
 
@@ -383,8 +383,8 @@ fn binary_signals_and_parent_exit_cancel() {
     assert_eq!(std::fs::read(dir.join("out")).unwrap(), b"");
 }
 
-const BACKEND: &str = "/usr/libexec/xdg-desktop-portal-wlr";
-const NAME: &str = "org.freedesktop.impl.portal.desktop.wlr";
+const BACKEND: &str = "/usr/libexec/xdg-desktop-portal-tessel";
+const NAME: &str = "org.freedesktop.impl.portal.desktop.tessel";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const SCREENCAST: &str = "org.freedesktop.impl.portal.ScreenCast";
 

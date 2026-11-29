@@ -3,7 +3,7 @@
 //! workspaces/outputs listed, blur on GTK's display, and the compat binaries
 //! (tessel-dock-toplevel, tessel-dock-workspaces, tessel-overview) exercised.
 //!
-//! Runs only inside a private headless labwc (tests/run_headless.sh sets
+//! Runs only inside a private headless tessel-wc (tests/run_headless.sh sets
 //! SUITE_WAYLAND_HEADLESS=1); anywhere else — in particular the live session
 //! (/run/user/1000) — it skips without connecting.
 
@@ -169,7 +169,7 @@ fn capture(w: &World) -> Result<(), String> {
     let listed = w.client.borrow().model.listed_toplevel(key).cloned().unwrap();
     ensure!(listed.identifier.as_deref().is_some_and(|i| !i.is_empty()), "no identifier");
     let frame = w.capture(|c| c.capture_listed(key, false))?;
-    // ARGB8888 is preferred when offered; labwc's pixman renderer offers only XRGB8888.
+    // ARGB8888 is preferred when offered; tessel-wc's pixman renderer offers only XRGB8888.
     ensure!(frame.format == Frame::ARGB8888 || frame.format == Frame::XRGB8888, "format {}", frame.format);
     // The capture covers the toplevel's surface (CSD shadow included) at scale 1.
     let surface = w.alpha.surface().ok_or("Alpha has no surface")?;
@@ -185,7 +185,7 @@ fn capture(w: &World) -> Result<(), String> {
     Ok(())
 }
 
-/// labwc keeps reporting the output size for a toplevel's capture after it
+/// tessel-wc keeps reporting the output size for a toplevel's capture after it
 /// left fullscreen (the C overview helper sees the same); report, don't fail.
 fn capture_after_fullscreen(w: &World) -> Result<(), String> {
     if let Err(error) = capture(w) {
@@ -435,7 +435,7 @@ fn main() {
         ("minimize / restore", minimize),
         ("capture toplevel and output", capture),
         ("maximize / fullscreen", maximize_fullscreen),
-        ("capture after fullscreen (labwc quirk, informational)", capture_after_fullscreen),
+        ("capture after fullscreen (tessel-wc quirk, informational)", capture_after_fullscreen),
         ("workspaces", workspaces),
         ("GTK's own wl_display (set_rectangle, shared queue)", shared_display),
         ("blur on GTK surfaces", blur_regions),

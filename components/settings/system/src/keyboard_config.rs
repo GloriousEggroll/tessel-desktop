@@ -1,5 +1,5 @@
 //! keyboard_config.py: physical keyboard layouts, XKB options and key repeat
-//! for labwc.
+//! for tessel-wc.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -12,7 +12,7 @@ use crate::labwc_settings::{self, Done, KeyboardSection, Reconfigure};
 pub const RULES: &[&str] = &["/usr/share/X11/xkb/rules/evdev.lst", "/usr/share/X11/xkb/rules/base.lst"];
 static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_()+-]{1,64}$").unwrap());
 static OPTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_]+:[A-Za-z0-9_-]+$").unwrap());
-/// labwc's own defaults (rc.xml.all).
+/// tessel-wc's own defaults (rc.xml.all).
 pub const DEFAULT_RATE: i64 = 25;
 pub const DEFAULT_DELAY: i64 = 600;
 
@@ -239,7 +239,7 @@ impl KeyboardConfig {
     }
 
     /// Write `<numlock>on|off</numlock>` and reload once; true when rc.xml changed.
-    /// labwc applies it to keyboards it recognises afterwards, not to attached ones.
+    /// tessel-wc applies it to keyboards it recognises afterwards, not to attached ones.
     pub fn save_numlock(&self, on: bool, done: Option<Done>) -> Result<bool> {
         let changed = labwc_settings::update_rc(|data| labwc_settings::set_numlock(data, on), Some(&self.rc))?;
         if changed {

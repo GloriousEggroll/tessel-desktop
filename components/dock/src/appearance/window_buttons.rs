@@ -1,13 +1,13 @@
-//! Window-button side and style for GTK and labwc title bars (window_buttons.py).
+//! Window-button side and style for GTK and tessel-wc title bars (window_buttons.py).
 //!
 //! `apply(left, colored, shadows, rounded)` sets GSettings `button-layout` (through an
 //! injectable [`ButtonLayoutStore`]), `gtk-decoration-layout` in existing
 //! gtk-3.0/gtk-4.0 `settings.ini`, the rc.xml `<theme><titlebar><layout>` and
-//! `<theme><dropShadows>`, `<theme><roundWindowContent>`, and the managed labwc theme's SVG buttons and
-//! themerc. Each target is rewritten only when its content differs, and labwc
-//! is asked to reload (asynchronously, coalesced, only under labwc) when a
-//! labwc file changed. `set_palette` follows the GTK header-bar palette in
-//! labwc title bars, debounced by 600 ms.
+//! `<theme><dropShadows>`, `<theme><roundWindowContent>`, and the managed tessel-wc theme's SVG buttons and
+//! themerc. Each target is rewritten only when its content differs, and tessel-wc
+//! is asked to reload (asynchronously, coalesced, only under tessel-wc) when a
+//! tessel-wc file changed. `set_palette` follows the GTK header-bar palette in
+//! tessel-wc title bars, debounced by 600 ms.
 
 use super::fsx::{self, PathError};
 use super::labwc_theme::{self, TitlebarColors};
@@ -86,7 +86,7 @@ impl ButtonLayoutStore for GioButtonLayout {
     }
 }
 
-/// Ask labwc to reload without blocking GTK's main loop. Requests made while
+/// Ask tessel-wc to reload without blocking GTK's main loop. Requests made while
 /// a reload is running coalesce into one more reload after it finishes.
 pub struct ReconfigureRequest(Rc<ReconfigureInner>);
 
@@ -107,13 +107,13 @@ pub const RECONFIGURE_TIMEOUT_MS: u32 = 5000;
 
 impl Default for ReconfigureRequest {
     fn default() -> Self {
-        Self::new(vec!["labwc".into(), "--reconfigure".into()],
-                  Box::new(|| std::env::var_os("LABWC_PID").is_some_and(|v| !v.is_empty())))
+        Self::new(vec!["tessel-wc".into(), "--reconfigure".into()],
+                  Box::new(|| std::env::var_os("TESSEL_WC_PID").is_some_and(|v| !v.is_empty())))
     }
 }
 
 impl ReconfigureRequest {
-    /// `under_labwc` replaces the `LABWC_PID` check (tests use a fake).
+    /// `under_labwc` replaces the `TESSEL_WC_PID` check (tests use a fake).
     pub fn new(argv: Vec<String>, under_labwc: Box<dyn Fn() -> bool>) -> Self {
         Self(Rc::new(ReconfigureInner { argv, under_labwc, state: RefCell::default() }))
     }
@@ -184,10 +184,10 @@ impl ReconfigureRequest {
 /// Construction options; `None` uses the real locations and services.
 #[derive(Default)]
 pub struct WindowButtonsOptions {
-    /// `$XDG_CONFIG_HOME` (gtk-3.0/gtk-4.0 settings.ini, labwc/rc.xml).
+    /// `$XDG_CONFIG_HOME` (gtk-3.0/gtk-4.0 settings.ini, tessel-wc/rc.xml).
     pub config_home: Option<PathBuf>,
     pub labwc_rc: Option<PathBuf>,
-    /// `$XDG_DATA_HOME` (labwc themes).
+    /// `$XDG_DATA_HOME` (tessel-wc themes).
     pub data_home: Option<PathBuf>,
     /// palette.json read when no palette was set (labwc_titlebar_theme default).
     pub palette_path: Option<PathBuf>,
@@ -224,7 +224,7 @@ pub struct WindowButtons(Rc<Inner>);
 impl WindowButtons {
     pub fn new(options: WindowButtonsOptions) -> Self {
         let config_home = options.config_home.unwrap_or_else(tessel_core::paths::config_home);
-        let labwc_rc = options.labwc_rc.unwrap_or_else(|| config_home.join("labwc/rc.xml"));
+        let labwc_rc = options.labwc_rc.unwrap_or_else(|| config_home.join("tessel-wc/rc.xml"));
         let reconfigure = options.reconfigure.unwrap_or_else(|| {
             let request = ReconfigureRequest::default();
             Box::new(move || request.request())
@@ -250,7 +250,7 @@ impl WindowButtons {
         self.0.state.borrow_mut().applied = None;
     }
 
-    /// Follow the GTK header-bar palette in labwc title bars, debounced.
+    /// Follow the GTK header-bar palette in tessel-wc title bars, debounced.
     pub fn set_palette(&self, is_dark: bool, palette: Option<&Palette>) -> bool {
         let value = Some((is_dark, palette.copied()));
         let previous = {
@@ -400,7 +400,7 @@ impl WindowButtons {
         Ok(true)
     }
 
-    /// labwc draws drop-shadows for every window, client-decorated too.
+    /// tessel-wc draws drop-shadows for every window, client-decorated too.
     fn labwc_shadows(&self, enabled: bool) -> Result<bool, String> {
         let Some(data) = self.read_rc()? else { return Ok(false) };
         let wanted = if enabled { "yes" } else { "no" };
@@ -413,7 +413,7 @@ impl WindowButtons {
         Ok(true)
     }
 
-    /// labwc cuts window contents to its corner radius, for applications that
+    /// tessel-wc cuts window contents to its corner radius, for applications that
     /// draw square windows themselves (Spotify, browsers).
     fn labwc_rounded(&self, enabled: bool) -> Result<bool, String> {
         let Some(data) = self.read_rc()? else { return Ok(false) };
@@ -509,8 +509,8 @@ mod tests {
     #[test]
     fn apply_edits_files_once_and_reloads_labwc() {
         let config = root("apply");
-        std::fs::create_dir_all(config.join("labwc")).unwrap();
-        std::fs::write(config.join("labwc/rc.xml"), RC).unwrap();
+        std::fs::create_dir_all(config.join("tessel-wc")).unwrap();
+        std::fs::write(config.join("tessel-wc/rc.xml"), RC).unwrap();
         std::fs::create_dir_all(config.join("gtk-4.0")).unwrap();
         std::fs::write(config.join("gtk-4.0/settings.ini"), "[Settings]\ngtk-decoration-layout=icon:minimize,maximize,close\n").unwrap();
         let reloads = Rc::new(Cell::new(0));
@@ -525,7 +525,7 @@ mod tests {
         });
         assert!(buttons.apply(true, false, false, false));
         assert!(!buttons.apply(true, false, false, false));
-        let rc = std::fs::read(config.join("labwc/rc.xml")).unwrap();
+        let rc = std::fs::read(config.join("tessel-wc/rc.xml")).unwrap();
         assert_eq!(rc_xml::title_layout(&rc).unwrap().as_deref(), Some(LABWC_LAYOUTS[1]));
         assert!(std::fs::read_to_string(config.join("gtk-4.0/settings.ini")).unwrap().contains("gtk-decoration-layout=close,minimize,maximize:"));
         assert_eq!(*written.borrow(), [GTK_LAYOUTS[1]]);
@@ -539,8 +539,8 @@ mod tests {
     #[test]
     fn rounded_corners_reach_labwc_for_applications_that_draw_square_windows() {
         let config = root("rounded");
-        std::fs::create_dir_all(config.join("labwc")).unwrap();
-        std::fs::write(config.join("labwc/rc.xml"), RC).unwrap();
+        std::fs::create_dir_all(config.join("tessel-wc")).unwrap();
+        std::fs::write(config.join("tessel-wc/rc.xml"), RC).unwrap();
         let reloads = Rc::new(Cell::new(0));
         let counter = reloads.clone();
         let buttons = WindowButtons::new(WindowButtonsOptions {
@@ -549,7 +549,7 @@ mod tests {
             scheduler: Some(Rc::new(FakeScheduler::default())), button_layout: Some(Box::new(NoGsettings)),
             ..Default::default()
         });
-        let value = || rc_xml::theme_value(&std::fs::read(config.join("labwc/rc.xml")).unwrap(), &["roundWindowContent"]).unwrap();
+        let value = || rc_xml::theme_value(&std::fs::read(config.join("tessel-wc/rc.xml")).unwrap(), &["roundWindowContent"]).unwrap();
         assert!(buttons.apply(false, false, false, true));
         assert_eq!(value().as_deref(), Some("yes"));
         assert_eq!(reloads.get(), 1);
@@ -563,8 +563,8 @@ mod tests {
     #[test]
     fn malformed_rc_reports_error_and_keeps_file() {
         let config = root("malformed");
-        std::fs::create_dir_all(config.join("labwc")).unwrap();
-        std::fs::write(config.join("labwc/rc.xml"), b"<labwc_config><theme></labwc_config>").unwrap();
+        std::fs::create_dir_all(config.join("tessel-wc")).unwrap();
+        std::fs::write(config.join("tessel-wc/rc.xml"), b"<labwc_config><theme></labwc_config>").unwrap();
         let buttons = WindowButtons::new(WindowButtonsOptions {
             config_home: Some(config.clone()), data_home: Some(config.join("data")), reconfigure: Some(Box::new(|| panic!("no reload"))),
             scheduler: Some(Rc::new(FakeScheduler::default())), button_layout: Some(Box::new(NoGsettings)), ..Default::default()
@@ -572,15 +572,15 @@ mod tests {
         assert!(!buttons.apply(true, false, true, false));
         assert!(buttons.error().is_some());
         assert!(buttons.applied().is_none());
-        assert_eq!(std::fs::read(config.join("labwc/rc.xml")).unwrap(), b"<labwc_config><theme></labwc_config>");
+        assert_eq!(std::fs::read(config.join("tessel-wc/rc.xml")).unwrap(), b"<labwc_config><theme></labwc_config>");
     }
 
     #[test]
     fn palette_changes_regenerate_labwc_theme_once_per_burst() {
         let home = root("palette");
         let config = home.join("config");
-        std::fs::create_dir_all(config.join("labwc")).unwrap();
-        std::fs::write(config.join("labwc/rc.xml"), fsx::replace_bytes(RC, b"<name>GTK</name>", b"<name>Suite</name>")).unwrap();
+        std::fs::create_dir_all(config.join("tessel-wc")).unwrap();
+        std::fs::write(config.join("tessel-wc/rc.xml"), fsx::replace_bytes(RC, b"<name>GTK</name>", b"<name>Suite</name>")).unwrap();
         let theme = home.join("data/themes/Suite/openbox-3");
         std::fs::create_dir_all(&theme).unwrap();
         std::fs::write(theme.join("themerc"), "window.active.title.bg.color: #222226\n").unwrap();
@@ -642,7 +642,7 @@ mod tests {
             for _ in 0..5 {
                 request.request();
             }
-            assert!(started.elapsed() < std::time::Duration::from_millis(150), "Requests must not wait for labwc");
+            assert!(started.elapsed() < std::time::Duration::from_millis(150), "Requests must not wait for tessel-wc");
             assert!(request.pending());
             wait(&context, &request);
         }).unwrap();

@@ -1,6 +1,6 @@
 #![allow(deprecated)]
 //! Port of test_editor_ui.py (EditorTests) plus Rust-only checks. Runs only
-//! inside the private nested headless labwc started by tests/run_headless.sh
+//! inside the private nested headless tessel-wc started by tests/run_headless.sh
 //! (own XDG_RUNTIME_DIR, private D-Bus, private XDG config/cache/data/state);
 //! under plain `cargo test` it skips itself. It never touches the live session.
 
@@ -593,7 +593,7 @@ fn isolated() -> bool {
 
 fn main() {
     if !isolated() {
-        println!("ui_headless: skipped (run tests/run_headless.sh: needs a private headless labwc)");
+        println!("ui_headless: skipped (run tests/run_headless.sh: needs a private headless tessel-wc)");
         return;
     }
     gtk::init().expect("GTK");

@@ -6,7 +6,7 @@ and a library holding the MPRIS client (`mpris`: lock_media.LockMedia + media_se
 and Tessel Dock's `dock_status::MediaStatus` (tessel-dock/media_status.py) for reuse by the tessel-dock
 and tessel-lock ports. Tests: `cargo test -p tessel-media` (unit + `tests/private_bus.rs`
 on a `gio::TestDBus` with simulated players), `tests/run_headless.sh` (all popup
-AppletTests in a private nested headless labwc), `tests/measure_headless.sh`. Only
+AppletTests in a private nested headless tessel-wc), `tests/measure_headless.sh`. Only
 simulated players (`tests/support/fake_player.rs`, refuses to run without
 `MEDIA_PRIVATE_BUS=1` + a private bus) are ever controlled.
 

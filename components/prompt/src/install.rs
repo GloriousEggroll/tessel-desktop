@@ -13,7 +13,7 @@ pub const PROMPT_NAME: &str = "Confirmation";
 pub const PROMPT_LANGUAGES: [&str; 30] = ["ar", "cs", "da", "de", "el", "es", "fi", "fr", "he", "hi", "hu", "id", "it", "ja",
                                           "ko", "nb", "nl", "pl", "pt", "pt_BR", "ro", "ru", "sk", "sv", "th", "tr", "uk", "vi",
                                           "zh_CN", "zh_TW"];
-/// `~/.local/bin/tessel-prompt`: the path labwc's rc.xml names (and the
+/// `~/.local/bin/tessel-prompt`: the path tessel-wc's rc.xml names (and the
 /// delimiter seed). It must stay the same so rc.xml is not rewritten.
 pub const LAUNCHER: &str = ".local/bin/tessel-prompt";
 /// Suggested install location of the binary (relative to home).
@@ -158,7 +158,7 @@ pub fn transform(data: &[u8], launcher: &Path, home: Option<&Path>) -> Result<Ve
         return Err("Multiple core sections require review".into());
     }
     if py_path_str(launcher).contains('%') {
-        return Err("A labwc prompt command path cannot contain percent signs".into());
+        return Err("A tessel-wc prompt command path cannot contain percent signs".into());
     }
     let messages = prompt_messages(&document);
     let (command, error) = commands(launcher, home, &messages);
@@ -254,7 +254,7 @@ pub struct PlannedFile {
 /// rc.xml (its mode kept). Read-only; the binary itself is the installer's job.
 pub fn plan(home: &Path, config_home: Option<&Path>, binary: Option<&Path>) -> Result<Vec<PlannedFile>, String> {
     let config_home = config_home.map(Path::to_path_buf).unwrap_or_else(|| home.join(".config"));
-    let config = config_home.join("labwc/rc.xml");
+    let config = config_home.join("tessel-wc/rc.xml");
     let binary = binary.map(Path::to_path_buf).unwrap_or_else(|| home.join(DEFAULT_BINARY));
     let data = std::fs::read(&config).map_err(|error| format!("{}: {}", config.display(), tessel_core::pyerr::os_error_text(&error)))?;
     let mode = std::fs::metadata(&config).map_err(|error| tessel_core::pyerr::os_error_text(&error))?.permissions().mode() & 0o7777;

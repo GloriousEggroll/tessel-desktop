@@ -1,4 +1,4 @@
-//! xdg-desktop-portal-wlr dmenu records, kept separate from their UI labels
+//! xdg-desktop-portal-tessel dmenu records, kept separate from their UI labels
 //! (capture_sources.py).
 //!
 //! Only the portal's supplied choices are eligible. The selected record must be

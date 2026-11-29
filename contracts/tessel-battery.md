@@ -37,7 +37,7 @@ full `PowerBackend` contract. Only the battery-relevant subset is restated here.
 ```
 [Unit] Description=Battery status and charging controls
 After=graphical-session.target  PartOf=graphical-session.target
-[Service] Type=simple  EnvironmentFile=-%h/.config/labwc/environment
+[Service] Type=simple  EnvironmentFile=-%h/.config/tessel-wc/environment
 ExecStart=/usr/bin/python3 %h/.config/waybar/scripts/tessel-battery/battery_manager.py --background
 Restart=on-failure  RestartSec=2
 ```

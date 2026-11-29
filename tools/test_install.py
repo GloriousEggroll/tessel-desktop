@@ -205,7 +205,7 @@ class SystemInstall(unittest.TestCase):
         run(args + ["--apply", "--only", "login"])
         new = self.root / "etc/tessel/login"
         self.assertIn('"default_session": "tessel"', (new / "appearance.json").read_text())
-        self.assertEqual((new / "labwc/rc.xml").read_text(), "<labwc_config/>\n")
+        self.assertEqual((new / "tessel-wc/rc.xml").read_text(), "<labwc_config/>\n")
         config = self.root / "etc/greetd/tessel-config.toml"
         greetd = config.read_text()
         self.assertIn('command = "/usr/local/lib/tessel/tessel-start-greeter"', greetd)

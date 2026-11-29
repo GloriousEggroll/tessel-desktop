@@ -143,7 +143,7 @@ pub fn frost_background(background: Rgb, transparency: u8) -> String {
     format!("background-image: none; background-color: {};", rgba(background, (100.0 - transparency.min(100) as f64) / 100.0))
 }
 
-/// Window controls look the same in suite apps, other GTK4 apps and labwc title
+/// Window controls look the same in suite apps, other GTK4 apps and tessel-wc title
 /// bars: thin glyphs with no background. Filled shapes on a 16px grid.
 pub const WINDOW_GLYPHS: [(&str, &str); 4] = [
     ("minimize", r#"<rect x="4" y="7.25" width="8" height="1.5" rx=".75"/>"#),
@@ -175,7 +175,7 @@ fn hex(color: Rgb) -> String {
     format!("#{:02x}{:02x}{:02x}", color[0], color[1], color[2])
 }
 
-/// One control glyph; `margin` pads it for labwc, which scales icons to the button.
+/// One control glyph; `margin` pads it for tessel-wc, which scales icons to the button.
 pub fn window_glyph_svg(name: &str, color: Rgb, margin: i32, alpha: f64) -> String {
     let size = 16 + 2 * margin;
     let fade = if alpha < 1.0 { format!(r#" fill-opacity="{alpha:.2}""#) } else { String::new() };
@@ -227,7 +227,7 @@ fn light_css(window: &str, foreground: Rgb) -> String {
 
 pub const TILED: [&str; 7] = [".maximized", ".fullscreen", ".tiled", ".tiled-top", ".tiled-bottom", ".tiled-left", ".tiled-right"];
 
-/// labwc draws window drop-shadows, so GTK's own is replaced by a hairline.
+/// tessel-wc draws window drop-shadows, so GTK's own is replaced by a hairline.
 /// The transparent spread keeps GTK's resize margin outside the window. The
 /// title bar gets a faint shine along its top edge, like macOS windows.
 pub fn window_frame_css(window: &str) -> String {

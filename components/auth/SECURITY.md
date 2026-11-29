@@ -6,7 +6,7 @@
   and reports to polkitd, and only for the cookie polkitd issued. Returning TRUE from the GTask
   ("conversation finished") grants nothing. A compromised or fake agent can deny or annoy, but it
   cannot authorize.
-- **Registration is the same.** Flags NONE, subject `PolkitUnixSession` for `$LABWC_PID`
+- **Registration is the same.** Flags NONE, subject `PolkitUnixSession` for `$TESSEL_WC_PID`
   (otherwise our own pid), object path `/org/tessel/Authentication`. READY is sent only after
   registration succeeded. With no display the agent refuses to start, so it never registers a
   headless agent. Autostart still uses `restart`, which replaces a stale registration.
@@ -24,7 +24,7 @@
 | polkit cookie | Python `str`; `request['cookie'] = ''` only drops the reference | `Secret`, zeroed when the request finishes and on drop |
 | Core dumps / ptrace | dumpable (systemd-coredump could capture the heap) | `prctl(PR_SET_DUMPABLE, 0)` at startup: no core files, and other same-uid processes cannot ptrace or read `/proc/<pid>/mem`. This is new hardening; take it out of `main.rs` if debugging ever needs it. |
 | Abandoned request | if a Python exception escapes a signal handler, the GTask is never completed and polkitd waits | `PolkitTask::drop` always completes with CANCELLED |
-| Bad `$LABWC_PID` | uncaught ValueError, then hangs until TimeoutStartSec | reported as a registration failure; quits without READY |
+| Bad `$TESSEL_WC_PID` | uncaught ValueError, then hangs until TimeoutStartSec | reported as a registration failure; quits without READY |
 | Interpreter | python3, PyGObject and a writable `sys.path` (with `~/.local/share/{shared,tessel-dock}` taking precedence) | one binary, linked only to system libraries |
 
 ## What stays out of reach

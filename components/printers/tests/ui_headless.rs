@@ -1,6 +1,6 @@
 //! The printer manager, Add Printer, password dialog and tray popup driven
 //! through their real widgets on `FakeBackend`. Runs only inside the private
-//! nested headless labwc of tests/run_headless.sh (own XDG_RUNTIME_DIR,
+//! nested headless tessel-wc of tests/run_headless.sh (own XDG_RUNTIME_DIR,
 //! D-Bus, HOME and XDG dirs); under plain `cargo test` it skips itself. No
 //! CUPS server is ever contacted: every backend here is a FakeBackend.
 //!

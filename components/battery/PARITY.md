@@ -2,7 +2,7 @@
 
 Binaries: `tessel-battery` (= `battery_manager.py`), `tessel-battery-status` (= `battery_status.py`, GLib/GIO only, no GTK).
 Tests: `cargo test -p tessel-battery` (unit + `tests/private_bus.rs`, private dbus-daemon) and
-`tests/run_headless.sh` (private nested headless labwc; `RELEASE=1` for measurements).
+`tests/run_headless.sh` (private nested headless tessel-wc; `RELEASE=1` for measurements).
 
 Shared-with-power-manager code is isolated for upstreaming: `src/power/` (no GTK: bus, values, scheduler,
 devices, charge_limits, backend) and `src/power_ui/` (style, battery_ui). Same gio `Bus` trait / `FakeBus` /
@@ -79,7 +79,7 @@ error/reason strings are shown untranslated, exactly like Python (no catalog ent
 - D-Bus uses gio (like tessel-power's port), not zbus: same GLib main loop, per-call timeouts/cancellables and
   `ALLOW_INTERACTIVE_AUTHORIZATION`, no executor thread.
 
-## Measurements (private headless labwc + private bus with fake UPower, release, same conditions)
+## Measurements (private headless tessel-wc + private bus with fake UPower, release, same conditions)
 | | Rust | Python |
 |---|---|---|
 | binary size | tessel-battery 2.30 MB, tessel-battery-status 1.91 MB | — |

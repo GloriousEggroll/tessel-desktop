@@ -83,7 +83,7 @@ fn activate(app: &gtk::Application, state: &Rc<RefCell<State>>, services: &Rc<Se
     let agent = AuthenticationAgent::new(Some(app.clone()), AuthenticationWindow::factory(services.sessions.clone()));
     // systemd user services belong to the user manager rather than a login
     // session. Register for the compositor's actual session.
-    let registration = session_pid(std::env::var("LABWC_PID").ok().as_deref())
+    let registration = session_pid(std::env::var("TESSEL_WC_PID").ok().as_deref())
         .and_then(|pid| Subject::unix_session_for_process(pid).map_err(|e| e.message().to_owned()))
         .and_then(|subject| agent.listener.register(&subject, OBJECT_PATH).map_err(|e| e.message().to_owned()));
     {

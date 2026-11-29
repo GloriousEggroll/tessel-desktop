@@ -1,11 +1,11 @@
 # Contract: tessel-session-startup
 
 Source: `~/tessel-bluetooth/tessel-session-startup/` (1885 py LOC incl. tests). Mostly **installers** that generate the
-labwc session files plus two **runtime** pieces: `tessel-action` (POSIX sh) and
+tessel-wc session files plus two **runtime** pieces: `tessel-action` (POSIX sh) and
 `desktop_suite_failed.py` (crash notifier). A Rust port only needs to replace the runtime helper
 (`desktop_suite_failed`) and, optionally, the generators; the *generated files* below are the contract
 other components and the user's session depend on. `tessel-action` should stay a shell script
-(labwc execs it directly, no runtime cost).
+(tessel-wc execs it directly, no runtime cost).
 
 Refs are `file:line` relative to `~/tessel-bluetooth/tessel-session-startup/`.
 
@@ -13,9 +13,9 @@ Refs are `file:line` relative to `~/tessel-bluetooth/tessel-session-startup/`.
 
 | Executable | Installed to | CLI | Notes |
 |---|---|---|---|
-| `configure.py` (legacy migration) | run from tree | `[--apply]` (configure.py:136-139) | Preview writes `.migration.json` plan in source dir (16, 68); apply verifies sha256 of every file vs preview (95-96), backs up to `~/.config/waybar/backups/labwc-startup-<%Y%m%dT%H%M%S%f>/` + `enablement.json` (100-107), `systemctl --user disable` the 7 NAMES (17-18), strips `[Install]` (28-29), daemon-reload, asserts `is-enabled == static` (115-118); rolls back + re-enables on failure (122-132). Restarts polkitman instead of start (49-54). |
-| `configure_xdg_autostart.py` | run from tree | `[--apply]` (56) | Plan: env/start blocks in autostart, stop block in shutdown, `XDG_CURRENT_DESKTOP` append `labwc`, install `labwc-xdg-autostart.target`, labwc-excluded copies of `nm-applet.desktop`/`blueman.desktop` (113-139). Backup `~/.local/state/tessel/backups/xdg-autostart-<ts>/` (169). Validates `sh -n` autostart+shutdown (180) and byte-for-byte re-read (181); rollback on any exception. |
-| `configure_session.py` (main) | run from tree; `install_all.py` step `session` (install_all.py:111) | `--check` (default) \| `--apply` (mutually exclusive, configure_session.py:699-702) | Writes all files in §3. After apply: `systemctl --user daemon-reload`; if `$LABWC_PID` and rc.xml/menu.xml changed → `labwc --reconfigure` (738-743). Never starts/stops units. Errors → `sys.exit(str(error))` exit 1 (748-752). Backup `~/.local/state/tessel/backups/session-<ts>/` (716). |
+| `configure.py` (legacy migration) | run from tree | `[--apply]` (configure.py:136-139) | Preview writes `.migration.json` plan in source dir (16, 68); apply verifies sha256 of every file vs preview (95-96), backs up to `~/.config/waybar/backups/tessel-wc-startup-<%Y%m%dT%H%M%S%f>/` + `enablement.json` (100-107), `systemctl --user disable` the 7 NAMES (17-18), strips `[Install]` (28-29), daemon-reload, asserts `is-enabled == static` (115-118); rolls back + re-enables on failure (122-132). Restarts polkitman instead of start (49-54). |
+| `configure_xdg_autostart.py` | run from tree | `[--apply]` (56) | Plan: env/start blocks in autostart, stop block in shutdown, `XDG_CURRENT_DESKTOP` append `tessel-wc`, install `tessel-xdg-autostart.target`, tessel-wc-excluded copies of `nm-applet.desktop`/`blueman.desktop` (113-139). Backup `~/.local/state/tessel/backups/xdg-autostart-<ts>/` (169). Validates `sh -n` autostart+shutdown (180) and byte-for-byte re-read (181); rollback on any exception. |
+| `configure_session.py` (main) | run from tree; `install_all.py` step `session` (install_all.py:111) | `--check` (default) \| `--apply` (mutually exclusive, configure_session.py:699-702) | Writes all files in §3. After apply: `systemctl --user daemon-reload`; if `$TESSEL_WC_PID` and rc.xml/menu.xml changed → `tessel-wc --reconfigure` (738-743). Never starts/stops units. Errors → `sys.exit(str(error))` exit 1 (748-752). Backup `~/.local/state/tessel/backups/session-<ts>/` (716). |
 | `tessel-action ACTION` | `~/.local/bin/tessel-action` mode 0755 (configure_session.py:628) | one positional | See §2. Exit 2 = usage/unknown action, exit 1 = no handler succeeded. |
 | `desktop_suite_failed.py UNIT.service` | `~/.local/share/tessel/session/desktop_suite_failed.py` (+ `suite_i18n.py`, `language_data.py`, `suite_catalogs.py` copied from `shared/`) (configure_session.py:38-39, 616-629) | exactly one arg matching `[A-Za-z0-9:_.\\-]+\.service` else exit 2 + `usage: desktop_suite_failed.py UNIT.service` on stderr (desktop_suite_failed.py:31, 91-95) | Always exit 0 otherwise. |
 
@@ -31,7 +31,7 @@ binary must still contain the literal quoted option string or the dispatcher wil
 
 | Action | Runs (first that works) |
 |---|---|
-| `terminal` | `xdg-terminal-exec` → `$TERMINAL` word-split, if argv0 exists (args kept) → first of `x-terminal-emulator ptyxis kgx gnome-terminal konsole foot alacritty kitty wezterm ghostty xfce4-terminal tilix terminator xterm` → `lab-sensible-terminal` (23-36) |
+| `terminal` | `xdg-terminal-exec` → `$TERMINAL` word-split, if argv0 exists (args kept) → first of `x-terminal-emulator ptyxis kgx gnome-terminal konsole foot alacritty kitty wezterm ghostty xfce4-terminal tilix terminator xterm` → `tessel-wc-terminal` (23-36) |
 | `lock` | `exec ~/.local/bin/tessel-shell-lock` (80) |
 | `session-menu` | `tessel-session/session_manager.py --menu` if source supports `--menu`, else `--popup` (72-76) |
 | `power-button` | `tessel-power/power_manager.py --power-button` if supported, else session-menu (82-85) |
@@ -49,7 +49,7 @@ tessel-power `--power-button`; tessel-settings `--shortcuts`; `tessel-shell-lock
 
 ## 3. Generated files (the real contract)
 
-### 3.1 `~/.config/labwc/rc.xml` keybinding block (configure_session.py:46-78, 172-235)
+### 3.1 `~/.config/tessel-wc/rc.xml` keybinding block (configure_session.py:46-78, 172-235)
 - One block inside the single `<keyboard>`, inserted right after the last `<default/>` (195-198); creates `<keyboard><default/></keyboard>` if missing (180-187). Markers:
   `<!-- Tessel keybindings begin: generated by tessel-session-startup/configure_session.py.` / `     Keys changed in Global Settings are kept on reinstall. -->` … `<!-- Tessel keybindings end -->` (31-32, 221-225). Rows joined by `"\n    "`.
 - Must precede `<!-- Tessel Tiling keyboard begin -->…<!-- Tessel Tiling keyboard end -->` (tessel-tiling) so tiling wins.
@@ -76,37 +76,37 @@ tessel-power `--power-button`; tessel-settings `--shortcuts`; `tessel-shell-lock
 - Rejects `<!DOCTYPE`/`<!ENTITY`, non-`labwc_config` root, multiple `<keyboard>`, managed block outside keyboard, mismatched/reversed markers (94-101, 174-196).
 - Theme edit (238-301): `<cornerRadius>12</cornerRadius>`; `<font place="ActiveWindow">` and `InactiveWindow` identical (name/size from existing ActiveWindow, default `Sans`/`10`, weight `SemiBold`); removes `<active>/<inactive>` containing only `titlebar`/`border`.
 
-### 3.2 `~/.config/labwc/menu.xml` (309-319)
+### 3.2 `~/.config/tessel-wc/menu.xml` (309-319)
 Every `command="X"` where X ∈ TERMINALS (86-87) → `~/.local/bin/tessel-action terminal`; home → `~`.
 
-### 3.3 `~/.config/labwc/autostart` (template 324-392, mode kept/0755)
-Verbatim template: sources `/etc/profile`, `~/.profile`; ENV_BLOCK; `systemd-run --user --quiet --collect --unit=labwc-graphical-session-anchor.service --property=Type=oneshot --property=RemainAfterExit=yes --property=Requires=graphical-session.target --property=Before=graphical-session.target --property=PartOf=graphical-session.target /usr/bin/true`; `systemctl --user start xdg-desktop-portal-wlr.service xdg-desktop-portal.service`; then backgrounded `systemctl --user start` of `tessel-displays netman notifications tessel-power tessel-battery tessel-brightness tessel-shell` , **`restart` polkitman**, `start tessel-audio-loopbacks tessel-keep-awake`; START_BLOCK; `"$HOME/.local/bin/tessel-tiling" --restore &`; `start tessel-keyboard.service &`; finally sources `${XDG_CONFIG_HOME:-$HOME/.config}/labwc/autostart.local`.
-- ENV_BLOCK (configure_xdg_autostart.py:22-34): appends `labwc` to `XDG_CURRENT_DESKTOP` if absent; `dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PATH LABWC_PID ${XDG_CONFIG_HOME+XDG_CONFIG_HOME} ${XDG_CONFIG_DIRS+XDG_CONFIG_DIRS}`; `systemctl --user daemon-reload`.
-- START_BLOCK (…:35-43): **foreground** `systemctl --user start tessel-dock.service` (tessel-dock is `Type=notify`; readiness = StatusNotifierWatcher up) then `systemctl --user --no-block start labwc-xdg-autostart.target`. → **tessel-dock Rust port must keep `Type=notify` and send `READY=1` only after the tray watcher is owned.**
+### 3.3 `~/.config/tessel-wc/autostart` (template 324-392, mode kept/0755)
+Verbatim template: sources `/etc/profile`, `~/.profile`; ENV_BLOCK; `systemd-run --user --quiet --collect --unit=tessel-wc-graphical-session-anchor.service --property=Type=oneshot --property=RemainAfterExit=yes --property=Requires=graphical-session.target --property=Before=graphical-session.target --property=PartOf=graphical-session.target /usr/bin/true`; `systemctl --user start xdg-desktop-portal-tessel.service xdg-desktop-portal.service`; then backgrounded `systemctl --user start` of `tessel-displays netman notifications tessel-power tessel-battery tessel-brightness tessel-shell` , **`restart` polkitman**, `start tessel-audio-loopbacks tessel-keep-awake`; START_BLOCK; `"$HOME/.local/bin/tessel-tiling" --restore &`; `start tessel-keyboard.service &`; finally sources `${XDG_CONFIG_HOME:-$HOME/.config}/tessel-wc/autostart.local`.
+- ENV_BLOCK (configure_xdg_autostart.py:22-34): appends `tessel-wc` to `XDG_CURRENT_DESKTOP` if absent; `dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PATH TESSEL_WC_PID ${XDG_CONFIG_HOME+XDG_CONFIG_HOME} ${XDG_CONFIG_DIRS+XDG_CONFIG_DIRS}`; `systemctl --user daemon-reload`.
+- START_BLOCK (…:35-43): **foreground** `systemctl --user start tessel-dock.service` (tessel-dock is `Type=notify`; readiness = StatusNotifierWatcher up) then `systemctl --user --no-block start tessel-xdg-autostart.target`. → **tessel-dock Rust port must keep `Type=notify` and send `READY=1` only after the tray watcher is owned.**
 - Unknown statements move once to `autostart.local` (header 393-395), with their preceding comment lines; statement parser handles `\` continuations, `case/if/for/while/until` nesting, and `# Begin X`…`# End X` blocks (399-447). Identity key for services = `systemctl --user (start|restart) U.service` (446-447).
 
-### 3.4 `~/.config/labwc/environment` (477-490, 521-573)
-Template: `XDG_CURRENT_DESKTOP=wlroots:labwc`, `MOZ_ENABLE_WAYLAND=1`, `_JAVA_AWT_WM_NONREPARENTING=1`. Kept in-file: variables `XDG_CURRENT_DESKTOP XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS` (under `# Settings written by Global Settings`) and blocks
+### 3.4 `~/.config/tessel-wc/environment` (477-490, 521-573)
+Template: `XDG_CURRENT_DESKTOP=Tessel:wlroots`, `MOZ_ENABLE_WAYLAND=1`, `_JAVA_AWT_WM_NONREPARENTING=1`. Kept in-file: variables `XDG_CURRENT_DESKTOP XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS` (under `# Settings written by Global Settings`) and blocks
 `# tessel-displays primary output environment begin/end` (tessel-displays) and
-`# Tessel language — managed by Language Settings` … `# End Tessel language` (tessel-language) (495-497). Other vars (last value only) move to `~/.config/labwc/environment.d/90-local.env`. **tessel-displays & tessel-language ports must keep writing exactly these marker lines.**
+`# Tessel language — managed by Language Settings` … `# End Tessel language` (tessel-language) (495-497). Other vars (last value only) move to `~/.config/tessel-wc/environment.d/90-local.env`. **tessel-displays & tessel-language ports must keep writing exactly these marker lines.**
 
-### 3.5 `~/.config/labwc/shutdown` (live; from configure.py:61-66 and configure_xdg_autostart.py:44-48)
-Blocks `# Begin labwc app service cleanup` (stop the 7 units) and `# Begin labwc XDG session cleanup` (`systemctl --user stop labwc-xdg-autostart.target graphical-session.target`); live file also stops tessel-shell, tessel-keep-awake, tessel-keyboard.
+### 3.5 `~/.config/tessel-wc/shutdown` (live; from configure.py:61-66 and configure_xdg_autostart.py:44-48)
+Blocks `# Begin tessel-wc app service cleanup` (stop the 7 units) and `# Begin tessel-wc XDG session cleanup` (`systemctl --user stop tessel-xdg-autostart.target graphical-session.target`); live file also stops tessel-shell, tessel-keep-awake, tessel-keyboard.
 
 ### 3.6 systemd user units (`~/.config/systemd/user/`)
 | Unit | Source | Content |
 |---|---|---|
-| `tessel-shell.service` | `units/tessel-shell.service` (created only if missing, 586-593) | `Type=simple`, `After=graphical-session.target`, `EnvironmentFile=-%h/.config/labwc/environment`, `ExecStart=%h/.local/share/tessel-shell/tessel-shell`, `Restart=on-failure`, no `[Install]` |
+| `tessel-shell.service` | `units/tessel-shell.service` (created only if missing, 586-593) | `Type=simple`, `After=graphical-session.target`, `EnvironmentFile=-%h/.config/tessel-wc/environment`, `ExecStart=%h/.local/share/tessel-shell/tessel-shell`, `Restart=on-failure`, no `[Install]` |
 | `tessel-notifications.service` | `units/tessel-notifications.service` | `ExecStart=/usr/bin/python3 "%h/.config/waybar/scripts/tessel-notifications/notification_manager.py" --daemon` + env file; live drop-in `tessel.conf` overrides ExecStart, `RestartSec=2` |
 | `tessel-displays.service` | `units/tessel-displays.service` | `ExecStart=/usr/bin/tessel-displays`, `Restart=on-failure` (no env file) |
 | `tessel-failed@.service` | repo root | `CollectMode=inactive-or-failed`; `ExecStart=/usr/bin/python3 %h/.local/share/tessel/session/desktop_suite_failed.py %i`; `TimeoutStopSec=5` |
-| `labwc-xdg-autostart.target` | repo root | `Requires/After=graphical-session.target`, `Wants=xdg-desktop-autostart.target`, `PartOf=graphical-session.target` |
-| `<U>.d/50-tessel-recovery.conf` for each existing SUITE_UNIT (579-582: tessel-dock tessel-shell netman tessel-power notifications tessel-battery tessel-brightness polkitman tessel-keep-awake tessel-keyboard tessel-audio-loopbacks) | generated (596-604) | `[Unit] StartLimitIntervalSec=60 StartLimitBurst=5 OnFailure=tessel-failed@%n.service` `[Service] Restart=on-failure RestartSec=1` + `EnvironmentFile=-%h/.config/labwc/environment.d/90-local.env` iff unit/drop-ins mention `/.config/labwc/environment` |
+| `tessel-xdg-autostart.target` | repo root | `Requires/After=graphical-session.target`, `Wants=xdg-desktop-autostart.target`, `PartOf=graphical-session.target` |
+| `<U>.d/50-tessel-recovery.conf` for each existing SUITE_UNIT (579-582: tessel-dock tessel-shell netman tessel-power notifications tessel-battery tessel-brightness polkitman tessel-keep-awake tessel-keyboard tessel-audio-loopbacks) | generated (596-604) | `[Unit] StartLimitIntervalSec=60 StartLimitBurst=5 OnFailure=tessel-failed@%n.service` `[Service] Restart=on-failure RestartSec=1` + `EnvironmentFile=-%h/.config/tessel-wc/environment.d/90-local.env` iff unit/drop-ins mention `/.config/tessel-wc/environment` |
 - Units and their non-recovery drop-ins rewritten with `%h/` for home in `ExecStart* ExecStop ExecReload EnvironmentFile WorkingDirectory` (607-613).
 - **Swap-in note:** a Rust `tools/install.py` that changes `ExecStart` must keep `%h`, keep unit names, and leave the recovery drop-in (or regenerate it).
 
 ### 3.7 XDG autostart overrides
-`~/.config/autostart/{nm-applet,blueman}.desktop` copied from first of `~/.config`, `$XDG_CONFIG_DIRS` (default `/etc/xdg`) with labwc excluded (configure_xdg_autostart.py:75-110, 133-138): append `labwc` to `NotShowIn`; or remove from `OnlyShowIn` (sole entry → drop key + `Hidden=true`); `OnlyShowIn=wlroots` → error; other groups (`[Desktop Action …]`) untouched.
+`~/.config/autostart/{nm-applet,blueman}.desktop` copied from first of `~/.config`, `$XDG_CONFIG_DIRS` (default `/etc/xdg`) with tessel-wc excluded (configure_xdg_autostart.py:75-110, 133-138): append `tessel-wc` to `NotShowIn`; or remove from `OnlyShowIn` (sole entry → drop key + `Hidden=true`); `OnlyShowIn=wlroots` → error; other groups (`[Desktop Action …]`) untouched.
 
 ## 4. `desktop_suite_failed` runtime contract (desktop_suite_failed.py)
 - Skip (exit 0) if `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` socket missing or `systemctl --user is-active --quiet graphical-session.target` fails (40-45).
@@ -115,10 +115,10 @@ Blocks `# Begin labwc app service cleanup` (stop the 7 units) and `# Begin labwc
 - GLib.Error from Notify (e.g. notifications is the failed unit) → stderr `U failed; no notification could be shown: …`, exit 0 (99-103).
 
 ## 5. External commands spawned
-systemctl --user (disable/enable/is-enabled/show/daemon-reload/reset-failed/start/stop), systemd-run, dbus-update-activation-environment, labwc --reconfigure, sh -n, playerctl, gdbus, wpctl, brightnessctl, terminals, python3 component scripts, tessel-settings, tessel-shell-lock, tessel-tiling.
+systemctl --user (disable/enable/is-enabled/show/daemon-reload/reset-failed/start/stop), systemd-run, dbus-update-activation-environment, tessel-wc --reconfigure, sh -n, playerctl, gdbus, wpctl, brightnessctl, terminals, python3 component scripts, tessel-settings, tessel-shell-lock, tessel-tiling.
 
 ## 6. Parity test cases (port these)
-test_configure_session.py: personal startup moves to autostart.local and still runs, sh -n valid (64); env effective values unchanged incl. environment.d (83); reinstall idempotent, local files kept (99); new personal lines appended, never rewritten (110); keybindings portable, waybar-era commands replaced, errorCommand `sh -c 'exec "$HOME"/.local/bin/tessel-prompt --error'` (121-141); menu terminal (144); units use `%h`, recovery drop-in, env-file iff unit reads labwc env, no drop-in for power-manager-lock/tessel-dock when unit absent (151-168); base units created only when missing (170); Global Settings rebind kept (191); user binding never replaced + skipped list (198); tiling block untouched & after suite block (205); missing keyboard section keeps `<default/>` first (214); commented / pre-default bindings untouched (219); theme fonts/corners (229); invalid unit names → 2 (261); session ending not reported (266); restart action only for matching notification id → reset-failed+start (272); action script: playerctl (334), missing $TERMINAL skipped (339), $TERMINAL with args (344), `--menu` only when source mentions it (349), unknown → 2 (358); preview writes nothing (363).
+test_configure_session.py: personal startup moves to autostart.local and still runs, sh -n valid (64); env effective values unchanged incl. environment.d (83); reinstall idempotent, local files kept (99); new personal lines appended, never rewritten (110); keybindings portable, waybar-era commands replaced, errorCommand `sh -c 'exec "$HOME"/.local/bin/tessel-prompt --error'` (121-141); menu terminal (144); units use `%h`, recovery drop-in, env-file iff unit reads tessel-wc env, no drop-in for power-manager-lock/tessel-dock when unit absent (151-168); base units created only when missing (170); Global Settings rebind kept (191); user binding never replaced + skipped list (198); tiling block untouched & after suite block (205); missing keyboard section keeps `<default/>` first (214); commented / pre-default bindings untouched (219); theme fonts/corners (229); invalid unit names → 2 (261); session ending not reported (266); restart action only for matching notification id → reset-failed+start (272); action script: playerctl (334), missing $TERMINAL skipped (339), $TERMINAL with args (344), `--menu` only when source mentions it (349), unknown → 2 (358); preview writes nothing (363).
 test_configure_xdg_autostart.py: desktop identity idempotent & order-preserving (54); malformed managed block raises (61); app exclusion keeps other desktops & action groups (67); optional XDG paths imported only when set (87); preview/install idempotent, no activation (122); **autostart waits for tessel-dock start before target** (147); failed validation restores files and removes new target (172).
 test_xdg_generator.py (uses `/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator`): user overrides system (74), Hidden masks (84), missing TryExec excludes (89), desktop match on colon list (94), GNOME phase/`X-systemd-skip` (105), Exec literal (110), unit bound to graphical-session (120).
 

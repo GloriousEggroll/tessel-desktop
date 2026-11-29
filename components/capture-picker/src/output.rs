@@ -174,7 +174,7 @@ pub struct Resolvers<'a> {
 
 pub fn selected_outputs_with(source: Option<&CaptureSource>, resolvers: &Resolvers) -> Vec<String> {
     let Some(window) = source.filter(|s| s.kind == Kind::Window) else { return matching_outputs(source, &[]) };
-    // New labwc exposes the portal's exact foreign-toplevel identifier. It is
+    // New tessel-wc exposes the portal's exact foreign-toplevel identifier. It is
     // independent of activation, duplicate titles, tiling, and GTK focus.
     if let Ok(reply) = (resolvers.tiling)(&format!("capture-output {}", window.subtitle)) {
         if let Some(outputs) = tiling_outputs(&reply, &(resolvers.monitors)()) {

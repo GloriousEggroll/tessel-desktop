@@ -2,8 +2,8 @@
 
 Crate `components/displays`, binary `tessel-displays` (= `~/.local/share/tessel-displays/tessel-displays`,
 GApplication `org.tessel.Displays`). Tests: `cargo test -p tessel-displays` (87 unit tests),
-`tests/run_headless.sh` (22 GTK checks in a private nested 2-output headless labwc),
-`tests/measure_headless.sh` (Rust vs Python, private labwc + `tests/fake_daemon.py` socket).
+`tests/run_headless.sh` (22 GTK checks in a private nested 2-output headless tessel-wc),
+`tests/measure_headless.sh` (Rust vs Python, private tessel-wc + `tests/fake_daemon.py` socket).
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap
 
@@ -27,10 +27,10 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 ## §3 Files
 | Item | | Test |
 |---|---|---|
-| labwc `environment` block (add after blank line, replace, remove, mode kept / new 0600, `(ok, err, changed)`) | ✅ | `environment_block_add_update_remove`, `environment_parse_…` (bytes match Python) |
-| labwc `xinitrc` block (all 6 Python cases incl. adopting standalone `xrandr --output X --primary`, 0700, literal connector, failed replace) | ✅ | `xinitrc_*` (6) |
-| rc.xml path from `$LABWC_PID` cmdline; HDR block read/write (`html.escape`, sorted, before root close) | ✅ | `hdr_overrides_read_and_write_only_managed_block` (bytes match Python) |
-| `color_config`: parse/read, ICC validation (O_NONBLOCK, size, header, lcms2 via dlopen), status keyfile (uid, pid alive, version, LABWC_PID, `-m`), write_colors (lock, backup, merge, escape, append last, self-closing root), rollback | ✅ | `color_*` (9, all 8 Python cases + self-closing root) |
+| tessel-wc `environment` block (add after blank line, replace, remove, mode kept / new 0600, `(ok, err, changed)`) | ✅ | `environment_block_add_update_remove`, `environment_parse_…` (bytes match Python) |
+| tessel-wc `xinitrc` block (all 6 Python cases incl. adopting standalone `xrandr --output X --primary`, 0700, literal connector, failed replace) | ✅ | `xinitrc_*` (6) |
+| rc.xml path from `$TESSEL_WC_PID` cmdline; HDR block read/write (`html.escape`, sorted, before root close) | ✅ | `hdr_overrides_read_and_write_only_managed_block` (bytes match Python) |
+| `color_config`: parse/read, ICC validation (O_NONBLOCK, size, header, lcms2 via dlopen), status keyfile (uid, pid alive, version, TESSEL_WC_PID, `-m`), write_colors (lock, backup, merge, escape, append last, self-closing root), rollback | ✅ | `color_*` (9, all 8 Python cases + self-closing root) |
 
 ## §4 UI
 Window (title, ≤980×780 default, headerbar, `.page-title/.subtitle`, Apply `.primary` insensitive until a change, scroll, frame 300 px), MonitorLayout (sizes ×0.08, ROW/COLUMN placement, snap 20/30, recenter, flash 150 ms, drag, click→tab, add/remove on enable), MonitorWidget (all rows, rotation radio buttons, flip, scale 1–2.5 step 0.125 with `g×` marks, auto scale, Adaptive Sync drop-down from VRR_MODE / VRR_CAPABLE, HDR sensitivity), ColorControls, BrightnessControls, CSS verbatim (`display_style.CSS`, overlay and layout CSS), companion palette: ✅ `ui_headless` (22 checks) and measure_headless screenshot **byte-identical** to the Python window.
@@ -49,7 +49,7 @@ Window (title, ≤980×780 default, headerbar, `.page-title/.subtitle`, Apply `.
 
 ## Beyond the Python tool
 
-- Apply is a trial: settings go live but are not saved, and a question counts down from 10 seconds. Only Keep Changes saves (`CFG_WRITE`). Revert, Escape, closing the question or the window, or no answer put back the daemon settings and labwc's `rc.xml`, `environment` and `xinitrc`. A failed Apply reverts without asking. Tests: `ui_headless`, `tests/run_trial_headless.sh` (real daemon).
+- Apply is a trial: settings go live but are not saved, and a question counts down from 10 seconds. Only Keep Changes saves (`CFG_WRITE`). Revert, Escape, closing the question or the window, or no answer put back the daemon settings and tessel-wc's `rc.xml`, `environment` and `xinitrc`. A failed Apply reverts without asking. Tests: `ui_headless`, `tests/run_trial_headless.sh` (real daemon).
 - Brightness, contrast and dimming apply as the slider moves and are not part of the trial.
 - `CFG_DEL` with `ORDER` clears the saved order, so a revert can return to having none.
 - The layout preview arranges a turned display (90 or 270 degrees) by its turned size when it is turned, when its mode changes, and when Apply saves the arrangement. The Python tool used the unturned size there, so the saved `ALIGN` was wrong and the shapes overlapped or snapped to the middle. After Apply the preview is rebuilt from the daemon's new state, not from each tab's copy from when the window opened. Tests: `a_turned_display_keeps_its_turned_size_and_alignment`, `a_turned_display_stays_turned_in_the_preview_after_apply`.
@@ -58,4 +58,4 @@ Intentional difference from way-displays: saved settings follow a monitor to ano
 
 Intentional difference from way-displays: automatic scale aims for 135 dpi under 20 inches and 110 dpi above when `AUTO_SCALE_DPI` is 96, and stops at 2.5 without `AUTO_SCALE_MAX`. way-displays divided by 96, which made laptop panels far too large (2.75 on a 13 inch 2880×1920).
 
-Intentional difference from the Python tool: when the compositor reports a renderer without output colour transforms (`icc_supported=false`: GLES2 or software rendering), the HDR switch cannot be turned on and its tooltip and the colour status line say that HDR needs the Vulkan renderer (issue #14). The Python tool let it be switched on and labwc silently kept the screen in SDR. `ui_headless`: `hdr_cannot_be_turned_on_without_the_vulkan_renderer`.
+Intentional difference from the Python tool: when the compositor reports a renderer without output colour transforms (`icc_supported=false`: GLES2 or software rendering), the HDR switch cannot be turned on and its tooltip and the colour status line say that HDR needs the Vulkan renderer (issue #14). The Python tool let it be switched on and tessel-wc silently kept the screen in SDR. `ui_headless`: `hdr_cannot_be_turned_on_without_the_vulkan_renderer`.

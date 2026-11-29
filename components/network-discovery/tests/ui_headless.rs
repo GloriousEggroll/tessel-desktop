@@ -1,4 +1,4 @@
-//! test_popup.py: GTK4 controls on a private headless labwc with fake
+//! test_popup.py: GTK4 controls on a private headless tessel-wc with fake
 //! privileged operations (tests/run_headless.sh runs one case per process,
 //! because each registers the real application id on the private bus).
 //! Under plain `cargo test` it skips itself.

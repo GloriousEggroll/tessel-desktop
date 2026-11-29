@@ -4,7 +4,7 @@
 //! test_files_sorting.py, test_files_memory.py, test_files_thumbnails.py,
 //! test_files_information.py, test_location_completion.py, test_files_launch.py,
 //! test_file_dnd.py, test_git_refresh.py). Runs only inside the private nested
-//! headless labwc started by tests/run_headless.sh (own XDG_RUNTIME_DIR and
+//! headless tessel-wc started by tests/run_headless.sh (own XDG_RUNTIME_DIR and
 //! Wayland socket, private D-Bus without service activation, GIO_USE_VFS=local,
 //! private HOME/XDG dirs); `wtype`/`wlrctl` drive that compositor's virtual
 //! keyboard/pointer only. Every file operation happens below $TMPDIR (= $R/tmp).

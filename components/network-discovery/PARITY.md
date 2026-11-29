@@ -7,7 +7,7 @@ parser/runner, `app` = GTK popup), example `fake_systemd` (measurement fake).
 
 Tests: `cargo test -p tessel-network-discovery` (unit + `private_bus`: fake systemd on
 a private dbus-daemon used as the system bus, recording shell script instead of
-pkexec), `tests/run_headless.sh` (popup in a private nested headless labwc),
+pkexec), `tests/run_headless.sh` (popup in a private nested headless tessel-wc),
 `tests/measure_headless.sh` (Rust vs Python). Avahi/systemd/pkexec are never
 touched.
 

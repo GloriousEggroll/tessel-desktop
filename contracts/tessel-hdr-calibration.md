@@ -1,7 +1,7 @@
 # tessel-hdr-calibration — external contract
 
 Source: `~/tessel-bluetooth/tessel-hdr-calibration` (`hdr_calibration.py` 502 LOC GUI, `calibration.py` 256 storage +
-labwc integration, `correction.py` 77 .cube import, `hdr-pattern.c` 279 native Wayland HDR10 test
+tessel-wc integration, `correction.py` 77 .cube import, `hdr-pattern.c` 279 native Wayland HDR10 test
 pattern client built by `build.py`, `install.py`). Uses tessel-displays' `color_config.py` (status keyfile,
 `atomic_write`, `_locked`, `parse_colors`, `rollback`) and `display_style.py` (`style_window`).
 
@@ -18,7 +18,7 @@ pattern client built by `build.py`, `install.py`). Uses tessel-displays' `color_
 | CLI | argparse: `--output OUTPUT`, `--sdr-editing`, `--smoke-test`, `-h`; errors exit 2 (`usage: hdr_calibration.py [-h] [--output OUTPUT] [--sdr-editing]\n                          [--smoke-test]`) | |
 
 ## 2. IPC
-No D-Bus. Signals: `SIGHUP` to the compositor PID from the status file (labwc reload) after writing rc.xml, and
+No D-Bus. Signals: `SIGHUP` to the compositor PID from the status file (tessel-wc reload) after writing rc.xml, and
 again after a rollback. Child process `hdr-pattern CONNECTOR black|peak|fullFrame|white|sdr-srgb|sdr-709 NITS`
 (stdout JSON `{"encoding": "BT2020-PQ-10"|"SRGB-10"|"BT709-BT1886-10", "nits": N}` on exit 0; stderr text otherwise;
 exit 2 = cancelled); terminated (SIGTERM) on window close / unavailability.
@@ -27,8 +27,8 @@ exit 2 = cancelled); terminated (SIGTERM) on window close / unavailability.
 
 | Path | Format | Notes |
 |---|---|---|
-| `$XDG_RUNTIME_DIR/labwc-color-$WAYLAND_DISPLAY.ini` (read) | labwc status keyfile (see tessel-displays contract): `[compositor] pid, hdr_calibration_supported, hdr_correction_supported`; per output `enabled, hdr, bit_depth, display_id (16 hex, ≠0), description, hdr_peak_nits, hdr_max_frame_average_nits, hdr_reference_white_nits, hdr_target_{black,peak,full_frame}_nits, hdr_calibration_active, hdr_correction_{active,pending,error,path,sha256}` | `color_config.read_status()` |
-| `/proc/<pid>/cmdline`, `/proc/<pid>/cwd` (read) | labwc args: rc.xml = `-c/--config[=]/-cFILE`, else `-C/--config-dir[=]/-CDIR` + `rc.xml`, else `$XDG_CONFIG_HOME/labwc/rc.xml`; refuses non-`labwc` argv0 or `-m/--merge-config`; relative paths against cwd | calibration.config_path |
+| `$XDG_RUNTIME_DIR/tessel-wc-color-$WAYLAND_DISPLAY.ini` (read) | tessel-wc status keyfile (see tessel-displays contract): `[compositor] pid, hdr_calibration_supported, hdr_correction_supported`; per output `enabled, hdr, bit_depth, display_id (16 hex, ≠0), description, hdr_peak_nits, hdr_max_frame_average_nits, hdr_reference_white_nits, hdr_target_{black,peak,full_frame}_nits, hdr_calibration_active, hdr_correction_{active,pending,error,path,sha256}` | `color_config.read_status()` |
+| `/proc/<pid>/cmdline`, `/proc/<pid>/cwd` (read) | tessel-wc args: rc.xml = `-c/--config[=]/-cFILE`, else `-C/--config-dir[=]/-CDIR` + `rc.xml`, else `$XDG_CONFIG_HOME/tessel-wc/rc.xml`; refuses non-`tessel-wc` argv0 or `-m/--merge-config`; relative paths against cwd | calibration.config_path |
 | rc.xml | managed block `<!-- tessel-hdr-calibration begin -->\n<hdrCalibration>\n  <output name="C" displayId="…" black="…" peak="…" fullFrame="…" white="…" pictureMode="…" [correction="…" correctionSha256="…"] />\n</hdrCalibration>\n<!-- tessel-hdr-calibration end -->\n` inserted just before `</labwc_config>`/`</openbox_config>` (self-closing root expanded); values `format(v, '.9g')`; reset writes `<output name="C" enabled="false" />`; other outputs of the block kept; ElementTree serialisation (`ET.indent` 2 spaces, `" />"`, attribute escaping); malformed/duplicate block or invalid XML → ValueError, nothing written; same `.<rc>.color.lock` flock as the colour controls; backup `$XDG_STATE_HOME/tessel/backups/hdr/<time_ns>-rc.xml`; mode kept (new 0600); missing file starts from `<labwc_config>\n</labwc_config>\n` | calibration.write_config |
 | `$XDG_CONFIG_HOME/tessel-hdr-calibration/profiles.json` | `json.dumps({"version": 1, "profiles": [...]}, indent=2) + "\n"`, 0600, locked; one entry per (displayId, connector, mode, preset), newest appended with `saved` (UTC ISO 8601); every entry re-validated on read | calibration.save_profile/read_profiles |
 | `$XDG_CONFIG_HOME/tessel-hdr-calibration/corrections/<sha256>.cube` | imported correction, 0400 | correction.import_cube |
@@ -47,7 +47,7 @@ Correction cube (`read_cube`): O_NONBLOCK regular file 128 B–16 MiB, no NUL, U
 RGB triplets in [0,1]; sha256 of the file bytes.
 
 ## 4. Apply transaction (`calibration.apply`)
-`session()` (needs `hdr_calibration_supported=true`, else "Start a session with the updated labwc compositor to use HDR
+`session()` (needs `hdr_calibration_supported=true`, else "Start a session with the updated tessel-wc compositor to use HDR
 calibration.") → validate → correction: compositor `hdr_correction_supported` + file sha unchanged ("…has changed.
 Import it again.") → `check_monitor` (enabled, hdr, bit_depth 10, stable identity, same identity) → write rc.xml →
 SIGHUP → poll status every 0.1 s for 8 s: pid change, identity change, `hdr_correction_error` abort; success when
@@ -81,6 +81,6 @@ re-raise; timeout → "The compositor did not apply the HDR setup. The previous 
 SDR/VRR/comments; rollback + concurrent change; saved modes separate + 0600; malformed config writes nothing; failed
 apply restores + 2 SIGHUPs; success requires committed values), `test_sdr_workspace.py` (cube import + 9 strict
 rejections; presets separate; correction must be committed / reset; mutated import cannot apply; report records
-"not performed"/unverified), `test_gui.py` (private labwc: selection, saved modes, presets, method provenance,
+"not performed"/unverified), `test_gui.py` (private tessel-wc: selection, saved modes, presets, method provenance,
 apply via mock, SDR gating, correction kept, unknown active correction blocks, old compositor gating, `--smoke-test`),
-`test_patterns.py` (hdr-pattern against labwc-color's wlroots test server — C helper only).
+`test_patterns.py` (hdr-pattern against tessel-wc-color's wlroots test server — C helper only).

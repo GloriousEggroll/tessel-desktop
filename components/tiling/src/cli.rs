@@ -8,7 +8,7 @@ use std::io::Write;
 use std::sync::Arc;
 
 pub const SPEC: ArgSpec = ArgSpec {
-    description: "Tessel Tiling: optional automatic window tiling for the labwc desktop.",
+    description: "Tessel Tiling: optional automatic window tiling for the tessel-wc desktop.",
     modes: &["toggle", "enable", "disable", "restore", "status", "watch", "settings", "popup"],
 };
 
@@ -51,7 +51,7 @@ pub fn change(mode: &str) -> i32 {
     let config = TilingConfig::default();
     let result = (|| -> crate::config::Result<()> {
         if mode == "restore" {
-            // Restore is invoked only by labwc autostart, never a globally
+            // Restore is invoked only by tessel-wc autostart, never a globally
             // enabled systemd or XDG service in another desktop.
             if config.wanted()? {
                 config.set_enabled(true, false)?;
@@ -111,7 +111,7 @@ mod tests {
     fn usage_matches_argparse() {
         assert_eq!(SPEC.usage("tiling_manager.py"),
                    "usage: tiling_manager.py [-h] [--toggle | --enable | --disable | --restore |\n                         --status | --watch | --settings | --popup]\n                         [--popup-edge {top,bottom,left,right}]\n                         [--popup-offset POPUP_OFFSET]\n");
-        assert!(SPEC.help("tiling_manager.py").contains("\nTessel Tiling: optional automatic window tiling for the labwc desktop.\n\noptions:\n  -h, --help            show this help message and exit\n  --toggle\n"));
+        assert!(SPEC.help("tiling_manager.py").contains("\nTessel Tiling: optional automatic window tiling for the tessel-wc desktop.\n\noptions:\n  -h, --help            show this help message and exit\n  --toggle\n"));
     }
 
     #[test]

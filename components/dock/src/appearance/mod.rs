@@ -10,16 +10,16 @@
 //!   Entries come from [`palette_state::monitor_entry`].
 //! - [`gtk_color_scheme::GtkColorScheme`] — `new(None)` (= `$XDG_CONFIG_HOME`),
 //!   `select_palette(&[Value]) -> Option<&Value>` (tessel-displays primary output
-//!   block of `labwc/environment`), `publish(enabled, is_dark, Option<&Value>,
+//!   block of `tessel-wc/environment`), `publish(enabled, is_dark, Option<&Value>,
 //!   colored) -> bool` (`publish(false, ..)` = disable), `error`.
 //! - [`window_buttons::WindowButtons`] — `new(WindowButtonsOptions)`,
 //!   `set_palette(is_dark, Option<&Palette>)` (600 ms debounce),
 //!   `apply(left, colored, shadows) -> bool`, `close()`, `error()`;
-//!   [`window_buttons::ReconfigureRequest`] runs `labwc --reconfigure` off the
-//!   main loop, coalesced, only when `LABWC_PID` is set.
+//!   [`window_buttons::ReconfigureRequest`] runs `tessel-wc --reconfigure` off the
+//!   main loop, coalesced, only when `TESSEL_WC_PID` is set.
 //! - [`labwc_theme`] — `titlebar_colors`, `themerc_values`, `button_files`,
 //!   `updated_themerc`, `theme_name`, `theme_dir`, `current_palette`.
-//! - [`rc_xml`] — byte-preserving `<theme>` edits of labwc's rc.xml.
+//! - [`rc_xml`] — byte-preserving `<theme>` edits of tessel-wc's rc.xml.
 //! - [`papirus::PapirusPalette`] — `new(on_changed, PapirusOptions)`,
 //!   `publish(enabled, Option<&Value palette>) -> bool`, `close()`, `error()`.
 //! - [`controller::AppearanceController`] — `new(on_changed, ControllerOptions)`,

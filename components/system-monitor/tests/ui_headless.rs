@@ -1,5 +1,5 @@
 //! Port of test_monitor_ui.py. Runs only inside the private nested headless
-//! labwc (tests/run_headless.sh); under plain `cargo test` it skips itself.
+//! tessel-wc (tests/run_headless.sh); under plain `cargo test` it skips itself.
 //! Process controls target a recording fake backend only; the launcher test
 //! starts the real binary, which only samples (read-only) and never acts.
 

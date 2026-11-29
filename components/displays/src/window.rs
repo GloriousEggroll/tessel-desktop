@@ -57,7 +57,7 @@ struct Undo {
     before: Value,
     applied: Value,
     enabled: Vec<(String, bool)>,
-    /// labwc's files as they were: path, content (`None`: did not exist), mode.
+    /// tessel-wc's files as they were: path, content (`None`: did not exist), mode.
     files: Vec<(PathBuf, Option<Vec<u8>>, u32)>,
     reconfigure: bool,
     primary: Option<String>,
@@ -207,7 +207,7 @@ impl TesselDisplaysApp {
         let config_path = labwc::labwc_config_path();
         let hdr = (hooks.read_labwc_hdr_config)(&config_path);
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
-        let hdr_available = std::env::var("LABWC_PID").is_ok_and(|v| !v.is_empty()) || desktop.contains("labwc");
+        let hdr_available = std::env::var("TESSEL_WC_PID").is_ok_and(|v| !v.is_empty()) || desktop.split(':').any(|name| name == "tessel");
 
         let layout_frame = gtk::Frame::new(None);
         layout_frame.set_hexpand(true);

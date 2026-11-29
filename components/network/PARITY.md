@@ -3,8 +3,8 @@
 Rust crate `components/network`: binaries `tessel-network` (= `network_manager.py`)
 and `tessel-network-status` (= `network_status.py`), example `fake_network_services` (measurement
 fakes), shims in `shim/`. Tests: `cargo test -p tessel-network` (unit + private-bus
-end-to-end), `tests/run_headless.sh` (GTK checks in a private nested headless labwc),
-`tests/measure_headless.sh` (Rust vs Python timing/RSS + screenshots, private labwc, fake NM).
+end-to-end), `tests/run_headless.sh` (GTK checks in a private nested headless tessel-wc),
+`tests/measure_headless.sh` (Rust vs Python timing/RSS + screenshots, private tessel-wc, fake NM).
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap
 
@@ -128,7 +128,7 @@ openvpn editor plugin: import into memory, private 0600 export without secrets, 
 - Installer pieces (unit, .desktop, Waybar module, `--check` poll + rollback; test_install_waybar.py)
   are not part of this crate.
 
-## Measurements (headless labwc, fake NM, release build)
+## Measurements (headless tessel-wc, fake NM, release build)
 Rust `tessel-network` 3.4 MB, `tessel-network-status` 1.9 MB. `--background` time-to-ready 47 ms
 (Python: never ready against the fake — libnm's agent did not register — so n/a). Idle RSS
 28.9 MB / PSS 9.7 MB vs Python 84.2 / 52.8 MB; after popup+settings 75.9 / 44.7 MB vs

@@ -91,9 +91,9 @@ compares the written files (bytes + mode).
 | App names from desktop entries (`AppCatalog::resolve`), app_id fallback | yes | `app_names_come_from_desktop_entries` |
 | Card after Snap layouts, empty state, search target `window_positions`, no-windows state | yes | `window_positions_group_follows_snap_layouts_and_starts_empty` |
 | Add (own window hidden), replace, maximized, not-connected note, Update (hidden without a window), Remove empties the block | yes | `window_positions_add_replace_update_and_remove` |
-| Older labwc and unavailable socket states | yes | `window_positions_older_labwc_and_no_compositor` |
+| Older tessel-wc and unavailable socket states | yes | `window_positions_older_labwc_and_no_compositor` |
 | Failed write keeps the previous JSON/rows; failed reload keeps the change and shows it | yes | `window_positions_failure_keeps_the_previous_state` |
-| Real client off the GTK thread: the private labwc's own answer, then a fake socket with positions | yes | `window_positions_read_off_the_main_loop_from_a_fake_socket` |
+| Real client off the GTK thread: the private tessel-wc's own answer, then a fake socket with positions | yes | `window_positions_read_off_the_main_loop_from_a_fake_socket` |
 | Screenshots (two entries, add-window list) | yes | `window_positions_screenshots` |
 
 ## Search targets (settings_search.py names)
@@ -121,6 +121,6 @@ Tests: `*_search_targets_*`, lock/login tests.
 - JSON/UTF-8 decode error texts (corrupt `wallpapers.json`, `.layout`, lock config) are serde's, not Python's.
 - `home_assistant_installed`: `importlib.util.find_spec('homeassistant')` approximated by scanning python3 site dirs.
 - Not ported: test_dock_pages `test_workspace_count_reloads_private_compositor_and_updates_navigator` (headless.sh's
-  labwc is a logging fake, no live reconfigure); the gapless test's injected `set_gapless` failure branch;
+  tessel-wc is a logging fake, no live reconfigure); the gapless test's injected `set_gapless` failure branch;
   test_accent_ui (it exercises the Date & Time applet page inside the shell window — gs-applets/shell scope).
 - Pages are not screenshot-compared with Python.

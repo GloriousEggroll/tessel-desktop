@@ -118,7 +118,7 @@ fn stub(bin: &Path, name: &str, body: &str) {
 
 #[test]
 fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
-    let root = scratch("labwc-xdg-env");
+    let root = scratch("tessel-wc-xdg-env");
     let bin = root.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let log = root.join("commands.log");
@@ -141,7 +141,7 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         let calls: Vec<Vec<String>> = fs::read_to_string(&log).unwrap().lines().map(|l| l.split('|').map(str::to_owned).collect()).collect();
         assert_eq!(calls.iter().map(|c| c[0].as_str()).collect::<Vec<_>>(), ["dbus-update-activation-environment", "systemctl"]);
-        assert_eq!(calls[0][2], "wlroots:labwc");
+        assert_eq!(calls[0][2], "Tessel:wlroots");
         assert_eq!(calls[1][1], "--user daemon-reload");
         for name in ["XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"].into_iter().chain(session) {
             assert_eq!(calls[0][1].split(' ').any(|w| w == name), optional, "{name}");
@@ -150,22 +150,22 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
 }
 
 /// A desktop name left by another desktop would choose that desktop's portal
-/// backends (issue #20: KDE's, which cannot capture the screen under labwc).
+/// backends (issue #20: KDE's, which cannot capture the screen under tessel-wc).
 #[test]
 fn shell_replaces_another_desktops_name() {
-    let root = scratch("labwc-xdg-desktop-name");
+    let root = scratch("tessel-wc-xdg-desktop-name");
     let bin = root.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let log = root.join("commands.log");
     for name in ["dbus-update-activation-environment", "systemctl"] {
         stub(&bin, name, &format!("#!/bin/sh\necho \"{name}|$XDG_CURRENT_DESKTOP|${{IFS+set}}\" >> \"{}\"\n", log.display()));
     }
-    for (before, after) in [(Some("KDE"), "wlroots:labwc"), (Some("KDE:labwc"), "wlroots:labwc"), (Some("labwc:GNOME"), "wlroots:labwc"),
-                            (Some("wlroots:labwc"), "wlroots:labwc"), (Some("labwc:wlroots"), "labwc:wlroots"), (Some("labwc"), "labwc"),
-                            (Some("wlroots"), "wlroots:labwc"), (Some(""), "labwc"), (None, "labwc")] {
+    for (before, after) in [(Some("KDE"), "Tessel:wlroots"), (Some("KDE:Tessel"), "Tessel:wlroots"), (Some("Tessel:GNOME"), "Tessel:wlroots"),
+                            (Some("Tessel:wlroots"), "Tessel:wlroots"), (Some("wlroots:labwc"), "Tessel:wlroots"), (Some("Tessel"), "Tessel"),
+                            (Some("wlroots"), "Tessel:wlroots"), (Some(""), "Tessel:wlroots"), (None, "Tessel:wlroots")] {
         let _ = fs::remove_file(&log);
         let mut command = Command::new("sh");
-        // The block is sourced by labwc's autostart: it must leave IFS and its own variables alone.
+        // The block is sourced by tessel-wc's autostart: it must leave IFS and its own variables alone.
         command.arg("-c").arg(format!("{}\necho \"end|${{tessel_foreign_desktop-}}${{tessel_saved_ifs-}}${{tessel_desktop_name-}}|$(printf 'a b' | wc -w)\"", xdg::ENV_BLOCK))
             .env_clear().env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
         if let Some(before) = before {
@@ -190,7 +190,7 @@ fn shell_replaces_another_desktops_name() {
 fn app_autostart_waits_for_dock_start_to_finish() {
     // Model a slow cold-start readiness handshake: a background start would let XDG apps
     // observe the missing tray watcher before the marker is written.
-    let root = scratch("labwc-xdg-start");
+    let root = scratch("tessel-wc-xdg-start");
     let bin = root.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let (ready, started) = (root.join("tray-ready"), root.join("apps-started"));
@@ -211,7 +211,7 @@ fn app_autostart_waits_for_dock_start_to_finish() {
 fn xdg_home(root: &Path) -> (PathBuf, PathBuf) {
     let home = root.join("home");
     let system = root.join("system");
-    let labwc = home.join(".config/labwc");
+    let labwc = home.join(".config/tessel-wc");
     write(&labwc.join("autostart"), "#!/bin/sh\n# Keep systemd's graphical session active for desktop portals.\nsystemctl --user start existing-session-helper.service\n");
     write(&labwc.join("shutdown"), "#!/bin/sh\nsystemctl --user stop existing-session-helper.service\n");
     write(&labwc.join("environment"), "XDG_CURRENT_DESKTOP=wlroots\nUNCHANGED=value\n");
@@ -241,10 +241,10 @@ fn xdg_preview_and_install_are_idempotent_and_do_not_activate_services() {
     if suite_root().is_none() {
         return;
     }
-    let root = scratch("labwc-xdg-config");
+    let root = scratch("tessel-wc-xdg-config");
     let (home, system) = xdg_home(&root);
     let log = root.join("commands.log");
-    let bin = fake_bin(&root, &["systemctl", "dbus-update-activation-environment", "labwc"], &log);
+    let bin = fake_bin(&root, &["systemctl", "dbus-update-activation-environment", "tessel-wc"], &log);
     let before = tree(&home);
     let output = invoke_xdg(&home, &system, &bin, false);
     assert!(String::from_utf8_lossy(&output.stdout).contains("6 files prepared"));
@@ -256,14 +256,14 @@ fn xdg_preview_and_install_are_idempotent_and_do_not_activate_services() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("0 files prepared"));
     assert_eq!(tree(&home), installed);
     assert!(!log.exists(), "no service command may run");
-    let target = fs::read_to_string(home.join(".config/systemd/user/labwc-xdg-autostart.target")).unwrap();
+    let target = fs::read_to_string(home.join(".config/systemd/user/tessel-xdg-autostart.target")).unwrap();
     assert!(!target.contains("[Install]"));
-    let startup = fs::read_to_string(home.join(".config/labwc/autostart")).unwrap();
+    let startup = fs::read_to_string(home.join(".config/tessel-wc/autostart")).unwrap();
     assert!(startup.find("daemon-reload").unwrap() < startup.find("existing-session-helper.service").unwrap());
     assert!(startup.find("existing-session-helper.service").unwrap() < startup.find(xdg::START_BEGIN).unwrap());
-    let shutdown = fs::read_to_string(home.join(".config/labwc/shutdown")).unwrap();
+    let shutdown = fs::read_to_string(home.join(".config/tessel-wc/shutdown")).unwrap();
     assert!(shutdown.find("existing-session-helper.service").unwrap() < shutdown.find(xdg::STOP_BEGIN).unwrap());
-    assert!(shutdown.contains("stop labwc-xdg-autostart.target graphical-session.target"));
+    assert!(shutdown.contains("stop tessel-xdg-autostart.target graphical-session.target"));
     assert!(shutdown.contains("unset-environment XAUTHORITY XDG_SESSION_ID"));
 }
 
@@ -272,7 +272,7 @@ fn xdg_failed_validation_restores_files_and_removes_new_target() {
     if suite_root().is_none() {
         return;
     }
-    let root = scratch("labwc-xdg-fail");
+    let root = scratch("tessel-wc-xdg-fail");
     let (home, system) = xdg_home(&root);
     // `sh -n` fails for every script, like the Python test's CalledProcessError.
     let bin = root.join("bin");

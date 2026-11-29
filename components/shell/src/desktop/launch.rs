@@ -45,7 +45,7 @@ pub fn set_helper_prefix(prefix: Option<Vec<String>>) {
     HELPER_OVERRIDE.with(|cell| cell.replace(prefix));
 }
 
-// ---------------------------------------------------------------- labwc env
+// ---------------------------------------------------------------- tessel-wc env
 
 fn is_name_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '{' || c == '}'
@@ -126,7 +126,7 @@ pub fn labwc_environment_from(mut environment: Environment) -> Environment {
         Some(value) => expanduser(value, &environment),
         None => tessel_core::paths::home().join(".config"),
     };
-    let environment_file = config_home.join("labwc").join("environment");
+    let environment_file = config_home.join("tessel-wc").join("environment");
     if environment_file.is_file() {
         read_labwc_environment_file(&environment_file, &mut environment);
     }
@@ -481,7 +481,7 @@ pub fn terminal_command(name: &str, cwd: &str) -> Vec<String> {
 }
 
 /// A candidate's argv and executable. `$TERMINAL` may carry arguments, as in
-/// lab-sensible-terminal (`footclient --title x`, `flatpak run org.wezfurlong.wezterm`).
+/// tessel-wc-terminal (`footclient --title x`, `flatpak run org.wezfurlong.wezterm`).
 fn terminal_argv(candidate: &str, cwd: &str, path: Option<&str>) -> Option<(Vec<String>, PathBuf)> {
     let words = tessel_core::shell::shell_split(candidate);
     let program = words.first()?;
@@ -542,11 +542,11 @@ mod tests {
     fn labwc_files_parse_and_override_in_order() {
         let root = std::env::temp_dir().join(format!("ws-desk-env-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("labwc/environment.d")).unwrap();
-        std::fs::write(root.join("labwc/environment"), "# comment\nXKB=us\n FOO = bar \nnoequals\n=empty\nPATHX=$HOME/bin:~/x\r\nLONG=".to_owned() + &"a".repeat(1025) + "\n").unwrap();
-        std::fs::write(root.join("labwc/environment.d/20-b.env"), "FOO=second\n").unwrap();
-        std::fs::write(root.join("labwc/environment.d/10-a.env"), "FOO=first\nNEW=$FOO\n").unwrap();
-        std::fs::write(root.join("labwc/environment.d/ignored.txt"), "FOO=never\n").unwrap();
+        std::fs::create_dir_all(root.join("tessel-wc/environment.d")).unwrap();
+        std::fs::write(root.join("tessel-wc/environment"), "# comment\nXKB=us\n FOO = bar \nnoequals\n=empty\nPATHX=$HOME/bin:~/x\r\nLONG=".to_owned() + &"a".repeat(1025) + "\n").unwrap();
+        std::fs::write(root.join("tessel-wc/environment.d/20-b.env"), "FOO=second\n").unwrap();
+        std::fs::write(root.join("tessel-wc/environment.d/10-a.env"), "FOO=first\nNEW=$FOO\n").unwrap();
+        std::fs::write(root.join("tessel-wc/environment.d/ignored.txt"), "FOO=never\n").unwrap();
         let result = labwc_environment_from(env(&[("HOME", "/home/u"), ("XDG_CONFIG_HOME", root.to_str().unwrap()), ("LONG", "kept")]));
         assert_eq!(result["XKB"], "us");
         assert_eq!(result["FOO"], "second");

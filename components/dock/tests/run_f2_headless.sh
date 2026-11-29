@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build and run tests/f2_ui_headless.rs (panel widgets: indicators, tray,
-# expander, media, capture controls) inside a private nested headless labwc
+# expander, media, capture controls) inside a private nested headless tessel-wc
 # (tools/headless.md): own XDG_RUNTIME_DIR, own D-Bus without service
 # activation, own XDG dirs, 2 outputs, no input devices (pointer input only via
 # wlrctl's virtual pointer on the PRIVATE compositor). Never touches the live
@@ -34,12 +34,12 @@ XML
 rm -f "$R/result" "$R/log"
 {
   echo '#!/bin/sh'
-  echo 'case "$XDG_RUNTIME_DIR:$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac'
+  echo 'case "$XDG_RUNTIME_DIR:$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac'
   printf 'TESSEL_DOCK_F2_HEADLESS=1 GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETTINGS_BACKEND=memory'
   printf ' TMPDIR="%s/tmp" timeout %s' "$R" "${TIMEOUT:-600}"
   printf " '%s' %s" "$BIN" "${1:-}"
   printf ' > "%s/log" 2>&1; echo $? > "%s/result"\n' "$R" "$R"
-  echo 'labwc --exit'
+  echo 'tessel-wc --exit'
 } > "$R/run.sh"
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
@@ -47,8 +47,8 @@ env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 RUST_BACKTRACE=1 \
   XDG_CONFIG_HOME="$R/xdg-config" XDG_CACHE_HOME="$R/cache" XDG_DATA_HOME="$R/data" \
   ${FONTCONFIG_FILE:+FONTCONFIG_FILE="$FONTCONFIG_FILE"} \
-  dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" \
-  > "$R/labwc.log" 2>&1 || true
+  dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
+  > "$R/tessel-wc.log" 2>&1 || true
 cat "$R/log" 2>/dev/null || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 exit "$(cat "$R/result" 2>/dev/null || echo 1)"

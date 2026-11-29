@@ -16,7 +16,7 @@ use crate::compat::{self, casefold, Result};
 use crate::labwc_settings;
 
 /// Every archive type of org.tessel.ArchiveManager.desktop's `MimeType=` line (also the
-/// packaged labwc-mimeapps.list defaults), zip first because every archive manager opens it.
+/// packaged tessel-mimeapps.list defaults), zip first because every archive manager opens it.
 pub const ARCHIVE_TYPES: &[&str] = &[
     "application/zip", "application/x-tar", "application/x-cbt", "application/x-compressed-tar",
     "application/x-bzip2-compressed-tar", "application/x-bzip-compressed-tar", "application/x-xz-compressed-tar",
@@ -122,7 +122,7 @@ fn flatpak_command(words: &[String]) -> Option<Vec<String>> {
     None
 }
 
-/// The command to store in `$TERMINAL` (labwc's lab-sensible-terminal splits it
+/// The command to store in `$TERMINAL` (tessel-wc's tessel-wc-terminal splits it
 /// on spaces): the program name, or `flatpak run … <app id>` for a Flatpak.
 pub fn app_command(executable: &str, commandline: Option<&str>) -> String {
     let commandline = commandline.filter(|c| !c.is_empty()).unwrap_or(executable);
@@ -207,8 +207,8 @@ pub struct DefaultAppsBackend {
     pub environment: Option<PathBuf>,
     pub terminals_list: PathBuf,
     pub runner: Runner,
-    /// `labwc --reconfigure`: labwc reloads its environment file, so shortcuts and
-    /// menus started by labwc get the new `$TERMINAL` at once.
+    /// `tessel-wc --reconfigure`: tessel-wc reloads its environment file, so shortcuts and
+    /// menus started by tessel-wc get the new `$TERMINAL` at once.
     pub reconfigure: labwc_settings::Reconfigure,
 }
 
@@ -467,9 +467,9 @@ mod tests {
     #[test]
     fn desktop_lists_follow_the_choice() {
         let root = scratch("desktop-lists");
-        std::fs::write(root.join("labwc-mimeapps.list"), "# mine\n[Default Applications]\nimage/png=old.desktop;\naudio/flac=keep.desktop;\n").unwrap();
-        update_desktop_lists(&root, &["wlroots".into(), "labwc".into()], &["image/png", "image/gif"], "new.desktop").unwrap();
-        let text = std::fs::read_to_string(root.join("labwc-mimeapps.list")).unwrap();
+        std::fs::write(root.join("tessel-mimeapps.list"), "# mine\n[Default Applications]\nimage/png=old.desktop;\naudio/flac=keep.desktop;\n").unwrap();
+        update_desktop_lists(&root, &["tessel".into(), "wlroots".into()], &["image/png", "image/gif"], "new.desktop").unwrap();
+        let text = std::fs::read_to_string(root.join("tessel-mimeapps.list")).unwrap();
         assert!(text.contains("# mine") && text.contains("image/png=new.desktop;") && text.contains("audio/flac=keep.desktop;"), "{text}");
         assert!(!text.contains("image/gif"), "types the file did not name stay out: {text}");
         assert!(!root.join("wlroots-mimeapps.list").exists());
@@ -485,7 +485,7 @@ mod tests {
         let root = scratch("precedence");
         let (home, sys) = (root.join("home"), root.join("sys"));
         let apps = sys.join("applications");
-        for dir in [home.join(".config/labwc"), home.join(".local/share/applications"), apps.clone(), root.join("etc"), root.join("rt")] {
+        for dir in [home.join(".config/tessel-wc"), home.join(".local/share/applications"), apps.clone(), root.join("etc"), root.join("rt")] {
             std::fs::create_dir_all(dir).unwrap();
         }
         let _ = std::os::unix::fs::symlink("/usr/share/mime", sys.join("mime"));
@@ -512,16 +512,16 @@ mod tests {
         for mime in ARCHIVE_TYPES {
             packaged += &format!("{mime}=org.tessel.ArchiveManager.desktop;\n");
         }
-        std::fs::write(apps.join("labwc-mimeapps.list"), packaged).unwrap();
+        std::fs::write(apps.join("tessel-mimeapps.list"), packaged).unwrap();
         // A user's own per-desktop list beats ~/.config/mimeapps.list, where GIO writes.
-        std::fs::write(home.join(".config/labwc-mimeapps.list"), "[Default Applications]\nimage/jpeg=viewer-a.desktop;\n").unwrap();
+        std::fs::write(home.join(".config/tessel-mimeapps.list"), "[Default Applications]\nimage/jpeg=viewer-a.desktop;\n").unwrap();
         // A default naming an application that is not installed.
         std::fs::write(home.join(".config/mimeapps.list"), "[Default Applications]\ntext/plain=gone.desktop;\n").unwrap();
         let test = "default_apps_page::tests::choices_win_over_packaged_labwc_defaults";
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([test, "--exact", "--nocapture", "--test-threads=1"])
             .env_clear()
-            .envs([("PATH", "/usr/bin:/bin"), ("LANG", "C.UTF-8"), ("XDG_CURRENT_DESKTOP", "wlroots:labwc"), ("GIO_USE_VFS", "local"),
+            .envs([("PATH", "/usr/bin:/bin"), ("LANG", "C.UTF-8"), ("XDG_CURRENT_DESKTOP", "Tessel:wlroots"), ("GIO_USE_VFS", "local"),
                    ("GSETTINGS_BACKEND", "memory"), ("GTK_USE_PORTAL", "0"), ("GDK_DEBUG", "no-portals")])
             .env("GS_DEFAULT_APPS_CHILD", &root)
             .env("HOME", &home)
@@ -543,7 +543,7 @@ mod tests {
         let types = |key: &str| CATEGORIES.iter().find(|c| c.0 == key).unwrap().2;
         let reloads = Rc::new(Cell::new(0));
         let counter = reloads.clone();
-        let mut backend = DefaultAppsBackend::new(Some(root.join("home/.config/labwc/environment")), None,
+        let mut backend = DefaultAppsBackend::new(Some(root.join("home/.config/tessel-wc/environment")), None,
             Some(Rc::new(|argv: Vec<String>, done: Box<dyn FnOnce(bool, String)>| {
                 let okay = std::process::Command::new(&argv[0]).args(&argv[1..]).status().map(|s| s.success()).unwrap_or(false);
                 done(okay, String::new());
@@ -566,7 +566,7 @@ mod tests {
             backend.current(key, types(key), &candidates).map(|a| a.id)
         };
 
-        // Packaged labwc-mimeapps.list beats the distro mimeapps.list.
+        // Packaged tessel-mimeapps.list beats the distro mimeapps.list.
         assert_eq!(current("images").as_deref(), Some("org.tessel.Pictures.desktop"));
         assert_eq!(default("application/x-rpm"), "org.tessel.ArchiveManager.desktop");
         // A default naming an uninstalled app is not what opens files.
@@ -579,7 +579,7 @@ mod tests {
         assert_eq!(default("image/jpeg"), "viewer-b.desktop");
         // ...but only for the types the app opens.
         assert_eq!(default("image/gif"), "org.tessel.Pictures.desktop");
-        let user = std::fs::read_to_string(root.join("home/.config/labwc-mimeapps.list")).unwrap();
+        let user = std::fs::read_to_string(root.join("home/.config/tessel-mimeapps.list")).unwrap();
         assert!(user.contains("image/jpeg=viewer-b.desktop;"), "{user}");
 
         assert_eq!(pick("archives", "ark.desktop"), (true, String::new()));
@@ -597,9 +597,9 @@ mod tests {
             assert_eq!(default(mime), "br-b.desktop", "{mime}");
         }
 
-        // A Flatpak terminal: a runnable $TERMINAL, found again, labwc told to reload.
+        // A Flatpak terminal: a runnable $TERMINAL, found again, tessel-wc told to reload.
         assert_eq!(pick("terminal", "org.wezfurlong.wezterm.desktop"), (true, String::new()));
-        let environment = std::fs::read_to_string(root.join("home/.config/labwc/environment")).unwrap();
+        let environment = std::fs::read_to_string(root.join("home/.config/tessel-wc/environment")).unwrap();
         assert!(environment.contains("TERMINAL=flatpak run --branch=stable --arch=x86_64 --command=wezterm org.wezfurlong.wezterm"), "{environment}");
         assert_eq!(current("terminal").as_deref(), Some("org.wezfurlong.wezterm.desktop"));
         assert_eq!(std::fs::read_to_string(root.join("home/.config/xdg-terminals.list")).unwrap(), "org.wezfurlong.wezterm.desktop\n");
@@ -610,7 +610,7 @@ mod tests {
     fn terminal_note_when_labwc_cannot_reload() {
         let root = scratch("terminal-note");
         let mut backend = DefaultAppsBackend::new(Some(root.join("environment")), Some(root.join("xdg-terminals.list")), Some(Rc::new(|_, d| d(true, String::new()))));
-        backend.reconfigure = Rc::new(|done: Option<labwc_settings::Done>| if let Some(done) = done { done(false, "no labwc".into()) });
+        backend.reconfigure = Rc::new(|done: Option<labwc_settings::Done>| if let Some(done) = done { done(false, "no tessel-wc".into()) });
         let note = Rc::new(RefCell::new(String::new()));
         let sink = note.clone();
         backend.set("terminal", &[], &App::new("foot.desktop", "Foot"), Box::new(move |_, text| { sink.replace(text); })).unwrap();

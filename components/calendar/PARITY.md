@@ -2,7 +2,7 @@
 
 Contract: `contracts/tessel-calendar.md`. Tests: `cargo test -p tessel-calendar`
 (unit + `engine_parity` + `fetch` + `private_bus`), GUI: `tests/run_headless.sh`
-(27 cases in a private nested headless labwc), measurements: `tests/measure_headless.sh`.
+(27 cases in a private nested headless tessel-wc), measurements: `tests/measure_headless.sh`.
 
 ## 1. Entry points / processes
 

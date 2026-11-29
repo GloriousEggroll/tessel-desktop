@@ -1,4 +1,4 @@
-//! shortcuts_model.py: every keyboard shortcut the session knows — labwc
+//! shortcuts_model.py: every keyboard shortcut the session knows — tessel-wc
 //! defaults, rc.xml and tiling.
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -11,14 +11,14 @@ use gtk::gdk::prelude::DisplayExtManual;
 use crate::compat::{casefold, Result};
 use crate::labwc_settings::{self, Action, Done, KeyboardSection, Reconfigure};
 
-pub const DEFAULTS_FILE: &str = "/usr/share/doc/labwc/rc.xml.all";
+pub const DEFAULTS_FILE: &str = "/usr/share/doc/tessel-wc/rc.xml.all";
 pub const GROUPS: &[&str] = &["Windows", "Workspaces", "Tiling", "Launchers", "Media", "System"];
 pub const MODIFIERS: &[(&str, &str)] = &[("W", "Super"), ("A", "Alt"), ("C", "Ctrl"), ("S", "Shift"), ("H", "Hyper"), ("M", "Meta")];
 pub const MODIFIER_ORDER: &str = "WCAS HM";
-/// labwc 0.20 built-in defaults (rc.xml.all), used when the documentation is not installed.
+/// tessel-wc 0.20 built-in defaults (rc.xml.all), used when the documentation is not installed.
 pub const FALLBACK_DEFAULTS: &[(&str, &str, &str)] = &[
     ("A-Tab", "NextWindow", ""), ("A-S-Tab", "PreviousWindow", ""),
-    ("W-Return", "Execute", "lab-sensible-terminal"), ("A-F4", "Close", ""),
+    ("W-Return", "Execute", "tessel-wc-terminal"), ("A-F4", "Close", ""),
     ("W-a", "ToggleMaximize", ""), ("W-d", "ToggleShowDesktop", ""),
     ("W-Left", "SnapToEdge", "left"), ("W-Right", "SnapToEdge", "right"),
     ("W-Up", "SnapToEdge", "up"), ("W-Down", "SnapToEdge", "down"),
@@ -76,7 +76,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("--capture screen", "System", "Take a screenshot"), ("--capture area", "System", "Capture an area"),
     ("--capture window", "System", "Capture a window"), ("--capture workspace", "System", "Capture the workspace"),
     ("--shortcuts", "System", "Show keyboard shortcuts"),
-    ("lab-sensible-terminal", "Launchers", "Open a terminal"),
+    ("tessel-wc-terminal", "Launchers", "Open a terminal"),
     ("--settings", "Tiling", "Tiling settings"),
 ];
 pub const WORKSPACE_TILING: &[&str] = &["workspace", "send", "send-silent", "workspace-monitor"];
@@ -189,7 +189,7 @@ fn group_for(command: &str) -> &'static str {
 
 fn file_name(path: &str) -> String { Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() }
 
-/// `(group, English description, values)` for a labwc action.
+/// `(group, English description, values)` for a tessel-wc action.
 pub fn describe(action: &str, attributes: &[(String, String)], tiling: &[TilingBinding]) -> (String, String, Vec<(String, String)>) {
     let mut get: HashMap<String, String> = HashMap::new();
     for (name, value) in attributes {
@@ -431,7 +431,7 @@ pub fn conflicts<'a>(shortcuts: &'a [Shortcut], key: &str, ignore: Option<&Short
 }
 
 /// The active shortcut of the user's own (or another suite binding) that holds
-/// `shortcut`'s default key. labwc and tiling shortcuts there are the shipped state.
+/// `shortcut`'s default key. tessel-wc and tiling shortcuts there are the shipped state.
 pub fn reset_blocker<'a>(shortcuts: &'a [Shortcut], shortcut: &Shortcut) -> Option<&'a Shortcut> {
     if shortcut.default_key.is_empty() {
         return None;
@@ -439,7 +439,7 @@ pub fn reset_blocker<'a>(shortcuts: &'a [Shortcut], shortcut: &Shortcut) -> Opti
     conflicts(shortcuts, &shortcut.default_key, Some(shortcut)).into_iter().find(|i| i.active && i.source == "user")
 }
 
-/// labwc key string for a GTK key press, or "" for a lone modifier.
+/// tessel-wc key string for a GTK key press, or "" for a lone modifier.
 pub fn key_from_event(keyval: gdk::Key, state: gdk::ModifierType, display: Option<&gdk::Display>, keycode: Option<u32>) -> String {
     let mut name = keyval.name().map(|n| n.to_string()).unwrap_or_default();
     if ["Shift_", "Control_", "Alt_", "Meta_", "Super_", "Hyper_", "ISO_Level3", "Caps_Lock"].iter().any(|p| name.starts_with(p)) {
@@ -640,7 +640,7 @@ pub(crate) mod tests {
     fn fallback_defaults_when_documentation_missing() {
         let binds = default_keybinds_from(Path::new("/nonexistent/rc.xml.all"));
         assert_eq!(binds.len(), FALLBACK_DEFAULTS.len());
-        assert_eq!(binds[2].1[0].get("command", ""), "lab-sensible-terminal");
+        assert_eq!(binds[2].1[0].get("command", ""), "tessel-wc-terminal");
         assert!(!tiling_bindings().is_empty());
     }
 
@@ -716,7 +716,7 @@ pub(crate) mod tests {
         })));
         store.tiling = Some(tiling());
         let mut labwc = defaults();
-        labwc.push(("W-Return".into(), vec![Action::new("Execute", &[("command", "lab-sensible-terminal")])]));
+        labwc.push(("W-Return".into(), vec![Action::new("Execute", &[("command", "tessel-wc-terminal")])]));
         store.defaults = Some(labwc);
         (path, store, reloads, env)
     }
@@ -765,7 +765,7 @@ pub(crate) mod tests {
     fn reset_writes_the_default_key_and_reloads_once() {
         let (path, store, reloads, _env) = store_on(&rekey(&suite_rc(), "W-Return", "C-A-t"), "shortcut-reset");
         let terminal = store.load().unwrap().into_iter().find(|i| i.key == "C-A-t").unwrap();
-        // The labwc default on W-Return is the shipped state: it does not block.
+        // The tessel-wc default on W-Return is the shipped state: it does not block.
         assert!(store.load().unwrap().iter().any(|i| i.key == "W-Return" && i.source == "default"));
         let message = Rc::new(RefCell::new(None));
         let m = message.clone();
@@ -823,7 +823,7 @@ pub(crate) mod tests {
         let written = std::fs::read_to_string(&path).unwrap();
         assert_eq!(written, expected);
         labwc_settings::read_keyboard(written.as_bytes()).unwrap();
-        assert!(path.parent().unwrap().join("state/tessel/backups/labwc-rc/rc.xml.orig").is_file());
+        assert!(path.parent().unwrap().join("state/tessel/backups/tessel-wc-rc/rc.xml.orig").is_file());
         // Again: only the kept row differs, nothing is written or reloaded.
         let s = summary.clone();
         store.reset_all(Some(Box::new(move |okay, result| *s.borrow_mut() = Some((okay, result))))).unwrap();
@@ -842,6 +842,6 @@ pub(crate) mod tests {
         assert_eq!(*summary.borrow(), Some((true, ResetSummary::default())));
         assert_eq!(*reloads.borrow(), 0);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), suite_rc());
-        assert!(!path.parent().unwrap().join("state/tessel/backups/labwc-rc/rc.xml.orig").exists());
+        assert!(!path.parent().unwrap().join("state/tessel/backups/tessel-wc-rc/rc.xml.orig").exists());
     }
 }

@@ -3,7 +3,7 @@
 Crate `components/welcome` (lib `welcome`, binary `tessel-welcome`, GApplication `org.tessel.Welcome`).
 Tests: `cargo test -p welcome --lib` (6: CLI texts byte-compared with argparse output captured from welcome.py in the
 private session, state paths, install_status, atomic setup-done, settings_command); `tests/run_headless.sh`
-(11 GTK checks in the private headless labwc via ../tessel-settings/tests/headless.sh: port of WelcomeUITests +
+(11 GTK checks in the private headless tessel-wc via ../tessel-settings/tests/headless.sh: port of WelcomeUITests +
 Alt/Escape keys + single-instance routing through a second process + real Global Settings pages embedded).
 Measured with ../tessel-settings/tests/measure_inner.sh (screenshot of the first page: 0 px difference to Python).
 

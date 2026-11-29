@@ -5,7 +5,7 @@
 //! fullscreen and — when Xwayland is available — on a borderless X11 window
 //! (port of FullscreenGuardNativeTests).
 //!
-//! Runs only inside the private headless labwc of tests/run_wl_headless.sh
+//! Runs only inside the private headless tessel-wc of tests/run_wl_headless.sh
 //! (TESSEL_DOCK_WL_HEADLESS=1, private XDG_RUNTIME_DIR); anywhere else it skips
 //! without connecting to anything.
 

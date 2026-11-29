@@ -1,5 +1,5 @@
 //! `color_config.py`: shared display colour settings. Reading never writes or
-//! reloads labwc; writing merges into one managed rc.xml block and preserves
+//! reloads tessel-wc; writing merges into one managed rc.xml block and preserves
 //! everything else byte for byte.
 
 use crate::compat::fsx;
@@ -87,14 +87,14 @@ fn py_int(text: &str) -> Result<i64, String> {
 fn parse_document(text: &str) -> Result<roxmltree::Document<'_>, ColorError> {
     let options = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
     roxmltree::Document::parse_with_options(text, options)
-        .map_err(|error| ColorError::Value(format!("The labwc configuration is not valid XML: {error}")))
+        .map_err(|error| ColorError::Value(format!("The tessel-wc configuration is not valid XML: {error}")))
 }
 
 pub fn parse_colors(text: &str) -> Result<BTreeMap<String, ColorSettings>, ColorError> {
     let document = parse_document(text)?;
     let root = document.root_element();
     if !matches!(local_name(root).as_str(), "labwc_config" | "openbox_config") {
-        return Err(ColorError::Value("The selected file is not a labwc configuration.".into()));
+        return Err(ColorError::Value("The selected file is not a tessel-wc configuration.".into()));
     }
     let mut result = BTreeMap::new();
     for section in root.children().filter(|c| c.is_element()) {
@@ -185,14 +185,14 @@ pub fn validate_profile(path: &str) -> Result<(), ColorError> {
     Ok(())
 }
 
-/// `$XDG_RUNTIME_DIR/labwc-color-$WAYLAND_DISPLAY.ini`.
+/// `$XDG_RUNTIME_DIR/tessel-wc-color-$WAYLAND_DISPLAY.ini`.
 pub fn status_path() -> Option<PathBuf> {
     let runtime = std::env::var("XDG_RUNTIME_DIR").ok().filter(|v| !v.is_empty())?;
     let display = std::env::var("WAYLAND_DISPLAY").ok().filter(|v| !v.is_empty())?;
     if display.contains('/') {
         return None;
     }
-    Some(PathBuf::from(runtime).join(format!("labwc-color-{display}.ini")))
+    Some(PathBuf::from(runtime).join(format!("tessel-wc-color-{display}.ini")))
 }
 
 pub type Status = BTreeMap<String, BTreeMap<String, String>>;
@@ -267,7 +267,7 @@ pub const NEEDS_VULKAN: &str = "HDR needs the Vulkan renderer, which this sessio
 
 /// False when the running compositor says its renderer has no output colour
 /// transforms (GLES2, pixman): HDR and ICC profiles then stay off whatever is
-/// saved. labwc tries Vulkan first, so this means no Vulkan renderer could be
+/// saved. tessel-wc tries Vulkan first, so this means no Vulkan renderer could be
 /// created or another one was chosen with `WLR_RENDERER`.
 pub fn renderer_supports_color(status: &Status) -> bool {
     status.get("compositor").and_then(|c| c.get("icc_supported")).map(String::as_str) != Some("false")
@@ -296,7 +296,7 @@ pub fn read_status_file(path: Option<&Path>) -> Option<Status> {
     if pid > i32::MAX as i64 || unsafe { libc::kill(pid as i32, 0) } != 0 {
         return None;
     }
-    if let Ok(labwc) = std::env::var("LABWC_PID") {
+    if let Ok(labwc) = std::env::var("TESSEL_WC_PID") {
         if !labwc.is_empty() && py_int(&labwc).ok()? != pid {
             return None;
         }
@@ -323,7 +323,7 @@ pub fn atomic_write(path: &Path, data: &[u8], mode: u32) -> Result<(), ColorErro
     fsx::atomic_write_with(path, data, mode, &prefix, &fsx::os_replace).map_err(ColorError::Os)
 }
 
-/// The same rc.xml lock as the HDR and adaptive sync blocks (`crate::labwc::lock_rc`).
+/// The same rc.xml lock as the HDR and adaptive sync blocks (`crate::tessel-wc::lock_rc`).
 fn locked(path: &Path) -> Result<crate::labwc::RcLock, ColorError> {
     let parent = path.parent().unwrap_or(Path::new("/"));
     std::fs::create_dir_all(parent).map_err(|e| ColorError::Os(os_error_path(&e, parent)))?;
@@ -447,7 +447,7 @@ pub fn write_colors(path: &Path, changes: &BTreeMap<String, ColorSettings>) -> R
             let positions: Vec<(usize, usize)> = SELF_CLOSE.find_iter(&text)
                 .filter(|m| trailing_only(&text, m.end())).map(|m| (m.start(), m.end())).collect();
             if has_children || positions.is_empty() {
-                return Err(ColorError::Value("Could not locate the labwc configuration root.".into()));
+                return Err(ColorError::Value("Could not locate the tessel-wc configuration root.".into()));
             }
             let mut replaced = String::new();
             let mut offset = 0;
@@ -458,7 +458,7 @@ pub fn write_colors(path: &Path, changes: &BTreeMap<String, ColorSettings>) -> R
             }
             replaced.push_str(&text[offset..]);
             text = replaced;
-            find_close(&text).ok_or_else(|| ColorError::Value("Could not locate the labwc configuration root.".into()))?
+            find_close(&text).ok_or_else(|| ColorError::Value("Could not locate the tessel-wc configuration root.".into()))?
         }
     };
     let after = format!("{}{block}\n{}", &text[..close], &text[close..]).into_bytes();

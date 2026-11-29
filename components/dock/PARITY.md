@@ -37,8 +37,8 @@ The detailed contract item → status → test tables are in `notes/` (one file 
 ## Tests (all passing)
 - `cargo test -p tessel-dock --lib`: 390 passed, 1 ignored (the child half of a subprocess test).
 - `cargo test -p tessel-dock --test b_private_bus --test b_python_parity --test d_python_parity --test d_portal`: all pass.
-- Private headless labwc runners: `tests/run_e_headless.sh` 15/15 (`E_PYTHON=1` runs the same cases against Python), `run_f1_headless.sh` 17/17, `run_f2_headless.sh` 31/31, `run_g_headless.sh` 25/25, `run_wl_headless.sh` 7/7.
-- `tests/compare/run.sh [dock bar]`: Python vs Rust in one private labwc, with fake HOMEs, fake status scripts and D-Bus activation disabled.
+- Private headless tessel-wc runners: `tests/run_e_headless.sh` 15/15 (`E_PYTHON=1` runs the same cases against Python), `run_f1_headless.sh` 17/17, `run_f2_headless.sh` 31/31, `run_g_headless.sh` 25/25, `run_wl_headless.sh` 7/7.
+- `tests/compare/run.sh [dock bar]`: Python vs Rust in one private tessel-wc, with fake HOMEs, fake status scripts and D-Bus activation disabled.
 
 ## Measurements (compare harness, 1280×720 headless, GSK_RENDERER=cairo, release build)
 | | READY | idle RSS / PSS | after app menu RSS / PSS | menu first frame |
@@ -66,5 +66,5 @@ The release binary is 5.4 MB. Opening and closing the app menu repeatedly keeps 
 1. Install `target/release/tessel-dock` to `~/.local/share/tessel-dock/tessel-dock` (beside the Python runtime). **Keep every Python module in `~/.local/share/tessel-dock/`**: `companion_theme.py`, `app_catalog.py` (also the launch helper the Rust dock execs inside each transient unit), `window_backend.py` + `tessel-dock-toplevel`, `dock_style.py`, `dock_config.py`, `settings_api.py`, `tessel-dock.py` (`SettingsWindow`, embedded by Global Settings), `group_layout_settings.py`, `dock_appearance.py`, `lock_media*.py`, `application_audio.py`, `install.py`, `build_helper.py` and `labwc_titlebar_theme.py`. The application menu icon is embedded in the binary (the Python `icons/tessel-dock-app-menu-symbolic.svg` is no longer read).
 2. Ship the locale catalogs to `~/.local/share/tessel/locale/` (tessel-core requirement).
 3. `~/.local/bin/tessel-dock` becomes `#!/bin/sh\nexec "$HOME/.local/share/tessel-dock/tessel-dock" "$@"`, at the same path. Keybinds (`--menu-hotkey`), the Waybar-compat scripts (`--desktop-status`, `--toggle-desktop`) and the `.desktop` `--settings` entry keep working unchanged.
-4. In `tessel-dock.service`, change only `ExecStart=%h/.local/share/tessel-dock/tessel-dock`. Keep `Type=notify`, `NotifyAccess=main`, `TimeoutStartSec=30`, `GDK_BACKEND=wayland`, `Restart=on-failure` and no `[Install]`. The labwc autostart `systemctl --user start tessel-dock.service` line stays as the tray-readiness wait.
+4. In `tessel-dock.service`, change only `ExecStart=%h/.local/share/tessel-dock/tessel-dock`. Keep `Type=notify`, `NotifyAccess=main`, `TimeoutStartSec=30`, `GDK_BACKEND=wayland`, `Restart=on-failure` and no `[Install]`. The tessel-wc autostart `systemctl --user start tessel-dock.service` line stays as the tray-readiness wait.
 5. Health check before switching: `tessel-dock --check` exits 0 (same JSON). Rollback: restore the Python ExecStart and launcher. The swap restarts the dock and tray, so do it with the user present.

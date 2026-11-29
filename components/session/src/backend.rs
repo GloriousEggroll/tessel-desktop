@@ -1,4 +1,4 @@
-//! Explicit session actions through the existing locker, labwc and logind
+//! Explicit session actions through the existing locker, tessel-wc and logind
 //! (session_backend.py). Commands and system-bus calls are injectable so the
 //! tests never lock, log out, suspend, restart or power off anything.
 
@@ -13,7 +13,7 @@ use std::rc::{Rc, Weak};
 use tessel_core::tr;
 
 pub const LOCK_COMMAND: [&str; 4] = ["systemctl", "--user", "start", "tessel-lock.service"];
-pub const LOGOUT_COMMAND: [&str; 2] = ["labwc", "--exit"];
+pub const LOGOUT_COMMAND: [&str; 2] = ["tessel-wc", "--exit"];
 pub const END_ACTIONS: [&str; 3] = ["logout", "restart", "poweroff"];
 pub const DEFAULT_SEAT: &str = "/org/freedesktop/DisplayManager/Seat0";
 
@@ -84,10 +84,10 @@ impl CommandRunner for GioRunner {
     }
 }
 
-/// `int(os.environ['LABWC_PID']) > 1 and Path('/proc/<pid>/comm').read_text().strip() == 'labwc'`.
+/// `int(os.environ['TESSEL_WC_PID']) > 1 and Path('/proc/<pid>/comm').read_text().strip() == 'tessel-wc'`.
 pub fn can_logout_with(labwc_pid: Option<&str>, read: impl Fn(&Path) -> std::io::Result<String>) -> bool {
     let Some(pid) = labwc_pid.and_then(crate::args::python_int) else { return false };
-    pid > 1 && read(Path::new(&format!("/proc/{pid}/comm"))).is_ok_and(|comm| tessel_core::pyjson::py_strip(&comm) == "labwc")
+    pid > 1 && read(Path::new(&format!("/proc/{pid}/comm"))).is_ok_and(|comm| tessel_core::pyjson::py_strip(&comm) == "tessel-wc")
 }
 
 /// Connects to the system bus (`Gio.bus_get(SYSTEM, cancel, …)`).
@@ -267,7 +267,7 @@ impl Backend for SessionBackend {
     fn capabilities(&self) -> Capabilities { self.0.capabilities.get() }
 
     fn can_logout(&self) -> bool {
-        can_logout_with(std::env::var("LABWC_PID").ok().as_deref(), |path| std::fs::read_to_string(path))
+        can_logout_with(std::env::var("TESSEL_WC_PID").ok().as_deref(), |path| std::fs::read_to_string(path))
     }
 
     fn error(&self) -> String { self.0.error.borrow().clone() }
@@ -291,7 +291,7 @@ impl Backend for SessionBackend {
             }
             "logout" => {
                 if !self.can_logout() {
-                    done(false, tr!("The labwc session is unavailable."));
+                    done(false, tr!("The tessel-wc session is unavailable."));
                 } else {
                     self.command(&LOGOUT_COMMAND, done);
                 }

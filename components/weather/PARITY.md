@@ -4,7 +4,7 @@ Crate `components/weather`: binaries `tessel-weather` (= `weather_manager.py`:
 popup, settings, `--tray`) and `tessel-weather-status` (= `weather_status.py`, no GTK).
 Tests: `cargo test -p tessel-weather` (31 unit tests incl. all of test_weather_backend.py,
 plus `tests/private_bus.rs` on a `gio::TestDBus`), `tests/run_headless.sh` (all of
-test_weather_ui.py in a private nested headless labwc), `tests/measure_headless.sh`
+test_weather_ui.py in a private nested headless tessel-wc), `tests/measure_headless.sh`
 (Rust vs Python timing/RSS/screenshots). `WS=<dir>` lets the scripts build from another
 workspace root. No test touches the network: fixtures, fake fetchers, a fresh pre-written
 cache; `fixtures/open-meteo-forecast.json` is a real reply copied from an existing cache entry.

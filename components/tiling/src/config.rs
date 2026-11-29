@@ -66,7 +66,7 @@ pub fn edit_bindings(data: &[u8], enabled: bool, launcher: &Path) -> Result<Vec<
     }
     let document = xml::parse_str(&text)?;
     if document.root.name != "labwc_config" {
-        return Err("Expected labwc configuration.".into());
+        return Err("Expected tessel-wc configuration.".into());
     }
     let comments = Regex::new(r"(?s)<!--.*?-->").unwrap();
     for (section, content) in [("keyboard", keyboard_xml(launcher)), ("mouse", mouse_xml().to_owned())] {
@@ -126,7 +126,7 @@ pub fn edit_bindings(data: &[u8], enabled: bool, launcher: &Path) -> Result<Vec<
                 Some(found) => (found.start(), found.end()),
                 None => match text.rfind("</labwc_config>") {
                     Some(start) => (start, start),
-                    None => return Err("Expected a nonempty labwc root element.".into()),
+                    None => return Err("Expected a nonempty tessel-wc root element.".into()),
                 },
             };
             let encoded = b64encode(text[start..finish].as_bytes());
@@ -143,11 +143,11 @@ pub fn edit_bindings(data: &[u8], enabled: bool, launcher: &Path) -> Result<Vec<
 pub fn has_bindings(data: &[u8]) -> bool { data.windows(KEYBOARD_BEGIN.len()).any(|w| w == KEYBOARD_BEGIN.as_bytes()) }
 
 /// `workspace_config.session_config()` for the compositor `pid` (Python
-/// sets `LABWC_PID` around the call): `(rc.xml path, fallback)`.
+/// sets `TESSEL_WC_PID` around the call): `(rc.xml path, fallback)`.
 pub fn session_config(pid: Option<&str>) -> Result<(PathBuf, Option<PathBuf>)> {
-    let pid = pid.map(str::to_owned).unwrap_or_else(|| std::env::var("LABWC_PID").unwrap_or_default());
+    let pid = pid.map(str::to_owned).unwrap_or_else(|| std::env::var("TESSEL_WC_PID").unwrap_or_default());
     if pid.is_empty() || !pid.chars().all(|c| c.is_ascii_digit()) {
-        return Err("Workspace settings require a running labwc session.".into());
+        return Err("Workspace settings require a running tessel-wc session.".into());
     }
     let process = Path::new("/proc").join(&pid);
     let cmdline = read(&process.join("cmdline"))?;
@@ -156,8 +156,8 @@ pub fn session_config(pid: Option<&str>) -> Result<(PathBuf, Option<PathBuf>)> {
     let executable = fs::read_link(process.join("exe")).map_err(|e| io_error(e, &process.join("exe")))?;
     let executable = executable.to_string_lossy();
     let executable = executable.strip_suffix(" (deleted)").unwrap_or(&executable);
-    if Path::new(executable).file_name().map(|n| n != "labwc").unwrap_or(true) {
-        return Err("The labwc session could not be identified.".into());
+    if Path::new(executable).file_name().map(|n| n != "tessel-wc").unwrap_or(true) {
+        return Err("The tessel-wc session could not be identified.".into());
     }
     let mut file: Option<String> = None;
     let mut dir: Option<String> = None;
@@ -165,7 +165,7 @@ pub fn session_config(pid: Option<&str>) -> Result<(PathBuf, Option<PathBuf>)> {
     while index < args.len() {
         let argument = args[index];
         if argument == "-m" || argument == "--merge-config" {
-            return Err("Workspace count editing is unavailable with merged labwc configurations.".into());
+            return Err("Workspace count editing is unavailable with merged tessel-wc configurations.".into());
         }
         if ["-c", "--config", "-C", "--config-dir"].contains(&argument) {
             index += 1;
@@ -189,7 +189,7 @@ pub fn session_config(pid: Option<&str>) -> Result<(PathBuf, Option<PathBuf>)> {
         _ => {
             let base = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
                 .unwrap_or_else(|| tessel_core::paths::home().join(".config"));
-            base.join("labwc/rc.xml")
+            base.join("tessel-wc/rc.xml")
         }
     };
     if !target.is_absolute() {
@@ -200,7 +200,7 @@ pub fn session_config(pid: Option<&str>) -> Result<(PathBuf, Option<PathBuf>)> {
     if !any_option {
         let dirs = std::env::var("XDG_CONFIG_DIRS").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "/etc/xdg".into());
         for base in dirs.split(':') {
-            let candidate = Path::new(base).join("labwc/rc.xml");
+            let candidate = Path::new(base).join("tessel-wc/rc.xml");
             if candidate.is_file() {
                 fallback = Some(candidate);
                 break;
@@ -213,16 +213,16 @@ pub fn session_config(pid: Option<&str>) -> Result<(PathBuf, Option<PathBuf>)> {
 pub type Reload = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 pub type Writer = Arc<dyn Fn(&Path, &[u8], u32) -> io::Result<()> + Send + Sync>;
 
-/// `subprocess.run(['labwc', '--reconfigure'], check=True, timeout=5,
-/// capture_output=True, env={…, LABWC_PID})`.
+/// `subprocess.run(['tessel-wc', '--reconfigure'], check=True, timeout=5,
+/// capture_output=True, env={…, TESSEL_WC_PID})`.
 pub fn reconfigure(compositor_pid: Option<&Value>) -> Result<()> {
-    let mut command = std::process::Command::new("labwc");
+    let mut command = std::process::Command::new("tessel-wc");
     command.arg("--reconfigure").stdin(std::process::Stdio::inherit())
         .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     if let Some(pid) = compositor_pid.filter(|p| truthy(Some(p))) {
-        command.env("LABWC_PID", compat::py_str(pid));
+        command.env("TESSEL_WC_PID", compat::py_str(pid));
     }
-    run_checked(command, "['labwc', '--reconfigure']", 5.0)
+    run_checked(command, "['tessel-wc', '--reconfigure']", 5.0)
 }
 
 /// Run with a timeout like `subprocess.run(check=True)`, with Python's messages.
@@ -456,7 +456,7 @@ impl TilingConfig {
         let backup = self.state_dir.join(format!("gap-{}.xml", utc_stamp()));
         self.write(&backup, &original, 0o600)?;
         if current(&path)? != before {
-            return Err("The labwc configuration changed. Try again.".into());
+            return Err("The tessel-wc configuration changed. Try again.".into());
         }
         self.write(&path, &updated, mode)?;
         let result = self.reload().and_then(|_| self.write(&self.preferences, &json_line(&desired), 0o600));
@@ -496,7 +496,7 @@ impl TilingConfig {
         let backup = self.state_dir.join(format!("rc-{}.xml", utc_stamp()));
         self.write(&backup, &original, 0o600)?;
         if current(&path)? != disk_before {
-            return Err("The labwc configuration changed. Try again.".into());
+            return Err("The tessel-wc configuration changed. Try again.".into());
         }
         self.write(&path, &updated, mode)?;
         let attempt = (|| -> Result<Reply> {
@@ -599,7 +599,7 @@ mod tests {
     fn rejected_documents() {
         for (data, message) in [
             (&b"<!DOCTYPE x><labwc_config/>"[..], "External XML entities are not supported."),
-            (b"<openbox_config/>", "Expected labwc configuration."),
+            (b"<openbox_config/>", "Expected tessel-wc configuration."),
             (b"<labwc_config><!-- Tessel Tiling keyboard begin --></labwc_config>",
              "The tiling keybinding block was edited; repair its markers first."),
             (b"<labwc_config><keyboard/><keyboard/></labwc_config>", "Multiple input configuration sections are not supported."),
@@ -681,7 +681,7 @@ mod tests {
     #[test]
     fn missing_config_uses_expanded_default_and_is_removed_on_failure() {
         let root = crate::testing::scratch("config-missing");
-        let path = root.join("labwc/rc.xml");
+        let path = root.join("tessel-wc/rc.xml");
         let (call, _) = fake(false);
         let controller = TilingConfig::new(Some(path.clone()), Some(root.clone()), Some(root.clone()), Some(call),
                                            noop_reload(), Some(launcher().into()));
@@ -714,7 +714,7 @@ mod tests {
         let (call, _) = fake(false);
         let controller = TilingConfig::new(Some(path.clone()), Some(root.clone()), Some(root.clone()), Some(call),
                                            noop_reload(), Some(launcher().into())).with_writer(writer);
-        assert_eq!(controller.set_enabled(true, true).unwrap_err().0, "The labwc configuration changed. Try again.");
+        assert_eq!(controller.set_enabled(true, true).unwrap_err().0, "The tessel-wc configuration changed. Try again.");
         assert_eq!(fs::read(&path).unwrap(), b"<labwc_config/>");
     }
 
@@ -888,25 +888,25 @@ mod tests {
 
     #[test]
     fn session_config_follows_the_compositor_command_line() {
-        assert_eq!(session_config(Some("")).unwrap_err().0, "Workspace settings require a running labwc session.");
-        assert_eq!(session_config(Some("12a")).unwrap_err().0, "Workspace settings require a running labwc session.");
-        // This test process is not labwc.
+        assert_eq!(session_config(Some("")).unwrap_err().0, "Workspace settings require a running tessel-wc session.");
+        assert_eq!(session_config(Some("12a")).unwrap_err().0, "Workspace settings require a running tessel-wc session.");
+        // This test process is not tessel-wc.
         let own = std::process::id().to_string();
-        assert_eq!(session_config(Some(&own)).unwrap_err().0, "The labwc session could not be identified.");
+        assert_eq!(session_config(Some(&own)).unwrap_err().0, "The tessel-wc session could not be identified.");
     }
 
     #[test]
     fn reconfigure_reports_python_messages() {
         let mut command = std::process::Command::new("sh");
         command.args(["-c", "exit 3"]);
-        assert_eq!(run_checked(command, "['labwc', '--reconfigure']", 5.0).unwrap_err().0,
-                   "Command '['labwc', '--reconfigure']' returned non-zero exit status 3.");
+        assert_eq!(run_checked(command, "['tessel-wc', '--reconfigure']", 5.0).unwrap_err().0,
+                   "Command '['tessel-wc', '--reconfigure']' returned non-zero exit status 3.");
         let mut command = std::process::Command::new("sleep");
         command.arg("5");
-        assert_eq!(run_checked(command, "['labwc', '--reconfigure']", 0.2).unwrap_err().0,
-                   "Command '['labwc', '--reconfigure']' timed out after 0.2 seconds");
-        let command = std::process::Command::new("/nonexistent/labwc");
+        assert_eq!(run_checked(command, "['tessel-wc', '--reconfigure']", 0.2).unwrap_err().0,
+                   "Command '['tessel-wc', '--reconfigure']' timed out after 0.2 seconds");
+        let command = std::process::Command::new("/nonexistent/tessel-wc");
         assert_eq!(run_checked(command, "x", 1.0).unwrap_err().0,
-                   "[Errno 2] No such file or directory: '/nonexistent/labwc'");
+                   "[Errno 2] No such file or directory: '/nonexistent/tessel-wc'");
     }
 }

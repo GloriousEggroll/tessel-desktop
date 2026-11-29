@@ -35,7 +35,7 @@ tessel-clipboard-settings = { path = "../../clipboard/settings" }
 tessel-keyring-ui = { path = "../../keyring/ui" }
 
 # GTK checks: run only through components/settings/tests/headless.sh
-# (private headless labwc + private bus); under plain `cargo test` they skip.
+# (private headless tessel-wc + private bus); under plain `cargo test` they skip.
 [[test]]
 name = "applets_headless"
 path = "tests/applets_headless.rs"

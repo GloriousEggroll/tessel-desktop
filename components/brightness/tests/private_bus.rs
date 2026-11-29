@@ -8,7 +8,7 @@
 //!
 //! Without a display (plain `cargo test`) GTK is unavailable in the child, so
 //! the keyboard/OSD and `--settings` steps run only under tests/run_headless.sh
-//! (`BRIGHTNESS_ISOLATED_DISPLAY=1`, private nested labwc).
+//! (`BRIGHTNESS_ISOLATED_DISPLAY=1`, private nested tessel-wc).
 
 use tessel_brightness::compat::yaml;
 use gio::prelude::*;

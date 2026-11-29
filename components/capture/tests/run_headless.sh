@@ -1,10 +1,10 @@
 #!/bin/sh
-# Run tests/ui_headless.rs inside a private nested headless labwc (tools/headless.md)
+# Run tests/ui_headless.rs inside a private nested headless tessel-wc (tools/headless.md)
 # with two outputs. Never touches the live session: own XDG_RUNTIME_DIR and Wayland
 # socket, own D-Bus (also used as the "system" bus), private HOME and XDG dirs
 # (config.json, shortcuts.json, rc.xml, mimeapps.list, Pictures/Videos all stay in
 # $R), no input devices. The ScreenCast portal, notification server, Tessel Dock and
-# FileManager1 are fakes inside the test; pactl, wpctl, wl-copy and labwc are
+# FileManager1 are fakes inside the test; pactl, wpctl, wl-copy and tessel-wc are
 # logging fakes first on PATH; ffmpeg is wrapped to refuse any PulseAudio input;
 # PIPEWIRE_REMOTE/PULSE_SERVER point at nonexistent private paths.
 # Extra arguments filter check names.
@@ -28,7 +28,7 @@ case "\$*" in
 esac
 FAKE
 printf '#!/bin/sh\necho "wpctl $*" >> "%s/tmp/calls.log"\n' "$R" > "$R/bin/wpctl"
-printf '#!/bin/sh\necho "labwc $*" >> "%s/tmp/calls.log"\n' "$R" > "$R/bin/labwc"
+printf '#!/bin/sh\necho "tessel-wc $*" >> "%s/tmp/calls.log"\n' "$R" > "$R/bin/tessel-wc"
 cat > "$R/bin/wl-copy" <<FAKE
 #!/bin/sh
 cat > "$R/tmp/wl-copy.last"
@@ -49,19 +49,19 @@ for line in sys.stdin:
 rm -f "$R/result"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 PATH="$R/bin:\$PATH" HOME="$R/home" DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" CAPTURE_UI_ISOLATED_TEST=1 \
 PIPEWIRE_REMOTE="$R/no-pipewire" PULSE_SERVER="unix:$R/no-pulse" GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none \
 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GTK_USE_PORTAL=0 GDK_DEBUG=no-portals GIO_USE_VFS=local TMPDIR="$R/tmp" XDG_CONFIG_HOME="$R/xdg/config" \
 XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data" XDG_STATE_HOME="$R/xdg/state" XDG_CONFIG_DIRS="$R/none" XDG_DATA_DIRS="$R/xdg/data:/usr/share" \
 timeout 600 "$BIN" $* > "$R/log" 2>&1; echo \$? > "$R/result"
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -u WAYLAND_DISPLAY -u DISPLAY -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless \
   WLR_HEADLESS_OUTPUTS=2 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" > "$R/labwc.log" 2>&1 || true
+  dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
 cat "$R/log"
 grep -h "refused" "$R/tmp/calls.log" 2>/dev/null && echo "ffmpeg PulseAudio access was refused (see above)"
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 exit "$(cat "$R/result" 2>/dev/null || echo 1)"

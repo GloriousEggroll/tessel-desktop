@@ -1,4 +1,4 @@
-//! Byte-preserving edits of labwc's `rc.xml` `<theme>` element
+//! Byte-preserving edits of tessel-wc's `rc.xml` `<theme>` element
 //! (window_buttons.py `_theme_span`, `theme_value`, `with_theme_value`).
 //!
 //! Python locates the first top-level `<theme>` with expat byte offsets,
@@ -10,7 +10,7 @@
 use super::fsx;
 use std::ops::Range;
 
-pub const DOCTYPE_ERROR: &str = "XML document types are not supported in the labwc configuration.";
+pub const DOCTYPE_ERROR: &str = "XML document types are not supported in the tessel-wc configuration.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Node {
@@ -51,7 +51,7 @@ fn tag_end(source: &[u8], start: usize) -> Result<usize, String> {
             None => {}
         }
     }
-    Err("Invalid labwc XML tag.".into())
+    Err("Invalid tessel-wc XML tag.".into())
 }
 
 /// Reject `<!DOCTYPE` in the prolog (expat's StartDoctypeDeclHandler).

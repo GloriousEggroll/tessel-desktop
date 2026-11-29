@@ -36,7 +36,7 @@ BuildRequires:  pkgconfig(wayland-client)
 BuildRequires:  rust
 
 Requires:       tessel-common >= %{version}
-Requires:       xdg-desktop-portal-wlr >= 0.8.4-4
+Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
 Requires:       xdg-desktop-portal
 Requires:       tessel-wayland-helpers
 
@@ -66,15 +66,13 @@ export CARGO_TARGET_DIR=%{tessel_cargo_target_dir}
 install -d %{buildroot}%{tessel_libdir} %{buildroot}%{_bindir}
 install -m755 "$CARGO_TARGET_DIR/release/tessel-capture-picker" %{buildroot}%{tessel_libdir}/tessel-capture-picker
 ln -s ../lib/tessel/tessel-capture-picker %{buildroot}%{_bindir}/tessel-capture-picker
-install -Dm644 packaging/defaults/etc/xdg/xdg-desktop-portal-wlr/labwc %{buildroot}%{_sysconfdir}/xdg/xdg-desktop-portal-wlr/labwc
-install -Dm644 packaging/defaults/etc/xdg/xdg-desktop-portal-wlr/wlroots %{buildroot}%{_sysconfdir}/xdg/xdg-desktop-portal-wlr/wlroots
+install -Dm644 packaging/defaults/etc/xdg/xdg-desktop-portal-tessel/config %{buildroot}%{_sysconfdir}/xdg/xdg-desktop-portal-tessel/config
 
 %files
 %{tessel_libdir}/tessel-capture-picker
 %{_bindir}/tessel-capture-picker
-%dir %{_sysconfdir}/xdg/xdg-desktop-portal-wlr
-%config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-wlr/labwc
-%config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-wlr/wlroots
+%dir %{_sysconfdir}/xdg/xdg-desktop-portal-tessel
+%config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-tessel/config
 
 %changelog
 * Fri Nov 13 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-4

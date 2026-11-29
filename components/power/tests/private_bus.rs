@@ -125,7 +125,7 @@ fn manager_and_status_stream_on_private_bus() {
     let base = std::env::var_os("TMPDIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let root = base.join(format!("pm-bus-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    for dir in ["bin", "log", "config/tessel/power", "config/labwc", "runtime"] {
+    for dir in ["bin", "log", "config/tessel/power", "config/tessel-wc", "runtime"] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
     }
     std::fs::set_permissions(root.join("runtime"), std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -137,7 +137,7 @@ fn manager_and_status_stream_on_private_bus() {
     script(&root.join("bin/tessel-lock"), "exit 0");
     std::fs::write(root.join("config/tessel/power/settings.json"),
                    r#"{"version": 1, "ac": {"display_off": 600, "sleep_after": 900, "sleep_action": "suspend"}, "power_button": "suspend"}"#).unwrap();
-    std::fs::write(root.join("config/labwc/rc.xml"), "<labwc_config/>").unwrap();
+    std::fs::write(root.join("config/tessel-wc/rc.xml"), "<labwc_config/>").unwrap();
 
     // tools/headless.md: GTestDBus has no service dirs (nothing can be activated); GTK/GIO here
     // and in spawned children must not look up portals or gvfs.

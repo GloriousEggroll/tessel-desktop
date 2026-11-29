@@ -1,4 +1,4 @@
-//! `tessel-xdg-autostart`: preview or `--apply` labwc's XDG application autostart.
+//! `tessel-xdg-autostart`: preview or `--apply` tessel-wc's XDG application autostart.
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

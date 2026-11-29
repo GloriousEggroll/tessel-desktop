@@ -1,5 +1,5 @@
 //! Port of test_session_ui.py (UITests): every session action is a fake.
-//! Runs only inside the private nested headless labwc (tests/run_headless.sh);
+//! Runs only inside the private nested headless tessel-wc (tests/run_headless.sh);
 //! under a plain `cargo test` it skips itself.
 
 use gtk::glib;
@@ -470,7 +470,7 @@ fn find_class(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
 
 fn main() {
     if std::env::var_os("SESSION_UI_ISOLATED_TEST").is_none() {
-        println!("ui_headless: skipped (run tests/run_headless.sh for the private headless labwc)");
+        println!("ui_headless: skipped (run tests/run_headless.sh for the private headless tessel-wc)");
         return;
     }
     gtk::init().expect("gtk init");

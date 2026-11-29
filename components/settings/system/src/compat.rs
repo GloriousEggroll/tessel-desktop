@@ -1,6 +1,6 @@
 //! Python behaviour the system pages rely on: exception kinds and texts,
 //! `str.strip`/`splitlines`/`casefold`, `Path.resolve`, and the expat/minidom
-//! view of labwc's rc.xml (built on tessel-tiling's span-keeping parser).
+//! view of tessel-wc's rc.xml (built on tessel-tiling's span-keeping parser).
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -236,7 +236,7 @@ pub fn tag_end(data: &[u8], start: usize) -> Result<usize> {
             None => {}
         }
     }
-    value("Invalid labwc XML tag.")
+    value("Invalid tessel-wc XML tag.")
 }
 
 /// Map a parse failure to its Python exception (ValueError for doctype
@@ -307,7 +307,7 @@ pub fn check_declaration(data: &[u8]) -> Result<()> {
     if let Some(found) = pattern.captures(&decl) {
         let encoding = found.get(1).or_else(|| found.get(2)).map(|m| m.as_str()).unwrap_or("");
         if !encoding.is_empty() && encoding.to_lowercase().replace('-', "") != "utf8" {
-            return value("The labwc configuration must use UTF-8.");
+            return value("The tessel-wc configuration must use UTF-8.");
         }
     }
     Ok(())

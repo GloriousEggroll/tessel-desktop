@@ -25,7 +25,7 @@ use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_manager_v1 as effect_manager, ext_background_effect_surface_v1 as effect_surface,
 };
 
-/// Generated from protocols/tessel-blur-v1.xml (labwc's private extension).
+/// Generated from protocols/tessel-blur-v1.xml (tessel-wc's private extension).
 #[allow(non_upper_case_globals, non_camel_case_types, unused_imports, missing_docs, clippy::all)]
 pub mod tessel_blur_v1 {
     use wayland_client;
@@ -37,7 +37,7 @@ pub mod tessel_blur_v1 {
     use self::__interfaces::*;
     wayland_scanner::generate_client_code!("protocols/tessel-blur-v1.xml");
 }
-/// The same protocol under its old name, offered by labwc before 0.20.2-21.
+/// The same protocol under its old name, offered by tessel-wc before 0.20.2-21.
 #[allow(non_upper_case_globals, non_camel_case_types, unused_imports, missing_docs, clippy::all)]
 pub mod legacy_blur_v1 {
     use wayland_client;

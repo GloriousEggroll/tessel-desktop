@@ -1,4 +1,4 @@
-//! workspace_config.py: persistent labwc workspace count, without rewriting
+//! workspace_config.py: persistent tessel-wc workspace count, without rewriting
 //! unrelated configuration.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,7 +23,7 @@ pub(crate) struct Parsed {
 /// `_parse(data)` of workspace_config / input_config.
 pub(crate) fn parse_section(data: &[u8], name: &str, doctype: &str, wrong: &str) -> Result<Parsed> {
     if data.len() > 2 * 1024 * 1024 {
-        return value("The labwc configuration is too large.");
+        return value("The tessel-wc configuration is too large.");
     }
     if std::str::from_utf8(data).is_ok() {
         compat::check_declaration(data)?;
@@ -61,7 +61,7 @@ pub fn read_state(data: &[u8]) -> Result<WorkspaceState> {
     let attribute = desktop.attribute("number").filter(|v| !v.is_empty()).unwrap_or("1").to_owned();
     let mut values = vec![attribute];
     values.extend(element_indices(desktop, "number").into_iter().map(|i| compat::text(compat::child_element(desktop, i))));
-    // labwc's integer setting can be expressed as an attribute or a child.
+    // tessel-wc's integer setting can be expressed as an attribute or a child.
     let number = compat::py_int(values.last().unwrap())?.max(1);
     let names: usize = element_indices(desktop, "names").into_iter()
         .map(|g| element_indices(compat::child_element(desktop, g), "name").len()).sum();
@@ -137,15 +137,15 @@ pub fn with_count(data: &[u8], count: i64) -> Result<Vec<u8>> {
     Ok([&data[..end], b"  ", &replacement[..], b"\n", &data[end..]].concat())
 }
 
-/// `session_config()`: the running labwc's rc.xml and the system fallback.
+/// `session_config()`: the running tessel-wc's rc.xml and the system fallback.
 pub fn session_config() -> Result<(PathBuf, Option<PathBuf>)> {
-    session_config_at(Path::new("/proc"), &std::env::var("LABWC_PID").unwrap_or_default())
+    session_config_at(Path::new("/proc"), &std::env::var("TESSEL_WC_PID").unwrap_or_default())
 }
 
 /// `session_config` against a fake procfs (tests).
 pub fn session_config_at(proc: &Path, pid: &str) -> Result<(PathBuf, Option<PathBuf>)> {
     if pid.is_empty() || !pid.chars().all(|c| c.is_ascii_digit()) {
-        return compat::runtime("Workspace settings require a running labwc session.");
+        return compat::runtime("Workspace settings require a running tessel-wc session.");
     }
     let process = proc.join(pid);
     let cmdline = read_file(&process.join("cmdline"))?;
@@ -157,15 +157,15 @@ pub fn session_config_at(proc: &Path, pid: &str) -> Result<(PathBuf, Option<Path
     let executable = std::fs::read_link(&exe).map_err(|e| os_error(&e, &exe))?;
     let executable = executable.to_string_lossy();
     let executable = executable.strip_suffix(" (deleted)").unwrap_or(&executable);
-    if Path::new(executable).file_name().map(|n| n != "labwc").unwrap_or(true) {
-        return compat::runtime("The labwc session could not be identified.");
+    if Path::new(executable).file_name().map(|n| n != "tessel-wc").unwrap_or(true) {
+        return compat::runtime("The tessel-wc session could not be identified.");
     }
     let (mut file, mut dir): (Option<String>, Option<String>) = (None, None);
     let mut index = 1;
     while index < args.len() {
         let argument = args[index];
         if argument == "-m" || argument == "--merge-config" {
-            return compat::runtime("Workspace count editing is unavailable with merged labwc configurations.");
+            return compat::runtime("Workspace count editing is unavailable with merged tessel-wc configurations.");
         }
         if ["-c", "--config", "-C", "--config-dir"].contains(&argument) {
             index += 1;
@@ -183,7 +183,7 @@ pub fn session_config_at(proc: &Path, pid: &str) -> Result<(PathBuf, Option<Path
     let mut target = match (&file, &dir) {
         (Some(file), _) => PathBuf::from(file),
         (None, Some(dir)) => Path::new(dir).join("rc.xml"),
-        _ => crate::labwc_settings::config_home().join("labwc/rc.xml"),
+        _ => crate::labwc_settings::config_home().join("tessel-wc/rc.xml"),
     };
     if !target.is_absolute() {
         let cwd = process.join("cwd");
@@ -193,7 +193,7 @@ pub fn session_config_at(proc: &Path, pid: &str) -> Result<(PathBuf, Option<Path
     if !options {
         let dirs = std::env::var("XDG_CONFIG_DIRS").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "/etc/xdg".into());
         for base in dirs.split(':') {
-            let candidate = Path::new(base).join("labwc/rc.xml");
+            let candidate = Path::new(base).join("tessel-wc/rc.xml");
             if candidate.is_file() {
                 fallback = Some(candidate);
                 break;
@@ -206,11 +206,11 @@ pub fn session_config_at(proc: &Path, pid: &str) -> Result<(PathBuf, Option<Path
 /// `reload()`: blocking, may run on a worker thread.
 pub type Reload = Arc<dyn Fn() -> std::result::Result<(), String> + Send + Sync>;
 
-/// `subprocess.run(['labwc', '--reconfigure'], check=True, capture_output=True, timeout=5)`.
+/// `subprocess.run(['tessel-wc', '--reconfigure'], check=True, capture_output=True, timeout=5)`.
 pub fn labwc_reconfigure() -> std::result::Result<(), String> {
-    let mut command = std::process::Command::new("labwc");
+    let mut command = std::process::Command::new("tessel-wc");
     command.arg("--reconfigure").stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-    tessel_tiling::config::run_checked(command, "['labwc', '--reconfigure']", 5.0).map_err(|e| e.0)
+    tessel_tiling::config::run_checked(command, "['tessel-wc', '--reconfigure']", 5.0).map_err(|e| e.0)
 }
 
 pub fn default_reload() -> Reload { Arc::new(labwc_reconfigure) }
@@ -266,7 +266,7 @@ impl WorkspaceConfig {
         std::fs::create_dir_all(&self.backup_dir).map_err(|e| os_error(&e, &self.backup_dir))?;
         compat::atomic_write_mode(&self.backup_dir.join(compat::utc_stamp() + "-rc.xml"), original, mode)?;
         if self.read()? != original {
-            return compat::runtime("The labwc configuration changed while saving. Please try again.");
+            return compat::runtime("The tessel-wc configuration changed while saving. Please try again.");
         }
         compat::atomic_write_mode(&self.path, updated, mode)?;
         if (self.reload)().is_err() {
@@ -280,7 +280,7 @@ impl WorkspaceConfig {
                 let _ = (self.reload)();
                 return compat::runtime(restored);
             }
-            return compat::runtime("Could not reload labwc, and its configuration changed elsewhere.");
+            return compat::runtime("Could not reload tessel-wc, and its configuration changed elsewhere.");
         }
         Ok(())
     }
@@ -295,7 +295,7 @@ impl WorkspaceConfig {
         if count == state.count {
             return Ok(state);
         }
-        self.commit(&original, &updated, "Could not reload labwc; the previous configuration was restored.")?;
+        self.commit(&original, &updated, "Could not reload tessel-wc; the previous configuration was restored.")?;
         read_state(&updated)
     }
 }
@@ -325,11 +325,11 @@ mod tests {
     #[test]
     fn session_detection_survives_compositor_package_update() {
         let proc = scratch("proc");
-        for executable in ["/usr/bin/labwc", "/usr/bin/labwc (deleted)"] {
+        for executable in ["/usr/bin/tessel-wc", "/usr/bin/tessel-wc (deleted)"] {
             let process = proc.join("123");
             let _ = std::fs::remove_dir_all(&process);
             std::fs::create_dir_all(&process).unwrap();
-            std::fs::write(process.join("cmdline"), b"labwc\0--config\0/tmp/session.xml\0").unwrap();
+            std::fs::write(process.join("cmdline"), b"tessel-wc\0--config\0/tmp/session.xml\0").unwrap();
             std::os::unix::fs::symlink(executable, process.join("exe")).unwrap();
             assert_eq!(session_config_at(&proc, "123").unwrap(), (PathBuf::from("/tmp/session.xml"), None));
         }
@@ -339,16 +339,16 @@ mod tests {
         std::os::unix::fs::symlink("/usr/bin/other (deleted)", process.join("exe")).unwrap();
         let error = session_config_at(&proc, "124").unwrap_err();
         assert!(error.is_runtime() && error.message().contains("could not be identified"));
-        assert!(session_config_at(&proc, "").unwrap_err().message().contains("require a running labwc session"));
+        assert!(session_config_at(&proc, "").unwrap_err().message().contains("require a running tessel-wc session"));
         let process = proc.join("125");
         std::fs::create_dir_all(&process).unwrap();
-        std::fs::write(process.join("cmdline"), b"labwc\0-m\0").unwrap();
-        std::os::unix::fs::symlink("/usr/bin/labwc", process.join("exe")).unwrap();
+        std::fs::write(process.join("cmdline"), b"tessel-wc\0-m\0").unwrap();
+        std::os::unix::fs::symlink("/usr/bin/tessel-wc", process.join("exe")).unwrap();
         assert!(session_config_at(&proc, "125").unwrap_err().message().contains("merged"));
         let process = proc.join("126");
         std::fs::create_dir_all(&process).unwrap();
-        std::fs::write(process.join("cmdline"), b"labwc\0-Cconf\0").unwrap();
-        std::os::unix::fs::symlink("/usr/bin/labwc", process.join("exe")).unwrap();
+        std::fs::write(process.join("cmdline"), b"tessel-wc\0-Cconf\0").unwrap();
+        std::os::unix::fs::symlink("/usr/bin/tessel-wc", process.join("exe")).unwrap();
         std::os::unix::fs::symlink("/home/x", process.join("cwd")).unwrap();
         assert_eq!(session_config_at(&proc, "126").unwrap().0, PathBuf::from("/home/x/conf/rc.xml"));
     }

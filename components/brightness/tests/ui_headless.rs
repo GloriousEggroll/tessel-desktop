@@ -1,7 +1,7 @@
 #![allow(deprecated)]
 //! Port of test_brightness_ui.py (BrightnessUITests, popup cases) with a fake
 //! client, plus the keyboard OSD checks of test_brightness_app.py. Runs only
-//! inside the private nested headless labwc (tests/run_headless.sh); under a
+//! inside the private nested headless tessel-wc (tests/run_headless.sh); under a
 //! plain `cargo test` it skips itself. No backend, D-Bus or display hardware.
 
 use tessel_brightness::backend::Hardware;

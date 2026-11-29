@@ -1,7 +1,7 @@
 //! A small non-validating XML parser with byte spans, standing in for the
 //! expat + `xml.dom.minidom` use of tiling_config.py / tiling_gaps.py.
 //!
-//! It checks well-formedness the way expat does for the documents labwc
+//! It checks well-formedness the way expat does for the documents tessel-wc
 //! reads (tags, attributes, the five predefined entities and character
 //! references, comments, CDATA, processing instructions, a DOCTYPE), keeps
 //! each element's byte span so edits never re-serialize the rest of the

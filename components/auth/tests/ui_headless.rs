@@ -1,5 +1,5 @@
 //! GTK checks (port of test_authentication.py + PairingWindow) and end-to-end
-//! runs of the real binary. Runs ONLY inside the private nested headless labwc
+//! runs of the real binary. Runs ONLY inside the private nested headless tessel-wc
 //! started by tests/run_headless.sh, whose own dbus-daemon is also the
 //! "system" bus; a fake PolicyKit1 Authority is served on it. Conversations
 //! use FakeSession (no PAM helper, no polkitd, no real credentials).
@@ -449,7 +449,7 @@ fn test_e2e_binary_registers_then_ready() {
 
 fn test_e2e_registration_failure_quits_without_ready() {
     let authority = fake_authority(&std::env::var("DBUS_SYSTEM_BUS_ADDRESS").unwrap());
-    let mut run = spawn(BINARY, &[], "fail", &[("LABWC_PID", "999999999")]);
+    let mut run = spawn(BINARY, &[], "fail", &[("TESSEL_WC_PID", "999999999")]);
     assert!(!run.wait_ready(Duration::from_secs(10)), "no READY");
     let (status, stderr) = run.terminate();
     assert_eq!(status, Some(0), "GApplication quit (systemd sees exit before READY)");
@@ -465,7 +465,7 @@ fn main() {
         && std::env::var("DBUS_SYSTEM_BUS_ADDRESS").ok() == std::env::var("DBUS_SESSION_BUS_ADDRESS").ok()
         && std::env::var("DBUS_SESSION_BUS_ADDRESS").is_ok_and(|a| a.contains("/run/user/1000/cbt/"));
     if !isolated {
-        println!("ui_headless: skipped (run tests/run_headless.sh: private nested labwc + private buses)");
+        println!("ui_headless: skipped (run tests/run_headless.sh: private nested tessel-wc + private buses)");
         return;
     }
     gtk::init().expect("private display");

@@ -39,7 +39,7 @@ pub fn keybindings() -> Vec<(String, &'static str, &'static str, String)> {
         desktop("C-A-Left", "GoToDesktop", "left".into()),
         desktop("C-A-Right", "GoToDesktop", "right".into()),
     ];
-    // labwc resolves numeric names by position, so these follow renamed and
+    // tessel-wc resolves numeric names by position, so these follow renamed and
     // added workspaces; numbers beyond the configured count do nothing.
     for number in 1..=10 {
         rows.push(desktop(&format!("W-{}", number % 10), "GoToDesktop", number.to_string()));
@@ -54,7 +54,7 @@ pub const SHELL_CLI: &str = if PACKAGED { "/usr/bin/tessel-shell-cli" } else { "
 pub const DOCK: &str = if PACKAGED { "/usr/bin/tessel-dock" } else { "~/.local/bin/tessel-dock" };
 
 /// The touchpad gestures Global Settings offers, as `(type, fingers, direction)`,
-/// in the order the page shows them. labwc reads them from rc.xml's `<touchpad>`.
+/// in the order the page shows them. tessel-wc reads them from rc.xml's `<touchpad>`.
 pub const GESTURE_SLOTS: [(&str, u32, &str); 10] = [
     ("swipe", 3, "left"), ("swipe", 3, "right"), ("swipe", 3, "up"), ("swipe", 3, "down"),
     ("swipe", 4, "left"), ("swipe", 4, "right"), ("swipe", 4, "up"), ("swipe", 4, "down"),
@@ -68,7 +68,7 @@ pub const GESTURE_CHOICES: [&str; 10] = [
     "close", "lock",
 ];
 
-/// The labwc action of a gesture choice: (action name, attributes in order).
+/// The tessel-wc action of a gesture choice: (action name, attributes in order).
 pub fn gesture_action(id: &str) -> Option<(&'static str, Vec<(&'static str, String)>)> {
     let desktop = |to: &str| ("GoToDesktop", vec![("to", to.to_owned()), ("wrap", "no".to_owned())]);
     let execute = |command: String| ("Execute", vec![("command", command)]);
@@ -113,7 +113,7 @@ pub fn gesture_xml(kind: &str, fingers: u32, direction: &str, id: &str) -> Optio
 }
 
 /// Which modifier moves (left drag) and resizes (right drag) windows, as Global
-/// Settings offers it: "both" is labwc's Super plus the rc.xml template's Alt.
+/// Settings offers it: "both" is tessel-wc's Super plus the rc.xml template's Alt.
 pub const WINDOW_DRAG_MODES: [&str; 3] = ["both", "super", "alt"];
 /// The managed block's markers in rc.xml's `<mouse>`; the begin marker carries
 /// the mode: `<!-- Tessel window drag begin: super -->`.
@@ -122,7 +122,7 @@ pub const WINDOW_DRAG_END: &str = "<!-- Tessel window drag end -->";
 const WINDOW_DRAG_BROKEN: &str = "The window drag block in rc.xml was edited; repair its markers first.";
 
 /// The managed block for `mode` (None for "both", which has no block, and for
-/// an unknown mode). labwc lets a later mousebind with the same context, button
+/// an unknown mode). tessel-wc lets a later mousebind with the same context, button
 /// and event replace an earlier one, and one without actions remove it, so the
 /// block clears the other modifier and binds the chosen one; it must stay the
 /// last thing in `<mouse>`. Rows are indented for a `<mouse>` at two spaces.

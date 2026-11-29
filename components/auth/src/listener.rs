@@ -231,9 +231,9 @@ impl Subject {
     }
 }
 
-/// The process whose logind session the agent registers for: `$LABWC_PID`
+/// The process whose logind session the agent registers for: `$TESSEL_WC_PID`
 /// (the compositor; user services are not in a session) or our own pid.
-/// Python: `int(os.environ.get('LABWC_PID') or os.getpid())`.
+/// Python: `int(os.environ.get('TESSEL_WC_PID') or os.getpid())`.
 pub fn session_pid(labwc_pid: Option<&str>) -> Result<i32, String> {
     match labwc_pid.filter(|value| !value.is_empty()) {
         None => Ok(std::process::id() as i32),
@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(session_pid(Some(" 12 ")), Ok(12));
         assert_eq!(session_pid(Some("")), Ok(std::process::id() as i32));
         assert_eq!(session_pid(None), Ok(std::process::id() as i32));
-        assert!(session_pid(Some("labwc")).is_err());
+        assert!(session_pid(Some("tessel-wc")).is_err());
     }
 
     #[test]

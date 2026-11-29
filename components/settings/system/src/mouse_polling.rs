@@ -1,5 +1,5 @@
 //! mouse_polling.py: device-reported mouse rates, independent of
-//! labwc/libinput preferences.
+//! tessel-wc/libinput preferences.
 //!
 //! Read-only discovery never starts a hardware daemon. Writes use an already
 //! running OpenRazer or ratbagd instance, after rechecking the physical device

@@ -52,7 +52,7 @@ Global Settings → Lock Screen (`lock_settings.py`) is ported in `components/se
 ```
 [Unit] Description=Tessel Shell secure screen lock
 After=graphical-session.target  StartLimitIntervalSec=0
-[Service] Type=notify  NotifyAccess=main  EnvironmentFile=-%h/.config/labwc/environment
+[Service] Type=notify  NotifyAccess=main  EnvironmentFile=-%h/.config/tessel-wc/environment
 ExecStart=/usr/bin/python3 %h/.local/share/tessel-lock/lock_screen.py
 Restart=on-failure  RestartSec=1  SuccessExitStatus=75  TimeoutStartSec=30s  LimitCORE=0
 ```
@@ -64,7 +64,7 @@ Restart=on-failure  RestartSec=1  SuccessExitStatus=75  TimeoutStartSec=30s  Lim
 - Launchers (install_lock.py:43-48): `~/.local/bin/tessel-shell-lock` and
   `~/.config/waybar/scripts/screenlock.sh`, both mode 0755, content exactly
   `#!/bin/sh\nexec /usr/bin/systemctl --user start tessel-lock.service\n`.
-  labwc `W-l` keybind → `tessel-shell-lock` added only if no `W-l` binding exists.
+  tessel-wc `W-l` keybind → `tessel-shell-lock` added only if no `W-l` binding exists.
 
 ### Install layout (install_lock.py)
 `~/.local/share/tessel-lock/`: the .py modules (0644), `tessel-lock-pam` (**0755**, never setuid),
@@ -219,7 +219,7 @@ Installer refuses while the lock unit is active, never starts the locker, runs `
    Closing windows, Escape, idle hide, SIGTERM/SIGINT, D-Bus errors, monitor removal, shutdown and
    Rust `Drop` never unlock. There is no test-only unlock entry point in the production binary.
 2. **Crash = still locked.** ext-session-lock-v1: if the client dies while locked, the compositor
-   keeps outputs locked (labwc shows opaque/black) until a new client locks. The service restarts
+   keeps outputs locked (tessel-wc shows opaque/black) until a new client locks. The service restarts
    the locker. Release profile is `panic = "abort"` workspace-wide: a panic aborts the process with
    the lock still held (safe); a panic must never be caught and turned into an unlock.
 3. **Input leaks.** Secrets never appear in argv, environment, files, logs, stderr, D-Bus or

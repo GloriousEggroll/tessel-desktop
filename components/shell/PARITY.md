@@ -17,7 +17,7 @@ They existed only to isolate parallel work; the product is built with defaults.
 | `preview_key` / `unique_preview_target` / `overview_layout` / `layout_limits` | done (`switcher::overview`) | `ambiguous_window_images…`, `layout_keeps_previews_readable…`, `layouts_match_python_values` (values from Python), `python_round_is_half_even` |
 | AppCatalog `resolve` (exact id, stem, wm-class, unique basename; reverse-DNS authoritative) | done (`app_catalog`) | `resolve_exact_class_and_unique_basename` |
 | application_audio `application_key` / `matches_application` | done (`switcher::audio`) | `desktop_ids_are_authoritative_and_interpreters_never_match` |
-| icon layout, workarea parser, labwc env, clipboard/unique_name/ConflictResolver, capture_sources, portal config, palette reader/CSS | done by the desktop / fileops / capture / theme ports | see their PARITY files |
+| icon layout, workarea parser, tessel-wc env, clipboard/unique_name/ConflictResolver, capture_sources, portal config, palette reader/CSS | done by the desktop / fileops / capture / theme ports | see their PARITY files |
 
 ## ws-cli
 | Item | Status | Test |
@@ -70,19 +70,19 @@ paintable). Tests: `real_window_capture_and_overview_cleanup`, `overview_visual_
 - `test_live_palette_updates_without_replacing_cards` is covered by tessel-theme's headless suite.
 - WirePlumber mute is not exercised against a real PipeWire graph in tests.
 
-## Measurements (private headless labwc, release builds, same harness for both)
+## Measurements (private headless tessel-wc, release builds, same harness for both)
 | | Rust | Python |
 |---|---|---|
 | Daemon ready (spawn → `switcher-status` ready), 2 outputs, temp HOME | 186–206 ms | 301 ms |
 | Daemon idle RSS / PSS (desktop layers on 2 outputs + switcher warm) | 67 MB / 37 MB | 104 MB / 67 MB |
 | … after two Activities openings | 100 MB / 58 MB | 140 MB / 91 MB |
-| Alt+Tab open latency (XTEST key → labwc keybind → CLI → switcher focused), median of 12 | 18 ms (bimodal 18/33 = frame) with `tessel-shell-cli` | 50 ms (python CLI + Python switcher) |
+| Alt+Tab open latency (XTEST key → tessel-wc keybind → CLI → switcher focused), median of 12 | 18 ms (bimodal 18/33 = frame) with `tessel-shell-cli` | 50 ms (python CLI + Python switcher) |
 | Same, Rust switcher but `python3 tessel_shell.py` keybind | 49 ms | — |
 | Overview open (show → mapped / first preview), in-process capture | 9–11 ms / 16–18 ms | 32 ms / 32 ms |
 | Release binaries | tessel-shell 2.5 MB (full), tessel-shell-cli 1.6 MB (libc only) | — |
 
 Real configuration (`tools/realconfig/run.sh`: copies of the real config, two 3840x2160 outputs, Vulkan
-labwc + GTK Vulkan renderer; see tessel-dock notes/PARITY-E.md): idle PSS/anon Python 99/86 MB, Rust before
+tessel-wc + GTK Vulkan renderer; see tessel-dock notes/PARITY-E.md): idle PSS/anon Python 99/86 MB, Rust before
 68/53, after 58/44 MB (`malloc_trim` 4 s and 30 s after activation returns the startup transients). The
 remaining 24 MB anonymous block is the decoded 3840x2160 RGB wallpaper texture, shared by both outputs and
 the overview; Python keeps the same one.
@@ -99,7 +99,7 @@ Runners: `tests/run_headless_switcher.sh` (`DAEMON=python` for the Python daemon
   Keep `50-tessel-recovery.conf`. Rollback = restore the drop-in line.
   The daemon spawns no helper processes (toplevel + capture are in-process), launched apps go
   through `systemd-run --user … app-tessel-dock-<uuid>.service`, so `verify_service_children` passes.
-- labwc rc.xml: repoint `A-Tab` / `A-S-Tab` to `~/.local/share/tessel-shell/tessel-shell-cli switch-window
+- tessel-wc rc.xml: repoint `A-Tab` / `A-S-Tab` to `~/.local/share/tessel-shell/tessel-shell-cli switch-window
   [--reverse]` (no Python startup: ~50 → ~18-33 ms open latency). install_switcher.py rewrites these
   keybinds to the Python path when re-run — update it in the same step.
 - Replace `~/.local/share/tessel-shell/tessel_shell.py` with `shim/tessel_shell.py` (execs

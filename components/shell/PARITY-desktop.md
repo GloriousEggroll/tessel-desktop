@@ -4,7 +4,7 @@ Source: `~/tessel-bluetooth/tessel-shell/tessel-shell` DesktopView (194-3748) + 
 `desktop_icon_layout.py`, `desktop_workarea.py`, `labwc_launch_environment`, launch half of
 `tessel-dock/app_catalog.py`. Tests: unit (`cargo test --lib desktop::`), `tests/desktop_launch.rs`,
 `tests/desktop_workarea_bus.rs` (private `gio::TestDBus`), `tests/desktop_headless.rs` via
-`tests/run_headless_desktop.sh` (private nested labwc, 2 outputs, GIO_USE_VFS=local, temp HOME/XDG).
+`tests/run_headless_desktop.sh` (private nested tessel-wc, 2 outputs, GIO_USE_VFS=local, temp HOME/XDG).
 
 | Contract item | Status | Test |
 |---|---|---|
@@ -18,9 +18,9 @@ Source: `~/tessel-bluetooth/tessel-shell/tessel-shell` DesktopView (194-3748) + 
 | wallpapers.json indent=2 merge-write keeping `_view_prefs` + unknown keys, colour `RGBA.to_string()`, Color Only → null | done | headless `wallpapers_and_mpvpaper` (byte-exact), settings window |
 | Texture cache (realpath, ino, size, mtime_ns), weak, shared, released on destroy; one CSS provider per view | done | headless efficiency |
 | Fit map + centering | done | unit `fit_map_and_video_detection`, headless |
-| mpvpaper argv exact, labwc env, terminate→2 s→kill, notification when missing | done (FAKE mpvpaper only) | `mpvpaper_is_supervised_with_the_labwc_environment`, headless |
+| mpvpaper argv exact, tessel-wc env, terminate→2 s→kill, notification when missing | done (FAKE mpvpaper only) | `mpvpaper_is_supervised_with_the_labwc_environment`, headless |
 | Layer bounce BACKGROUND→BOTTOM→BACKGROUND at idle/+120/+300 ms | done | headless (3 bounces, ends BACKGROUND) |
-| labwc environment ($VAR/${VAR}, every `~`, >1024 skipped, environment.d/*.env sorted, universal newlines) | done | unit (values verified against the Python function) |
+| tessel-wc environment ($VAR/${VAR}, every `~`, >1024 skipped, environment.d/*.env sorted, universal newlines) | done | unit (values verified against the Python function) |
 | systemd-run argv exactly (§6), SERVICE_ENV stripped, --setenv names, Type=exec + --working-directory for processes, forking + helper for files/URIs/desktop ids, stderr error text | done (FAKE systemd-run) | `launches_leave_the_cgroup_through_systemd_run` |
 | `_TransferredLaunchContext` + `_run_launch_helper` (startup token, DISPLAY) | done (in-binary helper `tessel-shell --launch-file\|--launch-desktop\|--open-uri <target>`) | `launch_helper_runs_the_entry_with_the_transferred_token` |
 | Terminal candidates (code order: $TERMINAL, xdg-terminal, ptyxis, kgx, gnome-terminal, konsole, xfce4-terminal, tilix, alacritty, kitty, wezterm, xterm, ghostty), flags, HOME cwd, fallback `[exe]` | done | unit + launch test |

@@ -49,10 +49,9 @@ Requires:       tessel-wayland-helpers >= %{version}
 Requires:       tessel-weather >= %{version}
 Requires:       tessel-welcome >= %{version}
 
-Requires:       labwc >= 0.20.2-17
-Requires:       labwc-session
+Requires:       tessel-wc >= 0.20.2-1
 Requires:       ptyxis
-Requires:       xdg-desktop-portal-wlr >= 0.8.4-4
+Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-gtk
 Requires:       greetd
@@ -63,8 +62,8 @@ Requires:       wireplumber
 Requires:       polkit
 
 %description
-Installs every part of the Tessel desktop and the programs it runs on: the labwc
-compositor, the Ptyxis terminal and the xdg-desktop-portal-wlr screen-share portal.
+Installs every part of the Tessel desktop and the programs it runs on: the tessel-wc
+compositor, the Ptyxis terminal and the xdg-desktop-portal-tessel screen-share portal.
 
 %files
 

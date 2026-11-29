@@ -20,7 +20,7 @@ pub const GSETTINGS_SIZE_KEY: &str = "cursor-size";
 /// GTK `settings.ini` key in `[Settings]`.
 pub const INI_KEY: &str = "gtk-cursor-theme-name";
 pub const INI_SECTION: &str = "Settings";
-/// labwc `environment` variable.
+/// tessel-wc `environment` variable.
 pub const ENV_KEY: &str = "XCURSOR_THEME";
 /// The theme XWayland and toolkits fall back to; its index.theme names the choice.
 pub const DEFAULT_THEME_DIR: &str = "default";

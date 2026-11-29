@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the Global Settings shell tests and run them in the private headless
-# labwc (tests/headless.sh). Extra arguments filter check names.
+# tessel-wc (tests/headless.sh). Extra arguments filter check names.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)

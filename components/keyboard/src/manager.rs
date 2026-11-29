@@ -1,4 +1,4 @@
-//! Tessel Keyboard service: a themed automatic touch keyboard for the labwc session (osk_manager.py).
+//! Tessel Keyboard service: a themed automatic touch keyboard for the tessel-wc session (osk_manager.py).
 use tessel_core::values::truthy;
 use crate::backend::{Command, InputBridge};
 use crate::config::{environment_path, layout_name, Config, Settings};

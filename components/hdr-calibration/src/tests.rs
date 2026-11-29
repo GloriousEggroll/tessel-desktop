@@ -85,7 +85,7 @@ fn active_monitor() -> BTreeMap<String, String> {
     active
 }
 
-/// Scripted `session()` results, recorded signals and a fixed labwc command line.
+/// Scripted `session()` results, recorded signals and a fixed tessel-wc command line.
 struct FakeHost {
     sessions: Mutex<VecDeque<Result<Status, CalError>>>,
     repeat: Option<Status>,
@@ -96,7 +96,7 @@ struct FakeHost {
 impl FakeHost {
     fn new(sessions: Vec<Result<Status, CalError>>, config: &Path) -> Self {
         Self { sessions: Mutex::new(sessions.into()), repeat: None, signals: Mutex::new(Vec::new()),
-               cmdline: format!("labwc\0-c\0{}\0", config.display()).into_bytes() }
+               cmdline: format!("tessel-wc\0-c\0{}\0", config.display()).into_bytes() }
     }
 
     fn always(status: Status, config: &Path) -> Self {
@@ -140,12 +140,12 @@ impl Host for ArgsHost {
 fn active_config_file_takes_precedence() {
     let _f = Fixture::new("precedence");
     let status = status(&[("pid", "1234")], monitor());
-    for args in ["/usr/bin/labwc\0-C\0/tmp/configdir\0-c\0/tmp/custom.xml\0", "labwc\0--config=/tmp/custom.xml\0", "labwc\0-c/tmp/custom.xml\0"] {
+    for args in ["/usr/bin/tessel-wc\0-C\0/tmp/configdir\0-c\0/tmp/custom.xml\0", "tessel-wc\0--config=/tmp/custom.xml\0", "tessel-wc\0-c/tmp/custom.xml\0"] {
         assert_eq!(c::config_path(&status, &ArgsHost(args.as_bytes().to_vec())).unwrap(), PathBuf::from("/tmp/custom.xml"));
     }
-    assert_eq!(c::config_path(&status, &ArgsHost(b"labwc\0--config-dir=/tmp/configdir\0".to_vec())).unwrap(), PathBuf::from("/tmp/configdir/rc.xml"));
-    assert_eq!(c::config_path(&status, &ArgsHost(b"labwc\0-Crel\0".to_vec())).unwrap(), PathBuf::from("/proc-cwd/rel/rc.xml"));
-    for refused in ["labwc\0-m\0", "labwc\0--merge-config\0", "sway\0"] {
+    assert_eq!(c::config_path(&status, &ArgsHost(b"tessel-wc\0--config-dir=/tmp/configdir\0".to_vec())).unwrap(), PathBuf::from("/tmp/configdir/rc.xml"));
+    assert_eq!(c::config_path(&status, &ArgsHost(b"tessel-wc\0-Crel\0".to_vec())).unwrap(), PathBuf::from("/proc-cwd/rel/rc.xml"));
+    for refused in ["tessel-wc\0-m\0", "tessel-wc\0--merge-config\0", "sway\0"] {
         assert!(c::config_path(&status, &ArgsHost(refused.as_bytes().to_vec())).is_err());
     }
 }
@@ -438,7 +438,7 @@ fn session_requires_updated_compositor() {
         fn cmdline(&self, _: i64) -> std::io::Result<Vec<u8>> { Ok(Vec::new()) }
         fn cwd(&self, _: i64) -> PathBuf { PathBuf::new() }
     }
-    assert_eq!(Old.session().unwrap_err(), CalError::Value("Start a session with the updated labwc compositor to use HDR calibration.".into()));
+    assert_eq!(Old.session().unwrap_err(), CalError::Value("Start a session with the updated tessel-wc compositor to use HDR calibration.".into()));
     assert_eq!(c::g9(160.0), "160");
     assert_eq!(c::g9(1e-5), "1e-05");
     assert_eq!(c::g9(1234567890.5), "1.23456789e+09");

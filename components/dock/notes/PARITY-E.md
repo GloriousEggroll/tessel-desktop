@@ -7,7 +7,7 @@ app menu / preview bodies), hot_corners.py, gtk4_support.py helpers (F2's
 
 Runs:
 - `cargo test -p tessel-dock --lib cli ui::magnifier ui::hot_corners ui::surface` (unit, pure parts)
-- `tests/run_e_headless.sh [filter]` → `tests/e_headless.rs` (private labwc, 2 outputs, private bus with an
+- `tests/run_e_headless.sh [filter]` → `tests/e_headless.rs` (private tessel-wc, 2 outputs, private bus with an
   empty `<servicedir>`, fake HOMEs, the real debug binary via `CARGO_BIN_EXE_tessel-dock`)
 - `tests/compare/run.sh dock bar` (Python vs Rust; results below)
 
@@ -90,7 +90,7 @@ LOW-priority idle chunks after 200 ms. RSS per 10 menus: before 162/179/186/194/
   g_settings_headless `mode_settings_remember_separate_appearance_and_preserve_placement`.
 
 ## Honest gaps
-- `hot_corner_is_blocked_by_fullscreen` is kept but not run: in the private labwc the corner fires over a
+- `hot_corner_is_blocked_by_fullscreen` is kept but not run: in the private tessel-wc the corner fires over a
   fullscreen client with the Python dock too, so it is not a parity check.
 - (fixed) `status_errors` in `--check` now comes from `StatusBackend::errors()` in Python's dict order
   (`status::backend::tests::errors_keep_python_dict_insertion_order`).
@@ -110,8 +110,8 @@ Live after the swap: Rust tessel-dock RSS 216 / PSS 131 MB ([heap] 71 MB) vs a 1
 85 MB RSS. That comparison was not like for like: the live box had zram full and 29 GB of disk swap in use,
 so the long-running Python process was mostly paged out (fresh Python in the same configuration is 206 MB RSS).
 `tools/realconfig/run.sh` reproduces the real setup: fake HOME of copies of the real config (tessel-dock,
-tessel-shell, gtk-4.0, labwc, wallpapers, Papirus mirror + ~/.local/share/icons, applications, flatpak exports,
-Desktop, ~/.cache/tessel-dock), two 3840x2160 outputs, labwc `WLR_RENDERER=vulkan` on the GPU and GTK's default
+tessel-shell, gtk-4.0, tessel-wc, wallpapers, Papirus mirror + ~/.local/share/icons, applications, flatpak exports,
+Desktop, ~/.cache/tessel-dock), two 3840x2160 outputs, tessel-wc `WLR_RENDERER=vulkan` on the GPU and GTK's default
 (Vulkan) GSK renderer, as the live units use. `ACTIVITY=1` adds 8 windows of 4 apps + 2 menu open/close cycles.
 
 Cause: with the Vulkan renderer, the first frames compile pipelines in RADV (massif: ~40 MB transient peak,

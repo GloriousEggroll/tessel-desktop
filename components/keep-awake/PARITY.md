@@ -4,7 +4,7 @@ Rust crate `tessel-keep-awake` (lib `keep_awake` + binary `tessel-keep-awake`). 
 `cargo test -p tessel-keep-awake` (unit + `tests/{timer,inhibitor,cli}.rs`, private
 `gio::TestDBus` bus that also serves as the "system" bus, with a fake logind) and
 `components/keep-awake/tests/run_headless.sh` (`tests/ui.rs` in a private headless
-labwc; set `CARGO_WS=<workspace>` to build somewhere other than the repository root).
+tessel-wc; set `CARGO_WS=<workspace>` to build somewhere other than the repository root).
 
 | Contract item | Status | Test |
 |---|---|---|
@@ -53,7 +53,7 @@ labwc; set `CARGO_WS=<workspace>` to build somewhere other than the repository r
 - Bus `closed` → 2 s reconnect path is implemented but untested.
 - `print_literal` needs gio `v2_80` (enabled in this crate; system GLib 2.88).
 
-## Measurements (headless labwc, private bus, fake logind, release build)
+## Measurements (headless tessel-wc, private bus, fake logind, release build)
 | | Rust | Python |
 |---|---|---|
 | binary | 2.0 MB stripped | — |

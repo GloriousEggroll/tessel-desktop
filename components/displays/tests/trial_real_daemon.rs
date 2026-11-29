@@ -1,5 +1,5 @@
 //! Apply's 10 second question against the real `tessel-displays --daemon`, with
-//! the real IPC, in the private nested labwc of `run_trial_headless.sh`. Output
+//! the real IPC, in the private nested tessel-wc of `run_trial_headless.sh`. Output
 //! state comes from wlr-randr, not from what the GUI believes.
 use gtk::glib;
 use gtk::prelude::*;
@@ -59,7 +59,7 @@ fn scale(name: &str) -> f64 {
     output(name)["scale"].as_f64().unwrap_or(0.0)
 }
 
-/// The nested labwc's rc.xml, which the daemon keeps the adaptive sync block in.
+/// The nested tessel-wc's rc.xml, which the daemon keeps the adaptive sync block in.
 fn labwc_rc() -> String {
     std::fs::read_to_string(std::env::var("TRIAL_LABWC_RC").unwrap()).unwrap_or_default()
 }
@@ -133,7 +133,7 @@ fn main() {
     assert_eq!(saved(), file_before);
     println!("ok Revert");
 
-    // Adaptive Sync: every screen starts Automatic, written into labwc's rc.xml.
+    // Adaptive Sync: every screen starts Automatic, written into tessel-wc's rc.xml.
     // The headless backend refuses adaptive sync, so the test says not capable.
     wait_for("the daemon writes the adaptive sync block", 3.0, || rc_says("HEADLESS-1", "fullscreen") && rc_says("HEADLESS-2", "fullscreen"));
     wait_for("the capability test answers", 3.0, || head("HEADLESS-1")["VRR_CAPABLE"] == false && head("HEADLESS-2")["VRR_CAPABLE"] == false);

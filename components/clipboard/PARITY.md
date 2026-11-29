@@ -1,6 +1,6 @@
 # Clipboard (tessel-clipboard) vs. KDE Klipper
 
-No Python twin: this replaces Klipper's main job on the labwc desktop.
+No Python twin: this replaces Klipper's main job on the tessel-wc desktop.
 
 | Klipper | tessel-clipboard |
 |---|---|
@@ -15,6 +15,6 @@ Files: `src/capture.rs` (pure: formats, budget, secrets), `src/daemon.rs` (proto
 `settings/` (clipboard.json model and the GTK page Global Settings embeds), `tessel-clipboard.service`.
 
 Tests: `cargo test -p tessel-clipboard -p tessel-clipboard-settings` (unit) and `tests/run_headless.sh`
-(nested labwc: wl-copy owns a selection, is killed, wl-paste still gets the text / a 3 MB image;
+(nested tessel-wc: wl-copy owns a selection, is killed, wl-paste still gets the text / a 3 MB image;
 primary selection, size limit and the off switch). Global Settings: `applets_headless`
 `clipboard_page_edits_the_clipboard_settings_file`.

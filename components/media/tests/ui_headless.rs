@@ -1,6 +1,6 @@
 //! Port of tessel-media/test_media.py AppletTests: the real popup against
 //! simulated MPRIS players on the private D-Bus of a private nested headless
-//! labwc (tests/run_headless.sh). Under a plain `cargo test` it skips itself.
+//! tessel-wc (tests/run_headless.sh). Under a plain `cargo test` it skips itself.
 
 #[path = "support/fake_player.rs"]
 mod fake_player;

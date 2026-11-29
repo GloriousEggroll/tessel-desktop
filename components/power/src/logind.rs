@@ -25,7 +25,7 @@ static POWER_KEY_BINDING: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub fn keybind_path() -> PathBuf {
-    tessel_core::paths::config_home().join("labwc/rc.xml")
+    tessel_core::paths::config_home().join("tessel-wc/rc.xml")
 }
 
 pub fn binds_power_key(text: &str) -> bool {

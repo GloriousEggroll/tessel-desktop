@@ -1,5 +1,5 @@
 //! Welcome GUI checks in the private
-//! headless labwc. Run only through tests/run_headless.sh.
+//! headless tessel-wc. Run only through tests/run_headless.sh.
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;

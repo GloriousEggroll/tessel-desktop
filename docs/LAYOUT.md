@@ -20,6 +20,25 @@ Part names are the component directory names (`components/<part>`): `dock`, `she
 `notifications`, `keep-awake`, `text-editor`, `calculator`, …  `component_*_dir` also accepts
 `tessel-dock` (the prefix is dropped).
 
+## The compositor's own files (labwc → tessel-wc)
+
+Tessel runs on `tessel-wc` (`components/wc`), which reads only `~/.config/tessel-wc` and
+`/etc/xdg/tessel-wc`, never labwc's directories. A home that ran Tessel on labwc is carried over once,
+before the compositor starts (`tessel-migrate --compositor`, run by `tessel-session-launch` and
+`tools/install.py`; `components/session-startup/src/compositor.rs`):
+
+| labwc's | tessel-wc's (created only when missing) |
+|---|---|
+| `~/.config/labwc/` | `~/.config/tessel-wc/` |
+| `~/.config/labwc-mimeapps.list` | `~/.config/tessel-mimeapps.list` |
+| `~/.config/xdg-desktop-portal-wlr/` (`labwc`, `wlroots`, `config`) | `~/.config/xdg-desktop-portal-tessel/` (`Tessel`, `wlroots`, `config`) |
+
+Inside the copies the old names are replaced: `labwc`, `labnag` and `lab-sensible-terminal` as
+commands, `~/.config/labwc`, `LABWC_PID` and the other `LABWC_*` variables,
+`labwc-xdg-autostart.target`, `xdg-desktop-portal-wlr` and `XDG_CURRENT_DESKTOP=wlroots:labwc`
+(now `Tessel:wlroots`). The `<labwc_config>` root element of `rc.xml` stays. labwc's files are not
+changed and not read again, so a plain labwc session keeps its own setup.
+
 ## Migration (old → new, done once at login by `tessel-session-startup`)
 
 | Old | New |
@@ -46,7 +65,7 @@ Part names are the component directory names (`components/<part>`): `dock`, `she
 | `~/.local/share/desktop-suite/{keyring,session,file-metadata.json}` | `~/.local/share/tessel/{keyring,session,file-metadata.json}` (the keyring also copies itself on first open) |
 | `~/.local/share/waydock/icons` | `~/.local/share/tessel/dock/icons` |
 
-Text inside migrated files, `~/.config/labwc/rc.xml` and `~/.config/mimeapps.list` gets the
+Text inside migrated files, `~/.config/tessel-wc/rc.xml` and `~/.config/mimeapps.list` gets the
 old ids replaced (`org.waydock.Files.desktop` → `org.tessel.Files.desktop`, old program
 names → `tessel-*`). Old files are copied, never deleted.
 

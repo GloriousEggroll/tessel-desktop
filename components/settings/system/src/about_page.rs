@@ -160,13 +160,13 @@ pub fn gpus() -> Vec<String> {
 
 pub fn labwc_version_from(output: Option<String>) -> String {
     let Some(output) = output else { return String::new() };
-    match Regex::new(r"labwc\s+(\S+)").unwrap().captures(&output) {
+    match Regex::new(r"tessel-wc\s+(\S+)").unwrap().captures(&output) {
         Some(found) => found[1].to_owned(),
         None => compat::strip(&output).to_owned(),
     }
 }
 
-pub fn labwc_version() -> String { labwc_version_from(command_output(&["labwc", "--version"])) }
+pub fn labwc_version() -> String { labwc_version_from(command_output(&["tessel-wc", "--version"])) }
 
 pub fn suite_version(files: &[PathBuf]) -> String {
     for path in files {
@@ -222,7 +222,7 @@ pub fn collect() -> AboutValues {
 
 pub const ROWS: &[(&str, &str)] = &[("os", "Operating system"), ("hostname", "Device name"), ("kernel", "Kernel"),
     ("cpu", "Processor"), ("memory", "Memory"), ("gpu", "Graphics"), ("disk", "Disk"),
-    ("desktop", "Desktop version"), ("labwc", "Compositor"), ("session", "Windowing system")];
+    ("desktop", "Desktop version"), ("tessel-wc", "Compositor"), ("session", "Windowing system")];
 
 /// `[(English title, text)]` for display and the clipboard.
 pub fn format_values(values: &AboutValues) -> Vec<(&'static str, String)> {
@@ -237,7 +237,7 @@ pub fn format_values(values: &AboutValues) -> Vec<(&'static str, String)> {
             "disk" if values.disk.0 > 0 => tr!("{value1} total, {value2} available", value1 = glib::format_size(values.disk.0).to_string(),
                                                 value2 = glib::format_size(values.disk.1).to_string()),
             "desktop" => if values.desktop.is_empty() { tr!("Development build") } else { values.desktop.clone() },
-            "labwc" if !values.labwc.is_empty() => format!("labwc {}", values.labwc),
+            "tessel-wc" if !values.labwc.is_empty() => format!("tessel-wc {}", values.labwc),
             "session" => match values.session.as_str() { "wayland" => "Wayland".into(), "x11" => "X11".into(), other => other.into() },
             _ => String::new(),
         };
@@ -385,7 +385,7 @@ mod tests {
         let path = folder.join("os-release");
         std::fs::write(&path, "NAME=\"Nobara Linux\"\nPRETTY_NAME=\"Nobara Linux 44 (KDE)\"\n# x\n").unwrap();
         assert_eq!(get(&os_release(&[path]), "PRETTY_NAME"), Some("Nobara Linux 44 (KDE)"));
-        assert_eq!(labwc_version_from(Some("labwc 0.20.2 (+xwayland)\n".into())), "0.20.2");
+        assert_eq!(labwc_version_from(Some("tessel-wc 0.20.2 (+xwayland)\n".into())), "0.20.2");
         assert_eq!(short_vendor("Intel Corporation"), "Intel");
         let version = folder.join("VERSION");
         std::fs::write(&version, "  1.2.3\nnext\n").unwrap();
@@ -409,7 +409,7 @@ mod tests {
         assert_eq!(rows[4].1, "Unknown");
         assert_eq!(rows[5].1, "A\nB");
         assert_eq!(rows[7].1, "Development build");
-        assert_eq!(rows[8].1, "labwc 0.20.2");
+        assert_eq!(rows[8].1, "tessel-wc 0.20.2");
         assert_eq!(rows[9].1, "Wayland");
     }
 }

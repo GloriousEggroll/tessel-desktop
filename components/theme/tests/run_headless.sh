@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build tests/ui_headless.rs and run it in a private headless labwc with two outputs.
+# Build tests/ui_headless.rs and run it in a private headless tessel-wc with two outputs.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Called from run_headless.sh (MEASURE=1) INSIDE the private nested labwc, with
+# Called from run_headless.sh (MEASURE=1) INSIDE the private nested tessel-wc, with
 # examples/fake_bluez serving the private "system" and session buses.
 # Measures time-to-ready (D-Bus name owned) and idle RSS of the binary as `--popup`. Usage: measure.sh <rust-bin> <dir>
 set -u

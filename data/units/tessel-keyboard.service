@@ -10,8 +10,8 @@ OnFailure=tessel-failed@%n.service
 Type=simple
 Environment=GDK_BACKEND=wayland
 LimitCORE=0
-EnvironmentFile=-%h/.config/labwc/environment
-EnvironmentFile=-%h/.config/labwc/environment.d/90-local.env
+EnvironmentFile=-%h/.config/tessel-wc/environment
+EnvironmentFile=-%h/.config/tessel-wc/environment.d/90-local.env
 ExecStart=%h/.local/lib/tessel/tessel-keyboard --background
 Restart=on-failure
 RestartSec=1

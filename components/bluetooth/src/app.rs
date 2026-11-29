@@ -60,7 +60,7 @@ pub struct Inner {
 #[derive(Clone)]
 pub struct BluetoothApplication(pub Rc<Inner>);
 
-/// Ask labwc to focus and raise an owned window (`_raise_window`).
+/// Ask tessel-wc to focus and raise an owned window (`_raise_window`).
 pub fn raise_child(app: &gtk::Application, window: &gtk::Window) {
     let id = app.application_id().map(|s| s.to_string()).unwrap_or_else(|| APPLICATION_ID.into());
     let window = window.clone();

@@ -2,7 +2,7 @@
 //! at the start of the first Tessel login (docs/LAYOUT.md, "Migration").
 //!
 //! Old files and directories are copied, never moved or deleted, and an existing new
-//! path always wins. Copied text files, `~/.config/labwc/rc.xml` and
+//! path always wins. Copied text files, `~/.config/tessel-wc/rc.xml` and
 //! `~/.config/mimeapps.list` get the old program names and ids replaced. Units the
 //! user enabled under their old names are enabled under the new ones. A marker file
 //! makes every later run a no-op.
@@ -96,10 +96,10 @@ pub const REPLACEMENTS: &[(&str, &str)] = &[
     ("/org/waydock/", "/org/tessel/"),
     ("/org/waybar/", "/org/tessel/"),
     ("/org/wayshell/", "/org/tessel/"),
-    // the language block in labwc/environment and environment.d (Language Settings)
+    // the language block in tessel-wc/environment and environment.d (Language Settings)
     ("# Desktop suite language — managed by Language Settings", "# Tessel language — managed by Language Settings"),
     ("# End desktop suite language", "# End Tessel language"),
-    // Displays and HDR calibration blocks in rc.xml and labwc/environment
+    // Displays and HDR calibration blocks in rc.xml and tessel-wc/environment
     ("way-displays-gui primary output environment", "tessel-displays primary output environment"),
     ("<!-- way-displays-gui HDR overrides", "<!-- tessel-displays HDR overrides"),
     ("<!-- hdr-calibration begin -->", "<!-- tessel-hdr-calibration begin -->"),
@@ -114,7 +114,7 @@ pub const REPLACEMENTS: &[(&str, &str)] = &[
     // ~/.config/autostart/desktop-suite-icon-theme.desktop (login icon theme repair)
     ("/.local/share/desktop-suite/session/desktop-suite-icon-theme", "/.local/lib/tessel/tessel-icon-theme"),
     ("Name=Desktop Suite icon theme check", "Name=Tessel icon theme check"),
-    // labwc commands written by the old installers and Global Settings
+    // tessel-wc commands written by the old installers and Global Settings
     ("~/.local/share/wayshell/wayshell-cli", "~/.local/bin/tessel-shell-cli"),
     ("/.local/bin/wayshell-lock", "/.local/bin/tessel-shell-lock"),
     ("/.local/bin/wayshell-prompt", "/.local/bin/tessel-prompt"),
@@ -228,7 +228,7 @@ fn copy_tree(from: &Path, to: &Path, report: &mut Report) -> io::Result<()> {
 }
 
 /// Copy the old paths that exist and whose new path does not, then rewrite the
-/// labwc and mime configuration. Never deletes anything. Idempotent.
+/// tessel-wc and mime configuration. Never deletes anything. Idempotent.
 pub fn migrate(home: &Home) -> io::Result<Report> {
     let marker = home.config.join("tessel").join(MARKER);
     let mut report = Report::default();
@@ -255,11 +255,11 @@ pub fn migrate(home: &Home) -> io::Result<Report> {
             report.copied.push(to);
         }
     }
-    for file in [home.config.join("labwc/rc.xml"), home.config.join("labwc/menu.xml"), home.config.join("labwc/environment"),
+    for file in [home.config.join("tessel-wc/rc.xml"), home.config.join("tessel-wc/menu.xml"), home.config.join("tessel-wc/environment"),
                  home.config.join("mimeapps.list"), home.config.join("autostart/desktop-suite-icon-theme.desktop"),
                  // the screen-share portal's chooser (capture picker)
-                 home.config.join("xdg-desktop-portal-wlr/labwc"), home.config.join("xdg-desktop-portal-wlr/wlroots"),
-                 home.config.join("xdg-desktop-portal-wlr/config"),
+                 home.config.join("xdg-desktop-portal-tessel/Tessel"), home.config.join("xdg-desktop-portal-tessel/wlroots"),
+                 home.config.join("xdg-desktop-portal-tessel/config"),
                  home.data.join("applications/mimeapps.list")] {
         if file.is_file() {
             rewrite_file(&file, &mut report)?;
@@ -276,7 +276,7 @@ pub fn migrate(home: &Home) -> io::Result<Report> {
     Ok(report)
 }
 
-/// `tessel-migrate`: run the migration, switch enabled units, reload labwc when its
+/// `tessel-migrate`: run the migration, switch enabled units, reload tessel-wc when its
 /// configuration changed. Quiet unless something happened; always exits 0 so a
 /// login never stops here.
 pub fn main() -> i32 {
@@ -300,9 +300,9 @@ pub fn main() -> i32 {
             println!("tessel-migrate: {old} is now {new}");
         }
     }
-    let labwc_changed = report.rewritten.iter().any(|p| p.ends_with("labwc/rc.xml") || p.ends_with("labwc/menu.xml"));
-    if labwc_changed && std::env::var_os("LABWC_PID").is_some_and(|pid| !pid.is_empty()) {
-        let _ = std::process::Command::new("labwc").arg("--reconfigure").status();
+    let labwc_changed = report.rewritten.iter().any(|p| p.ends_with("tessel-wc/rc.xml") || p.ends_with("tessel-wc/menu.xml"));
+    if labwc_changed && std::env::var_os("TESSEL_WC_PID").is_some_and(|pid| !pid.is_empty()) {
+        let _ = std::process::Command::new("tessel-wc").arg("--reconfigure").status();
     }
     0
 }
@@ -334,12 +334,12 @@ mod tests {
         write(&root.join(".config/waybar/network-notifications.json"), "[]");
         write(&root.join(".local/share/desktop-suite/keyring/master.json"), "{}");
         fs::set_permissions(root.join(".local/share/desktop-suite/keyring/master.json"), fs::Permissions::from_mode(0o600)).unwrap();
-        write(&root.join(".config/labwc/rc.xml"),
+        write(&root.join(".config/tessel-wc/rc.xml"),
               r#"<keybind key="W-l"><action name="Execute" command="~/.local/bin/wayshell-lock"/></keybind>
 <keybind key="Print"><action name="Execute"><command>/usr/local/bin/waycapture --capture screen</command></action></keybind>
 <keybind key="A-Tab"><action name="Execute" command="~/.local/share/wayshell/wayshell-cli switch-window"/></keybind>"#);
         write(&root.join(".config/mimeapps.list"), "[Default Applications]\ninode/directory=org.waydock.Files.desktop;\n");
-        write(&root.join(".config/xdg-desktop-portal-wlr/labwc"), "chooser_cmd=exec /home/u/.local/bin/wayshell-capture-picker\n");
+        write(&root.join(".config/xdg-desktop-portal-tessel/Tessel"), "chooser_cmd=exec /home/u/.local/bin/wayshell-capture-picker\n");
         write(&root.join(".config/systemd/user/graphical-session.target.wants/clipboard-manager.service"), "");
         // A new file that already exists wins over the old one.
         write(&root.join(".config/tessel/language.json"), "new");
@@ -353,12 +353,12 @@ mod tests {
         assert_eq!(read(".config/tessel/language.json"), "new");
         assert_eq!(read(".config/tessel/network/notifications.json"), "[]");
         assert_eq!(fs::metadata(root.join(".local/share/tessel/keyring/master.json")).unwrap().permissions().mode() & 0o777, 0o600);
-        let rc = read(".config/labwc/rc.xml");
+        let rc = read(".config/tessel-wc/rc.xml");
         assert!(rc.contains(r#"command="~/.local/bin/tessel-shell-lock""#), "{rc}");
         assert!(rc.contains("/usr/local/bin/tessel-capture --capture screen"), "{rc}");
         assert!(rc.contains("~/.local/bin/tessel-shell-cli switch-window"), "{rc}");
         assert_eq!(read(".config/mimeapps.list"), "[Default Applications]\ninode/directory=org.tessel.Files.desktop;\n");
-        assert_eq!(read(".config/xdg-desktop-portal-wlr/labwc"), "chooser_cmd=exec /home/u/.local/bin/tessel-capture-picker\n");
+        assert_eq!(read(".config/xdg-desktop-portal-tessel/Tessel"), "chooser_cmd=exec /home/u/.local/bin/tessel-capture-picker\n");
         assert_eq!(report.units, vec![("clipboard-manager.service".to_owned(), "tessel-clipboard.service".to_owned())]);
         // Old files stay.
         assert!(root.join(".config/waydock/config.json").exists());

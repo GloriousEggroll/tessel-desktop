@@ -1,6 +1,6 @@
 #![allow(deprecated)]
 //! Port of test_picture_ui.py (PicturesUITests). Runs only inside the private nested
-//! headless labwc started by tests/run_headless.sh (own XDG_RUNTIME_DIR, D-Bus and XDG
+//! headless tessel-wc started by tests/run_headless.sh (own XDG_RUNTIME_DIR, D-Bus and XDG
 //! dirs, fixture images in a private folder); under plain `cargo test` it skips itself.
 
 use gtk::prelude::*;

@@ -13,7 +13,7 @@
 Name:           tessel-session-startup
 Version:        0.1.0
 Release:        15%{?dist}
-Summary:        Tessel session: labwc configuration, autostart and login entry
+Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
 Source0:        %{url}/archive/%{commit}/tessel-desktop-%{commit}.tar.gz
@@ -28,19 +28,18 @@ BuildRequires:  rust
 BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
-Requires:       labwc >= 0.20.2-31
+Requires:       tessel-wc >= 0.20.2-1
 Requires:       xdg-desktop-portal
-Requires:       xdg-desktop-portal-wlr >= 0.8.4-4
+Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
 Requires:       ptyxis
 Requires:       glib2
 Requires:       systemd
 Recommends:     playerctl
 Recommends:     brightnessctl
-Recommends:     labwc-session
 Recommends:     tessel-meta
 
 %description
-Tessel session: labwc configuration, autostart and login entry. Part of the Tessel desktop.
+Tessel session: tessel-wc configuration, autostart and login entry. Part of the Tessel desktop.
 
 %prep
 %autosetup -n tessel-desktop-%{commit} -a1
@@ -74,8 +73,8 @@ ln -s ../lib/tessel/tessel-migrate %{buildroot}%{_bindir}/tessel-migrate
 install -m755 "$CARGO_TARGET_DIR/release/tessel-xdg-autostart" %{buildroot}%{tessel_libdir}/tessel-xdg-autostart
 ln -s ../lib/tessel/tessel-xdg-autostart %{buildroot}%{_bindir}/tessel-xdg-autostart
 install -d %{buildroot}%{_userunitdir}
-sed 's|%h/.local/lib/tessel|%{tessel_libdir}|g' data/units/labwc-xdg-autostart.target > %{buildroot}%{_userunitdir}/labwc-xdg-autostart.target
-chmod 644 %{buildroot}%{_userunitdir}/labwc-xdg-autostart.target
+sed 's|%h/.local/lib/tessel|%{tessel_libdir}|g' data/units/tessel-xdg-autostart.target > %{buildroot}%{_userunitdir}/tessel-xdg-autostart.target
+chmod 644 %{buildroot}%{_userunitdir}/tessel-xdg-autostart.target
 install -d %{buildroot}%{_userunitdir}
 sed 's|%h/.local/lib/tessel|%{tessel_libdir}|g' data/units/tessel-failed@.service > %{buildroot}%{_userunitdir}/tessel-failed@.service
 chmod 644 %{buildroot}%{_userunitdir}/tessel-failed@.service
@@ -85,7 +84,7 @@ for script in tessel-action tessel-shell-lock; do
 done
 install -Dm755 data/session/tessel-session-launch %{buildroot}%{tessel_libdir}/tessel-session-launch
 echo '%{version}-%{release}' > %{buildroot}%{tessel_libdir}/session-version
-sed 's|^Exec=labwc$|Exec=%{tessel_libdir}/tessel-session-launch|' data/wayland-sessions/tessel.desktop > tessel.desktop
+sed 's|^Exec=tessel-wc$|Exec=%{tessel_libdir}/tessel-session-launch|' data/wayland-sessions/tessel.desktop > tessel.desktop
 grep -q '^Exec=%{tessel_libdir}/tessel-session-launch$' tessel.desktop
 install -Dm644 tessel.desktop %{buildroot}%{_datadir}/wayland-sessions/tessel.desktop
 install -Dm644 packaging/defaults/usr/share/tessel/xdg/kded5rc %{buildroot}%{_datadir}/tessel/xdg/kded5rc
@@ -102,7 +101,7 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %{_bindir}/tessel-migrate
 %{tessel_libdir}/tessel-xdg-autostart
 %{_bindir}/tessel-xdg-autostart
-%{_userunitdir}/labwc-xdg-autostart.target
+%{_userunitdir}/tessel-xdg-autostart.target
 %{_userunitdir}/tessel-failed@.service
 %{tessel_libdir}/tessel-action
 %{tessel_libdir}/tessel-shell-lock

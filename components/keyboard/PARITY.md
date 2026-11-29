@@ -7,7 +7,7 @@ Crate `tessel-keyboard`, library `tessel-keyboard`, binaries `tessel-keyboard` (
 the virtual-keyboard / input-method protocols; only the helper does.
 
 Tests: `cargo test -p tessel-keyboard` (unit + `tests/bridge.rs` + `tests/lock_monitor.rs`
-on a private `gio::TestDBus`), and `tests/run_headless.sh` (private nested headless labwc,
+on a private `gio::TestDBus`), and `tests/run_headless.sh` (private nested headless tessel-wc,
 2 outputs, private D-Bus/XDG dirs) for `tests/ui.rs` and `tests/service_phase.sh`.
 `tests/ui.rs` skips itself unless it is in the private compositor (`TESSEL_KEYBOARD_UI`, runtime dir
 under `/run/user/1000/cbt/`).
@@ -26,7 +26,7 @@ under `/run/user/1000/cbt/`).
 | §2 systemd lock monitor: Get ActiveState NO_AUTO_START 1.5 s, PropertiesChanged; `failed` locked only on change | yes (`session`, gio D-Bus) | `session::tests::lock_states`, `lock_monitor` (private bus, fake unit) |
 | §2 udev: classification, identity, dedup, sorting, 180 ms debounce, `automatic_available` | yes (`devices`, `udev` crate + glib fd source) | `devices::tests::*` (classification/override ported from test_policy.py) |
 | §3 config.json: validation, defaults, indent=2 + `\n`, 0600, `.keyboard-*` temp + fsync + rename | yes (`config`) | `config::tests::config_atomic_roundtrip_and_validation`, `validation_rules` |
-| §3 labwc environment `XKB_DEFAULT_LAYOUT` parsing, env fallback, `us` | yes | `config::tests::system_layout_follows_labwc_environment` |
+| §3 tessel-wc environment `XKB_DEFAULT_LAYOUT` parsing, env fallback, `us` | yes | `config::tests::system_layout_follows_labwc_environment` |
 | §3 config dir monitor + environment file monitor, 120 ms debounce, layout sent only if changed, size live | yes | ui: `settings_save_and_update_the_existing_keyboard` |
 | §3 state.json (dir 0700, file 0600, `.tmp`+rename, written on change, removed if pid matches) | yes | ui: `state_file_tracks_visibility`, service phase |
 | §4 Visibility policy | yes (`state`, verbatim) | `state::tests::*` |

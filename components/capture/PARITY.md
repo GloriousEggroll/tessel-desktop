@@ -4,7 +4,7 @@ Crate `components/capture`. It builds the binary `tessel-capture` (GApplication 
 
 Tests:
 - `env -u TMPDIR cargo test -p tessel-capture` runs 30 unit tests.
-- `tests/run_headless.sh` runs 21 GTK/D-Bus checks. They run in a private nested labwc with two headless outputs and a private bus, and they use fakes: the ScreenCast portal (which also stands in for the chooser and calls the broker), the Notifications server, Tessel Dock, FileManager1 and the PipeWire feeds. pactl, wpctl, wl-copy and labwc are logging fakes. ffmpeg is wrapped so that it refuses `pulse`. The private bus has no service directories, so nothing can be D-Bus-activated.
+- `tests/run_headless.sh` runs 21 GTK/D-Bus checks. They run in a private nested tessel-wc with two headless outputs and a private bus, and they use fakes: the ScreenCast portal (which also stands in for the chooser and calls the broker), the Notifications server, Tessel Dock, FileManager1 and the PipeWire feeds. pactl, wpctl, wl-copy and tessel-wc are logging fakes. ffmpeg is wrapped so that it refuses `pulse`. The private bus has no service directories, so nothing can be D-Bus-activated.
 - `tests/measure_headless.sh` compares Rust against Python.
 
 Legend: ✅ implemented and tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap
@@ -67,7 +67,7 @@ Legend: ✅ implemented and tested · ☑ implemented, not directly tested · �
 | Vulkan encode device enumeration (dlopen libvulkan) | ✅ logic; hardware test is opt-in (`CAPTURE_TEST_VULKAN=1`) | `vulkan::tests`, `test_vulkan_codecs…` |
 | pactl sources, presets, default devices | ✅ | `test_presets_use_default_devices…`, pactl fake in the UI |
 | wl-copy (`--type image/png`) and the GTK clipboard fallback with a 120 s hold | ✅ wl-copy; ☑ fallback | `test_screenshot_completion…`, `test_screenshot_notice_copies…` |
-| `labwc --reconfigure` after shortcuts are applied | ✅ (fake) | `test_shortcuts_apply_in_private_config_reloads_labwc` |
+| `tessel-wc --reconfigure` after shortcuts are applied | ✅ (fake) | `test_shortcuts_apply_in_private_config_reloads_labwc` |
 | `libcapture-pipewire.so` (dlopen next to the binary, then `/usr/local/lib/tessel/tessel-capture/`) | ☑ symbols resolve (`--check`) | ❌ **no real PipeWire stream was read**: feeds are faked in the tests |
 | xkbcommon key validation (dlopen) | ✅ | `shortcuts::tests` |
 

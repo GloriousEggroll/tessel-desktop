@@ -1,6 +1,6 @@
 //! The parts of tessel-dock/app_catalog.py that tessel-shell uses: the desktop-entry
 //! index, `get`, `resolve` (switcher card names/icons) and `default_browser`.
-//! Launching lives in `desktop::launch` (systemd-run, labwc environment).
+//! Launching lives in `desktop::launch` (systemd-run, tessel-wc environment).
 //! Candidate to share with the tessel-dock port.
 
 use gio::prelude::*;

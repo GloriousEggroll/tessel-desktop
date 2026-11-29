@@ -46,7 +46,7 @@ fn test_only_commands_change_and_reinstall_is_idempotent() {
     let original = br#"<?xml version="1.0"?>
 <labwc_config>
   <!-- example <core><promptCommand>old</promptCommand></core> -->
-  <core><gap>10</gap><promptCommand>labnag</promptCommand></core>
+  <core><gap>10</gap><promptCommand>tessel-wc-nag</promptCommand></core>
   <keyboard><keybind key="W-q"><action name="If"><prompt message="Really quit?"/>
   <then><action name="Exit"/></then></action></keybind></keyboard>
 </labwc_config>
@@ -96,7 +96,7 @@ fn test_review_errors() {
     assert_eq!(transform(b"<labwc_config><core/><core/></labwc_config>", helper, None).unwrap_err(),
                "Multiple core sections require review");
     assert_eq!(transform(b"<labwc_config/>", Path::new("/tmp/50%"), None).unwrap_err(),
-               "A labwc prompt command path cannot contain percent signs");
+               "A tessel-wc prompt command path cannot contain percent signs");
     assert_eq!(transform(b"<labwc_config><core><promptCommand/><promptCommand/></core></labwc_config>", helper, None).unwrap_err(),
                "Multiple promptCommand entries require review");
     assert!(transform(b"<labwc_config>", helper, None).is_err());
@@ -138,7 +138,7 @@ fn test_prompt_punctuation_is_literal_to_shell() {
 #[test]
 fn test_plan_is_read_only_and_has_no_services() {
     let home = scratch("plan");
-    let config = home.join(".config/labwc/rc.xml");
+    let config = home.join(".config/tessel-wc/rc.xml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(&config, "<labwc_config><core><gap>7</gap></core></labwc_config>").unwrap();
     let before = std::fs::read(&config).unwrap();

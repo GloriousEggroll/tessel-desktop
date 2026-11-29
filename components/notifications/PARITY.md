@@ -2,7 +2,7 @@
 
 Tests: `cargo test -p tessel-notifications` (unit + `tests/dbus.rs` on a private
 dbus-daemon) and `components/notifications/tests/run_headless.sh` (UI + daemon
-inside a private nested headless labwc with its own dbus-run-session bus). The
+inside a private nested headless tessel-wc with its own dbus-run-session bus). The
 headless file is ‹h›, the D-Bus file ‹d›, unit tests are `module::tests::name`.
 
 ## 1. Entry points / CLI

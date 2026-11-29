@@ -1,6 +1,6 @@
-//! The shortcut popup and TilingControls in a private headless labwc
+//! The shortcut popup and TilingControls in a private headless tessel-wc
 //! (tests/run_headless.sh, one case per process). The compositor is a fake
-//! `call`, rc.xml is a scratch file and reload is a no-op: no real labwc is
+//! `call`, rc.xml is a scratch file and reload is a no-op: no real tessel-wc is
 //! ever reconfigured. Under plain `cargo test` it skips itself.
 
 use gio::prelude::*;

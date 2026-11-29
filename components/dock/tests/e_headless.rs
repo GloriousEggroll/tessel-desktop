@@ -1,4 +1,4 @@
-//! W-e whole-application tests in a private headless labwc (2 outputs):
+//! W-e whole-application tests in a private headless tessel-wc (2 outputs):
 //! the real `tessel-dock` binary with a fake HOME, driven like the session does —
 //! CLI (`--check`, `--menu`, `--toggle-desktop`, …), sd_notify readiness,
 //! `org.tessel.Dock.Settings` on the private bus (GetWorkareas, Apply,
@@ -36,7 +36,7 @@ const FAKE_PROGRAMS: &[&str] = &[
     "tessel-tiling-status", "tessel-printers-status", "tessel-printers", "tessel-keep-awake", "tessel-capture", "tessel-settings", "tessel-system-monitor",
     "tessel-dock-launch",
 ];
-/// labwc lays the private outputs out as HEADLESS-2 (0,0) then HEADLESS-1 (1280,0).
+/// tessel-wc lays the private outputs out as HEADLESS-2 (0,0) then HEADLESS-1 (1280,0).
 const H1: i32 = 1280;
 const H1_REGION: &str = "1280,0 1280x720";
 
@@ -104,10 +104,10 @@ struct Dock {
 fn home(name: &str, config: &Value) -> PathBuf {
     let home = root().join("homes").join(name);
     let _ = std::fs::remove_dir_all(&home);
-    for sub in [".config/tessel/dock", ".config/labwc", ".cache", ".local/share", ".local/state"] {
+    for sub in [".config/tessel/dock", ".config/tessel-wc", ".cache", ".local/share", ".local/state"] {
         std::fs::create_dir_all(home.join(sub)).unwrap();
     }
-    std::fs::write(home.join(".config/labwc/rc.xml"), "<labwc_config/>\n").unwrap();
+    std::fs::write(home.join(".config/tessel-wc/rc.xml"), "<labwc_config/>\n").unwrap();
     let mut config = config.clone();
     config["version"] = Value::from(1);
     std::fs::write(home.join(".config/tessel/dock/config.json"), serde_json::to_string_pretty(&config).unwrap()).unwrap();
@@ -118,7 +118,7 @@ fn command(home: &Path) -> Command {
     let mut command = Command::new(dock_bin());
     command.env("HOME", home).env("XDG_CONFIG_HOME", home.join(".config")).env("XDG_CACHE_HOME", home.join(".cache"))
         .env("XDG_DATA_HOME", home.join(".local/share")).env("XDG_STATE_HOME", home.join(".local/state"))
-        .env("XDG_CONFIG_DIRS", root().join("none")).env_remove("LABWC_PID").env_remove("NOTIFY_SOCKET");
+        .env("XDG_CONFIG_DIRS", root().join("none")).env_remove("TESSEL_WC_PID").env_remove("NOTIFY_SOCKET");
     command
 }
 
@@ -399,7 +399,7 @@ fn bar_clones_reserve_only_their_own_output() -> Result<(), String> {
     Ok(())
 }
 
-/// The block Displays writes to labwc's `environment` for a primary output.
+/// The block Displays writes to tessel-wc's `environment` for a primary output.
 fn primary_environment(output: &str) -> String {
     format!("# Personal\nEXAMPLE=1\n\n# tessel-displays primary output environment begin\nSDL_VIDEO_DISPLAY_PRIORITY={output}\n\
              WAYLANDDRV_PRIMARY_MONITOR={output}\nPROTON_WAYLAND_MONITOR={output}\n# tessel-displays primary output environment end\n")
@@ -411,13 +411,13 @@ fn primary_dock_follows_the_primary_chosen_in_displays() -> Result<(), String> {
     let first = display.monitors().item(0).and_downcast::<gtk::gdk::Monitor>().and_then(|m| m.connector()).ok_or("monitor")?;
     let (primary, other) = if first == "HEADLESS-1" { ("HEADLESS-2", "HEADLESS-1") } else { ("HEADLESS-1", "HEADLESS-2") };
     let dock = Dock::start_with("primary", serde_json::json!({"mode": "bar", "edge": "top", "monitor": "primary"}), |home| {
-        std::fs::write(home.join(".config/labwc/environment"), primary_environment(primary)).unwrap();
+        std::fs::write(home.join(".config/tessel-wc/environment"), primary_environment(primary)).unwrap();
     })?;
     let reserved = |monitor: &str| workareas().ok().and_then(|s| insets(&s, monitor)).is_some_and(|i| i[0] > 0);
     ensure!(reserved(primary) && !reserved(other), "dock not on the saved primary {primary}: {}", workareas()?);
     // Displays replaces the file when Apply chooses another primary.
-    let environment = dock.home.join(".config/labwc/environment");
-    let temporary = dock.home.join(".config/labwc/.environment.new");
+    let environment = dock.home.join(".config/tessel-wc/environment");
+    let temporary = dock.home.join(".config/tessel-wc/.environment.new");
     std::fs::write(&temporary, primary_environment(other)).unwrap();
     std::fs::rename(&temporary, &environment).unwrap();
     ensure!(wait_for(5.0, || reserved(other) && !reserved(primary)), "dock did not move to {other}: {}", workareas()?);
@@ -597,7 +597,7 @@ fn hot_corner_dwell_latch_and_reentry() -> Result<(), String> {
     Ok(())
 }
 
-/// Not in the default list: in the private labwc the corner also fires over a
+/// Not in the default list: in the private tessel-wc the corner also fires over a
 /// fullscreen client with the old Python dock too, so it is not a parity check.
 #[allow(dead_code)]
 fn hot_corner_is_blocked_by_fullscreen() -> Result<(), String> {

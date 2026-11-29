@@ -1,6 +1,6 @@
 //! Global Settings system pages (Python: input_page, keyboard_page,
 //! shortcuts_page, accessibility_page, default_apps_page, night_light_page,
-//! users_page, about_page) and the shared labwc configuration editors
+//! users_page, about_page) and the shared tessel-wc configuration editors
 //! (labwc_settings, workspace_config, input_config, gesture_config, window_drag_config,
 //! keyboard_config).
 use gs_base::{Host, SettingsPage};

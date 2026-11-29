@@ -1,7 +1,7 @@
 #![allow(deprecated)]
 //! Port of test_brightness_integration.py (BrightnessIntegrationTests) and
 //! test_monitor_overlay.py with a fake brightness client. Runs only inside the
-//! private nested headless labwc (tests/run_headless.sh); under plain
+//! private nested headless tessel-wc (tests/run_headless.sh); under plain
 //! `cargo test` it skips itself. No DDC, backlight, real D-Bus service or
 //! tessel-displays socket is used: every daemon call is a recording fake.
 
@@ -646,12 +646,12 @@ fn color_controls_explain_an_unsupported_compositor(app: &gtk::Application) {
     let controls = window.monitor_widgets.borrow()[0].color_controls.clone();
     assert!(!controls.browse.is_sensitive());
     assert!(!controls.depth.is_sensitive());
-    assert!(controls.status.text().contains("updated labwc"));
+    assert!(controls.status.text().contains("updated tessel-wc"));
     assert!(!window.save_btn.is_sensitive());
     println!("ok color_controls_explain_an_unsupported_compositor");
 }
 
-/// Issue #14: without the Vulkan renderer labwc refuses HDR, so the switch
+/// Issue #14: without the Vulkan renderer tessel-wc refuses HDR, so the switch
 /// must not look as if it worked.
 fn hdr_cannot_be_turned_on_without_the_vulkan_renderer(app: &gtk::Application) {
     let gles2 = status(&[("compositor", &[("icc_supported", "false")]),
@@ -913,7 +913,7 @@ fn apply_waits_for_keep_changes_before_saving(app: &gtk::Application) {
     window.keep_display_changes();
     assert!(window.trial_dialog().is_none());
     assert_eq!(writes.borrow().last().map(String::as_str), Some("CFG_WRITE"));
-    assert!(std::fs::read_to_string(folder.path().join("xinitrc")).unwrap().contains("HDMI-A-1"), "labwc's files stay changed");
+    assert!(std::fs::read_to_string(folder.path().join("xinitrc")).unwrap().contains("HDMI-A-1"), "tessel-wc's files stay changed");
     let count = operations.borrow().len();
     settle(0.3);
     assert_eq!(operations.borrow().len(), count, "nothing reverts after Keep Changes");

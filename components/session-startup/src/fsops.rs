@@ -67,13 +67,13 @@ fn random_suffix() -> String {
     bytes.iter().map(|b| ALPHABET[*b as usize % ALPHABET.len()] as char).collect()
 }
 
-/// `configure.atomic_write`: `mkdir -p` the parent, `NamedTemporaryFile(prefix=".labwc-services-")`
+/// `configure.atomic_write`: `mkdir -p` the parent, `NamedTemporaryFile(prefix=".tessel-wc-services-")`
 /// (0600), write, chmod, `replace`; the temporary is removed on failure.
 pub fn atomic_write(path: &Path, data: &[u8], mode: u32) -> Result<(), String> {
     let parent = path.parent().unwrap_or(Path::new("/"));
     fs::create_dir_all(parent).map_err(|error| os_error(&error, parent))?;
     let (temporary, mut stream) = loop {
-        let candidate = parent.join(format!(".labwc-services-{}", random_suffix()));
+        let candidate = parent.join(format!(".tessel-wc-services-{}", random_suffix()));
         match fs::OpenOptions::new().write(true).create_new(true).mode_0600().open(&candidate) {
             Ok(stream) => break (candidate, stream),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,

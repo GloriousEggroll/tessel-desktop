@@ -65,7 +65,7 @@ pub fn status_messages(status: &Status, connector: &str, error: &str, hdr: bool,
         messages.push(error.to_owned());
     }
     if status.is_empty() {
-        messages.push(tr!("Color controls require the updated labwc compositor. Start a session with that build to use them."));
+        messages.push(tr!("Color controls require the updated tessel-wc compositor. Start a session with that build to use them."));
     } else if !supported {
         messages.push(tr!("HDR and ICC profiles need the Vulkan renderer, which this session is not using. SDR color depth can still be configured."));
     }

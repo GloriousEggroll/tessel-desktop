@@ -265,7 +265,7 @@ fn written_files_match_python_bytes() {
         LANG=fr_FR.UTF-8\nLANGUAGE=fr:en\nLC_MESSAGES=fr_FR.UTF-8\n";
     assert_eq!(read(&c.home.join(".config/environment.d/90-tessel-language.conf")),
                format!("{MARKER_BEGIN}\n{formats}{MARKER_END}\n"));
-    assert_eq!(read(&c.home.join(".config/labwc/environment")), format!("{MARKER_BEGIN}\n{formats}LC_ALL=\n{MARKER_END}\n"));
+    assert_eq!(read(&c.home.join(".config/tessel-wc/environment")), format!("{MARKER_BEGIN}\n{formats}LC_ALL=\n{MARKER_END}\n"));
     assert_eq!(read(&c.home.join(".i18n")), format!("{MARKER_BEGIN}\n{formats}unset LC_ALL\n{MARKER_END}\n"));
     let mode = fs::metadata(c.home.join(".i18n")).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
@@ -338,7 +338,7 @@ fn rollback_does_not_claim_to_restore_an_unset_default_locale() {
 #[test]
 fn preserves_unrelated_settings_formats_comments_and_permissions() {
     let c = setup();
-    let env = c.home.join(".config/labwc/environment");
+    let env = c.home.join(".config/tessel-wc/environment");
     fs::create_dir_all(env.parent().unwrap()).unwrap();
     fs::write(&env, "# My cursor\nXCURSOR_SIZE=42\nLC_TIME=ja_JP.UTF-8\nLANG=de_DE.utf8\nLC_ALL=C\n").unwrap();
     fs::set_permissions(&env, fs::Permissions::from_mode(0o640)).unwrap();
@@ -419,7 +419,7 @@ fn account_failure_restores_system() {
 #[test]
 fn write_failure_rolls_back_files_system_and_account() {
     let mut c = setup();
-    let env = c.home.join(".config/labwc/environment");
+    let env = c.home.join(".config/tessel-wc/environment");
     fs::create_dir_all(env.parent().unwrap()).unwrap();
     fs::write(&env, "XCURSOR_SIZE=42\n").unwrap();
     let before_system = c.services.locale();
@@ -593,7 +593,7 @@ fn symlink_user_config_is_not_replaced() {
 #[test]
 fn concurrent_user_edit_is_preserved_on_rollback() {
     let mut c = setup();
-    let env = c.home.join(".config/labwc/environment");
+    let env = c.home.join(".config/tessel-wc/environment");
     fs::create_dir_all(env.parent().unwrap()).unwrap();
     fs::write(&env, "XCURSOR_SIZE=42\n").unwrap();
     let target = env.clone();

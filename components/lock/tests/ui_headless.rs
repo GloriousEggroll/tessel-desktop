@@ -1,5 +1,5 @@
 //! Port of test_lock_ui.py (LockTests, preview, RecoveryTests) plus real
-//! ext-session-lock checks. Runs ONLY inside the private nested headless labwc
+//! ext-session-lock checks. Runs ONLY inside the private nested headless tessel-wc
 //! started by tests/run_headless.sh (two outputs, private D-Bus as session and
 //! system bus, private HOME/XDG dirs). Under plain `cargo test` it skips.
 //!

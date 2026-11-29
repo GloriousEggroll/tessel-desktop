@@ -12,7 +12,7 @@ Tests (all pass):
   behaviour checks of test_ui.py / test_popup_routing.py), `private_bus` (real GDBus on a
   `gio::TestDBus` daemon: fake org.bluez + org.bluez.obex, real OBEX push over the private
   connection, real agent, `--selftest`, launcher/gen-pot/gen-mo).
-- `tests/run_headless.sh`: GTK checks in a private nested headless labwc + private dbus-daemon (also the
+- `tests/run_headless.sh`: GTK checks in a private nested headless tessel-wc + private dbus-daemon (also the
   "system" bus, served by `examples/fake_bluez`), including real-binary single-instance launches.
   `MEASURE=1` also measures Rust vs Python.
 
@@ -96,7 +96,7 @@ send revalidation, trust revert. test_popup_routing.py: argument handling ✅; a
 - ⚠ A `Class` property that is not an integer is treated as 0 (BlueZ always sends `u`).
 - Idle-time `Gtk-WARNING … slider reported min width -2` appears identically with the Python app (STYLE_CSS).
 
-## Measurements (headless labwc, fake BlueZ/obexd on private buses, `--popup`)
+## Measurements (headless tessel-wc, fake BlueZ/obexd on private buses, `--popup`)
 | | Rust (release) | Python |
 |---|---|---|
 | binary size | 2.73 MB | — |

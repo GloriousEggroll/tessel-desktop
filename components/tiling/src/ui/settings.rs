@@ -1,7 +1,7 @@
 //! Shared immediate-apply tiling preferences for the popup and Global
 //! Settings (tiling_settings.py).
 //!
-//! Every compositor request, configuration lock and `labwc --reconfigure`
+//! Every compositor request, configuration lock and `tessel-wc --reconfigure`
 //! runs on a worker thread; switches keep their previous state until the
 //! change is confirmed, and return to it with an error message if it fails.
 
@@ -44,13 +44,13 @@ impl Runner {
     }
 }
 
-/// The session manager's own Log Out action: ask this labwc instance to exit.
-pub fn sign_out_command() -> Vec<String> { vec!["labwc".into(), "--exit".into()] }
+/// The session manager's own Log Out action: ask this tessel-wc instance to exit.
+pub fn sign_out_command() -> Vec<String> { vec!["tessel-wc".into(), "--exit".into()] }
 
-/// Whether `$LABWC_PID` names a running labwc (`/proc/PID/comm`).
+/// Whether `$TESSEL_WC_PID` names a running tessel-wc (`/proc/PID/comm`).
 pub fn labwc_session() -> bool {
-    let Ok(pid) = std::env::var("LABWC_PID").unwrap_or_default().parse::<i64>() else { return false };
-    pid > 1 && std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim() == "labwc")
+    let Ok(pid) = std::env::var("TESSEL_WC_PID").unwrap_or_default().parse::<i64>() else { return false };
+    pid > 1 && std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim() == "tessel-wc")
 }
 
 /// "Sign out now", confirmed with the session manager's Log Out wording.
@@ -85,7 +85,7 @@ impl SignOutButton {
 
     pub fn sign_out(&self) {
         if !labwc_session() {
-            self.failed(&tr!("The labwc session is unavailable."));
+            self.failed(&tr!("The tessel-wc session is unavailable."));
             return;
         }
         let argv = (self.command)();

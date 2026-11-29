@@ -1,8 +1,8 @@
-//! labwc title bars, menus and OSD in the suite's palette
+//! tessel-wc title bars, menus and OSD in the suite's palette
 //! (labwc_titlebar_theme.py, library part).
 //!
 //! `button_files` renders the same window-control glyphs GTK windows use as
-//! labwc SVG buttons; `updated_themerc` rewrites only the managed themerc
+//! tessel-wc SVG buttons; `updated_themerc` rewrites only the managed themerc
 //! keys. Colours follow GTK's header bar (`titlebar_colors`). The Python
 //! `--apply` CLI stays installed for tessel-session-startup (not ported here).
 
@@ -18,7 +18,7 @@ pub const INACTIVE: Rgb = [112, 114, 118];
 pub const BUTTONS: [(&str, &str); 4] = [("iconify", "minimize"), ("max", "maximize"), ("max_toggled", "restore"), ("close", "close")];
 pub const THEMERC: [(&str, &str); 13] = [
     // The buttons sit as far from the side of the window as from its top:
-    // labwc centers them in a title bar of button height + twice the padding
+    // tessel-wc centers them in a title bar of button height + twice the padding
     // height, and starts them at the padding width from the side.
     ("window.titlebar.padding.width", "4"),
     ("window.titlebar.padding.height", "4"),
@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn published_palette_drives_defaults_and_buttons() {
-        let base = std::env::temp_dir().join(format!("d-labwc-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("d-tessel-wc-{}", std::process::id()));
         std::fs::create_dir_all(&base).unwrap();
         let path = base.join("palette.json");
         std::fs::write(&path, r#"{"version": 1, "is_dark": false, "monitors": [{"name": "A", "geometry": [0, 0, 100, 100], "background": [250, 250, 252], "foreground": [35, 38, 45], "accent": [36, 112, 210]}]}"#).unwrap();

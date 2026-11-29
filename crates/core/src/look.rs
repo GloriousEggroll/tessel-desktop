@@ -1,7 +1,7 @@
 //! Measurements every surface of the desktop shares.
 
 /// The radius of a rounded corner, in pixels. Windows, the bar and its
-/// islands, menus and popups, the blur behind them and the corners labwc
+/// islands, menus and popups, the blur behind them and the corners tessel-wc
 /// itself draws all take it from here, so a rounded corner is the same
 /// wherever it is. It is the radius browsers give their own windows, so a
 /// Tessel window beside one has the same corners.

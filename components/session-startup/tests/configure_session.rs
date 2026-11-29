@@ -20,9 +20,9 @@ struct Live {
 
 fn live() -> Option<Live> {
     suite_root()?;
-    let home = scratch("labwc-session-test").join("home");
+    let home = scratch("tessel-wc-session-test").join("home");
     live_home(&home);
-    Some(Live { labwc: home.join(".config/labwc"), home })
+    Some(Live { labwc: home.join(".config/tessel-wc"), home })
 }
 
 impl Live {
@@ -39,7 +39,7 @@ impl Live {
     }
 }
 
-/// Effective variables as labwc reads them: environment, then environment.d/*.env.
+/// Effective variables as tessel-wc reads them: environment, then environment.d/*.env.
 fn labwc_environment(labwc: &Path) -> HashMap<String, String> {
     let mut values: HashMap<String, String> =
         session::environment_values(&fs::read_to_string(labwc.join("environment")).unwrap()).into_iter().collect();
@@ -82,7 +82,7 @@ fn personal_startup_moves_to_local_file_and_still_runs() {
 fn pre_tessel_suite_services_never_become_personal() {
     // An install before this fix copied the old suite's services into autostart.local,
     // so they started beside their tessel-* replacements.
-    let old = "# Personal labwc startup commands. labwc's autostart sources this file last;\n\
+    let old = "# Personal tessel-wc startup commands. tessel-wc's autostart sources this file last;\n\
 # desktop suite installers never overwrite it.\n\n# password manager\n\
 systemctl --user start nordpass.service >/dev/null 2>&1 &\n\n# Network and Bluetooth managers\n\
 systemctl --user start netman.service >/dev/null 2>&1 &\n\n# Desktop notifications (org.freedesktop.Notifications)\n\
@@ -90,7 +90,7 @@ systemctl --user start notifications.service >/dev/null 2>&1 &\n\n# Authenticati
 systemctl --user restart polkitman.service >/dev/null 2>&1 &\n\n\
 \"$HOME/.local/bin/waytile\" --restore >/dev/null 2>&1 &\n\nmy-extra-command &\n";
     let cleaned = session::clean_local_autostart(old);
-    assert_eq!(cleaned, "# Personal labwc startup commands. labwc's autostart sources this file last;\n\
+    assert_eq!(cleaned, "# Personal tessel-wc startup commands. tessel-wc's autostart sources this file last;\n\
 # desktop suite installers never overwrite it.\n\n# password manager\n\
 systemctl --user start nordpass.service >/dev/null 2>&1 &\n\nmy-extra-command &\n");
     assert_eq!(session::clean_local_autostart(&cleaned), cleaned);
@@ -256,11 +256,11 @@ fn commented_bindings_and_bindings_before_defaults_are_left_alone() {
 fn invalid_documents_are_rejected() {
     let home = Path::new(HOME);
     for (text, message) in [
-        ("<!DOCTYPE x><labwc_config/>", "labwc XML document types and entities are not supported."),
+        ("<!DOCTYPE x><labwc_config/>", "tessel-wc XML document types and entities are not supported."),
         ("<openbox_config/>", "Expected a labwc_config document."),
-        ("<labwc_config><keyboard/><keyboard/></labwc_config>", "Multiple labwc keyboard sections are not supported."),
-        ("<labwc_config><keyboard><default/></keyboard><!-- Tessel keybindings begin --></labwc_config>", "Repair the markers of the labwc keybinding block: <!-- Tessel keybindings begin"),
-        ("<labwc_config><keyboard><default/><!-- Tessel keybindings end --><!-- Tessel keybindings begin --></keyboard></labwc_config>", "Reversed labwc keybinding block: <!-- Tessel keybindings begin"),
+        ("<labwc_config><keyboard/><keyboard/></labwc_config>", "Multiple tessel-wc keyboard sections are not supported."),
+        ("<labwc_config><keyboard><default/></keyboard><!-- Tessel keybindings begin --></labwc_config>", "Repair the markers of the tessel-wc keybinding block: <!-- Tessel keybindings begin"),
+        ("<labwc_config><keyboard><default/><!-- Tessel keybindings end --><!-- Tessel keybindings begin --></keyboard></labwc_config>", "Reversed tessel-wc keybinding block: <!-- Tessel keybindings begin"),
         ("<labwc_config><keyboard><default/></keyboard><!-- Tessel Tiling keyboard begin --><!-- Tessel Tiling keyboard end --></labwc_config>", "A managed keybinding block is outside the keyboard section."),
     ] {
         assert_eq!(session::edit_rc(text, home).unwrap_err(), message);
@@ -366,7 +366,7 @@ fn a_new_users_rc_has_the_gestures() {
     let home = scratch("gesture-new-user").join("home");
     fs::create_dir_all(&home).unwrap();
     let (files, _) = session::plan(&home).unwrap();
-    let (_, data, _) = files.iter().find(|(path, _, _)| path.ends_with(".config/labwc/rc.xml")).unwrap();
+    let (_, data, _) = files.iter().find(|(path, _, _)| path.ends_with(".config/tessel-wc/rc.xml")).unwrap();
     let text = String::from_utf8(data.clone()).unwrap();
     assert_eq!(gestures(&text).len(), 8, "{text}");
 }
@@ -385,8 +385,8 @@ fn statements_follow_shell_nesting_and_marked_blocks() {
 #[test]
 fn preview_writes_nothing() {
     let Some(root) = suite_root() else { return };
-    let home = scratch("labwc-session-cli");
-    write(&home.join(".config/labwc/autostart"), "custom-command &\n");
+    let home = scratch("tessel-wc-session-cli");
+    write(&home.join(".config/tessel-wc/autostart"), "custom-command &\n");
     let before = tree(&home);
     let output = Command::new(env!("CARGO_BIN_EXE_tessel-configure-session"))
         .env_clear()

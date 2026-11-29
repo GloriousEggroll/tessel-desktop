@@ -142,7 +142,7 @@ Gaps / differences:
 ## tessel-files-widgets (widgets/)
 <!-- owner: tessel-files-widgets agent -->
 Unit: `cargo test -p tessel-files-widgets` (9, TMPDIR unset OK). UI: `widgets/tests/run_headless.sh` (25 checks in a
-private headless labwc; private bus without service dirs, fails on "Activating service"; private HOME/XDG,
+private headless tessel-wc; private bus without service dirs, fails on "Activating service"; private HOME/XDG,
 private desktop entries; mimeapps.list only under the private XDG_CONFIG_HOME). Last run: 9/9 + 25/25, no activation.
 
 | Contract item | Status | Test |
@@ -181,7 +181,7 @@ Gaps / differences (honest):
 
 ## tessel-files application (src/, tests/)
 Tests: `cargo test -p tessel-files` (unit: CLI argparse, key positions) and `tests/run_headless.sh` (95 checks in a
-private headless labwc; `tests/ui_headless.rs`). Measurements: `tests/measure_headless.sh`.
+private headless tessel-wc; `tests/ui_headless.rs`). Measurements: `tests/measure_headless.sh`.
 
 | Contract item | Status | Test |
 |---|---|---|

@@ -338,7 +338,7 @@ pub fn pack<'a, W: IsA<gtk::Widget>>(container: &gtk::Box, child: &'a W, expand:
     child
 }
 
-/// Present a window and ask labwc (via `wlrctl toplevel focus`) to focus *and
+/// Present a window and ask tessel-wc (via `wlrctl toplevel focus`) to focus *and
 /// raise* it, matching app id and title so dialogs are not selected. A restored
 /// surface may not be advertised until its first buffer: up to 4 retries 100 ms
 /// apart. `still_valid` is re-checked before each attempt (Python's ownership checks).

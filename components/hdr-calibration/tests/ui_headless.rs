@@ -1,4 +1,4 @@
-//! Port of test_gui.py. Runs only inside the private nested headless labwc
+//! Port of test_gui.py. Runs only inside the private nested headless tessel-wc
 //! (tests/run_headless.sh); under plain `cargo test` it skips itself. Every
 //! backend call (status, profiles, apply, report) is a recording fake: no
 //! rc.xml, profile, report or compositor signal is ever produced.
@@ -144,10 +144,10 @@ fn worker(app: &gtk::Application) {
     window.close();
     println!("ok unknown active correction blocks apply until cleared");
 
-    *fake.session_error.lock().unwrap() = Some("Updated labwc required".into());
+    *fake.session_error.lock().unwrap() = Some("Updated tessel-wc required".into());
     let window = Window::new(app, None, fake.clone());
     assert!(!window.controls.is_sensitive());
-    assert!(window.capability.text().contains("Updated labwc"));
+    assert!(window.capability.text().contains("Updated tessel-wc"));
     assert_eq!(window.pages.visible_child_name().as_deref(), Some("empty"));
     window.close();
     settle();

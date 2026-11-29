@@ -1,4 +1,4 @@
-"""Runs INSIDE the private headless labwc (run.sh). For each implementation it
+"""Runs INSIDE the private headless tessel-wc (run.sh). For each implementation it
 starts tessel-shell then tessel-dock against a fresh copy of the real-config fake
 HOME, waits, and records smaps_rollup plus the biggest mappings of both.
 Usage: driver.py <root> <template-home> <impl,...> <idle-seconds>
@@ -104,8 +104,8 @@ def run(impl):
     env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                XDG_CACHE_HOME=str(home / ".cache"), XDG_DATA_HOME=str(home / ".local/share"),
                XDG_STATE_HOME=str(home / ".local/state"), PYTHONDONTWRITEBYTECODE="1",
-               XDG_DATA_DIRS=str(home / ".local/share/flatpak/exports/share") + ":/var/lib/flatpak/exports/share:/usr/local/share/:/usr/share/", XDG_CURRENT_DESKTOP="wlroots:labwc")
-    env.pop("LABWC_PID", None)
+               XDG_DATA_DIRS=str(home / ".local/share/flatpak/exports/share") + ":/var/lib/flatpak/exports/share:/usr/local/share/:/usr/share/", XDG_CURRENT_DESKTOP="Tessel:wlroots")
+    env.pop("TESSEL_WC_PID", None)
     for item in os.environ.get("EXTRA_ENV_" + impl.upper(), "").split():
         k, v = item.split("=", 1)
         env[k] = v

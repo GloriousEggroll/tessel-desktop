@@ -5,7 +5,7 @@ Sources: `tessel-shell/desktop_file_ops.py`, `shared/wallpaper_chooser.py`, `sha
 (feature `fileops`).
 
 Run: `TMPDIR=/run/user/1000/cbt/rust-ws-fops cargo test -p tessel-shell --no-default-features --features fileops`;
-widgets: `components/shell/tests/run_headless_fileops.sh` (private nested headless labwc, temp HOME/XDG).
+widgets: `components/shell/tests/run_headless_fileops.sh` (private nested headless tessel-wc, temp HOME/XDG).
 
 ## File operations (contract §7, §9 "File ops")
 | Item | Status | Test |

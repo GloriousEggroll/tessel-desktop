@@ -10,7 +10,7 @@
 //! `publish(false, ..)` removes only the managed import.
 //!
 //! `select_palette` picks the monitor named by tessel-displays' managed block in
-//! `labwc/environment` (parsed with shlex, never executed).
+//! `tessel-wc/environment` (parsed with shlex, never executed).
 
 use super::fsx::{self, error_text, PathError};
 use serde_json::Value;
@@ -142,7 +142,7 @@ pub fn with_managed_import(data: &[u8]) -> Vec<u8> {
 type Stamp = (u64, u64, u64, i64, i64);
 
 
-/// The primary output Displays saved in labwc's `environment` (one name per
+/// The primary output Displays saved in tessel-wc's `environment` (one name per
 /// key it writes, normally the same connector three times).
 pub fn saved_primary_outputs(path: &Path) -> std::result::Result<Vec<String>, ()> {
     let raw = read_regular(path, 65536).map_err(|_| ())?.unwrap_or_default();
@@ -193,7 +193,7 @@ impl GtkColorScheme {
         let directory = config_dir.join("gtk-4.0");
         Self {
             path: directory.join("gtk.css"), colors_path: directory.join("tessel-dock-colors.css"),
-            backup_path: directory.join("gtk.css.tessel-dock-original"), primary_path: config_dir.join("labwc").join("environment"),
+            backup_path: directory.join("gtk.css.tessel-dock-original"), primary_path: config_dir.join("tessel-wc").join("environment"),
             directory, config_dir, error: None, primary_stamp: None, primary_names: Vec::new(),
             before_replace: None, replace_hook: None, primary_reads: std::cell::Cell::new(0),
         }

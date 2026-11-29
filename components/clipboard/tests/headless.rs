@@ -1,4 +1,4 @@
-//! Real-protocol checks inside a private nested labwc (tests/run_headless.sh):
+//! Real-protocol checks inside a private nested tessel-wc (tests/run_headless.sh):
 //! wl-copy owns a selection, is killed, and the copy must still paste.
 //! `headless replace <text>` is the test's own client that clears the
 //! clipboard and sets a new one in the same burst, as browsers do.
@@ -164,7 +164,7 @@ fn main() {
         return;
     }
     if args.len() < 3 {
-        println!("skipped: run components/clipboard/tests/run_headless.sh (private headless labwc)");
+        println!("skipped: run components/clipboard/tests/run_headless.sh (private headless tessel-wc)");
         return;
     }
     let (binary, scratch) = (PathBuf::from(&args[1]), PathBuf::from(&args[2]));

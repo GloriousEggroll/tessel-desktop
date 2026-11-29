@@ -2,7 +2,7 @@
 
 Files: `src/ui/settings.rs`, `src/ui/group_layout_settings.rs`,
 `tests/g_settings_headless.rs` (harness=false), `tests/run_g_headless.sh`.
-Run: `components/dock/tests/run_g_headless.sh [filter]` (private headless labwc, 2 outputs,
+Run: `components/dock/tests/run_g_headless.sh [filter]` (private headless tessel-wc, 2 outputs,
 private D-Bus without service activation, fake HOME/XDG under
 `/run/user/1000/cbt/rust-tessel-dock/g/n`). Result: 25/25 pass.
 
@@ -36,4 +36,4 @@ identical config/monitors/CSS (`appearance::style::CSS` vs `dock_style.CSS`): **
   `appearance::style::appearance_css(is_dark)` at APPLICATION priority before showing the window.
 - Global Settings still embeds the Python window; the embedded path here is ported but only
   covered by the Rust test.
-- Private labwc logs a harmless Xwayland bind failure on `/tmp/.X11-unix/X0` (already in use).
+- Private tessel-wc logs a harmless Xwayland bind failure on `/tmp/.X11-unix/X0` (already in use).

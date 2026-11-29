@@ -1,4 +1,4 @@
-//! `tessel-configure-session`: preview (`--check`, default) or `--apply` the generic labwc session.
+//! `tessel-configure-session`: preview (`--check`, default) or `--apply` the generic tessel-wc session.
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

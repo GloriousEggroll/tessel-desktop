@@ -1,6 +1,6 @@
 //! Port of test_switcher_ui.py (SwitcherUITests), test_overview.py
 //! (OverviewTests) and test_shell_integration.py (DaemonTests) for a private
-//! headless labwc with two outputs (tests/run_headless_switcher.sh). Under a
+//! headless tessel-wc with two outputs (tests/run_headless_switcher.sh). Under a
 //! plain `cargo test` this binary skips itself.
 
 use gtk::prelude::*;

@@ -1,5 +1,5 @@
 //! Port of the Python test_ui.py (plus the tessel-lock
-//! keyboard check). Runs only inside a private nested headless labwc started by
+//! keyboard check). Runs only inside a private nested headless tessel-wc started by
 //! tests/run_headless.sh; under plain `cargo test` it skips itself. The input
 //! helper (virtual keyboard + input method) therefore only ever connects to
 //! that private compositor.
@@ -476,7 +476,7 @@ fn main() {
     let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_default();
     // Only ever inside the private compositor (its runtime dir lives under /run/user/1000/cbt/).
     if std::env::var_os("TESSEL_KEYBOARD_UI").is_none() || !runtime.contains("/cbt/") || display.is_empty() {
-        println!("skipped: run tests/run_headless.sh (private headless labwc only)");
+        println!("skipped: run tests/run_headless.sh (private headless tessel-wc only)");
         return;
     }
     tessel_core::i18n::initialize();

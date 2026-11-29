@@ -1,5 +1,5 @@
 //! GTK checks of the system pages (test_system_ui.py, test_input_ui.py and the
-//! workspace controls) in the private headless labwc of
+//! workspace controls) in the private headless tessel-wc of
 //! `components/settings/tests/headless.sh`. Every file the pages write
 //! is a scratch copy; every runner, device list, polling backend and account
 //! service is a fake. Under plain `cargo test` it skips itself.
@@ -453,13 +453,13 @@ struct Compositor {
 }
 
 impl Compositor {
-    /// Only the labwc that headless.sh started with `-C $GS_ROOT/cfg`.
+    /// Only the tessel-wc that headless.sh started with `-C $GS_ROOT/cfg`.
     fn private() -> Result<Compositor, String> {
         let root = std::env::var("GS_ROOT").unwrap_or_default();
-        let pid: i32 = std::env::var("LABWC_PID").ok().and_then(|p| p.parse().ok()).ok_or("no LABWC_PID")?;
+        let pid: i32 = std::env::var("TESSEL_WC_PID").ok().and_then(|p| p.parse().ok()).ok_or("no TESSEL_WC_PID")?;
         let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
         let config = format!("{root}/cfg");
-        check!(!root.is_empty() && cmdline.split(|b| *b == 0).any(|a| a == config.as_bytes()), "labwc {pid} is not the private compositor");
+        check!(!root.is_empty() && cmdline.split(|b| *b == 0).any(|a| a == config.as_bytes()), "tessel-wc {pid} is not the private compositor");
         let rc = PathBuf::from(&config).join("rc.xml");
         Ok(Compositor { pid, original: read(&rc), rc })
     }
@@ -522,7 +522,7 @@ fn inhibited(window: &gtk::Window) -> bool {
     window.surface().and_downcast::<gtk::gdk::Toplevel>().is_some_and(|t| t.is_shortcuts_inhibited())
 }
 
-/// (wtype modifiers, wtype key, labwc / dialog key, marker)
+/// (wtype modifiers, wtype key, tessel-wc / dialog key, marker)
 const COMBOS: &[(&[&str], &str, &str, &str)] = &[
     (&[], "Print", "Print", "print"),
     (&[], "F9", "F9", "f9"),
@@ -557,9 +557,9 @@ fn fired(markers: &Path) -> Vec<String> {
     names
 }
 
-/// Issue #5: while the dialog listens, combinations labwc has bound (Print takes a
+/// Issue #5: while the dialog listens, combinations tessel-wc has bound (Print takes a
 /// screenshot) must reach the dialog instead of running. wtype is a virtual keyboard,
-/// which labwc matches by keysym only; the inhibitor check is shared with keycodes.
+/// which tessel-wc matches by keysym only; the inhibitor check is shared with keycodes.
 fn rebind_dialog_keeps_compositor_shortcuts_from_firing(app: &gtk::Application) -> Result<(), String> {
     let _keyboard = Keyboard::plug();
     let base = Base::new(app, "rebind-inhibit");
@@ -680,7 +680,7 @@ fn about_values_copy_and_restart_command(app: &gtk::Application) -> Result<(), S
     let text = c.text();
     check!(text.contains("Test OS 1"));
     check!(text.contains("GPU A; GPU B"));
-    check!(text.contains("labwc 0.20.2"));
+    check!(text.contains("tessel-wc 0.20.2"));
     check!(text.contains("Development build"));
     c.copy_text();
     c.restart_shell();
@@ -1046,7 +1046,7 @@ fn input_switch_reset_and_scroll_button_capture(app: &gtk::Application) -> Resul
     let f = InputFixture::new(app, "input-switch");
     f.select("touchpad");
     let tap = f.controller.control("tap").unwrap();
-    check!(tap.switch().unwrap().is_active()); // labwc default, shown as the value in effect
+    check!(tap.switch().unwrap().is_active()); // tessel-wc default, shown as the value in effect
     tap.switch().unwrap().set_active(false);
     check!(pending_value(&f.controller, "touchpad", "touchpad", "tap") == Some(Some("no".into())));
     f.controller.control("tap").unwrap().reset().unwrap().emit_clicked();
@@ -1209,9 +1209,9 @@ fn input_private_compositor_accepts_all_input_options(app: &gtk::Application) ->
     result.map_err(|e| e.to_string())?;
     let expected: std::collections::BTreeMap<String, String> = values.iter().map(|(k, v)| (k.to_string(), v.unwrap().to_string())).collect();
     check!(loaded.map_err(|e| e.to_string())? == expected);
-    // labwc --reconfigure went to the logging fake on PATH.
+    // tessel-wc --reconfigure went to the logging fake on PATH.
     let log = std::fs::read_to_string(Path::new(&root).join("tmp/calls.log")).unwrap_or_default();
-    check!(log.contains("labwc --reconfigure"), "{log}");
+    check!(log.contains("tessel-wc --reconfigure"), "{log}");
     Ok(())
 }
 
@@ -1432,7 +1432,7 @@ fn workspace_controls_load_apply_and_report_errors(app: &gtk::Application) -> Re
     base.window.set_child(Some(&controls.widget));
     settle(0.1);
     check!(controls.count.value_as_int() == 4);
-    check!(controls.limit.text() == "This control supports 1–100 workspaces. labwc has no fixed workspace-count cap.");
+    check!(controls.limit.text() == "This control supports 1–100 workspaces. tessel-wc has no fixed workspace-count cap.");
     controls.count.set_value(6.0);
     controls.refresh(); // keeps the unapplied edit
     check!(controls.count.value_as_int() == 6);

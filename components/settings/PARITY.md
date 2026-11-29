@@ -8,10 +8,10 @@ Page groups have their own PARITY.md: [applets](applets/PARITY.md), [desktop](de
 Tests (shell):
 - `cargo test -p tessel-settings --lib` — CLI (argparse texts byte-compared with output captured from the Python app in
   the private session: `tests/fixtures/cli_capture.out`) and the search index (port of test_settings_search.py).
-- `tests/run_headless.sh` — `tests/shell_headless.rs` in a private headless labwc via `tests/headless.sh`
+- `tests/run_headless.sh` — `tests/shell_headless.rs` in a private headless tessel-wc via `tests/headless.sh`
   (port of test_global_ui.py GlobalUITests / SearchUITests / SingletonTests + Python ranking parity).
 - `tests/headless.sh <cmd>` — the shared private-session runner (private runtime dir + socket, private bus without
-  service dirs, fake HOME/XDG, logging fakes for pkexec/sudo/systemctl/labwc/localectl/passwd/… on PATH; fails on any
+  service dirs, fake HOME/XDG, logging fakes for pkexec/sudo/systemctl/tessel-wc/localectl/passwd/… on PATH; fails on any
   bus activation). Used by every page group and by Welcome.
 
 Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ deviation · ❌ gap

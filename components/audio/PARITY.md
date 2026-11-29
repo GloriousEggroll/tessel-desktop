@@ -2,7 +2,7 @@
 
 Binaries: `tessel-audio` (= audio_manager.py) and `tessel-audio-loopbacks` (= loopback_service.py).
 Tests: `cargo test -p tessel-audio` (71 unit tests + private-PipeWire integration
-`tests/loopback_integration.rs`), UI: `tests/run_headless.sh` (21 cases, private headless labwc,
+`tests/loopback_integration.rs`), UI: `tests/run_headless.sh` (21 cases, private headless tessel-wc,
 in-memory fake backend). Test names below are `module::test` (unit), `integration::x`, `ui::x`.
 
 ## §1 Entry points

@@ -1,4 +1,4 @@
-//! tessel_dock::ui::settings (Dock Settings) in a private headless labwc: ports
+//! tessel_dock::ui::settings (Dock Settings) in a private headless tessel-wc: ports
 //! the settings cases of test_dock_ui.py, test_settings_groups.py,
 //! test_group_positions_ui.py, test_separate_app_dock_ui.py,
 //! test_default_apps_ui.py, test_focused_title.py and test_always_tray_ui.py

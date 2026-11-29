@@ -61,10 +61,10 @@ fn terminal_chosen_after_files_started_is_used_at_once() {
     crate::test_env();
     let home = std::env::temp_dir().join(format!("files-model-terminal-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join(".config/labwc/environment.d")).unwrap();
-    // Default Apps rewrote labwc's environment file; this process still has the old value.
-    std::fs::write(home.join(".config/labwc/environment"), "# x\nTERMINAL=foot\nexport  TERMINAL = kitty --class Chosen\n").unwrap();
-    std::fs::write(home.join(".config/labwc/environment.d/ignored.txt"), "TERMINAL=never\n").unwrap();
+    std::fs::create_dir_all(home.join(".config/tessel-wc/environment.d")).unwrap();
+    // Default Apps rewrote tessel-wc's environment file; this process still has the old value.
+    std::fs::write(home.join(".config/tessel-wc/environment"), "# x\nTERMINAL=foot\nexport  TERMINAL = kitty --class Chosen\n").unwrap();
+    std::fs::write(home.join(".config/tessel-wc/environment.d/ignored.txt"), "TERMINAL=never\n").unwrap();
     let environment = env(&[("HOME", home.to_str().unwrap()), ("TERMINAL", "old-terminal"), ("PATH", "/test/bin")]);
     assert_eq!(desktop_terminal(&environment).as_deref(), Some("kitty --class Chosen"));
     let spawner = FakeSpawner::new();
@@ -76,9 +76,9 @@ fn terminal_chosen_after_files_started_is_used_at_once() {
     let child: Vec<(String, String)> = spawner.last_environment().unwrap();
     assert!(child.contains(&("TERMINAL".to_owned(), "kitty --class Chosen".to_owned())));
     // Later environment.d files win; an empty value or no file keeps the process value.
-    std::fs::write(home.join(".config/labwc/environment.d/20-term.env"), "TERMINAL=wezterm\n").unwrap();
+    std::fs::write(home.join(".config/tessel-wc/environment.d/20-term.env"), "TERMINAL=wezterm\n").unwrap();
     assert_eq!(desktop_terminal(&environment).as_deref(), Some("wezterm"));
-    std::fs::write(home.join(".config/labwc/environment.d/30-term.env"), "TERMINAL=\n").unwrap();
+    std::fs::write(home.join(".config/tessel-wc/environment.d/30-term.env"), "TERMINAL=\n").unwrap();
     assert_eq!(desktop_terminal(&environment), None);
     let config = env(&[("XDG_CONFIG_HOME", home.join("nothing").to_str().unwrap()), ("HOME", home.to_str().unwrap())]);
     assert_eq!(desktop_terminal(&config), None);

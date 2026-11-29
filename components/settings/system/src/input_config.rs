@@ -1,5 +1,5 @@
 //! input_config.py: per-device libinput settings with scoped,
-//! conflict-checked labwc XML edits.
+//! conflict-checked tessel-wc XML edits.
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -127,7 +127,7 @@ pub fn read_state(data: &[u8]) -> Result<InputState> {
             let props = properties(node);
             let name = props.iter().find(|(k, _)| k == "category").map(|(_, v)| v.clone()).unwrap_or_else(|| "default".into());
             let values = props.iter().filter_map(|(k, v)| canonical(k).map(|c| (c.to_owned(), v.clone()))).collect();
-            // Matching is case insensitive, and labwc gives the last profile priority.
+            // Matching is case insensitive, and tessel-wc gives the last profile priority.
             let key = casefold(&name);
             let profile = Profile { name, values, xml: node.to_xml() };
             if let Some(slot) = state.profiles.iter_mut().find(|(k, _)| *k == key) {
@@ -287,7 +287,7 @@ impl InputConfig {
         if let Some(mode) = window_drag {
             updated = window_drag_config::with_mode(&updated, mode, window_drag_expected)?;
         }
-        self.0.commit(&original, &updated, "Could not reload labwc; the previous input settings were restored.")?;
+        self.0.commit(&original, &updated, "Could not reload tessel-wc; the previous input settings were restored.")?;
         read_state(&updated)
     }
 }

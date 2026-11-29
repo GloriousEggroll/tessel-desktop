@@ -1,4 +1,4 @@
-//! session_transition.py: one-shot, input-transparent desktop fade for labwc
+//! session_transition.py: one-shot, input-transparent desktop fade for tessel-wc
 //! sessions started from Tessel Login. Starts no services; exits after fading.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

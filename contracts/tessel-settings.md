@@ -22,8 +22,8 @@ applet UI it imports. Rust: `components/settings` (shell + binary) with page cra
 - `--shortcuts` toggles the Keyboard Shortcuts cheat sheet (`shortcuts_page.CheatSheet`): a second call closes it.
 - Keyboard Shortcuts page: a shortcut in rc.xml's "Tessel keybindings" block whose key differs from
   `tessel-configure-session`'s table (`tessel_core::session_keys`) gets a reset button; "Reset All Shortcuts…" (after confirmation) rewrites every
-  changed block key in one rc.xml write and one `labwc --reconfigure`, leaving rows whose default key a keybind of the
-  user's own outside the block uses. Keybinds outside the block, labwc defaults and tiling shortcuts have no default.
+  changed block key in one rc.xml write and one `tessel-wc --reconfigure`, leaving rows whose default key a keybind of the
+  user's own outside the block uses. Keybinds outside the block, tessel-wc defaults and tiling shortcuts have no default.
 - `--quit` (suppressed in help): closes the window; if a page refuses (`can_close`), prints
   `A settings operation is still in progress.\n` and returns 1; else quits.
 - no flags: show the window (section `audio` the first time), unminimize, present, then
@@ -96,21 +96,21 @@ Every page that Python built from another component's module is built from that 
 | global_style / page_widgets / page_api | shared `gtk4_utils`, tessel-dock `companion_theme` | | `gs_base::{style, widgets, page}`, `suite_gtk` |
 
 ## 4. Files written (all byte-identical to Python; verified by fake-HOME parity tests)
-- rc.xml (labwc `-c/-C` of `LABWC_PID`, else `$XDG_CONFIG_HOME/labwc/rc.xml`): workspaces/input/keyboard/
+- rc.xml (tessel-wc `-c/-C` of `TESSEL_WC_PID`, else `$XDG_CONFIG_HOME/tessel-wc/rc.xml`): workspaces/input/keyboard/
   shortcuts/accessibility/night light blocks via `labwc_settings` / `workspace_config` / `input_config`
-  (backups `$XDG_STATE_HOME/tessel/backups/{input,…}`, reload `labwc --reconfigure`, restore on failure).
+  (backups `$XDG_STATE_HOME/tessel/backups/{input,…}`, reload `tessel-wc --reconfigure`, restore on failure).
 - Keyboard "Turn on Num Lock at sign-in" (Rust-only): `<numlock>on|off</numlock>` inside rc.xml `<keyboard>`
-  (spliced like repeatRate; other content kept), then `labwc --reconfigure`. Shown on unless the element holds a word
-  labwc reads as off (`no/false/off/0`, any case); a missing element shows on because `tessel-configure-session`
+  (spliced like repeatRate; other content kept), then `tessel-wc --reconfigure`. Shown on unless the element holds a word
+  tessel-wc reads as off (`no/false/off/0`, any case); a missing element shows on because `tessel-configure-session`
   adds `<numlock>on</numlock>` to a `<keyboard>` without one (never changing an existing element or a `numlock=`
-  attribute). labwc applies it only to keyboards it recognises after the reload (next sign-in, a newly plugged
+  attribute). tessel-wc applies it only to keyboards it recognises after the reload (next sign-in, a newly plugged
   keyboard), not to attached ones; a Num Lock key press works as usual.
 - Desktop Behavior "Snap layouts" (Rust-only, `gs_desktop::snap_layouts`): `$XDG_CONFIG_HOME/tessel/snap-layouts.json`
   (0600, atomic; `{"version": 1, "outputs": {"<connector>": {"columns": [..], "rows": [..]}}}`, integer percentages
   summing to 100, 1–6 columns, 1–4 rows, each area ≥ 10 %, unknown keys kept, invalid entries read as the default) is
   the source of truth; rc.xml gets the block `<!-- tessel snap layouts begin -->` `<regions>` `<region name="tessel-<col>-<row>"
   output="<connector>" x= y= width= height= (%)/>` … `<!-- tessel snap layouts end -->` before `</labwc_config>`, under
-  the shared `rc.xml.tessel-lock`; removed when every screen keeps "Halves (default)"; `labwc --reconfigure` only when
+  the shared `rc.xml.tessel-lock`; removed when every screen keeps "Halves (default)"; `tessel-wc --reconfigure` only when
   the block changed. A user's own `<regions>` is never touched. Applies immediately (keyboard divider moves after 300 ms,
   mouse drags on release). Not rewritten on page load; `snap_layouts::sync_rc()` regenerates it from the JSON.
 - Desktop Behavior "Window positions" (Rust-only, `gs_desktop::window_positions`, after Snap layouts):
@@ -120,14 +120,14 @@ Every page that Python built from another component's module is built from that 
   `<!-- tessel window positions begin -->` `<windowRules>` `<windowRule identifier="<app_id, fnmatch-escaped * ? [ ] \\>"
   type="normal" matchOnce="true">` `<action name="PlaceOnOutput" output= x= y= width= height= maximized="yes|no"/>` …
   `<!-- tessel window positions end -->` before `</labwc_config>` under the shared `rc.xml.tessel-lock` (values XML-escaped;
-  no block when empty; a user's own `<windowRules>` and the snap layouts block are never touched); `labwc --reconfigure`
+  no block when empty; a user's own `<windowRules>` and the snap layouts block are never touched); `tessel-wc --reconfigure`
   only when the block changed. "Add a window…" asks the tiling control socket for `windows` off the GTK thread and offers
   windows with `type_normal`, an `app_id` and an `output_name` (never `org.tessel.GlobalSettings` or the running app's own
   id); choosing one saves its `output_name` + `place` unconverted, replacing the app's entry in place. Rows show the app
   (desktop entry via `AppCatalog::resolve`, else the saved name / app_id), the screen label (`monitor_label`, else the
   connector) and `W × H` or "maximized", a note when that screen is not connected (the entry stays), Update (re-reads the
   app's active/first open window; hidden without one) and Remove. A reply without `positions_supported:true` shows that a
-  newer labwc (0.20.2-29) and signing out and back in are needed. A failed JSON or rc.xml write keeps the previous state
+  newer tessel-wc (0.20.2-29) and signing out and back in are needed. A failed JSON or rc.xml write keeps the previous state
   (the JSON is restored); a failed reload keeps the written change and shows the error. Search target `window_positions`
   (the Add button). `window_positions::sync_rc()` regenerates the block from the JSON.
 - Theme & Wallpaper "Pointer" card (Rust-only, `gs_desktop::cursor_themes` over `tessel_core::cursor_theme`): lists
@@ -135,19 +135,19 @@ Every page that Python built from another component's module is built from that 
   wins an id; sorted by `Name=`), previews six cursors read from the theme's Xcursor files (aliases + `Inherits=`), and
   falls back to Adwaita without saving when the configured theme is not installed. Choosing a theme writes, each step
   independent and only when changed: gsettings `org.gnome.desktop.interface cursor-theme`; `gtk-cursor-theme-name` in
-  `gtk-{3,4}.0/settings.ini`; `XCURSOR_THEME` in labwc's `environment` then `labwc --reconfigure`;
+  `gtk-{3,4}.0/settings.ini`; `XCURSOR_THEME` in tessel-wc's `environment` then `tessel-wc --reconfigure`;
   `$XDG_DATA_HOME/icons/default/index.theme` `[Icon Theme] Inherits=` (only that line of an existing file; also
   `~/.icons/default` when it exists; symlinks out of `$HOME` and unwritable files skipped);
   `$XDG_CONFIG_HOME/tessel/cursor-theme`. Its Size row uses the Accessibility backend (`cursor-size`, `XCURSOR_SIZE`)
-  and also reloads labwc. Search target `cursor_theme`.
+  and also reloads tessel-wc. Search target `cursor_theme`.
 - Theme & Wallpaper "Fonts" card (Rust-only, `gs_desktop::fonts`): four `GtkFontDialogButton`s, applied on choice,
   each step independent and only when changed: Interface text → gsettings `org.gnome.desktop.interface font-name` +
   `gtk-font-name` in `gtk-{3,4}.0/settings.ini`; Document text → `document-font-name`; Monospace text →
   `monospace-font-name` (dialog lists monospace families only); Window titles → rc.xml `<theme><font
   place="ActiveWindow">` and `place="InactiveWindow"` (`<name>` family, `<size>` rounded whole points, `<slant>`,
-  `<weight>` nearest labwc keyword), edited in place (other `<font>`s, comments and bytes kept; created in `<theme>`,
+  `<weight>` nearest tessel-wc keyword), edited in place (other `<font>`s, comments and bytes kept; created in `<theme>`,
   `<theme>` created when missing; moved after a later place-less `<font>`), under `rc.xml.tessel-lock`, then
-  `labwc --reconfigure` (only under labwc). "Restore defaults" (sensitive only when something differs): gsettings
+  `tessel-wc --reconfigure` (only under tessel-wc). "Restore defaults" (sensitive only when something differs): gsettings
   `reset` of the three keys, `gtk-font-name` removed from both ini files, title fonts back to
   `tessel-configure-session`'s Sans 10 SemiBold. Samples in the interface and monospace fonts. Search targets
   `font_interface`, `font_document`, `font_monospace`, `font_titlebar`.
@@ -160,19 +160,19 @@ Every page that Python built from another component's module is built from that 
   Text editor, Document viewer, Image viewer, Video player, Music player, Archive manager (targets `default-<key>`:
   browser mail files terminal editor documents images video music archives). The first MIME type of a category gives
   the choices and the current app; the others are set only when the chosen app lists them in `MimeType=`. GIO writes
-  `~/.config/mimeapps.list`, which beats the packaged `/usr/share/applications/labwc-mimeapps.list`; entries that a
+  `~/.config/mimeapps.list`, which beats the packaged `/usr/share/applications/tessel-mimeapps.list`; entries that a
   `~/.config/<desktop>-mimeapps.list` already has are pointed at the choice too. Browser: also
   `xdg-settings set default-web-browser` (apps that open `x-scheme-handler/http` only). Terminal: `TERMINAL` in
-  labwc's environment (`flatpak run … <app id>` for a Flatpak), first line of `~/.config/xdg-terminals.list`, then
-  `labwc --reconfigure`; the note asks to sign out and in only when that reload fails.
-- `labwc/environment` keys (`XCURSOR_SIZE`, `TERMINAL`, XKB_*), `night-light` config, `mimeapps.list`
+  tessel-wc's environment (`flatpak run … <app id>` for a Flatpak), first line of `~/.config/xdg-terminals.list`, then
+  `tessel-wc --reconfigure`; the note asks to sign out and in only when that reload fails.
+- `tessel-wc/environment` keys (`XCURSOR_SIZE`, `TERMINAL`, XKB_*), `night-light` config, `mimeapps.list`
   (default apps), `~/.config/tessel-dock/config.json` (when tessel-dock is offline), `~/.config/tessel/clock.json`,
   `layout_presets` previous-layout state, tiling config, tessel-lock config, login appearance (via pkexec helper).
 - Every embedded component keeps writing its own files exactly as its standalone Rust port does.
 
 ## 5. External commands (all faked in tests; never run for real)
-`labwc --reconfigure`, `systemctl --user …` (night-light, orca, `try-restart` shell services, `is-active tessel-auth.service`),
-`localectl list-x11-keymap-layouts`, `libinput list-devices`, `wlr-randr --json`, `lspci -mm`, `labwc --version`,
+`tessel-wc --reconfigure`, `systemctl --user …` (night-light, orca, `try-restart` shell services, `is-active tessel-auth.service`),
+`localectl list-x11-keymap-layouts`, `libinput list-devices`, `wlr-randr --json`, `lspci -mm`, `tessel-wc --version`,
 `setsid --ctty passwd` (PTY), `pkexec … login_settings_helper.py`, wallpaper import pkexec (tessel-shell chooser),
 language wizard pkexec/localed flow, `tessel-hdr-calibration --output X`, `wlrctl toplevel focus`.
 

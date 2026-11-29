@@ -440,8 +440,8 @@ Consumers unchanged: tessel-dock window_backend.py/workspace_backend.py, tessel-
 switcher/overview.py/capture_output.py/capture_icons.py (`--snapshot`), Rust
 tessel-notifications (read-only) and tessel-session (`close N`).
 
-### labwc notes
-labwc 0.20.2 offers everything above. Its pixman renderer offers only XRGB8888
+### tessel-wc notes
+tessel-wc 0.20.2 offers everything above. Its pixman renderer offers only XRGB8888
 for captures (so headless never exercises the ARGB path), and after a window
 leaves fullscreen its toplevel capture keeps the output's size (the C helper
 sees the same).
@@ -458,12 +458,12 @@ tessel-wayland: `tests/model.rs` (mocked-event state tracking, JSON bytes,
 request parsing, PNG thumbnails) under plain `cargo test`;
 `crates/wayland/tests/run_headless.sh` builds the original C helpers from
 ~/tessel-bluetooth into `$TMPDIR/c-helpers` and runs `tests/headless.rs` in a private
-labwc (`tests/headless.sh <cmd>` runs any command there, 3 desktops): GTK
+tessel-wc (`tests/headless.sh <cmd>` runs any command there, 3 desktops): GTK
 windows observed/activated/minimized/maximized/fullscreened/closed, toplevel and
 output capture, workspaces, GTK-display client + `set_rectangle`, blur, and C vs
 Rust helper output parity.
 Widget checks (popup, anchors, app menu, live theme, OSD, CSS parsing):
-`crates/gtk/tests/run_headless.sh` — private nested headless labwc per
+`crates/gtk/tests/run_headless.sh` — private nested headless tessel-wc per
 `tools/headless.md`; under plain `cargo test` that binary skips itself.
 
 Not ported (not needed by components yet or tool/installer-only): wallpaper_chooser,

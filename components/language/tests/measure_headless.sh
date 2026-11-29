@@ -1,6 +1,6 @@
 #!/bin/sh
 # Measure tessel-language in a private nested
-# headless labwc whose private D-Bus is also the "system" bus, populated only
+# headless tessel-wc whose private D-Bus is also the "system" bus, populated only
 # by examples/fake_locale_services (fake localed/AccountsService, setters
 # logged, never real). Only --status and opening the wizard are exercised:
 # nothing is applied. XDG_CONFIG_HOME/HOME files are not read from the live
@@ -16,7 +16,7 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 REL="$ROOT/target/release"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
-case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) labwc --exit; exit 1;; esac
+case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" XDG_CONFIG_HOME="$R/xdg/config" XDG_CACHE_HOME="$R/xdg/cache"
 export GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GDK_BACKEND=wayland
 "$REL/examples/fake_locale_services" "$R/fakes.ready" 2> "$R/fakes.log" & FAKES=\$!
@@ -36,14 +36,14 @@ measure() { # name command...
 }
 measure rust "$REL/tessel-language"
 kill -TERM \$FAKES; wait \$FAKES 2>/dev/null
-labwc --exit
+tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
   HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 \
-  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- labwc -C "$R/cfg" -s "$R/run.sh" \
-  > "$R/labwc.log" 2>&1 || true
-grep "Activating service" "$R/labwc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
+  WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
+  > "$R/tessel-wc.log" 2>&1 || true
+grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 ls -l "$REL/tessel-language" | awk '{print $9, $5}'
-grep -E "_ms=|rss|exit=" "$R/labwc.log" || { tail -30 "$R/labwc.log"; exit 1; }
+grep -E "_ms=|rss|exit=" "$R/tessel-wc.log" || { tail -30 "$R/tessel-wc.log"; exit 1; }
 grep -c "fake: Set" "$R/fakes.log" | sed 's/^/setter calls (must be 0): /' || true

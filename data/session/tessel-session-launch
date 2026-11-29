@@ -1,10 +1,15 @@
 #!/bin/sh
 # The packaged Tessel session (usr/share/wayland-sessions/tessel.desktop): set up
-# this user's labwc files once per installed package version, then run labwc.
+# this user's tessel-wc files once per installed package version, then run tessel-wc.
 # tools/install.py does this setup itself, so a ~/.local install is left alone.
 libdir=/usr/lib/tessel
 state="${XDG_STATE_HOME:-$HOME/.local/state}/tessel"
 version=$(cat "$libdir/session-version" 2>/dev/null)
+# A user who ran Tessel on labwc: copy that configuration to tessel-wc's once.
+# tessel-wc never reads labwc's files, and they are left as they are.
+if [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/tessel-wc" ]; then
+    "$libdir/tessel-migrate" --compositor 2>&1 | logger -t tessel-session 2>/dev/null || :
+fi
 if [ ! -x "$HOME/.local/lib/tessel/tessel-configure-session" ] &&
    [ "$(cat "$state/session-version" 2>/dev/null)" != "$version" ]; then
     "$libdir/tessel-configure-session" --apply >/dev/null 2>&1 &&
@@ -20,10 +25,10 @@ case ":${XDG_CONFIG_DIRS:-/etc/xdg}:" in
     *) XDG_CONFIG_DIRS="$xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"; export XDG_CONFIG_DIRS ;;
 esac
 # For a bug report: `touch ~/.config/tessel/compositor-debug` makes the
-# compositor log everything it does (labwc -d) from the next login on, to the
+# compositor log everything it does (tessel-wc -d) from the next login on, to the
 # journal with the rest of the session (journalctl -b -t tessel-session).
 # Remove the file afterwards; the log is large.
 if [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/tessel/compositor-debug" ]; then
     set -- -d "$@"
 fi
-exec /usr/bin/labwc "$@"
+exec /usr/bin/tessel-wc "$@"

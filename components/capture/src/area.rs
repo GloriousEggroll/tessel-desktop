@@ -157,7 +157,7 @@ impl ScreenSelection {
         }));
     }
 
-    /// With no output specified, labwc places a new layer surface on the cursor's
+    /// With no output specified, tessel-wc places a new layer surface on the cursor's
     /// monitor. An empty input region avoids depending on a fresh pointer-enter.
     fn probe_monitor(&self) {
         let window = gtk::Window::builder().decorated(false).resizable(false).build();

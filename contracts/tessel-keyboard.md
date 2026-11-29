@@ -34,13 +34,13 @@ PartOf=graphical-session.target
 [Service]
 Type=simple
 Environment=GDK_BACKEND=wayland
-EnvironmentFile=-%h/.config/labwc/environment
+EnvironmentFile=-%h/.config/tessel-wc/environment
 ExecStart=/usr/bin/python3 %h/.config/waybar/scripts/tessel-keyboard/osk_manager.py --background
 Restart=on-failure
 RestartSec=2
 LimitCORE=0
 ```
-No [Install]; enablement must be `static`/`disabled` (install.py:132). Plus `50-tessel-recovery.conf` drop-in (OnFailure=tessel-failed@%n, burst 5/60 s). Started by labwc autostart `systemctl --user start tessel-keyboard.service >/dev/null 2>&1 &` (after tessel-dock; tessel-session-startup/configure_session.py:385), stopped in `~/.config/labwc/shutdown` with `systemctl --user stop tessel-keyboard.service >/dev/null 2>&1` (install.py:13-15,52-60). Friendly name "On-screen keyboard" (tessel-session-startup/desktop_suite_failed.py:28).
+No [Install]; enablement must be `static`/`disabled` (install.py:132). Plus `50-tessel-recovery.conf` drop-in (OnFailure=tessel-failed@%n, burst 5/60 s). Started by tessel-wc autostart `systemctl --user start tessel-keyboard.service >/dev/null 2>&1 &` (after tessel-dock; tessel-session-startup/configure_session.py:385), stopped in `~/.config/tessel-wc/shutdown` with `systemctl --user stop tessel-keyboard.service >/dev/null 2>&1` (install.py:13-15,52-60). Friendly name "On-screen keyboard" (tessel-session-startup/desktop_suite_failed.py:28).
 
 ### Install layout (install.py:19-60; shared/install_gtk4.py:58-68)
 - `~/.config/waybar/scripts/tessel-keyboard/`: `osk_*.py`, `tessel-keyboard-input` (0755), shared `popup_placement.py gtk4_utils.py app_menu.py suite_i18n.py language_data.py suite_catalogs.py background_blur.py libtessel-dock-background-blur.so`, `companion_theme.py`, `window_backend.py`, `tessel-dock-toplevel` (0755), `tray_popup.py` (install_gtk4 path).
@@ -81,7 +81,7 @@ Spawned as `tessel-keyboard-input <layout>` with stdin/stdout pipes, stderr sile
 |---|---|---|
 | `$XDG_CONFIG_HOME/tessel-keyboard/config.json` (default `~/.config/…`) | `{"automatic":true,"layout":"system","size":"medium","ignore_keyboards":[]}`, `indent=2`, trailing `\n`, mode 0600, mkstemp `.keyboard-*` + fsync + rename (osk_config.py:26-41) | written by `osk_settings.KeyboardSettings` (standalone window and Global Settings Keyboard page, tessel-settings/keyboard_page.py:129-145); read by daemon (directory monitor, 120 ms debounce) and lock screen |
 | validation (osk_config.py:13-22) | unknown keys dropped; `automatic` bool; `layout` ∈ system,us,gb,de,fr,es,it,pt,br,ru,ua,tr,se,no,dk; `size` ∈ small/medium/large; `ignore_keyboards` list ≤128 str ≤512 | invalid → ValueError (save rejects, load error shown) |
-| `$XDG_CONFIG_HOME/labwc/environment` | reads last `XKB_DEFAULT_LAYOUT=` line (optional `export `, quotes stripped), comma list, each `[A-Za-z0-9_]{1,39}` else dropped; fallback env `XKB_DEFAULT_LAYOUT`, then `['us']`. `system` layout = first entry | written by Global Settings keyboard page; file monitor triggers reload |
+| `$XDG_CONFIG_HOME/tessel-wc/environment` | reads last `XKB_DEFAULT_LAYOUT=` line (optional `export `, quotes stripped), comma list, each `[A-Za-z0-9_]{1,39}` else dropped; fallback env `XKB_DEFAULT_LAYOUT`, then `['us']`. `system` layout = first entry | written by Global Settings keyboard page; file monitor triggers reload |
 | `$XDG_RUNTIME_DIR/tessel-keyboard/state.json` (dir 0700, file 0600, `.tmp` + rename) | `{"pid":int,"visible":bool,"automatic_available":bool,"ready":bool,"error":str}\n`, written only on change; removed at shutdown if pid matches (osk_manager.py:202-208,236-239) | read by `osk_status.py` (tessel-dock), install.py readiness |
 
 ## 4. Visibility policy (osk_state.py — pure, port verbatim)
@@ -118,8 +118,8 @@ Lock keyboard (osk_lock.py:83-128): Enter→submit, Esc→hide, arrows/Home(102)
 `suite_i18n.translate` (`shared/locale/<code>.json`). Strings: On-screen Keyboard, On-screen Keyboard Settings, Show keyboard, Hide keyboard, Hide, Keyboard settings, Space, Backspace/Enter/Tab/Escape/Left/Right/Up/Down/Delete (tooltips), the three error messages in §4, "Keyboard input failed.", settings page strings (Show automatically, Keyboard layout, System keyboard layout, Key size, Small/Medium/Large, Changes apply immediately., Connected input devices, "Touchscreens: {value1}", None detected, Count this device as a physical keyboard, No physical keyboards detected., "Follows your physical keyboard layout in Keyboard settings (now: {layout}).", …), layout names. Untranslated: osk_status tooltip, bridge failure messages from osk_backend, lock button "Show keyboard".
 
 ## 8. Parity test cases
-Policy (tests/test_policy.py): system layout from labwc env, quoted value, `$(evil)` rejected → `us` (:12); hardware combos + ignore list + automatic off (:24); virtual inputs, mouse receivers, mouse/joystick flags, other seats don't block; uhid BT keyboard counts (:33); hide sticks across repeated commits of same epoch, new epoch reopens, inactive hides (:42); manual use and hotplug (:48); config atomic roundtrip, invalid layout rejected without changing file (:53).
-UI (tests/test_ui.py, private headless labwc with 2 outputs): panel on pointer's output not focus's (:41); real typing `aB`, `€`, backspace, Hide destroys bridge, no focus theft (:54); automatic attach/detach, hide sticks within same epoch, keyboard plug hides launcher + bridge (:63); layout switch de (`z` on 21), Ctrl+A then ⌫ clears, fr dead-key `^`+`e` → `ê` (:78); legacy `im-module=simple` path (:87); real pointer click, narrow min width ≤650 (:91); lock suspends/restores (:108); PIN → numbers, shift double-tap locks, hide resets flags (:117); settings save applies live, single settings window, `about` action present (:125); killed helper → reopen works (:139).
+Policy (tests/test_policy.py): system layout from tessel-wc env, quoted value, `$(evil)` rejected → `us` (:12); hardware combos + ignore list + automatic off (:24); virtual inputs, mouse receivers, mouse/joystick flags, other seats don't block; uhid BT keyboard counts (:33); hide sticks across repeated commits of same epoch, new epoch reopens, inactive hides (:42); manual use and hotplug (:48); config atomic roundtrip, invalid layout rejected without changing file (:53).
+UI (tests/test_ui.py, private headless tessel-wc with 2 outputs): panel on pointer's output not focus's (:41); real typing `aB`, `€`, backspace, Hide destroys bridge, no focus theft (:54); automatic attach/detach, hide sticks within same epoch, keyboard plug hides launcher + bridge (:63); layout switch de (`z` on 21), Ctrl+A then ⌫ clears, fr dead-key `^`+`e` → `ê` (:78); legacy `im-module=simple` path (:87); real pointer click, narrow min width ≤650 (:91); lock suspends/restores (:108); PIN → numbers, shift double-tap locks, hide resets flags (:117); settings save applies live, single settings window, `about` action present (:125); killed helper → reopen works (:139).
 Lock: tessel-lock/test_lock_ui.py `LockTests.test_touch_keyboard_edits_the_selected_lock_field_without_ipc`.
 
 ## 9. Memory / startup

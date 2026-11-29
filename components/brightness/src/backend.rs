@@ -96,7 +96,7 @@ pub trait System: Send + Sync {
     fn sleep(&self, duration: Duration) {
         std::thread::sleep(duration)
     }
-    /// Whether labwc drives `connector` in HDR (some monitors then lock brightness and contrast).
+    /// Whether tessel-wc drives `connector` in HDR (some monitors then lock brightness and contrast).
     fn hdr_enabled(&self, connector: &str) -> bool;
     /// Remembered `display id` + `feature` pairs the display refused to change while in HDR.
     fn load_hdr_locks(&self) -> Vec<String>;

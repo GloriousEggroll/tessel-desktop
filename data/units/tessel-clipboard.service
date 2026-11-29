@@ -11,10 +11,10 @@ Type=simple
 # Enabled for every user and wanted by graphical-session.target, which other
 # desktops reach too. They have a clipboard manager of their own, and two of
 # them fight over each copy (Spectacle crashed copying a screenshot in
-# Plasma): run in the labwc session only. A failed condition is a skip, not a failure.
-ExecCondition=/bin/sh -c 'case ":$$XDG_CURRENT_DESKTOP:" in *:labwc:*) exit 0 ;; esac; exit 1'
-EnvironmentFile=-%h/.config/labwc/environment
-EnvironmentFile=-%h/.config/labwc/environment.d/90-local.env
+# Plasma): run in the tessel-wc session only. A failed condition is a skip, not a failure.
+ExecCondition=/bin/sh -c 'case ":$$XDG_CURRENT_DESKTOP:" in *:Tessel:*) exit 0 ;; esac; exit 1'
+EnvironmentFile=-%h/.config/tessel-wc/environment
+EnvironmentFile=-%h/.config/tessel-wc/environment.d/90-local.env
 ExecStart=%h/.local/lib/tessel/tessel-clipboard
 Restart=on-failure
 RestartSec=1

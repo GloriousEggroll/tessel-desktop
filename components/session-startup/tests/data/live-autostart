@@ -5,25 +5,25 @@ test -f /etc/profile && . /etc/profile
 # Source user-specific profiles
 test -f "$HOME/.profile" && . "$HOME/.profile"
 
-# Begin labwc XDG session environment
+# Begin tessel-wc XDG session environment
 # Keep the existing desktop first so portal backend selection is preserved.
 case ":${XDG_CURRENT_DESKTOP:-}:" in
-    *:labwc:*) ;;
-    *) XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:+$XDG_CURRENT_DESKTOP:}labwc" ;;
+    *:tessel-wc:*) ;;
+    *) XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:+$XDG_CURRENT_DESKTOP:}tessel-wc" ;;
 esac
 export XDG_CURRENT_DESKTOP
 # Import the actual compositor session before regenerating autostart units.
 dbus-update-activation-environment --systemd \
-    DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PATH LABWC_PID \
+    DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PATH TESSEL_WC_PID \
     ${XDG_CONFIG_HOME+XDG_CONFIG_HOME} ${XDG_CONFIG_DIRS+XDG_CONFIG_DIRS}
 systemctl --user daemon-reload
-# End labwc XDG session environment
+# End tessel-wc XDG session environment
 
 # Keep systemd's graphical session active for desktop portals. The portal
-# service has Requisite=graphical-session.target, but labwc is launched
+# service has Requisite=graphical-session.target, but tessel-wc is launched
 # directly rather than through a desktop-specific systemd target.
 systemd-run --user --quiet --collect \
-  --unit=labwc-graphical-session-anchor.service \
+  --unit=tessel-wc-graphical-session-anchor.service \
   --property=Type=oneshot \
   --property=RemainAfterExit=yes \
   --property=Requires=graphical-session.target \
@@ -33,7 +33,7 @@ systemd-run --user --quiet --collect \
 
 # Required for PipeWire screen/window capture (OBS, browsers, and similar).
 systemctl --user start \
-  xdg-desktop-portal-wlr.service \
+  xdg-desktop-portal-tessel.service \
   xdg-desktop-portal.service >/dev/null 2>&1
 
 # Configure monitors
@@ -78,18 +78,18 @@ systemctl --user start tessel-audio-loopbacks.service >/dev/null 2>&1 &
 # Manual session idle inhibitor
 systemctl --user start tessel-keep-awake.service >/dev/null 2>&1 &
 
-# Begin labwc XDG application autostart
+# Begin tessel-wc XDG application autostart
 # Wait for Tessel Dock's tray host before starting applications which only try
 # to register their tray icon once. Type=notify makes this a readiness wait,
 # even if Tessel Dock's start was already requested in the background above.
 systemctl --user start tessel-dock.service
 # The installed generator handles user overrides, Hidden, desktop filters,
 # TryExec and Exec argument parsing. Active services are not launched twice.
-systemctl --user --no-block start labwc-xdg-autostart.target
-# End labwc XDG application autostart
+systemctl --user --no-block start tessel-xdg-autostart.target
+# End tessel-wc XDG application autostart
 
-# Restore optional window tiling only in the labwc session.
+# Restore optional window tiling only in the tessel-wc session.
 "$HOME/.local/bin/tessel-tiling" --restore >/dev/null 2>&1 &
 
-# Start the automatic touch keyboard only in the labwc session.
+# Start the automatic touch keyboard only in the tessel-wc session.
 systemctl --user start tessel-keyboard.service >/dev/null 2>&1 &

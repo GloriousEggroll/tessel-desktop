@@ -44,7 +44,7 @@ impl Startup {
         let xrandr = bin.join("xrandr");
         std::fs::write(&xrandr, "#!/bin/sh\nprintf \"%s\\n\" \"$@\" >> \"$XRANDR_TEST_LOG\"\n").unwrap();
         std::fs::set_permissions(&xrandr, std::fs::Permissions::from_mode(0o700)).unwrap();
-        Self { path: root.join("labwc/xinitrc"), root }
+        Self { path: root.join("tessel-wc/xinitrc"), root }
     }
 
     fn write(&self, output: Option<&str>) -> primary::WriteResult {
@@ -144,7 +144,7 @@ fn xinitrc_failed_atomic_replace_preserves_original() {
 #[test]
 fn environment_block_add_update_remove() {
     let dir = scratch("env");
-    let path = dir.join("labwc/environment");
+    let path = dir.join("tessel-wc/environment");
     assert_eq!(primary::write_labwc_primary_environment(&path, None), (true, None, false));
     assert!(!path.exists());
     assert_eq!(primary::write_labwc_primary_environment(&path, Some("DP-1")), (true, None, true));
@@ -250,14 +250,14 @@ fn adaptive_sync_block_is_inserted_replaced_and_left_alone() {
     let reconfigure = || { calls.set(calls.get() + 1); (true, None) };
     let modes = vrr_modes(&[("HDMI-A-1", VrrMode::Off), ("DP-2", VrrMode::Auto), ("DP-3", VrrMode::Always)]);
     assert_eq!(labwc::sync_adaptive_sync_with(&path, &modes, &fsx::os_replace, &reconfigure), Ok(labwc::BlockWrite::Written));
-    assert_eq!(calls.get(), 1, "labwc reads the new block");
+    assert_eq!(calls.get(), 1, "tessel-wc reads the new block");
     let text = std::fs::read_to_string(&path).unwrap();
     assert_eq!(text, format!("{}\n\n  <!-- tessel-displays adaptive sync begin -->\n  <adaptiveSyncOutputs>\n    <output name=\"DP-2\" mode=\"fullscreen\" />\n    <output name=\"DP-3\" mode=\"yes\" />\n    <output name=\"HDMI-A-1\" mode=\"no\" />\n  </adaptiveSyncOutputs>\n  <!-- tessel-displays adaptive sync end -->\n</labwc_config>\n",
                              before.trim_end().trim_end_matches("</labwc_config>").trim_end()));
     assert_eq!(mode(&path), 0o640);
     assert_eq!(labwc::parse_adaptive_sync_block(&text).get("DP-3").map(String::as_str), Some("yes"));
     assert_eq!(labwc::read_labwc_hdr_config(&path).managed.get("DP-2"), Some(&true), "the HDR block is kept");
-    // The same choices: nothing written, labwc not asked.
+    // The same choices: nothing written, tessel-wc not asked.
     let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
     assert_eq!(labwc::sync_adaptive_sync_with(&path, &modes, &fsx::os_replace, &reconfigure), Ok(labwc::BlockWrite::Unchanged));
     assert_eq!((calls.get(), std::fs::metadata(&path).unwrap().modified().unwrap()), (1, modified));
@@ -274,9 +274,9 @@ fn adaptive_sync_block_is_inserted_replaced_and_left_alone() {
     assert_eq!(labwc::parse_adaptive_sync_block(&text).get("DP-2").map(String::as_str), Some("yes"));
     assert!(roxmltree::Document::parse(&text).is_ok(), "{text}");
     // A refused reload is reported.
-    let refuse = || (false, Some("no labwc".to_owned()));
+    let refuse = || (false, Some("no tessel-wc".to_owned()));
     let err = labwc::sync_adaptive_sync_with(&path, &vrr_modes(&[("DP-2", VrrMode::Off)]), &fsx::os_replace, &refuse);
-    assert_eq!(err, Err("labwc did not reload rc.xml: no labwc".into()));
+    assert_eq!(err, Err("tessel-wc did not reload rc.xml: no tessel-wc".into()));
     // The lock file sits next to rc.xml; no temporary file is left.
     let names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     assert_eq!(names.len(), 2, "{names:?}");
@@ -286,9 +286,9 @@ fn adaptive_sync_block_is_inserted_replaced_and_left_alone() {
 #[test]
 fn adaptive_sync_never_creates_an_rc_xml() {
     let dir = scratch("vrr-missing");
-    let never = || -> (bool, Option<String>) { panic!("labwc must not be asked") };
+    let never = || -> (bool, Option<String>) { panic!("tessel-wc must not be asked") };
     let modes = vrr_modes(&[("DP-1", VrrMode::Auto)]);
-    for path in [dir.join("rc.xml"), dir.join("labwc/rc.xml")] {
+    for path in [dir.join("rc.xml"), dir.join("tessel-wc/rc.xml")] {
         assert_eq!(labwc::sync_adaptive_sync_with(&path, &modes, &fsx::os_replace, &never), Ok(labwc::BlockWrite::NoFile));
     }
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "not even a lock file");
@@ -311,10 +311,10 @@ fn adaptive_sync_opens_an_empty_root_and_upgrades_legacy_hdr_markers() {
     assert_eq!(labwc::read_labwc_hdr_config(&path).managed.get("DP-1"), Some(&false));
     std::fs::write(&path, "<other/>").unwrap();
     assert_eq!(labwc::sync_adaptive_sync_with(&path, &modes, &fsx::os_replace, &ok), Err("rc.xml has no closing labwc_config element".into()));
-    // A failed replace leaves rc.xml as it was and asks labwc nothing.
+    // A failed replace leaves rc.xml as it was and asks tessel-wc nothing.
     std::fs::write(&path, "<labwc_config>\n</labwc_config>\n").unwrap();
     let fail = |_: &Path, _: &Path| Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "read only"));
-    let never = || -> (bool, Option<String>) { panic!("labwc must not be asked") };
+    let never = || -> (bool, Option<String>) { panic!("tessel-wc must not be asked") };
     assert_eq!(labwc::sync_adaptive_sync_with(&path, &modes, &fail, &never), Err("read only".into()));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "<labwc_config>\n</labwc_config>\n");
 }
@@ -447,7 +447,7 @@ fn color_validate_real_profile_and_reject_fifo_without_blocking() {
 #[test]
 fn color_stale_status_is_unavailable() {
     let root = scratch("status");
-    let path = root.join("labwc-color-wayland-color-test.ini");
+    let path = root.join("tessel-wc-color-wayland-color-test.ini");
     std::fs::write(&path, "[compositor]\npid=999999999\nversion=1\nicc_supported=true\n").unwrap();
     assert_eq!(color::read_status_file(Some(&path)), None);
     let parsed = color::parse_ini("[compositor]\nPID = 5\n[DP-1]\nprofile=/a\\sb\nhdr: true\n").unwrap();
@@ -508,7 +508,7 @@ fn hdr_report_distinguishes_metadata_white_target_and_measurement() {
         ("DP-1".to_owned(), BTreeMap::from([("icc_active".to_owned(), "false".to_owned()), ("bit_depth".to_owned(), "8".to_owned()), ("hdr".to_owned(), "false".to_owned())]))]);
     let lines = status_messages(&status, "DP-1", "", false, "", true);
     assert_eq!(lines, ["Active color: built-in SDR", "Active output depth: 8-bit", "Color changes are pending until Apply."]);
-    assert!(status_messages(&BTreeMap::new(), "DP-1", "", false, "", false)[0].contains("updated labwc"));
+    assert!(status_messages(&BTreeMap::new(), "DP-1", "", false, "", false)[0].contains("updated tessel-wc"));
     // A renderer without color transforms (GLES2): HDR is named too.
     assert!(color::renderer_supports_color(&status) && color::renderer_supports_color(&BTreeMap::new()));
     let mut gles2 = status.clone();

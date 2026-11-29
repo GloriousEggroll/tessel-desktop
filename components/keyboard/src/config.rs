@@ -123,8 +123,8 @@ fn temp_file(directory: &Path, prefix: &str) -> Result<(PathBuf, fs::File), Stri
     Err("No usable temporary file name".into())
 }
 
-/// `$XDG_CONFIG_HOME/labwc/environment`.
-pub fn environment_path() -> PathBuf { tessel_core::paths::config_home().join("labwc/environment") }
+/// `$XDG_CONFIG_HOME/tessel-wc/environment`.
+pub fn environment_path() -> PathBuf { tessel_core::paths::config_home().join("tessel-wc/environment") }
 
 /// Python `str.replace('_','').isalnum()` (non-empty, Unicode letters/digits) and `len < 40`.
 pub fn valid_layout_name(item: &str) -> bool {
@@ -132,7 +132,7 @@ pub fn valid_layout_name(item: &str) -> bool {
     !stripped.is_empty() && stripped.chars().all(char::is_alphanumeric) && item.chars().count() < 40
 }
 
-/// Physical keyboard layouts from labwc's environment file (last
+/// Physical keyboard layouts from tessel-wc's environment file (last
 /// `XKB_DEFAULT_LAYOUT=` line, comma separated, as written by Global Settings),
 /// else this session's variable, else `["us"]`.
 pub fn system_layouts(path: Option<&Path>) -> Vec<String> {

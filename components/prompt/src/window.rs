@@ -123,7 +123,7 @@ impl PromptWindow {
         });
         prompt.set_message(&message);
         if error_mode {
-            prompt.set_message(&tr!("labwc found errors in its configuration."));
+            prompt.set_message(&tr!("tessel-wc found errors in its configuration."));
         }
         let weak = Rc::downgrade(&prompt);
         let finish_with = |weak: Weak<Self>, code: i32| move |_: &gtk::Button| {
@@ -217,7 +217,7 @@ impl PromptWindow {
         let fd = self.input_fd.get().unwrap_or(0);
         let mut ended = false;
         // Drain oversized input without keeping it in memory or blocking
-        // labwc's writer. Bound work per main-loop iteration.
+        // tessel-wc's writer. Bound work per main-loop iteration.
         let mut chunk = vec![0u8; 8192];
         for _ in 0..8 {
             let count = loop {

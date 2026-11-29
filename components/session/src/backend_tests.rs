@@ -189,7 +189,7 @@ fn logout_requires_our_compositor_session() {
     let other = |_: &std::path::Path| Ok("other\n".to_owned());
     let labwc = |path: &std::path::Path| {
         assert_eq!(path, std::path::Path::new("/proc/123/comm"));
-        Ok("labwc\n".to_owned())
+        Ok("tessel-wc\n".to_owned())
     };
     assert!(!can_logout_with(Some("123"), other));
     assert!(can_logout_with(Some("123"), labwc));
@@ -197,12 +197,12 @@ fn logout_requires_our_compositor_session() {
     assert!(!can_logout_with(Some("x"), labwc));
     assert!(!can_logout_with(None, labwc));
     assert!(!can_logout_with(Some("123"), |_| Err(std::io::Error::other("gone"))));
-    // Without our compositor (the test runner has no LABWC_PID labwc) logout refuses.
+    // Without our compositor (the test runner has no TESSEL_WC_PID tessel-wc) logout refuses.
     let f = fixture(Capabilities::all());
     if !f.backend.can_logout() {
         f.backend.perform("logout", done(&f.results));
         assert_eq!(f.runner.count(), 0);
-        assert_eq!(f.results.borrow()[0], (false, "The labwc session is unavailable.".to_owned()));
+        assert_eq!(f.results.borrow()[0], (false, "The tessel-wc session is unavailable.".to_owned()));
     }
 }
 

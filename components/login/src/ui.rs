@@ -1074,7 +1074,7 @@ impl App {
 
     pub fn authentication_event(&self, event: &str, message: &str) {
         if event == "started" {
-            self.0.app.quit(); // labwc --session exits too; greetd can now start the desktop.
+            self.0.app.quit(); // tessel-wc --session exits too; greetd can now start the desktop.
             return;
         }
         if event == "error" && self.0.transitioning.get() {

@@ -1,4 +1,4 @@
-//! session_transition.py entry point (labwc `--startup` command after Tessel Login).
+//! session_transition.py entry point (tessel-wc `--startup` command after Tessel Login).
 use gtk::prelude::*;
 
 fn main() {

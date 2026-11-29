@@ -1,9 +1,10 @@
-//! Tessel's session startup: the labwc session generators (`tessel-configure-session`,
+//! Tessel's session startup: the tessel-wc session generators (`tessel-configure-session`,
 //! `tessel-xdg-autostart`), the one-time `tessel-migrate` from the desktop-suite layout,
 //! and the `tessel-failed` crash notifier. `tessel-action` is a POSIX shell script
-//! (`data/bin/`; labwc execs it directly).
+//! (`data/bin/`; tessel-wc execs it directly).
 
 pub mod cli;
+pub mod compositor;
 pub mod difflib;
 pub mod failed;
 pub mod fsops;

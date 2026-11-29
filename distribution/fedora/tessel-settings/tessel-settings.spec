@@ -46,7 +46,7 @@ Requires:       tessel-common >= %{version}
 # Desktop Layout sends the desktop's desktop-icons request
 Conflicts:      tessel-shell < 0.1.0-8
 Conflicts:      tessel-tiling < 0.1.0-5
-Requires:       labwc >= 0.20.2-31
+Requires:       tessel-wc >= 0.20.2-1
 # The Remote control switch is read by the picker from this release on
 Conflicts:      tessel-capture-picker < 0.1.0-4
 Requires:       glib2

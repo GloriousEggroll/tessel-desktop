@@ -1,5 +1,5 @@
 //! Port of test_weather_ui.py: fixture data, fake location services, no
-//! Internet. Runs only inside the private nested headless labwc
+//! Internet. Runs only inside the private nested headless tessel-wc
 //! (tests/run_headless.sh); under a plain `cargo test` it skips itself.
 
 use gtk::prelude::*;
