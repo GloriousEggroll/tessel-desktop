@@ -1,7 +1,7 @@
 //! Port of test_switcher_native.py: real Alt+Tab input and activation in a
-//! private nested compositor (tests/run_switcher_native.sh: headless labwc →
-//! private Xwayland → X11-backend labwc driven by xdotool XTEST, so held
-//! modifiers travel through labwc's real keyboard group). One test per process.
+//! private nested compositor (tests/run_switcher_native.sh: headless tessel-wc →
+//! private Xwayland → X11-backend tessel-wc driven by xdotool XTEST, so held
+//! modifiers travel through tessel-wc's real keyboard group). One test per process.
 //! Under plain `cargo test` this binary skips itself.
 
 use gtk::prelude::*;
@@ -72,6 +72,7 @@ impl Shell for Recorder {
         Vec::new()
     }
     fn apply_wallpaper(&self, _: &[String], _: Option<&str>, _: &str, _: &gdk::RGBA) {}
+    fn set_desktop_icons(&self, _: bool) -> Result<(), String> { Ok(()) }
 }
 
 struct Fixture {
@@ -351,7 +352,7 @@ fn fullscreen_geometry_survives_alt_tab() {
     check!((game.width(), game.height()) == expected);
 }
 
-/// Alt+Tab open latency: XTEST Alt+Tab → (labwc keybind → CLI process → socket →
+/// Alt+Tab open latency: XTEST Alt+Tab → (tessel-wc keybind → CLI process → socket →
 /// step → present) → the switcher has keyboard focus. Prints `latency_ms=…`.
 fn latency() {
     let f = Fixture::new();
