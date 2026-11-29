@@ -281,6 +281,21 @@ impl Shell for AppShell {
             a.apply_wallpaper(keys, file_path, mode, color);
         }
     }
+    fn set_desktop_icons(&self, show: bool) -> Result<(), String> {
+        #[cfg(feature = "desktop")]
+        {
+            let desktops = self.0.upgrade().and_then(|a| a.desktops.borrow().clone());
+            return match desktops {
+                Some(d) => d.set_icons_shown(show),
+                None => crate::desktop::config::set_icons_shown(show).map_err(|e| e.to_string()),
+            };
+        }
+        #[cfg(not(feature = "desktop"))]
+        {
+            let _ = show;
+            Err("The desktop is not part of this build.".into())
+        }
+    }
 }
 
 /// Swallow "GtkGizmo" warnings like the Python log filter.

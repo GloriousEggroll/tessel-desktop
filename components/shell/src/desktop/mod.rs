@@ -578,6 +578,14 @@ impl DesktopsInner {
         }
     }
 
+    /// The `desktop-icons` request: every monitor, and the saved choice.
+    pub fn set_icons_shown(&self, show: bool) -> Result<(), String> {
+        if self.grid_views().iter().any(|view| view.hide_icons_enabled() == show) {
+            self.set_hide_icons_all(!show);
+        }
+        config::set_icons_shown(show).map_err(|e| e.to_string())
+    }
+
     pub fn set_show_hidden_all(&self, state: bool) {
         for view in self.grid_views() {
             view.state.borrow_mut().show_hidden = state;

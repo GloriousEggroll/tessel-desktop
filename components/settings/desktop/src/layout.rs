@@ -13,7 +13,7 @@ use tessel_core::clock::{ClockPreferences, ClockPreferencesStore};
 use tessel_core::tr;
 
 use crate::bridge::{settings_fields, BridgeOptions, DockSettingsBridge, PresetBridge};
-use crate::layout_presets::{self as presets, ClockBackend, Preset, PresetIcon, TilingBackend, WorkspaceBackend};
+use crate::layout_presets::{self as presets, ClockBackend, DesktopIconsBackend, Preset, PresetIcon, TilingBackend, WorkspaceBackend};
 use crate::util::{label, Runner};
 
 pub const LAYOUT_CSS: &str = "
@@ -29,8 +29,8 @@ pub const LAYOUT_CSS: &str = "
 .layout-settings button.suggested-action { padding: 8px 16px; border-radius: 8px; }
 ";
 
-/// `(workspaces, gapless, clock)` read from the backends.
-pub type DesktopState = (Option<i64>, Option<bool>, Option<ClockPreferences>);
+/// `(workspaces, gapless, clock, desktop icons shown)` read from the backends.
+pub type DesktopState = (Option<i64>, Option<bool>, Option<ClockPreferences>, Option<bool>);
 
 pub struct LayoutCard {
     pub child: gtk::FlowBoxChild,
@@ -46,6 +46,7 @@ pub struct LayoutOptions {
     pub workspace_backend: Option<Option<Arc<dyn WorkspaceBackend>>>,
     pub tiling_backend: Option<Option<Arc<dyn TilingBackend>>>,
     pub clock_store: Option<Option<Arc<dyn ClockBackend>>>,
+    pub desktop_icons: Option<Option<Arc<dyn DesktopIconsBackend>>>,
     pub presets: Option<(Vec<Preset>, Vec<String>)>,
     pub previous_path: Option<PathBuf>,
     pub runner: Runner,
@@ -57,6 +58,7 @@ struct Backends {
     workspaces: Option<Arc<dyn WorkspaceBackend>>,
     tiling: Option<Arc<dyn TilingBackend>>,
     clock: Option<Arc<dyn ClockBackend>>,
+    icons: Option<Arc<dyn DesktopIconsBackend>>,
 }
 
 impl Backends {
@@ -65,7 +67,8 @@ impl Backends {
         let gapless = self.tiling.as_ref().and_then(|b| b.load_preferences().ok())
             .map(|prefs| prefs.get("gapless") == Some(&serde_json::Value::Bool(true)));
         let clock = self.clock.as_ref().and_then(|c| c.load().ok());
-        (workspaces, gapless, clock)
+        let icons = self.icons.as_ref().and_then(|b| b.shown().ok());
+        (workspaces, gapless, clock, icons)
     }
 }
 
@@ -101,6 +104,10 @@ fn default_clock() -> Option<Arc<dyn ClockBackend>> {
     Some(Arc::new(Mutex::new(ClockPreferencesStore::default())))
 }
 
+fn default_icons() -> Option<Arc<dyn DesktopIconsBackend>> {
+    Some(Arc::new(presets::ShellDesktopIcons))
+}
+
 fn picture(preset: &Preset) -> gtk::Picture {
     let picture = gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::Contain).build();
     picture.set_size_request(200, 125);
@@ -129,6 +136,7 @@ impl LayoutSettings {
             workspaces: options.workspace_backend.unwrap_or_else(default_workspaces),
             tiling: options.tiling_backend.unwrap_or_else(default_tiling),
             clock: options.clock_store.unwrap_or_else(default_clock),
+            icons: options.desktop_icons.unwrap_or_else(default_icons),
         };
         let (preset_list, problems) = options.presets.unwrap_or_else(presets::load_presets);
         let widget = gtk::ScrolledWindow::builder().hexpand(true).vexpand(true).build();
@@ -249,7 +257,7 @@ impl LayoutSettings {
         let Some((state, previous)) = result else { return };
         let config = self.backends.bridge.config();
         for card in &self.cards {
-            let matched = presets::matches(&card.preset, &config, state.0, state.1, state.2.as_ref());
+            let matched = presets::matches(&card.preset, &config, state.0, state.1, state.2.as_ref(), state.3);
             card.matched.set(matched);
             card.current.set_visible(matched);
         }
@@ -276,7 +284,7 @@ impl LayoutSettings {
 
     fn matches(&self, preset: &Preset) -> bool {
         match self.current.borrow().as_ref() {
-            Some((w, g, c)) => presets::matches(preset, &self.backends.bridge.config(), *w, *g, c.as_ref()),
+            Some((w, g, c, i)) => presets::matches(preset, &self.backends.bridge.config(), *w, *g, c.as_ref(), *i),
             None => false,
         }
     }
@@ -287,8 +295,8 @@ impl LayoutSettings {
         if self.busy.get() {
             return;
         }
-        let (w, g, c) = self.current.borrow().clone().unwrap_or((None, None, None));
-        let Ok(mut changes) = presets::describe_changes(&preset, &self.backends.bridge.config(), w, g, c.as_ref(),
+        let (w, g, c, i) = self.current.borrow().clone().unwrap_or((None, None, None, None));
+        let Ok(mut changes) = presets::describe_changes(&preset, &self.backends.bridge.config(), w, g, c.as_ref(), i,
                                                          &presets::translated) else { return };
         if changes.is_empty() {
             changes.push(tr!("No visible changes"));
@@ -328,14 +336,14 @@ impl LayoutSettings {
         let target = preset.clone();
         let weak = Rc::downgrade(self);
         self.runner.run(move || {
-            let (workspaces, gapless, clock) = backends.state();
-            let snapshot = presets::capture(&backends.bridge.config(), workspaces, gapless, "Previous layout", clock.as_ref());
+            let (workspaces, gapless, clock, icons) = backends.state();
+            let snapshot = presets::capture(&backends.bridge.config(), workspaces, gapless, "Previous layout", clock.as_ref(), icons);
             let save_error = presets::save_previous(&snapshot, path.as_deref()).err().map(|e| match &path {
                 Some(path) => tessel_core::pyerr::os_error_path(&e, path),
                 None => tessel_core::pyerr::os_error_path(&e, &presets::previous_path()),
             });
             let errors = presets::apply_preset(&target, backends.bridge.as_ref(), backends.workspaces.as_deref(),
-                                               backends.tiling.as_deref(), backends.clock.as_deref());
+                                               backends.tiling.as_deref(), backends.clock.as_deref(), backends.icons.as_deref());
             (errors, save_error)
         }, move |result| {
             let Some(page) = weak.upgrade() else { return };

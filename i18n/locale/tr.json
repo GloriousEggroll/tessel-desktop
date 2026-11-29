@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Bu masaüstü oturumunu sonlandır.",
   "Lock the screen and suspend the PC.": "Ekranı kilitle ve bilgisayarı askıya al.",
   "Restart the PC.": "Bilgisayarı yeniden başlat.",
-  "Shut down the PC.": "Bilgisayarı kapat."
+  "Shut down the PC.": "Bilgisayarı kapat.",
+  "Desktop icons: shown": "Masaüstü simgeleri: gösteriliyor",
+  "Desktop icons: hidden": "Masaüstü simgeleri: gizli",
+  "Invalid desktop icons setting": "Geçersiz masaüstü simgeleri ayarı"
 }

@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Terminar esta sessão do ambiente de trabalho.",
   "Lock the screen and suspend the PC.": "Bloquear o ecrã e suspender o PC.",
   "Restart the PC.": "Reiniciar o PC.",
-  "Shut down the PC.": "Encerrar o PC."
+  "Shut down the PC.": "Encerrar o PC.",
+  "Desktop icons: shown": "Ícones do ambiente de trabalho: visíveis",
+  "Desktop icons: hidden": "Ícones do ambiente de trabalho: ocultos",
+  "Invalid desktop icons setting": "Definição de ícones do ambiente de trabalho inválida"
 }

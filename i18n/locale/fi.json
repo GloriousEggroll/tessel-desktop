@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Lopeta tämä työpöytäistunto.",
   "Lock the screen and suspend the PC.": "Lukitse näyttö ja siirrä tietokone lepotilaan.",
   "Restart the PC.": "Käynnistä tietokone uudelleen.",
-  "Shut down the PC.": "Sammuta tietokone."
+  "Shut down the PC.": "Sammuta tietokone.",
+  "Desktop icons: shown": "Työpöydän kuvakkeet: näkyvissä",
+  "Desktop icons: hidden": "Työpöydän kuvakkeet: piilotettu",
+  "Invalid desktop icons setting": "Virheellinen työpöydän kuvakkeiden asetus"
 }

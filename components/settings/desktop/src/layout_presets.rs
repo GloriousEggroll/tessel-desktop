@@ -69,12 +69,14 @@ pub struct Preset {
     pub workspaces: Option<i64>,
     pub gapless: Option<bool>,
     pub clock: Option<Map<String, Value>>,
+    /// Desktop icons shown (`true`) or hidden; `None` leaves them alone.
+    pub desktop_icons: Option<bool>,
 }
 
 impl Preset {
     pub fn new(key: &str, name: &str, icon: PresetIcon, dock: Map<String, Value>, workspaces: Option<i64>,
                gapless: Option<bool>) -> Self {
-        Self { key: key.into(), name: name.into(), icon, dock, workspaces, gapless, clock: None }
+        Self { key: key.into(), name: name.into(), icon, dock, workspaces, gapless, clock: None, desktop_icons: None }
     }
 }
 
@@ -117,6 +119,11 @@ pub fn parse_preset(key: &str, data: &Value, icon: PresetIcon) -> Result<Preset,
         Some(Value::Bool(flag)) => Some(*flag),
         Some(_) => return Err(format!("Invalid tiling setting in layout preset: {key}")),
     };
+    let desktop_icons = match object.get("desktop_icons") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(flag)) => Some(*flag),
+        Some(_) => return Err(format!("Invalid desktop icons setting in layout preset: {key}")),
+    };
     let clock = match object.get("clock") {
         None | Some(Value::Null) => None,
         Some(value) => {
@@ -135,7 +142,7 @@ pub fn parse_preset(key: &str, data: &Value, icon: PresetIcon) -> Result<Preset,
             Some(clock.clone())
         }
     };
-    Ok(Preset { key: key.into(), name: py_strip(name).to_owned(), icon, dock: dock.clone(), workspaces, gapless, clock })
+    Ok(Preset { key: key.into(), name: py_strip(name).to_owned(), icon, dock: dock.clone(), workspaces, gapless, clock, desktop_icons })
 }
 
 fn decode(bytes: &[u8]) -> Result<Value, String> {
@@ -189,7 +196,7 @@ pub fn load_presets_from(directory: &Path) -> (Vec<Preset>, Vec<String>) {
 
 /// `capture(config, workspaces, gapless, name=…, clock=…)`.
 pub fn capture(config: &DockConfig, workspaces: Option<i64>, gapless: Option<bool>, name: &str,
-               clock: Option<&ClockPreferences>) -> Value {
+               clock: Option<&ClockPreferences>, desktop_icons: Option<bool>) -> Value {
     let values = config.to_value();
     let mut dock = Map::new();
     for key in settings_fields() {
@@ -210,6 +217,9 @@ pub fn capture(config: &DockConfig, workspaces: Option<i64>, gapless: Option<boo
     if let Some(clock) = clock {
         data.insert("clock".into(), Value::Object(clock.to_map()));
     }
+    if let Some(shown) = desktop_icons {
+        data.insert("desktop_icons".into(), shown.into());
+    }
     Value::Object(data)
 }
 
@@ -223,12 +233,13 @@ fn clock_value(clock: &ClockPreferences, key: &str) -> Value {
 
 /// Whether the desktop already uses this preset's saved choices.
 pub fn matches(preset: &Preset, config: &DockConfig, workspaces: Option<i64>, gapless: Option<bool>,
-               clock: Option<&ClockPreferences>) -> bool {
+               clock: Option<&ClockPreferences>, desktop_icons: Option<bool>) -> bool {
     let current = config.to_value();
     let Ok(wanted) = desired_config(preset, config).map(|c| c.to_value()) else { return false };
     preset.dock.keys().all(|key| py_value_eq(current.get(key).unwrap_or(&Value::Null), wanted.get(key).unwrap_or(&Value::Null)))
         && (preset.workspaces.is_none() || workspaces.is_none() || preset.workspaces == workspaces)
         && (preset.gapless.is_none() || gapless.is_none() || preset.gapless == gapless)
+        && (preset.desktop_icons.is_none() || desktop_icons.is_none() || preset.desktop_icons == desktop_icons)
         && match (&preset.clock, clock) {
             (Some(wanted), Some(clock)) => wanted.iter().all(|(key, value)| py_value_eq(&clock_value(clock, key), value)),
             _ => true,
@@ -266,6 +277,32 @@ impl TilingBackend for tessel_tiling::config::TilingConfig {
     }
 }
 
+/// The desktop's Hide Icons choice (the desktop's own right-click menu).
+pub trait DesktopIconsBackend: Send + Sync {
+    /// Whether the desktop icons are shown.
+    fn shown(&self) -> Result<bool, String>;
+    fn set_shown(&self, shown: bool) -> Result<(), String>;
+}
+
+/// The running desktop, or its saved choice when it is not running.
+pub struct ShellDesktopIcons;
+
+impl DesktopIconsBackend for ShellDesktopIcons {
+    fn shown(&self) -> Result<bool, String> {
+        Ok(!tessel_shell::desktop::config::load_view_prefs().0)
+    }
+    fn set_shown(&self, shown: bool) -> Result<(), String> {
+        let request = serde_json::json!({"cmd": "desktop-icons", "show": shown});
+        match crate::theme::wallpaper_request(&request) {
+            Ok(_) => Ok(()),
+            // No desktop to tell: it reads the saved choice when it starts.
+            Err(_) if !tessel_shell::server::socket_path().exists() =>
+                tessel_shell::desktop::config::set_icons_shown(shown).map_err(|e| e.to_string()),
+            Err(error) => Err(error),
+        }
+    }
+}
+
 pub trait ClockBackend: Send + Sync {
     fn load(&self) -> Result<ClockPreferences, String>;
     fn update(&self, changes: &Map<String, Value>) -> Result<(), String>;
@@ -284,7 +321,8 @@ impl ClockBackend for Mutex<ClockPreferencesStore> {
 
 /// Apply each part independently; return messages for parts that failed.
 pub fn apply_preset(preset: &Preset, bridge: &dyn PresetBridge, workspace_backend: Option<&dyn WorkspaceBackend>,
-                    tiling_backend: Option<&dyn TilingBackend>, clock_store: Option<&dyn ClockBackend>) -> Result<Vec<String>, String> {
+                    tiling_backend: Option<&dyn TilingBackend>, clock_store: Option<&dyn ClockBackend>,
+                    desktop_icons: Option<&dyn DesktopIconsBackend>) -> Result<Vec<String>, String> {
     let mut errors = Vec::new();
     let desired = desired_config(preset, &bridge.config())?;
     if !bridge.save_config(&desired) {
@@ -313,6 +351,12 @@ pub fn apply_preset(preset: &Preset, bridge: &dyn PresetBridge, workspace_backen
                 .map(|(k, v)| (k.clone(), v.clone())).collect();
             if changes.is_empty() { Ok(()) } else { store.update(&changes) }
         });
+        if let Err(error) = result {
+            errors.push(error);
+        }
+    }
+    if let (Some(shown), Some(backend)) = (preset.desktop_icons, desktop_icons) {
+        let result = backend.shown().and_then(|current| if current != shown { backend.set_shown(shown) } else { Ok(()) });
         if let Err(error) = result {
             errors.push(error);
         }
@@ -416,7 +460,7 @@ pub fn translated(text: &str, values: &[(&str, String)]) -> String {
 
 /// Plain-language list of what applying `preset` would change.
 pub fn describe_changes(preset: &Preset, config: &DockConfig, workspaces: Option<i64>, gapless: Option<bool>,
-                        clock: Option<&ClockPreferences>, translate: Translate) -> Result<Vec<String>, String> {
+                        clock: Option<&ClockPreferences>, desktop_icons: Option<bool>, translate: Translate) -> Result<Vec<String>, String> {
     let tr = translate;
     let current = config.to_value();
     let wanted = desired_config(preset, config)?.to_value();
@@ -447,6 +491,11 @@ pub fn describe_changes(preset: &Preset, config: &DockConfig, workspaces: Option
     if let (Some(wanted), Some(clock)) = (&preset.clock, clock) {
         if wanted.iter().any(|(key, value)| !py_value_eq(&clock_value(clock, key), value)) {
             lines.push(tr("Clock format", &[]));
+        }
+    }
+    if let (Some(new), Some(old)) = (preset.desktop_icons, desktop_icons) {
+        if new != old {
+            lines.push(tr(if new { "Desktop icons: shown" } else { "Desktop icons: hidden" }, &[]));
         }
     }
     Ok(lines)

@@ -2490,5 +2490,8 @@
   "End this desktop session.": "이 데스크톱 세션을 끝냅니다.",
   "Lock the screen and suspend the PC.": "화면을 잠그고 PC를 절전 상태로 전환합니다.",
   "Restart the PC.": "PC를 다시 시작합니다.",
-  "Shut down the PC.": "PC를 종료합니다."
+  "Shut down the PC.": "PC를 종료합니다.",
+  "Desktop icons: shown": "바탕 화면 아이콘: 표시",
+  "Desktop icons: hidden": "바탕 화면 아이콘: 숨김",
+  "Invalid desktop icons setting": "바탕 화면 아이콘 설정이 잘못되었습니다"
 }

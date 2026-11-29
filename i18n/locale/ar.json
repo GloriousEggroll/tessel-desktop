@@ -2311,5 +2311,8 @@
   "End this desktop session.": "إنهاء جلسة سطح المكتب هذه.",
   "Lock the screen and suspend the PC.": "قفل الشاشة وتعليق الحاسوب.",
   "Restart the PC.": "إعادة تشغيل الحاسوب.",
-  "Shut down the PC.": "إيقاف تشغيل الحاسوب."
+  "Shut down the PC.": "إيقاف تشغيل الحاسوب.",
+  "Desktop icons: shown": "أيقونات سطح المكتب: ظاهرة",
+  "Desktop icons: hidden": "أيقونات سطح المكتب: مخفية",
+  "Invalid desktop icons setting": "إعداد أيقونات سطح المكتب غير صالح"
 }

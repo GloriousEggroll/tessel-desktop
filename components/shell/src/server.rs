@@ -21,6 +21,8 @@ pub trait Shell {
     fn show_activities(&self, monitor: Option<&Value>) -> bool;
     fn monitor_keys(&self) -> Vec<String>;
     fn apply_wallpaper(&self, keys: &[String], file_path: Option<&str>, mode: &str, color: &gdk::RGBA);
+    /// Show or hide the desktop icons on every monitor and remember it.
+    fn set_desktop_icons(&self, show: bool) -> Result<(), String>;
 }
 
 fn type_name(value: &Value) -> &'static str {
@@ -97,6 +99,13 @@ pub fn dispatch(shell: &dyn Shell, line: Option<&str>) -> Value {
             reply(ok, if ok { String::new() } else { tr!("Activities are not ready or the requested monitor is unavailable.") })
         }
         Some("list-monitors") => json!({"ok": true, "monitors": shell.monitor_keys()}),
+        Some("desktop-icons") => match req.get("show") {
+            Some(Value::Bool(show)) => match shell.set_desktop_icons(*show) {
+                Ok(()) => reply(true, "OK"),
+                Err(error) => reply(false, error),
+            },
+            _ => reply(false, tr!("Invalid desktop icons setting")),
+        },
         Some("set") => {
             let mon = req.get("monitor").cloned().unwrap_or(Value::Null);
             // fpath = req.get("file") or ""
@@ -288,6 +297,7 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         applied: RefCell<Vec<(Vec<String>, Option<String>, String, String)>>,
+        icons: RefCell<Vec<bool>>,
         switched: RefCell<Vec<bool>>,
         activities: RefCell<Vec<Option<Value>>>,
     }
@@ -309,6 +319,10 @@ mod tests {
         }
         fn apply_wallpaper(&self, keys: &[String], file: Option<&str>, mode: &str, color: &gdk::RGBA) {
             self.applied.borrow_mut().push((keys.to_vec(), file.map(str::to_string), mode.to_string(), color.to_str().to_string()));
+        }
+        fn set_desktop_icons(&self, show: bool) -> Result<(), String> {
+            self.icons.borrow_mut().push(show);
+            Ok(())
         }
     }
 
@@ -366,6 +380,16 @@ mod tests {
         assert_eq!(applied[1], (vec!["HDMI-A-1".to_string(), "DP-1".to_string()], Some(image.display().to_string()), "Fit".to_string(), "rgb(255,0,0)".to_string()));
         assert_eq!(applied[2].1, None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn desktop_icons_needs_a_real_bool() {
+        let f = Fake::default();
+        assert_eq!(run(&f, r#"{"cmd": "desktop-icons", "show": true}"#), r#"{"ok": true, "msg": "OK"}"#);
+        assert_eq!(run(&f, r#"{"cmd": "desktop-icons", "show": false}"#), r#"{"ok": true, "msg": "OK"}"#);
+        assert_eq!(run(&f, r#"{"cmd": "desktop-icons", "show": 1}"#), r#"{"ok": false, "msg": "Invalid desktop icons setting"}"#);
+        assert_eq!(run(&f, r#"{"cmd": "desktop-icons"}"#), r#"{"ok": false, "msg": "Invalid desktop icons setting"}"#);
+        assert_eq!(*f.icons.borrow(), vec![true, false]);
     }
 
     #[test]

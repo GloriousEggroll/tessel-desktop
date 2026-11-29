@@ -136,6 +136,15 @@ pub fn save_view_prefs(hide_icons: bool, show_hidden: bool) -> std::io::Result<(
     write_cfg(&data)
 }
 
+/// Save only the Hide Icons choice (Show Hidden stays as saved).
+pub fn set_icons_shown(show: bool) -> std::io::Result<()> {
+    let (hidden, show_hidden) = load_view_prefs();
+    if hidden != show && read_cfg().contains_key(VIEW_PREFS) {
+        return Ok(());
+    }
+    save_view_prefs(!show, show_hidden)
+}
+
 // ---------------------------------------------------------------- positions
 
 /// `load_saved_positions`: `{}` on any error (or non-object content).

@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Ukončit tuto relaci plochy.",
   "Lock the screen and suspend the PC.": "Zamknout obrazovku a uspat počítač.",
   "Restart the PC.": "Restartovat počítač.",
-  "Shut down the PC.": "Vypnout počítač."
+  "Shut down the PC.": "Vypnout počítač.",
+  "Desktop icons: shown": "Ikony na ploše: zobrazené",
+  "Desktop icons: hidden": "Ikony na ploše: skryté",
+  "Invalid desktop icons setting": "Neplatné nastavení ikon na ploše"
 }

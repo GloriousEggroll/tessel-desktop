@@ -105,6 +105,7 @@ Server code: tessel-shell:4136-4167 and 4016-4134.
 | `switcher-status` | – | `{"ok":true,"ready":b,"can_activate":b,"visible":b,"mode":"hidden"\|"keyboard"\|"activities","monitor":str\|null,"windows":int,"error":str}`, or `{"ok":true,"ready":false}` before the switcher exists (tessel-shell_switcher.py:321) |
 | `show-activities` | `monitor`: str or absent/null | `{"ok":bool,"msg":"" or tr("Activities are not ready or the requested monitor is unavailable.")}` |
 | `list-monitors` | – | `{"ok":true,"monitors":[connector…]}`. The key is `get_connector()` or `Monitor-<i+1>`. |
+| `desktop-icons` | `show`: bool. It must be a real bool, else `{"ok":false,"msg":tr("Invalid desktop icons setting")}`. | Shows or hides the desktop icons on every monitor, the same as Hide Icons in the desktop's menu, and saves it in `_view_prefs.hide_icons` (Show Hidden is kept). `{"ok":true,"msg":"OK"}`. Sent by Global Settings > Desktop Layout when a layout with `desktop_icons` is applied. |
 | `set` | `monitor` (connector or `"all"`); `file` (str, `""` or **null**: `req.get("file") or ""`); `mode` (default `Fill`); `color` (CSS, default `black`) | Unknown monitor → `tr('Unknown: {value1}')`. Bad colour (Gdk.RGBA.parse) → `tr("Bad color '{value1}'")`. Missing file when mode≠Color Only → `tr("Missing file '{value1}'")`. Success → `{"ok":true,"msg":"OK"}`. |
 | `apply-json` | `json_path` | Read error → `tr('Read error: {value1}')`. Otherwise silently skips unknown monitors, bad colours and missing files, then returns `{"ok":true,"msg":"OK"}`. |
 

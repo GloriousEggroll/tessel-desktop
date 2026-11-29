@@ -2311,5 +2311,8 @@
   "End this desktop session.": "यह डेस्कटॉप सत्र समाप्त करें।",
   "Lock the screen and suspend the PC.": "स्क्रीन लॉक करें और पीसी को निलंबित करें।",
   "Restart the PC.": "पीसी को रीस्टार्ट करें।",
-  "Shut down the PC.": "पीसी को बंद करें।"
+  "Shut down the PC.": "पीसी को बंद करें।",
+  "Desktop icons: shown": "डेस्कटॉप आइकन: दिखाए गए",
+  "Desktop icons: hidden": "डेस्कटॉप आइकन: छिपे हुए",
+  "Invalid desktop icons setting": "डेस्कटॉप आइकन की सेटिंग अमान्य है"
 }

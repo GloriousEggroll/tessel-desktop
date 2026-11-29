@@ -2311,5 +2311,8 @@
   "End this desktop session.": "จบเซสชันเดสก์ท็อปนี้",
   "Lock the screen and suspend the PC.": "ล็อกหน้าจอและพักเครื่อง",
   "Restart the PC.": "รีสตาร์ตเครื่อง",
-  "Shut down the PC.": "ปิดเครื่อง"
+  "Shut down the PC.": "ปิดเครื่อง",
+  "Desktop icons: shown": "ไอคอนเดสก์ท็อป: แสดง",
+  "Desktop icons: hidden": "ไอคอนเดสก์ท็อป: ซ่อน",
+  "Invalid desktop icons setting": "การตั้งค่าไอคอนเดสก์ท็อปไม่ถูกต้อง"
 }

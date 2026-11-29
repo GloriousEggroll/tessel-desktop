@@ -394,6 +394,19 @@ fn visibility(app: &gtk::Application) {
     assert_eq!(shown, ["new.txt".to_string(), "right.txt".into(), ".secret.txt".into()].into());
     let cfg: Value = serde_json::from_str(&std::fs::read_to_string(config::config_file()).unwrap()).unwrap();
     assert_eq!(cfg["_view_prefs"], json!({"hide_icons": false, "show_hidden": true}));
+    // The `desktop-icons` request (a desktop layout): every monitor, saved, Show Hidden kept.
+    inner.set_icons_shown(false).unwrap();
+    for view in &views {
+        assert!(view.hide_icons_enabled());
+        assert_eq!(view.act_hide_icons.state().unwrap().get::<bool>(), Some(true));
+    }
+    let cfg: Value = serde_json::from_str(&std::fs::read_to_string(config::config_file()).unwrap()).unwrap();
+    assert_eq!(cfg["_view_prefs"], json!({"hide_icons": true, "show_hidden": true}));
+    inner.set_icons_shown(true).unwrap();
+    inner.set_icons_shown(true).unwrap();
+    assert!(views.iter().all(|view| !view.hide_icons_enabled()));
+    let cfg: Value = serde_json::from_str(&std::fs::read_to_string(config::config_file()).unwrap()).unwrap();
+    assert_eq!(cfg["_view_prefs"], json!({"hide_icons": false, "show_hidden": true}));
     // Ctrl+H is the window's own shortcut for the same action.
     assert!(views[0].actions.lookup_action("toggle_show_hidden").is_some());
     inner.shutdown();

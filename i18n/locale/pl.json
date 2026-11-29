@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Zakończ tę sesję pulpitu.",
   "Lock the screen and suspend the PC.": "Zablokuj ekran i uśpij komputer.",
   "Restart the PC.": "Uruchom komputer ponownie.",
-  "Shut down the PC.": "Wyłącz komputer."
+  "Shut down the PC.": "Wyłącz komputer.",
+  "Desktop icons: shown": "Ikony pulpitu: widoczne",
+  "Desktop icons: hidden": "Ikony pulpitu: ukryte",
+  "Invalid desktop icons setting": "Nieprawidłowe ustawienie ikon pulpitu"
 }

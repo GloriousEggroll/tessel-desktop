@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Termina questa sessione del desktop.",
   "Lock the screen and suspend the PC.": "Blocca lo schermo e sospendi il PC.",
   "Restart the PC.": "Riavvia il PC.",
-  "Shut down the PC.": "Spegni il PC."
+  "Shut down the PC.": "Spegni il PC.",
+  "Desktop icons: shown": "Icone del desktop: visibili",
+  "Desktop icons: hidden": "Icone del desktop: nascoste",
+  "Invalid desktop icons setting": "Impostazione delle icone del desktop non valida"
 }

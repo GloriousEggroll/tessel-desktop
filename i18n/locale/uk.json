@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Завершити цей сеанс стільниці.",
   "Lock the screen and suspend the PC.": "Заблокувати екран і призупинити ПК.",
   "Restart the PC.": "Перезапустити ПК.",
-  "Shut down the PC.": "Вимкнути ПК."
+  "Shut down the PC.": "Вимкнути ПК.",
+  "Desktop icons: shown": "Значки стільниці: показано",
+  "Desktop icons: hidden": "Значки стільниці: приховано",
+  "Invalid desktop icons setting": "Неприпустиме налаштування значків стільниці"
 }

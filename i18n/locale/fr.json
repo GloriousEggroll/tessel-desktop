@@ -2642,5 +2642,8 @@
   "End this desktop session.": "Terminer cette session de bureau.",
   "Lock the screen and suspend the PC.": "Verrouiller l’écran et mettre le PC en veille.",
   "Restart the PC.": "Redémarrer le PC.",
-  "Shut down the PC.": "Éteindre le PC."
+  "Shut down the PC.": "Éteindre le PC.",
+  "Desktop icons: shown": "Icônes du bureau : affichées",
+  "Desktop icons: hidden": "Icônes du bureau : masquées",
+  "Invalid desktop icons setting": "Réglage des icônes du bureau non valide"
 }

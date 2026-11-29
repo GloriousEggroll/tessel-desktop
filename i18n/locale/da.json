@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Afslut denne skrivebordssession.",
   "Lock the screen and suspend the PC.": "Lås skærmen og sæt pc'en i slumretilstand.",
   "Restart the PC.": "Genstart pc'en.",
-  "Shut down the PC.": "Sluk pc'en."
+  "Shut down the PC.": "Sluk pc'en.",
+  "Desktop icons: shown": "Skrivebordsikoner: vist",
+  "Desktop icons: hidden": "Skrivebordsikoner: skjult",
+  "Invalid desktop icons setting": "Ugyldig indstilling for skrivebordsikoner"
 }

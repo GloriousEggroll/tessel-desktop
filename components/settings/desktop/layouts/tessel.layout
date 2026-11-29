@@ -121,6 +121,7 @@
   },
   "workspaces": 4,
   "gapless": false,
+  "desktop_icons": true,
   "clock": {
     "stacked": true,
     "date_first": false,

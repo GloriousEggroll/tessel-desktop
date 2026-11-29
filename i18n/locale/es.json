@@ -2642,5 +2642,8 @@
   "End this desktop session.": "Finalizar esta sesión de escritorio.",
   "Lock the screen and suspend the PC.": "Bloquear la pantalla y suspender el PC.",
   "Restart the PC.": "Reiniciar el PC.",
-  "Shut down the PC.": "Apagar el PC."
+  "Shut down the PC.": "Apagar el PC.",
+  "Desktop icons: shown": "Iconos del escritorio: visibles",
+  "Desktop icons: hidden": "Iconos del escritorio: ocultos",
+  "Invalid desktop icons setting": "Ajuste de iconos del escritorio no válido"
 }

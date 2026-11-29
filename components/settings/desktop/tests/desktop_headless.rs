@@ -1687,7 +1687,7 @@ fn layout_tests(app: &gtk::Application) {
         let previous = scratch("layout").join("previous-layout.json");
         let page = LayoutSettings::new(Some(app.clone()), LayoutOptions {
             bridge: Some(bridge.clone()), workspace_backend: Some(Some(workspaces.clone())), tiling_backend: Some(Some(tiling.clone())),
-            clock_store: Some(None), presets: Some((vec![side, win], Vec::new())), previous_path: Some(previous.clone()),
+            clock_store: Some(None), desktop_icons: Some(None), presets: Some((vec![side, win], Vec::new())), previous_path: Some(previous.clone()),
             runner: gs_desktop::util::Runner::Thread,
         }).unwrap();
         let window = gtk::Window::builder().child(&page.widget).default_width(900).default_height(600).build();

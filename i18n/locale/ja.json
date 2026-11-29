@@ -2490,5 +2490,8 @@
   "End this desktop session.": "このデスクトップセッションを終了します。",
   "Lock the screen and suspend the PC.": "画面をロックして PC をサスペンドします。",
   "Restart the PC.": "PC を再起動します。",
-  "Shut down the PC.": "PC をシャットダウンします。"
+  "Shut down the PC.": "PC をシャットダウンします。",
+  "Desktop icons: shown": "デスクトップアイコン: 表示",
+  "Desktop icons: hidden": "デスクトップアイコン: 非表示",
+  "Invalid desktop icons setting": "デスクトップアイコンの設定が無効です"
 }

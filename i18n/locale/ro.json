@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Încheie această sesiune de desktop.",
   "Lock the screen and suspend the PC.": "Blochează ecranul și suspendă PC-ul.",
   "Restart the PC.": "Repornește PC-ul.",
-  "Shut down the PC.": "Oprește PC-ul."
+  "Shut down the PC.": "Oprește PC-ul.",
+  "Desktop icons: shown": "Pictograme pe desktop: afișate",
+  "Desktop icons: hidden": "Pictograme pe desktop: ascunse",
+  "Invalid desktop icons setting": "Setare nevalidă pentru pictogramele de pe desktop"
 }

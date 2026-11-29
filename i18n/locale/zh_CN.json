@@ -2490,5 +2490,8 @@
   "End this desktop session.": "结束此桌面会话。",
   "Lock the screen and suspend the PC.": "锁定屏幕并挂起电脑。",
   "Restart the PC.": "重启电脑。",
-  "Shut down the PC.": "关闭电脑。"
+  "Shut down the PC.": "关闭电脑。",
+  "Desktop icons: shown": "桌面图标：显示",
+  "Desktop icons: hidden": "桌面图标：隐藏",
+  "Invalid desktop icons setting": "桌面图标设置无效"
 }

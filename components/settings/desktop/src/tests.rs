@@ -114,7 +114,7 @@ fn a_new_user_starts_on_the_tessel_layout() {
     assert!(!config.bar_islands && !config.effective_float_mode() && config.edge == "bottom");
     assert!(config.hot_corners.is_empty() && config.monitor_overrides.is_empty(), "no one else's monitor names");
     assert_eq!(tessel.gapless, Some(false), "session startup gives a new user this gap");
-    assert!(crate::layout_presets::matches(tessel, &config, tessel.workspaces, tessel.gapless, None), "Desktop Layout should show Tessel as current");
+    assert!(crate::layout_presets::matches(tessel, &config, tessel.workspaces, tessel.gapless, None, Some(true)), "Desktop Layout should show Tessel as current");
 }
 
 #[test]
@@ -123,17 +123,63 @@ fn previous_layout_round_trips_and_changes_are_described() {
     let folder = scratch("previous");
     let path = folder.join("state/previous-layout.json");
     assert!(load_previous(Some(&path), "Previous layout").is_none());
-    save_previous(&capture(&config, Some(4), Some(true), "Previous layout", None), Some(&path)).unwrap();
+    save_previous(&capture(&config, Some(4), Some(true), "Previous layout", None, Some(false)), Some(&path)).unwrap();
     let previous = load_previous(Some(&path), "Previous layout").unwrap();
     assert_eq!((previous.key.as_str(), previous.workspaces, previous.gapless), ("previous", Some(4), Some(true)));
-    assert!(matches(&previous, &config, Some(4), Some(true), None));
+    assert!(matches(&previous, &config, Some(4), Some(true), None, Some(false)));
+    assert_eq!(previous.desktop_icons, Some(false));
+    assert!(!matches(&previous, &config, Some(4), Some(true), None, Some(true)), "the icons are part of the layout");
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
     let lines = describe_changes(&preset(json!({"edge": "left", "icon_size": 40, "gap": 3})), &config, Some(4), Some(true),
-                                 None, &identity).unwrap();
+                                 None, None, &identity).unwrap();
     assert_eq!(lines, ["Dock and appearance: Position on screen", "1 other dock and panel settings",
                        "Workspaces: 4 → 3", "Gapless tiling: off"]);
+}
+
+struct FakeIcons {
+    shown: Mutex<bool>,
+    calls: Mutex<Vec<bool>>,
+}
+
+impl crate::layout_presets::DesktopIconsBackend for FakeIcons {
+    fn shown(&self) -> Result<bool, String> { Ok(*self.shown.lock().unwrap()) }
+    fn set_shown(&self, shown: bool) -> Result<(), String> {
+        self.calls.lock().unwrap().push(shown);
+        *self.shown.lock().unwrap() = shown;
+        Ok(())
+    }
+}
+
+#[test]
+fn layouts_show_or_hide_the_desktop_icons() {
+    let (presets, problems) = crate::layout_presets::load_presets();
+    assert!(problems.is_empty(), "{problems:?}");
+    for preset in &presets {
+        let wanted = !preset.key.starts_with("gnome");
+        assert_eq!(preset.desktop_icons, Some(wanted), "{}", preset.key);
+    }
+    let tessel = presets.iter().find(|p| p.key == "tessel").unwrap();
+    let gnome = presets.iter().find(|p| p.key == "gnome").unwrap();
+    let config = DockConfig::default();
+    let lines = |preset: &Preset, shown| describe_changes(preset, &config, None, None, None, shown, &identity).unwrap();
+    assert!(lines(tessel, Some(false)).contains(&"Desktop icons: shown".to_owned()));
+    assert!(lines(gnome, Some(true)).contains(&"Desktop icons: hidden".to_owned()));
+    assert!(!lines(tessel, Some(true)).iter().any(|l| l.starts_with("Desktop icons")));
+    assert!(!lines(tessel, None).iter().any(|l| l.starts_with("Desktop icons")));
+
+    let icons = FakeIcons { shown: Mutex::new(false), calls: Mutex::new(Vec::new()) };
+    let bridge = FakeBridge::new(DockConfig::default(), false);
+    assert!(apply_preset(tessel, &bridge, None, None, None, Some(&icons)).unwrap().is_empty());
+    assert!(apply_preset(tessel, &bridge, None, None, None, Some(&icons)).unwrap().is_empty());
+    assert_eq!(*icons.calls.lock().unwrap(), vec![true], "only a change is sent");
+    assert!(apply_preset(gnome, &bridge, None, None, None, Some(&icons)).unwrap().is_empty());
+    assert_eq!(*icons.calls.lock().unwrap(), vec![true, false]);
+    // A layout without the key leaves the icons alone.
+    assert!(apply_preset(&preset(json!({"edge": "left"})), &bridge, None, None, None, Some(&icons)).unwrap().is_empty());
+    assert_eq!(icons.calls.lock().unwrap().len(), 2);
+    assert!(parse_preset("bad", &json!({"version": 1, "name": "x", "desktop_icons": "yes"}), PresetIcon::File("/x.svg".into())).is_err());
 }
 
 #[test]
@@ -179,14 +225,14 @@ fn shipped_win_preset_is_valid_and_excludes_wallpapers_and_pins() {
 #[test]
 fn capture_round_trips_and_omits_pins() {
     let config = config_with(json!({"pins": ["a.desktop"], "edge": "top", "icon_size": 40}));
-    let data = capture(&config, Some(6), Some(true), "Mine", None);
+    let data = capture(&config, Some(6), Some(true), "Mine", None, None);
     assert!(!data["dock"].as_object().unwrap().contains_key("pins"));
     let parsed = parse_preset("mine", &serde_json::from_str(&data.to_string()).unwrap(), PresetIcon::File("x".into())).unwrap();
     assert_eq!((parsed.dock["edge"].as_str(), parsed.dock["icon_size"].as_i64(), parsed.workspaces, parsed.gapless),
                (Some("top"), Some(40), Some(6), Some(true)));
-    assert!(matches(&parsed, &config, Some(6), Some(true), None));
-    assert!(!matches(&parsed, &config_with(json!({"pins": ["a.desktop"], "edge": "top", "icon_size": 48})), Some(6), Some(true), None));
-    assert!(!matches(&parsed, &config, Some(5), Some(true), None));
+    assert!(matches(&parsed, &config, Some(6), Some(true), None, None));
+    assert!(!matches(&parsed, &config_with(json!({"pins": ["a.desktop"], "edge": "top", "icon_size": 48})), Some(6), Some(true), None, None));
+    assert!(!matches(&parsed, &config, Some(5), Some(true), None, None));
 }
 
 #[test]
@@ -221,13 +267,13 @@ fn broken_file_is_reported_without_hiding_others() {
 fn apply_sets_dock_workspaces_and_tiling_and_keeps_pins() {
     let bridge = FakeBridge::new(config_with(json!({"pins": ["mine.desktop"]})), false);
     let (workspaces, tiling) = fakes(4, true);
-    let errors = apply_preset(&preset(json!({"edge": "left", "alignment": "start"})), &bridge, Some(&workspaces), Some(&tiling), None).unwrap();
+    let errors = apply_preset(&preset(json!({"edge": "left", "alignment": "start"})), &bridge, Some(&workspaces), Some(&tiling), None, None).unwrap();
     assert!(errors.is_empty());
     let config = bridge.config();
     assert_eq!((config.edge.as_str(), config.alignment.as_str(), config.pins.clone()), ("left", "start", vec!["mine.desktop".to_owned()]));
     assert_eq!((workspaces.saves.lock().unwrap().clone(), tiling.calls.lock().unwrap().clone()), (vec![3], vec![false]));
     // Already applied parts are not rewritten.
-    assert!(apply_preset(&preset(json!({"edge": "left"})), &bridge, Some(&workspaces), Some(&tiling), None).unwrap().is_empty());
+    assert!(apply_preset(&preset(json!({"edge": "left"})), &bridge, Some(&workspaces), Some(&tiling), None, None).unwrap().is_empty());
     assert_eq!((workspaces.saves.lock().unwrap().clone(), tiling.calls.lock().unwrap().clone()), (vec![3], vec![false]));
 }
 
@@ -235,7 +281,7 @@ fn apply_sets_dock_workspaces_and_tiling_and_keeps_pins() {
 fn dock_failure_is_reported_and_other_parts_still_apply() {
     let (workspaces, tiling) = fakes(4, false);
     let errors = apply_preset(&preset(json!({"edge": "left"})), &FakeBridge::new(DockConfig::default(), true),
-                              Some(&workspaces), Some(&tiling), None).unwrap();
+                              Some(&workspaces), Some(&tiling), None, None).unwrap();
     assert_eq!(errors, ["dock offline"]);
     assert_eq!(workspaces.saves.lock().unwrap().clone(), vec![3]);
 }
@@ -247,11 +293,11 @@ fn clock_part_writes_only_changed_keys() {
     let mut target = preset(json!({}));
     target.clock = Some(dock(json!({"use_24_hour": true, "stacked": true})));
     let bridge = FakeBridge::new(DockConfig::default(), false);
-    assert!(apply_preset(&target, &bridge, None, None, Some(&store)).unwrap().is_empty());
+    assert!(apply_preset(&target, &bridge, None, None, Some(&store), None).unwrap().is_empty());
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("clock.json")).unwrap()).unwrap();
     assert_eq!(saved, json!({"use_24_hour": true, "version": 1}));
     let clock = store.load().unwrap();
-    assert!(matches(&target, &bridge.config(), None, None, Some(&clock)));
+    assert!(matches(&target, &bridge.config(), None, None, Some(&clock), None));
 }
 
 #[test]
@@ -405,13 +451,13 @@ fn layouts_keep_the_chosen_colors() {
             assert!(!preset.dock.contains_key(field), "{} sets {field}", preset.name);
         }
         let bridge = FakeBridge::new(config_with(chosen.clone()), false);
-        assert!(apply_preset(preset, &bridge, None, None, None).unwrap().is_empty(), "{}", preset.name);
+        assert!(apply_preset(preset, &bridge, None, None, None, None).unwrap().is_empty(), "{}", preset.name);
         let config = bridge.config();
         assert_eq!((config.accent_color.as_deref(), config.apps_background_color.as_deref()),
                    (Some("#c01c28"), Some("#1e2a3b")), "{}", preset.name);
         assert_eq!(bridge.saved.lock().unwrap().len(), 1, "{}", preset.name);
         // The colours never make a layout look changed.
-        assert!(matches(preset, &config, None, None, None), "{}", preset.name);
+        assert!(matches(preset, &config, None, None, None, None), "{}", preset.name);
     }
 }
 

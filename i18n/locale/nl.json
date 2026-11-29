@@ -2311,5 +2311,8 @@
   "End this desktop session.": "Deze bureaubladsessie beëindigen.",
   "Lock the screen and suspend the PC.": "Het scherm vergrendelen en de pc in slaapstand zetten.",
   "Restart the PC.": "De pc opnieuw opstarten.",
-  "Shut down the PC.": "De pc afsluiten."
+  "Shut down the PC.": "De pc afsluiten.",
+  "Desktop icons: shown": "Bureaubladpictogrammen: zichtbaar",
+  "Desktop icons: hidden": "Bureaubladpictogrammen: verborgen",
+  "Invalid desktop icons setting": "Ongeldige instelling voor bureaubladpictogrammen"
 }

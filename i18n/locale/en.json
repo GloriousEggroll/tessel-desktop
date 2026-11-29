@@ -437,5 +437,8 @@
   "Show a notification when your document is printed.": "Show a notification when your document is printed.",
   "printer notification notify finished done printed": "printer notification notify finished done printed",
   "Show a notification when a printer is out of paper, jammed or offline.": "Show a notification when a printer is out of paper, jammed or offline.",
-  "printer notification notify problem error paper jam toner ink offline attention": "printer notification notify problem error paper jam toner ink offline attention"
+  "printer notification notify problem error paper jam toner ink offline attention": "printer notification notify problem error paper jam toner ink offline attention",
+  "Desktop icons: shown": "Desktop icons: shown",
+  "Desktop icons: hidden": "Desktop icons: hidden",
+  "Invalid desktop icons setting": "Invalid desktop icons setting"
 }
