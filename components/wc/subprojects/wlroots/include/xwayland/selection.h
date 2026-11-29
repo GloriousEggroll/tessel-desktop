@@ -92,4 +92,6 @@ void xwm_selection_init(struct wlr_xwm_selection *selection,
 	struct wlr_xwm *xwm, xcb_atom_t atom);
 void xwm_selection_finish(struct wlr_xwm_selection *selection);
 
+void xwm_selection_handle_focus(struct wlr_xwm *xwm);
+
 #endif

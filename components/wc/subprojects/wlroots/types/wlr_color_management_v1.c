@@ -1,4 +1,9 @@
+#define _POSIX_C_SOURCE 200809L
 #include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,6 +16,7 @@
 #include "color-management-v1-protocol.h"
 #include "render/color.h"
 #include "util/mem.h"
+#include "util/shm.h"
 
 #define COLOR_MANAGEMENT_V1_VERSION 2
 
@@ -21,6 +27,7 @@ struct wlr_color_management_output_v1 {
 	struct wl_list link;
 
 	struct wl_listener output_destroy;
+	struct wl_listener output_commit;
 };
 
 struct wlr_color_management_surface_v1_state {
@@ -89,7 +96,8 @@ static bool primaries_equal(const struct wlr_color_primaries *a,
 
 static bool img_desc_data_equal(const struct wlr_image_description_v1_data *a,
 		const struct wlr_image_description_v1_data *b) {
-	if (a->tf_named != b->tf_named ||
+	if (a->icc != b->icc || a->tf_named != b->tf_named ||
+			a->reference_luminance != b->reference_luminance ||
 			a->primaries_named != b->primaries_named ||
 			a->has_mastering_display_primaries != b->has_mastering_display_primaries ||
 			a->has_mastering_luminance != b->has_mastering_luminance ||
@@ -107,6 +115,48 @@ static bool img_desc_data_equal(const struct wlr_image_description_v1_data *a,
 		return false;
 	}
 	return true;
+}
+
+struct output_icc {
+	struct wlr_addon addon;
+	struct wlr_color_transform *transform;
+};
+static void output_icc_destroy(struct wlr_addon *addon) {
+	struct output_icc *icc = wl_container_of(addon, icc, addon);
+	wlr_color_transform_unref(icc->transform);
+	wlr_addon_finish(addon);
+	free(icc);
+}
+static const struct wlr_addon_interface output_icc_impl = {
+	.name = "color-management-output-icc", .destroy = output_icc_destroy,
+};
+static struct output_icc *get_output_icc(struct wlr_output *output) {
+	struct wlr_addon *addon = wlr_addon_find(&output->addons, NULL, &output_icc_impl);
+	struct output_icc *icc = NULL;
+	return addon ? wl_container_of(addon, icc, addon) : NULL;
+}
+void wlr_color_manager_v1_set_output_icc(struct wlr_color_manager_v1 *manager,
+		struct wlr_output *output, struct wlr_color_transform *transform) {
+	struct output_icc *icc = get_output_icc(output);
+	if ((!icc && !transform) || (icc && icc->transform == transform)) {
+		return;
+	}
+	if (!icc) {
+		icc = calloc(1, sizeof(*icc));
+		if (!icc) {
+			return;
+		}
+		wlr_addon_init(&icc->addon, &output->addons, NULL, &output_icc_impl);
+	}
+	wlr_color_transform_unref(icc->transform);
+	icc->transform = transform ? wlr_color_transform_ref(transform) : NULL;
+	struct wlr_color_management_output_v1 *cm_output;
+	wl_list_for_each(cm_output, &manager->outputs, link) {
+		if (cm_output->output == output) {
+			wp_color_management_output_v1_send_image_description_changed(cm_output->resource);
+		}
+	}
+	wlr_output_schedule_done(output);
 }
 
 static const struct wp_image_description_v1_interface image_desc_impl;
@@ -141,6 +191,36 @@ static void image_desc_handle_get_information(struct wl_client *client,
 		return;
 	}
 
+	if (image_desc->data.icc) {
+		size_t size;
+		const char *data = wlr_color_transform_get_icc(image_desc->data.icc, &size);
+		int rw_fd, ro_fd;
+		if (!data || !allocate_shm_file_pair(size, &rw_fd, &ro_fd)) {
+			wl_resource_destroy(resource);
+			wl_client_post_no_memory(client);
+			return;
+		}
+		size_t pos = 0;
+		while (pos < size) {
+			ssize_t n = pwrite(rw_fd, data + pos, size - pos, pos);
+			if (n < 0 && errno == EINTR) {
+				continue;
+			}
+			if (n <= 0) {
+				close(rw_fd); close(ro_fd);
+				wl_resource_destroy(resource);
+				wl_client_post_no_memory(client);
+				return;
+			}
+			pos += n;
+		}
+		wp_image_description_info_v1_send_icc_file(resource, ro_fd, size);
+		close(rw_fd); close(ro_fd);
+		wp_image_description_info_v1_send_done(resource);
+		wl_resource_destroy(resource);
+		return;
+	}
+
 	struct wlr_color_primaries primaries;
 	wlr_color_primaries_from_named(&primaries,
 		wlr_color_manager_v1_primaries_to_wlr(image_desc->data.primaries_named));
@@ -148,6 +228,9 @@ static void image_desc_handle_get_information(struct wl_client *client,
 	struct wlr_color_luminances luminances;
 	wlr_color_transfer_function_get_default_luminance(
 		wlr_color_manager_v1_transfer_function_to_wlr(image_desc->data.tf_named), &luminances);
+	if (image_desc->data.reference_luminance > 0) {
+		luminances.reference = image_desc->data.reference_luminance;
+	}
 
 	wp_image_description_info_v1_send_primaries_named(resource, image_desc->data.primaries_named);
 	wp_image_description_info_v1_send_primaries(resource,
@@ -167,8 +250,14 @@ static void image_desc_handle_get_information(struct wl_client *client,
 		encode_cie1931_coord(primaries.blue.x), encode_cie1931_coord(primaries.blue.y),
 		encode_cie1931_coord(primaries.white.x), encode_cie1931_coord(primaries.white.y));
 	wp_image_description_info_v1_send_target_luminance(resource,
-		round(luminances.min * 10000), round(luminances.max));
-	// TODO: send target_max_cll and target_max_fall
+		round((image_desc->data.has_mastering_luminance ? image_desc->data.mastering_luminance.min : luminances.min) * 10000),
+		round(image_desc->data.has_mastering_luminance ? image_desc->data.mastering_luminance.max : luminances.max));
+	if (image_desc->data.max_cll > 0) {
+		wp_image_description_info_v1_send_target_max_cll(resource, image_desc->data.max_cll);
+	}
+	if (image_desc->data.max_fall > 0) {
+		wp_image_description_info_v1_send_target_max_fall(resource, image_desc->data.max_fall);
+	}
 	wp_image_description_info_v1_send_done(resource);
 	wl_resource_destroy(resource);
 }
@@ -180,6 +269,9 @@ static const struct wp_image_description_v1_interface image_desc_impl = {
 
 static void image_desc_handle_resource_destroy(struct wl_resource *resource) {
 	struct wlr_image_description_v1 *image_desc = image_desc_from_resource(resource);
+	if (image_desc) {
+		wlr_color_transform_unref(image_desc->data.icc);
+	}
 	free(image_desc);
 }
 
@@ -202,11 +294,15 @@ static void image_desc_create_ready(struct wlr_color_manager_v1 *manager,
 	}
 
 	image_desc->data = *data;
+	if (data->icc) {
+		wlr_color_transform_ref(data->icc);
+	}
 	image_desc->get_info_allowed = get_info_allowed;
 
 	image_desc->resource = image_desc_create_resource(parent_resource, id);
 	if (!image_desc->resource) {
 		wl_resource_post_no_memory(parent_resource);
+		wlr_color_transform_unref(image_desc->data.icc);
 		free(image_desc);
 		return;
 	}
@@ -214,7 +310,7 @@ static void image_desc_create_ready(struct wlr_color_manager_v1 *manager,
 		image_desc, image_desc_handle_resource_destroy);
 
 	uint32_t version = wl_resource_get_version(image_desc->resource);
-	if (!wp_color_manager_v1_transfer_function_is_valid(data->tf_named, version)) {
+	if (!data->icc && !wp_color_manager_v1_transfer_function_is_valid(data->tf_named, version)) {
 		wp_image_description_v1_send_failed(image_desc->resource,
 			WP_IMAGE_DESCRIPTION_V1_CAUSE_LOW_VERSION, "unhandled value for tf_named");
 		return;
@@ -269,6 +365,18 @@ static void cm_output_handle_get_image_description(struct wl_client *client,
 	if (image_desc != NULL) {
 		data.tf_named = wlr_color_manager_v1_transfer_function_from_wlr(image_desc->transfer_function);
 		data.primaries_named = wlr_color_manager_v1_primaries_from_wlr(image_desc->primaries);
+		data.reference_luminance = image_desc->reference_luminance;
+		if (image_desc->target_luminance.max > 0) {
+			data.has_mastering_luminance = true;
+			data.mastering_luminance.min = image_desc->target_luminance.min;
+			data.mastering_luminance.max = image_desc->target_luminance.max;
+			data.max_cll = lroundf(image_desc->target_luminance.max);
+			data.max_fall = lroundf(image_desc->target_max_fall);
+		}
+	}
+	struct output_icc *icc = get_output_icc(cm_output->output);
+	if (!image_desc && icc) {
+		data.icc = icc->transform;
 	}
 	image_desc_create_ready(cm_output->manager, cm_output_resource, id, &data, true);
 }
@@ -284,6 +392,7 @@ static void cm_output_destroy(struct wlr_color_management_output_v1 *cm_output) 
 	}
 	wl_resource_set_user_data(cm_output->resource, NULL); // make inert
 	wl_list_remove(&cm_output->output_destroy.link);
+	wl_list_remove(&cm_output->output_commit.link);
 	wl_list_remove(&cm_output->link);
 	free(cm_output);
 }
@@ -291,6 +400,15 @@ static void cm_output_destroy(struct wlr_color_management_output_v1 *cm_output) 
 static void cm_output_handle_output_destroy(struct wl_listener *listener, void *data) {
 	struct wlr_color_management_output_v1 *cm_output = wl_container_of(listener, cm_output, output_destroy);
 	cm_output_destroy(cm_output);
+}
+
+static void cm_output_handle_commit(struct wl_listener *listener, void *data) {
+	struct wlr_color_management_output_v1 *cm = wl_container_of(listener, cm, output_commit);
+	struct wlr_output_event_commit *event = data;
+	if (event->state->committed & WLR_OUTPUT_STATE_IMAGE_DESCRIPTION) {
+		wp_color_management_output_v1_send_image_description_changed(cm->resource);
+		wlr_output_schedule_done(cm->output);
+	}
 }
 
 static void cm_output_handle_resource_destroy(struct wl_resource *resource) {
@@ -308,8 +426,24 @@ static void cm_surface_destroy(struct wlr_color_management_surface_v1 *cm_surfac
 	free(cm_surface);
 }
 
+static void cm_state_finish(void *data) {
+	struct wlr_color_management_surface_v1_state *state = data;
+	wlr_color_transform_unref(state->image_desc_data.icc);
+}
+static void cm_state_move(void *dst_data, void *src_data) {
+	struct wlr_color_management_surface_v1_state *dst = dst_data, *src = src_data;
+	cm_state_finish(dst);
+	*dst = *src;
+	// Color state persists after each commit, unlike an attached buffer.
+	if (dst->image_desc_data.icc) {
+		wlr_color_transform_ref(dst->image_desc_data.icc);
+	}
+}
+
 static const struct wlr_surface_synced_impl cm_surface_synced_impl = {
 	.state_size = sizeof(struct wlr_color_management_surface_v1_state),
+	.finish_state = cm_state_finish,
+	.move_state = cm_state_move,
 };
 
 static void cm_surface_handle_addon_destroy(struct wlr_addon *addon) {
@@ -364,7 +498,11 @@ static void cm_surface_handle_set_image_description(struct wl_client *client,
 	}
 
 	cm_surface->pending.has_image_desc_data = true;
+	wlr_color_transform_unref(cm_surface->pending.image_desc_data.icc);
 	cm_surface->pending.image_desc_data = image_desc->data;
+	if (image_desc->data.icc) {
+		wlr_color_transform_ref(image_desc->data.icc);
+	}
 }
 
 static void cm_surface_handle_unset_image_description(struct wl_client *client,
@@ -377,6 +515,8 @@ static void cm_surface_handle_unset_image_description(struct wl_client *client,
 		return;
 	}
 
+	wlr_color_transform_unref(cm_surface->pending.image_desc_data.icc);
+	cm_surface->pending.image_desc_data = (struct wlr_image_description_v1_data){0};
 	cm_surface->pending.has_image_desc_data = false;
 }
 
@@ -425,6 +565,11 @@ static void surface_feedback_handle_get_preferred_parametric(struct wl_client *c
 		return;
 	}
 
+	if (surface_feedback->data.icc) {
+		image_desc_create_failed(surface_feedback_resource, id, WP_IMAGE_DESCRIPTION_V1_CAUSE_UNSUPPORTED,
+			"No parametric approximation of this ICC description");
+		return;
+	}
 	image_desc_create_ready(surface_feedback->manager,
 		surface_feedback_resource, id, &surface_feedback->data, true);
 }
@@ -442,6 +587,7 @@ static void surface_feedback_destroy(struct wlr_color_management_surface_feedbac
 	wl_resource_set_user_data(surface_feedback->resource, NULL); // make inert
 	wl_list_remove(&surface_feedback->surface_destroy.link);
 	wl_list_remove(&surface_feedback->link);
+	wlr_color_transform_unref(surface_feedback->data.icc);
 	free(surface_feedback);
 }
 
@@ -744,6 +890,8 @@ static void manager_handle_get_output(struct wl_client *client,
 
 	cm_output->output_destroy.notify = cm_output_handle_output_destroy;
 	wl_signal_add(&output->events.destroy, &cm_output->output_destroy);
+	cm_output->output_commit.notify = cm_output_handle_commit;
+	wl_signal_add(&output->events.commit, &cm_output->output_commit);
 
 	wl_list_insert(&manager->outputs, &cm_output->link);
 	wl_resource_set_user_data(cm_output->resource, cm_output);
@@ -839,11 +987,103 @@ static void manager_handle_get_surface_feedback(struct wl_client *client,
 	wl_list_insert(&manager->surface_feedbacks, &surface_feedback->link);
 }
 
+struct icc_creator {
+	struct wlr_color_manager_v1 *manager;
+	char *data;
+	uint32_t size;
+	bool set, io_failed;
+};
+static void icc_creator_destroy(struct wl_resource *resource) {
+	struct icc_creator *creator = wl_resource_get_user_data(resource);
+	free(creator->data);
+	free(creator);
+}
+static void icc_creator_set_file(struct wl_client *client, struct wl_resource *resource,
+		int32_t fd, uint32_t offset, uint32_t length) {
+	struct icc_creator *creator = wl_resource_get_user_data(resource);
+	struct stat st;
+	int flags = fcntl(fd, F_GETFL);
+	if (creator->set) {
+		wl_resource_post_error(resource, WP_IMAGE_DESCRIPTION_CREATOR_ICC_V1_ERROR_ALREADY_SET,
+			"ICC file already set");
+	} else if (length == 0 || length > 32 * 1024 * 1024) {
+		wl_resource_post_error(resource, WP_IMAGE_DESCRIPTION_CREATOR_ICC_V1_ERROR_BAD_SIZE,
+			"ICC profile size must be between 1 and 32 MiB");
+	} else if (flags < 0 || (flags & O_ACCMODE) == O_WRONLY || fstat(fd, &st)
+			|| !S_ISREG(st.st_mode)) {
+		wl_resource_post_error(resource, WP_IMAGE_DESCRIPTION_CREATOR_ICC_V1_ERROR_BAD_FD,
+			"ICC file must be readable and seekable");
+	} else if ((uint64_t)offset + length > (uint64_t)st.st_size) {
+		wl_resource_post_error(resource, WP_IMAGE_DESCRIPTION_CREATOR_ICC_V1_ERROR_OUT_OF_FILE,
+			"ICC range exceeds file size");
+	} else {
+		creator->set = true;
+		creator->size = length;
+		creator->data = malloc(length);
+		if (!creator->data) {
+			wl_resource_post_no_memory(resource);
+		} else {
+			size_t pos = 0;
+			while (pos < length) {
+				ssize_t n = pread(fd, creator->data + pos, length - pos, (off_t)offset + pos);
+				if (n < 0 && errno == EINTR) {
+					continue;
+				}
+				if (n <= 0) {
+					creator->io_failed = true;
+					break;
+				}
+				pos += n;
+			}
+		}
+	}
+	close(fd);
+}
+static void icc_creator_create(struct wl_client *client, struct wl_resource *resource, uint32_t id) {
+	struct icc_creator *creator = wl_resource_get_user_data(resource);
+	if (!creator->set) {
+		wl_resource_post_error(resource, WP_IMAGE_DESCRIPTION_CREATOR_ICC_V1_ERROR_INCOMPLETE_SET,
+			"ICC profile was not set");
+		return;
+	}
+	struct wlr_color_transform *transform = creator->io_failed ? NULL :
+		wlr_color_transform_init_icc_to_linear(creator->data, creator->size);
+	if (transform) {
+		struct wlr_image_description_v1_data data = {.icc = transform};
+		image_desc_create_ready(creator->manager, resource, id, &data, false);
+		wlr_color_transform_unref(transform);
+	} else {
+		image_desc_create_failed(resource, id, creator->io_failed
+			? WP_IMAGE_DESCRIPTION_V1_CAUSE_OPERATING_SYSTEM : WP_IMAGE_DESCRIPTION_V1_CAUSE_UNSUPPORTED,
+			"Cannot read or convert ICC profile");
+	}
+	wl_resource_destroy(resource);
+}
+static const struct wp_image_description_creator_icc_v1_interface icc_creator_impl = {
+	.set_icc_file = icc_creator_set_file, .create = icc_creator_create,
+};
 static void manager_handle_create_icc_creator(struct wl_client *client,
 		struct wl_resource *manager_resource, uint32_t id) {
-	wl_resource_post_error(manager_resource,
-		WP_COLOR_MANAGER_V1_ERROR_UNSUPPORTED_FEATURE,
-		"new_icc_creator is not supported");
+	struct wlr_color_manager_v1 *manager = manager_from_resource(manager_resource);
+	if (!manager->features.icc_v2_v4) {
+		wl_resource_post_error(manager_resource, WP_COLOR_MANAGER_V1_ERROR_UNSUPPORTED_FEATURE,
+			"ICC image descriptions are unavailable");
+		return;
+	}
+	struct icc_creator *creator = calloc(1, sizeof(*creator));
+	if (!creator) {
+		wl_client_post_no_memory(client);
+		return;
+	}
+	creator->manager = manager;
+	struct wl_resource *resource = wl_resource_create(client, &wp_image_description_creator_icc_v1_interface,
+		wl_resource_get_version(manager_resource), id);
+	if (!resource) {
+		free(creator);
+		wl_client_post_no_memory(client);
+		return;
+	}
+	wl_resource_set_implementation(resource, &icc_creator_impl, creator, icc_creator_destroy);
 }
 
 static void manager_handle_create_parametric_creator(struct wl_client *client,
@@ -969,7 +1209,7 @@ struct wlr_color_manager_v1 *wlr_color_manager_v1_create(struct wl_display *disp
 	}
 
 	// TODO: add support for all of these features
-	assert(!options->features.icc_v2_v4);
+
 	assert(!options->features.set_primaries);
 	assert(!options->features.set_tf_power);
 	assert(!options->features.set_luminances);
@@ -1042,6 +1282,10 @@ void wlr_color_manager_v1_set_surface_preferred_image_description(
 			continue;
 		}
 
+		if (data->icc) {
+			wlr_color_transform_ref(data->icc);
+		}
+		wlr_color_transform_unref(surface_feedback->data.icc);
 		surface_feedback->data = *data;
 
 		uint32_t version = wl_resource_get_version(surface_feedback->resource);
@@ -1095,6 +1339,10 @@ wlr_color_manager_v1_primaries_to_wlr(enum wp_color_manager_v1_primaries primari
 	switch (primaries) {
 	case WP_COLOR_MANAGER_V1_PRIMARIES_SRGB:
 		return WLR_COLOR_NAMED_PRIMARIES_SRGB;
+	case WP_COLOR_MANAGER_V1_PRIMARIES_DISPLAY_P3:
+		return WLR_COLOR_NAMED_PRIMARIES_DISPLAY_P3;
+	case WP_COLOR_MANAGER_V1_PRIMARIES_ADOBE_RGB:
+		return WLR_COLOR_NAMED_PRIMARIES_ADOBE_RGB;
 	case WP_COLOR_MANAGER_V1_PRIMARIES_BT2020:
 		return WLR_COLOR_NAMED_PRIMARIES_BT2020;
 	default:
@@ -1107,6 +1355,10 @@ wlr_color_manager_v1_primaries_from_wlr(enum wlr_color_named_primaries primaries
 	switch (primaries) {
 	case WLR_COLOR_NAMED_PRIMARIES_SRGB:
 		return WP_COLOR_MANAGER_V1_PRIMARIES_SRGB;
+	case WLR_COLOR_NAMED_PRIMARIES_DISPLAY_P3:
+		return WP_COLOR_MANAGER_V1_PRIMARIES_DISPLAY_P3;
+	case WLR_COLOR_NAMED_PRIMARIES_ADOBE_RGB:
+		return WP_COLOR_MANAGER_V1_PRIMARIES_ADOBE_RGB;
 	case WLR_COLOR_NAMED_PRIMARIES_BT2020:
 		return WP_COLOR_MANAGER_V1_PRIMARIES_BT2020;
 	}
@@ -1147,6 +1399,8 @@ wlr_color_manager_v1_primaries_list_from_renderer(struct wlr_renderer *renderer,
 
 	const enum wp_color_manager_v1_primaries list[] = {
 		WP_COLOR_MANAGER_V1_PRIMARIES_SRGB,
+		WP_COLOR_MANAGER_V1_PRIMARIES_DISPLAY_P3,
+		WP_COLOR_MANAGER_V1_PRIMARIES_ADOBE_RGB,
 		WP_COLOR_MANAGER_V1_PRIMARIES_BT2020,
 	};
 

@@ -1534,10 +1534,11 @@ static bool init_tex_layouts(struct wlr_vk_renderer *renderer,
 		},
 	};
 
+	VkDescriptorSetLayout layouts[] = {*out_ds_layout, renderer->output_ds_lut3d_layout};
 	VkPipelineLayoutCreateInfo pl_info = {
 		.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-		.setLayoutCount = 1,
-		.pSetLayouts = out_ds_layout,
+		.setLayoutCount = 2,
+		.pSetLayouts = layouts,
 		.pushConstantRangeCount = sizeof(pc_ranges) / sizeof(pc_ranges[0]),
 		.pPushConstantRanges = pc_ranges,
 	};

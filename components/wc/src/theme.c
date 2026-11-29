@@ -574,6 +574,10 @@ theme_builtin(struct theme *theme)
 	theme->window[SSD_INACTIVE].shadow_size = 40;
 	parse_hexstr("#00000060", theme->window[SSD_ACTIVE].shadow_color);
 	parse_hexstr("#00000040", theme->window[SSD_INACTIVE].shadow_color);
+	theme->window[SSD_ACTIVE].shadow_offset_y = 0;
+	theme->window[SSD_INACTIVE].shadow_offset_y = 0;
+	parse_hexstr("#00000000", theme->window[SSD_ACTIVE].title_highlight_color);
+	parse_hexstr("#00000000", theme->window[SSD_INACTIVE].title_highlight_color);
 
 	theme->menu_overlap_x = 0;
 	theme->menu_overlap_y = 0;
@@ -881,6 +885,20 @@ entry(struct theme *theme, const char *key, const char *value)
 	}
 	if (match_glob(key, "window.inactive.shadow.color")) {
 		parse_color(value, theme->window[SSD_INACTIVE].shadow_color);
+	}
+	if (match_glob(key, "window.active.shadow.offset.y")) {
+		theme->window[SSD_ACTIVE].shadow_offset_y = get_int_if_positive(
+			value, "window.active.shadow.offset.y");
+	}
+	if (match_glob(key, "window.inactive.shadow.offset.y")) {
+		theme->window[SSD_INACTIVE].shadow_offset_y = get_int_if_positive(
+			value, "window.inactive.shadow.offset.y");
+	}
+	if (match_glob(key, "window.active.title.highlight.color")) {
+		parse_color(value, theme->window[SSD_ACTIVE].title_highlight_color);
+	}
+	if (match_glob(key, "window.inactive.title.highlight.color")) {
+		parse_color(value, theme->window[SSD_INACTIVE].title_highlight_color);
 	}
 
 	if (match_glob(key, "menu.overlap.x")) {
@@ -1541,7 +1559,16 @@ shadow_corner_gradient(struct lab_data_buffer *buffer, int visible_size,
 			 */
 			bool in1 = x < inset && y < inset - titlebar_height;
 			bool in2 = x < inset - titlebar_height && y < inset;
-			if (in1 || in2) {
+			/*
+			 * A rounded window leaves the area outside its corner
+			 * uncovered, where the shadow still has to show.
+			 */
+			int radius = rc.round_window_content ? rc.corner_radius : 0;
+			double arc_x = x + 0.5 - (inset - radius);
+			double arc_y = y + 0.5 - (inset - radius);
+			bool outside_arc = radius > 0 && arc_x > 0 && arc_y > 0
+				&& arc_x * arc_x + arc_y * arc_y > radius * radius;
+			if ((in1 || in2) && !outside_arc) {
 				alpha = 0.0;
 			}
 

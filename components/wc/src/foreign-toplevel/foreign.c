@@ -5,6 +5,7 @@
 #include "foreign-toplevel/ext-foreign.h"
 #include "foreign-toplevel/wlr-foreign.h"
 #include "view.h"
+#include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
 
 struct foreign_toplevel {
 	/* *-toplevel implementations */
@@ -13,6 +14,13 @@ struct foreign_toplevel {
 
 	/* TODO: add struct xdg_x11_mapped_toplevel at some point */
 };
+
+const char *
+foreign_toplevel_identifier(struct foreign_toplevel *toplevel)
+{
+	return toplevel && toplevel->ext_toplevel.handle
+		? toplevel->ext_toplevel.handle->identifier : NULL;
+}
 
 struct foreign_toplevel *
 foreign_toplevel_create(struct view *view)

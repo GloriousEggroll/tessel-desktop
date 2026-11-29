@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include "tiling.h"
 #include <assert.h>
 #include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_keyboard.h>
 #include "config/rcxml.h"
 #include "edges.h"
 #include "input/keyboard.h"
@@ -70,6 +72,7 @@ interactive_set_grab_context(const struct cursor_context *ctx)
 	}
 
 	server.grabbed_view = ctx->view;
+	server.grabbed_view_snap_to_output = false;
 	server.grab_x = server.seat.cursor->x;
 	server.grab_y = server.seat.cursor->y;
 	server.grab_box = ctx->view->current;
@@ -102,26 +105,21 @@ interactive_begin(struct view *view, enum input_mode mode, enum lab_edge edges)
 	enum lab_cursors cursor_shape = LAB_CURSOR_DEFAULT;
 
 	switch (mode) {
-	case LAB_INPUT_STATE_MOVE:
-		if (view->fullscreen) {
-			/**
-			 * We don't allow moving fullscreen windows.
-			 *
-			 * If you think there is a good reason to allow
-			 * it, feel free to open an issue explaining
-			 * your use-case.
-			 */
-			return;
-		}
+	case LAB_INPUT_STATE_MOVE: {
+		uint32_t modifiers = keyboard_get_all_modifiers(seat);
+		server.grabbed_view_snap_to_output = view->fullscreen
+			|| (view->maximized == VIEW_AXIS_BOTH
+				&& (modifiers & WLR_MODIFIER_ALT));
 
 		/* Store natural geometry at start of move */
 		view_store_natural_geometry(view);
 
 		/* Prevent region snapping when just moving via A-Left mousebind */
-		seat->region_prevent_snap = keyboard_get_all_modifiers(seat);
+		seat->region_prevent_snap = modifiers;
 
 		cursor_shape = LAB_CURSOR_GRAB;
 		break;
+	}
 	case LAB_INPUT_STATE_RESIZE: {
 		if (view->shaded || view->fullscreen) {
 			/*
@@ -172,7 +170,8 @@ interactive_begin(struct view *view, enum input_mode mode, enum lab_edge edges)
 	 * then we set a size of 0x0 here and determine the correct geometry
 	 * later. See do_late_positioning() in xdg.c.
 	 */
-	if (mode == LAB_INPUT_STATE_MOVE && !view_is_floating(view)
+	if (mode == LAB_INPUT_STATE_MOVE && !server.grabbed_view_snap_to_output
+			&& !view_is_floating(view)
 			&& rc.unsnap_threshold <= 0) {
 		struct wlr_box natural_geo = view->natural_geometry;
 		interactive_anchor_to_cursor(&natural_geo);
@@ -290,7 +289,11 @@ snap_to_edge(struct view *view)
 	enum lab_edge edge = edge1 | edge2;
 
 	view_set_output(view, output);
-	if (edge == LAB_EDGE_TOP && rc.snap_top_maximize) {
+	struct region *region = regions_from_edge_cursor(output);
+	if (region) {
+		/* Output with its own regions */
+		view_snap_to_region(view, region);
+	} else if (edge == LAB_EDGE_TOP && rc.snap_top_maximize) {
 		/* <topMaximize> */
 		view_maximize(view, VIEW_AXIS_BOTH);
 	} else {
@@ -325,8 +328,19 @@ interactive_finish(struct view *view)
 		return;
 	}
 
+	if (tiling_drag_finish(view)) {
+		interactive_cancel(view);
+		return;
+	}
+	bool snap_to_output = server.grabbed_view_snap_to_output;
+
 	if (server.input_mode == LAB_INPUT_STATE_MOVE) {
-		if (!snap_to_region(view)) {
+		if (snap_to_output) {
+			struct output *output = output_nearest_to_cursor();
+			if (output_is_usable(output) && view->output != output) {
+				view_move_to_output(view, output);
+			}
+		} else if (!snap_to_region(view)) {
 			snap_to_edge(view);
 		}
 	}
@@ -348,7 +362,9 @@ interactive_cancel(struct view *view)
 		return;
 	}
 
+	tiling_schedule();
 	server.grabbed_view = NULL;
+	server.grabbed_view_snap_to_output = false;
 
 	/*
 	 * It's possible that grabbed_view was set but interactive_begin()

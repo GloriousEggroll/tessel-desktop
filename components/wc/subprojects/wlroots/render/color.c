@@ -42,6 +42,9 @@ struct wlr_color_transform *wlr_color_transform_init_linear_to_inverse_eotf(
 
 struct wlr_color_transform *wlr_color_transform_init_lut_3x1d(size_t dim,
 		const uint16_t *r, const uint16_t *g, const uint16_t *b) {
+	if (dim < 2 || dim > SIZE_MAX / (3 * sizeof(uint16_t)) || !r || !g || !b) {
+		return NULL;
+	}
 	uint16_t *lut_3x1d = malloc(3 * dim * sizeof(lut_3x1d[0]));
 	if (lut_3x1d == NULL) {
 		return NULL;
@@ -99,8 +102,47 @@ struct wlr_color_transform *wlr_color_transform_init_pipeline(
 	return &tx->base;
 }
 
+struct wlr_color_transform *wlr_color_transform_init_lut_3d(size_t dim,
+        const float *values) {
+    if (dim < 2 || dim > 65 || !values) return NULL;
+    size_t count = dim * dim * dim * 3;
+    for (size_t i = 0; i < count; i++) {
+        if (!isfinite(values[i]) || values[i] < 0 || values[i] > 1) return NULL;
+    }
+    struct wlr_color_transform_lut_3d *lut = calloc(1, sizeof(*lut));
+    if (!lut) return NULL;
+    lut->values = malloc(count * sizeof(float));
+    if (!lut->values) { free(lut); return NULL; }
+    memcpy(lut->values, values, count * sizeof(float));
+    wlr_color_transform_init(&lut->base, COLOR_TRANSFORM_LUT_3D);
+    lut->base.input = true; // The LUT domain is encoded RGB, including PQ.
+    lut->dim = dim;
+    return &lut->base;
+}
+
+static void lut_3d_eval(struct wlr_color_transform *tr, float out[static 3],
+        const float in[static 3]) {
+    struct wlr_color_transform_lut_3d *lut = wl_container_of(tr, lut, base);
+    size_t lo[3]; float f[3], result[3] = {0};
+    for (int c = 0; c < 3; c++) {
+        float x = fminf(1, fmaxf(0, in[c])) * (lut->dim - 1);
+        lo[c] = fminf(floorf(x), lut->dim - 2);
+        f[c] = x - lo[c];
+    }
+    for (int b = 0; b < 2; b++) for (int g = 0; g < 2; g++) for (int r = 0; r < 2; r++) {
+        size_t i = ((lo[2]+b)*lut->dim*lut->dim + (lo[1]+g)*lut->dim + lo[0]+r)*3;
+        float weight = (r ? f[0] : 1-f[0])*(g ? f[1] : 1-f[1])*(b ? f[2] : 1-f[2]);
+        for (int c = 0; c < 3; c++) result[c] += weight * lut->values[i+c];
+    }
+    memcpy(out, result, sizeof(result));
+}
+
 static void color_transform_destroy(struct wlr_color_transform *tr) {
 	switch (tr->type) {
+    case COLOR_TRANSFORM_LUT_3D:;
+        struct wlr_color_transform_lut_3d *cube = wl_container_of(tr, cube, base);
+        free(cube->values);
+        break;
 	case COLOR_TRANSFORM_INVERSE_EOTF:
 	case COLOR_TRANSFORM_MATRIX:
 		break;
@@ -221,7 +263,7 @@ static float lut_1d_get(const uint16_t *lut, size_t len, size_t i) {
 }
 
 static float lut_1d_eval(const uint16_t *lut, size_t len, float x) {
-	double pos = x * (len - 1);
+	double pos = fmax(0.0, fmin(1.0, x)) * (len - 1);
 	double int_part;
 	double frac_part = modf(pos, &int_part);
 	size_t i = (size_t) int_part;
@@ -242,6 +284,9 @@ static void multiply_matrix_vector(float out[static 3], float m[static 9], const
 void wlr_color_transform_eval(struct wlr_color_transform *tr,
 		float out[static 3], const float in[static 3]) {
 	switch (tr->type) {
+    case COLOR_TRANSFORM_LUT_3D:
+        lut_3d_eval(tr, out, in);
+        break;
 	case COLOR_TRANSFORM_INVERSE_EOTF:
 		color_transform_inverse_eotf_eval(wlr_color_transform_inverse_eotf_from_base(tr), out, in);
 		break;
@@ -280,8 +325,14 @@ static size_t color_transform_compose_collect(struct wlr_color_transform **out,
 		if (transform->type == COLOR_TRANSFORM_PIPELINE) {
 			struct wlr_color_transform_pipeline *pipeline = wl_container_of(transform,
 				pipeline, base);
-			count += color_transform_compose_collect(out, out_capacity,
+			size_t collected = color_transform_compose_collect(out, out_capacity,
 				pipeline->transforms, pipeline->len);
+			size_t written = collected < out_capacity ? collected : out_capacity;
+			if (written > 0) {
+				out += written;
+				out_capacity -= written;
+			}
+			count += collected;
 		} else {
 			if (out_capacity > 0) {
 				*out = wlr_color_transform_ref(transform);
@@ -341,6 +392,18 @@ void wlr_color_primaries_from_named(struct wlr_color_primaries *out,
 		return;
 	case WLR_COLOR_NAMED_PRIMARIES_BT2020:
 		*out = COLOR_PRIMARIES_BT2020;
+		return;
+	case WLR_COLOR_NAMED_PRIMARIES_DISPLAY_P3:
+		*out = (struct wlr_color_primaries){
+			.red = {0.680, 0.320}, .green = {0.265, 0.690},
+			.blue = {0.150, 0.060}, .white = {0.3127, 0.3290},
+		};
+		return;
+	case WLR_COLOR_NAMED_PRIMARIES_ADOBE_RGB:
+		*out = (struct wlr_color_primaries){
+			.red = {0.640, 0.330}, .green = {0.210, 0.710},
+			.blue = {0.150, 0.060}, .white = {0.3127, 0.3290},
+		};
 		return;
 	}
 	abort();

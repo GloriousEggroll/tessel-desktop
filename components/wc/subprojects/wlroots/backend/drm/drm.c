@@ -1736,6 +1736,8 @@ static bool connect_drm_connector(struct wlr_drm_connector *wlr_conn,
 	output->adaptive_sync_supported = vrr_capable;
 
 	size_t edid_len = 0;
+	memset(&output->hdr_metadata, 0, sizeof(output->hdr_metadata));
+	output->display_id = 0;
 	uint8_t *edid = get_drm_prop_blob(drm->fd,
 		wlr_conn->id, wlr_conn->props.edid, &edid_len);
 	if (edid_len > 0) {

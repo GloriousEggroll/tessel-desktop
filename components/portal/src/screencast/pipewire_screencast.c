@@ -8,16 +8,75 @@
 #include <spa/param/video/format-utils.h>
 #include <spa/pod/dynamic.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 #include <assert.h>
+#include <errno.h>
 #include <libdrm/drm_fourcc.h>
 
 #include "screencast.h"
 #include "wlr_screencast.h"
 #include "xdpw.h"
 #include "logger.h"
+#include "shm_convert.h"
 
 #define DAMAGE_REGION_COUNT 16
+// More pending regions than this and a converted buffer is redone in full
+#define CONVERT_DAMAGE_MAX 64
+
+static const struct xdpw_output_colorimetry *get_output_colorimetry(
+		struct xdpw_screencast_instance *cast) {
+	if (cast->target == NULL || cast->target->type != MONITOR ||
+			cast->target->output == NULL ||
+			!cast->target->output->colorimetry.valid) {
+		return NULL;
+	}
+
+	return &cast->target->output->colorimetry;
+}
+
+static void add_colorimetry(struct spa_pod_builder *b,
+		struct xdpw_screencast_instance *cast, bool converted) {
+	const struct xdpw_output_colorimetry *colorimetry =
+		get_output_colorimetry(cast);
+	if (colorimetry == NULL) {
+		return;
+	}
+
+	enum spa_video_transfer_function transfer = colorimetry->transfer_function;
+	enum spa_video_color_primaries primaries = colorimetry->color_primaries;
+	if (converted && transfer == SPA_VIDEO_TRANSFER_SMPTE2084) {
+		// Converted frames are tone mapped to SDR, see convert_params()
+		transfer = SPA_VIDEO_TRANSFER_SRGB;
+		if (primaries == SPA_VIDEO_COLOR_PRIMARIES_BT2020) {
+			primaries = SPA_VIDEO_COLOR_PRIMARIES_BT709;
+		}
+	}
+
+	spa_pod_builder_add(b, SPA_FORMAT_VIDEO_colorRange,
+		SPA_POD_Id(colorimetry->range), 0);
+	spa_pod_builder_add(b, SPA_FORMAT_VIDEO_colorMatrix,
+		SPA_POD_Id(colorimetry->matrix), 0);
+	spa_pod_builder_add(b, SPA_FORMAT_VIDEO_transferFunction,
+		SPA_POD_Id(transfer), 0);
+	spa_pod_builder_add(b, SPA_FORMAT_VIDEO_colorPrimaries,
+		SPA_POD_Id(primaries), 0);
+}
+
+static struct xdpw_shm_convert_params convert_params(
+		struct xdpw_screencast_instance *cast, uint32_t src_format) {
+	struct xdpw_shm_convert_params params = { .src_format = src_format };
+	const struct xdpw_output_colorimetry *colorimetry =
+		get_output_colorimetry(cast);
+	if (colorimetry != NULL &&
+			colorimetry->transfer_function == SPA_VIDEO_TRANSFER_SMPTE2084) {
+		params.pq = true;
+		params.bt2020 =
+			colorimetry->color_primaries == SPA_VIDEO_COLOR_PRIMARIES_BT2020;
+		params.reference_luminance = colorimetry->reference_luminance;
+	}
+	return params;
+}
 
 static struct spa_pod *build_buffer(struct spa_pod_builder *b, uint32_t blocks, uint32_t size,
 		uint32_t stride, uint32_t datatype) {
@@ -40,7 +99,8 @@ static struct spa_pod *build_buffer(struct spa_pod_builder *b, uint32_t blocks, 
 	return spa_pod_builder_pop(b, &f[0]);
 }
 
-static struct spa_pod *fixate_format(struct spa_pod_builder *b, enum spa_video_format format,
+static struct spa_pod *fixate_format(struct spa_pod_builder *b,
+		struct xdpw_screencast_instance *cast, enum spa_video_format format,
 		uint32_t width, uint32_t height, uint32_t framerate, uint64_t *modifier)
 {
 	struct spa_pod_frame f[1];
@@ -77,12 +137,14 @@ static struct spa_pod *fixate_format(struct spa_pod_builder *b, enum spa_video_f
 				&SPA_FRACTION(framerate, 1)),
 			0);
 	}
+	add_colorimetry(b, cast, false);
 	return spa_pod_builder_pop(b, &f[0]);
 }
 
-static struct spa_pod *build_format(struct spa_pod_builder *b, enum spa_video_format format,
+static struct spa_pod *build_format(struct spa_pod_builder *b,
+		struct xdpw_screencast_instance *cast, enum spa_video_format format,
 		uint32_t width, uint32_t height, uint32_t framerate,
-		uint64_t *modifiers, int modifier_count) {
+		uint64_t *modifiers, int modifier_count, bool converted) {
 	struct spa_pod_frame f[2];
 	int i, c;
 
@@ -127,6 +189,7 @@ static struct spa_pod *build_format(struct spa_pod_builder *b, enum spa_video_fo
 				&SPA_FRACTION(framerate, 1)),
 			0);
 	}
+	add_colorimetry(b, cast, converted);
 	return spa_pod_builder_pop(b, &f[0]);
 }
 
@@ -171,22 +234,94 @@ static void build_formats(struct spa_pod_builder *builder, struct xdpw_screencas
 			uint64_t *modifiers = NULL;
 			build_modifierlist(cast, fm_pair->fourcc, &modifiers, &modifier_count);
 			if (modifier_count > 0) {
-				add_pod(params, build_format(builder, pw_format,
+				add_pod(params, build_format(builder, cast, pw_format,
 						cast->current_constraints.width, cast->current_constraints.height,
-						cast->framerate, modifiers, modifier_count));
+						cast->framerate, modifiers, modifier_count, false));
 			}
 			free(modifiers);
 		}
 	}
 
-	uint32_t *format;
+	struct xdpw_shm_format *format;
 	wl_array_for_each(format, &cast->current_constraints.shm_formats) {
-		enum spa_video_format pw_format = xdpw_format_pw_from_drm_fourcc(*format);
+		enum spa_video_format pw_format = xdpw_format_pw_from_drm_fourcc(format->fourcc);
 		if (pw_format != SPA_VIDEO_FORMAT_UNKNOWN) {
-			add_pod(params, build_format(builder, pw_format,
+			add_pod(params, build_format(builder, cast, pw_format,
 						cast->current_constraints.width, cast->current_constraints.height,
-						cast->framerate, NULL, 0));
+						cast->framerate, NULL, 0, false));
 		}
+	}
+
+	// The compositor has no 8-bit shm format when it renders the output in
+	// 10 bits (HDR, 10-bit SDR). Consumers that take neither dmabufs nor
+	// 10-bit RGB would find nothing to agree on, so offer them 8 bits, which
+	// we convert to. Listed last: whoever can use the above keeps getting it.
+	if (xdpw_shm_convert_source(&cast->current_constraints) != NULL) {
+		add_pod(params, build_format(builder, cast, SPA_VIDEO_FORMAT_BGRx,
+					cast->current_constraints.width, cast->current_constraints.height,
+					cast->framerate, NULL, 0, true));
+	}
+}
+
+// Brings the consumer's copy of a converted buffer up to date with the frame
+// that was just captured. Each buffer only gets the regions that changed
+// since it was last filled.
+static void convert_current_frame(struct xdpw_screencast_instance *cast) {
+	struct xdpw_buffer *current = cast->current_frame.xdpw_buffer;
+	bool damage_known = cast->current_frame.damage.size > 0;
+
+	struct xdpw_buffer *buffer;
+	wl_list_for_each(buffer, &cast->buffer_list, link) {
+		if (!buffer->convert || !buffer->converted) {
+			continue;
+		}
+		if (!damage_known) {
+			buffer->converted = false;
+			continue;
+		}
+		struct xdpw_frame_damage *damage;
+		wl_array_for_each(damage, &cast->current_frame.damage) {
+			struct xdpw_frame_damage *pending =
+				wl_array_add(&buffer->convert_damage, sizeof(*pending));
+			if (pending == NULL) {
+				buffer->converted = false;
+				break;
+			}
+			*pending = *damage;
+		}
+		if (buffer->convert_damage.size > CONVERT_DAMAGE_MAX * sizeof(*damage)) {
+			buffer->converted = false;
+		}
+	}
+
+	struct xdpw_shm_convert_params params =
+		convert_params(cast, current->capture_format);
+	if (!current->converted) {
+		xdpw_shm_convert(&params, current->capture_data, current->capture_stride,
+			current->data, current->stride[0], 0, 0, current->width, current->height);
+	} else {
+		struct xdpw_frame_damage *damage;
+		wl_array_for_each(damage, &current->convert_damage) {
+			if (damage->x >= current->width || damage->y >= current->height) {
+				continue;
+			}
+			uint32_t width = SPA_MIN(damage->width, current->width - damage->x);
+			uint32_t height = SPA_MIN(damage->height, current->height - damage->y);
+			xdpw_shm_convert(&params, current->capture_data, current->capture_stride,
+				current->data, current->stride[0], damage->x, damage->y, width, height);
+		}
+	}
+	current->converted = true;
+	current->convert_damage.size = 0;
+}
+
+// A frame that was not captured leaves every converted buffer behind by an
+// unknown region
+static void convert_invalidate(struct xdpw_screencast_instance *cast) {
+	struct xdpw_buffer *buffer;
+	wl_list_for_each(buffer, &cast->buffer_list, link) {
+		buffer->converted = false;
+		buffer->convert_damage.size = 0;
 	}
 }
 
@@ -236,6 +371,24 @@ void xdpw_pwr_enqueue_buffer(struct xdpw_screencast_instance *cast) {
 		logprint(ERROR, "pipewire: Y-invert flag is not supported");
 		xdpw_screencast_instance_destroy(cast);
 		return;
+	}
+
+	if (cast->current_frame.xdpw_buffer != NULL && cast->current_frame.xdpw_buffer->convert) {
+		if (buffer_corrupt) {
+			convert_invalidate(cast);
+		} else {
+			convert_current_frame(cast);
+		}
+	}
+
+	if (buffer_corrupt) {
+		// Nothing was captured, so the frame's timestamp is the previous
+		// frame's, or zero before the first one. A zero followed by real
+		// timestamps makes clock-synced consumers wait for hours.
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		cast->current_frame.tv_sec = now.tv_sec;
+		cast->current_frame.tv_nsec = now.tv_nsec;
 	}
 
 	logprint(TRACE, "********************");
@@ -329,6 +482,26 @@ done:
 	cast->current_frame.pw_buffer = NULL;
 }
 
+// Gives the dequeued buffer back unused. Called when the stream stops while a
+// capture is in flight: the capture is abandoned first, because its ready
+// event would otherwise be taken for the next capture's and deliver a buffer
+// the compositor never wrote to.
+static void pwr_abandon_buffer(struct xdpw_screencast_instance *cast) {
+	xdpw_wlr_frame_cancel(cast);
+	if (cast->current_frame.xdpw_buffer != NULL && cast->current_frame.xdpw_buffer->convert) {
+		convert_invalidate(cast);
+	}
+#if PW_CHECK_VERSION(1, 4, 0)
+	logprint(TRACE, "pipewire: returning unused buffer");
+	pw_stream_return_buffer(cast->stream, cast->current_frame.pw_buffer);
+	cast->current_frame.xdpw_buffer = NULL;
+	cast->current_frame.pw_buffer = NULL;
+#else
+	cast->current_frame.completed = false;
+	xdpw_pwr_enqueue_buffer(cast);
+#endif
+}
+
 void pwr_update_stream_param(struct xdpw_screencast_instance *cast) {
 	logprint(TRACE, "pipewire: stream update parameters");
 	struct pw_stream *stream = cast->stream;
@@ -370,7 +543,7 @@ static void pwr_handle_stream_state_changed(void *data,
 		break;
 	case PW_STREAM_STATE_PAUSED:
 		if (old == PW_STREAM_STATE_STREAMING && cast->current_frame.pw_buffer) {
-			xdpw_pwr_enqueue_buffer(cast);
+			pwr_abandon_buffer(cast);
 		}
 		// fall through
 	default:
@@ -464,7 +637,7 @@ static void pwr_handle_stream_param_changed(void *data, uint32_t id,
 
 fixate_format:
 
-			add_pod(&params, fixate_format(&builder.b, cast->pwr_format.format,
+			add_pod(&params, fixate_format(&builder.b, cast, cast->pwr_format.format,
 						cast->current_constraints.width, cast->current_constraints.height, cast->framerate, &modifier));
 
 			build_formats(&builder.b, cast, &params);
@@ -493,6 +666,9 @@ fixate_format:
 	logprint(DEBUG, "pipewire: modifier: %lu", cast->pwr_format.modifier);
 	logprint(DEBUG, "pipewire: size: (%u, %u)", cast->pwr_format.size.width, cast->pwr_format.size.height);
 	logprint(DEBUG, "pipewire: max_framerate: (%u / %u)", cast->pwr_format.max_framerate.num, cast->pwr_format.max_framerate.denom);
+	logprint(DEBUG, "pipewire: colorimetry: range=%u matrix=%u transfer=%u primaries=%u",
+		cast->pwr_format.color_range, cast->pwr_format.color_matrix,
+		cast->pwr_format.transfer_function, cast->pwr_format.color_primaries);
 
 	add_pod(&params, build_buffer(&builder.b, blocks, 0, 0, data_type));
 
@@ -717,6 +893,16 @@ void xdpw_pwr_stream_destroy(struct xdpw_screencast_instance *cast) {
 }
 
 static void on_core_error(void *data, uint32_t id, int seq, int res, const char* message) {
+	// The core also relays errors of single objects here, for example of a
+	// stream whose consumer found no format in common with us. That stream
+	// is in its error state then; it is no reason to take every other
+	// screencast and remote desktop session down with it.
+	if (id != PW_ID_CORE || res != -EPIPE) {
+		logprint(WARN, "pipewire: error on object %u: %s (%s)", id,
+			message ? message : "", spa_strerror(res));
+		return;
+	}
+
 	// If our pipewire connection drops then we won't be able to actually
 	// do a screencast.  Exit the process so someone restarts us and the
 	// new xdpw can reconnect to pipewire.
@@ -763,6 +949,8 @@ void xdpw_pwr_context_destroy(struct xdpw_state *state) {
 	struct xdpw_screencast_context *ctx = &state->screencast;
 
 	logprint(DEBUG, "pipewire: disconnecting fom core");
+
+	xdpw_shm_convert_finish();
 
 	if (ctx->core) {
 		pw_core_disconnect(ctx->core);

@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <stdlib.h>
 #include <stdnoreturn.h>
+#include <stdint.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -73,6 +75,11 @@ noreturn static void exec_xwayland(struct wlr_xwayland_server *server,
 #endif
 	argv[i++] = "-displayfd";
 	argv[i++] = displayfd;
+
+	if (server->xauthority[0] != '\0') {
+		argv[i++] = "-auth";
+		argv[i++] = server->xauthority;
+	}
 
 	char wmfd[16];
 	if (server->options.enable_wm) {
@@ -171,6 +178,91 @@ static void server_finish_process(struct wlr_xwayland_server *server) {
 	 */
 }
 
+static bool xauthority_write_field(FILE *file, const void *data, size_t len) {
+	uint8_t size[2] = { (len >> 8) & 0xff, len & 0xff };
+	return fwrite(size, 1, sizeof(size), file) == sizeof(size) &&
+		fwrite(data, 1, len, file) == len;
+}
+
+static bool xauthority_write_entry(FILE *file, uint16_t family,
+		const char *address, const char *number,
+		const uint8_t *cookie, size_t cookie_len) {
+	static const char name[] = "MIT-MAGIC-COOKIE-1";
+	uint8_t family_bytes[2] = { (family >> 8) & 0xff, family & 0xff };
+	return fwrite(family_bytes, 1, sizeof(family_bytes), file) == sizeof(family_bytes) &&
+		xauthority_write_field(file, address, strlen(address)) &&
+		xauthority_write_field(file, number, strlen(number)) &&
+		xauthority_write_field(file, name, strlen(name)) &&
+		xauthority_write_field(file, cookie, cookie_len);
+}
+
+/**
+ * Write an Xauthority file with a fresh cookie for this display. It lasts as
+ * long as the display number, so a restarted (lazy) Xwayland keeps accepting
+ * the clients which already hold it. Without XDG_RUNTIME_DIR, or on any
+ * failure, Xwayland runs without one as before.
+ */
+static void server_create_xauthority(struct wlr_xwayland_server *server) {
+	server->xauthority[0] = '\0';
+
+	const char *runtime_dir = getenv("XDG_RUNTIME_DIR");
+	if (runtime_dir == NULL || runtime_dir[0] != '/') {
+		wlr_log(WLR_INFO, "XDG_RUNTIME_DIR is not set, starting Xwayland without an Xauthority file");
+		return;
+	}
+
+	uint8_t cookie[16];
+	int random_fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+	ssize_t random_len = random_fd < 0 ? -1 : read(random_fd, cookie, sizeof(cookie));
+	safe_close(random_fd);
+	if (random_len != (ssize_t)sizeof(cookie)) {
+		wlr_log(WLR_ERROR, "Failed to generate an Xauthority cookie");
+		return;
+	}
+
+	char path[sizeof(server->xauthority)];
+	int len = snprintf(path, sizeof(path), "%s/.wlroots-Xwaylandauth.XXXXXX", runtime_dir);
+	if (len < 0 || (size_t)len >= sizeof(path)) {
+		wlr_log(WLR_ERROR, "XDG_RUNTIME_DIR is too long for an Xauthority file");
+		return;
+	}
+	int fd = mkstemp(path);
+	if (fd < 0) {
+		wlr_log_errno(WLR_ERROR, "Failed to create an Xauthority file");
+		return;
+	}
+	set_cloexec(fd, true);
+	FILE *file = fdopen(fd, "w");
+	if (file == NULL) {
+		wlr_log_errno(WLR_ERROR, "Failed to open the Xauthority file");
+		close(fd);
+		unlink(path);
+		return;
+	}
+
+	char hostname[256] = {0};
+	if (gethostname(hostname, sizeof(hostname) - 1) != 0) {
+		hostname[0] = '\0';
+	}
+	char number[16];
+	snprintf(number, sizeof(number), "%d", server->display);
+
+	// FamilyLocal for this host, and FamilyWild so the cookie is still found
+	// after the hostname changes or from a container with another hostname
+	bool ok = xauthority_write_entry(file, 256, hostname, number, cookie, sizeof(cookie)) &&
+		xauthority_write_entry(file, 65535, hostname, number, cookie, sizeof(cookie));
+	if (fclose(file) != 0) {
+		ok = false;
+	}
+	if (!ok) {
+		wlr_log(WLR_ERROR, "Failed to write the Xauthority file");
+		unlink(path);
+		return;
+	}
+
+	memcpy(server->xauthority, path, (size_t)len + 1);
+}
+
 static void server_finish_display(struct wlr_xwayland_server *server) {
 	if (!server) {
 		return;
@@ -188,6 +280,10 @@ static void server_finish_display(struct wlr_xwayland_server *server) {
 	server->x_fd[0] = server->x_fd[1] = -1;
 
 	unlink_display_sockets(server->display);
+	if (server->xauthority[0] != '\0') {
+		unlink(server->xauthority);
+		server->xauthority[0] = '\0';
+	}
 	server->display = -1;
 	server->display_name[0] = '\0';
 }
@@ -318,6 +414,7 @@ static bool server_start_display(struct wlr_xwayland_server *server,
 
 	snprintf(server->display_name, sizeof(server->display_name),
 		":%d", server->display);
+	server_create_xauthority(server);
 	return true;
 }
 

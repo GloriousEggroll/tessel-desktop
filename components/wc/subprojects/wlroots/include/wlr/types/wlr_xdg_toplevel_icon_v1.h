@@ -52,6 +52,8 @@ struct wlr_xdg_toplevel_icon_v1 {
 	struct {
 		int n_refs;
 		bool immutable;
+		// Buffers another add_buffer replaced, kept until the icon is destroyed
+		struct wl_list replaced; // wlr_xdg_toplevel_icon_v1_buffer.link
 	} WLR_PRIVATE;
 };
 

@@ -152,7 +152,7 @@ lib_wlr = library(
 	versioned_name, wlr_files,
 	dependencies: wlr_deps,
 	include_directories: [wlr_inc],
-	install: true,
+	install: get_option('install'),
 	link_args: symbols_flag,
 	link_depends: symbols_file,
 )
@@ -178,12 +178,42 @@ if get_option('examples')
 	subdir('tinywl')
 endif
 
-pkgconfig = import('pkgconfig')
-pkgconfig.generate(
-	lib_wlr,
-	name: versioned_name,
-	description: 'Wayland compositor library',
-	subdirs: versioned_name,
-	url: 'https://gitlab.freedesktop.org/wlroots/wlroots',
-	variables: wlr_vars,
-)
+if get_option('install')
+	pkgconfig = import('pkgconfig')
+	pkgconfig.generate(
+		lib_wlr,
+		name: versioned_name,
+		description: 'Wayland compositor library',
+		subdirs: versioned_name,
+		url: 'https://gitlab.freedesktop.org/wlroots/wlroots',
+		variables: wlr_vars,
+	)
+endif
+
+if get_option('background-blur-tests')
+	blur_test = executable('test-background-blur', 'tests/background_blur.c',
+		dependencies: wlroots,
+		include_directories: wlr_inc,
+	)
+	test('background-blur', blur_test, env: ['WLR_RENDERER=pixman'])
+	corner_clip_test = executable('test-corner-clip', 'tests/corner_clip.c',
+		dependencies: wlroots,
+		include_directories: wlr_inc,
+		c_args: ['-UNDEBUG'],
+	)
+	test('corner-clip', corner_clip_test)
+endif
+
+if get_option('background-blur-tests') and lcms2.found()
+	executable('test-hdr-pattern-server', 'tests/hdr_pattern_server.c', dependencies: [wlroots, xkbcommon], include_directories: wlr_inc)
+	color_test = executable('test-color-management', 'tests/color_management.c',
+		dependencies: [wlroots, lcms2], include_directories: wlr_inc)
+	test('color-management-cpu', color_test, args: ['--cpu'])
+endif
+
+if get_option('xwayland-tests') and features['xwayland']
+	xwayland_test = executable('test-xwayland-associate', 'tests/xwayland_associate.c',
+		dependencies: wlroots, include_directories: wlr_inc,
+		c_args: ['-UNDEBUG'])
+	test('xwayland-associate', xwayland_test)
+endif

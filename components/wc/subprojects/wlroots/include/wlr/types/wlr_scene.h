@@ -29,6 +29,7 @@
 #include <wlr/util/box.h>
 
 struct wlr_output;
+struct wlr_allocator;
 struct wlr_output_layout;
 struct wlr_output_layout_output;
 struct wlr_xdg_surface;
@@ -39,6 +40,7 @@ struct wlr_surface;
 struct wlr_scene_node;
 struct wlr_scene_buffer;
 struct wlr_scene_output_layout;
+struct scene_background_blur;
 
 struct wlr_presentation;
 struct wlr_linux_dmabuf_v1;
@@ -92,6 +94,21 @@ struct wlr_scene_tree {
 	struct wlr_scene_node node;
 
 	struct wl_list children; // wlr_scene_node.link
+
+	struct {
+		struct wlr_box box; // relative to this tree
+		int radius;
+		uint32_t corners; // enum wlr_scene_corner
+	} corner_clip;
+};
+
+/** Which corners wlr_scene_tree_set_corner_clip() rounds. */
+enum wlr_scene_corner {
+	WLR_SCENE_CORNER_TOP_LEFT = 1 << 0,
+	WLR_SCENE_CORNER_TOP_RIGHT = 1 << 1,
+	WLR_SCENE_CORNER_BOTTOM_RIGHT = 1 << 2,
+	WLR_SCENE_CORNER_BOTTOM_LEFT = 1 << 3,
+	WLR_SCENE_CORNER_ALL = (1 << 4) - 1,
 };
 
 /** The root scene-graph node. */
@@ -193,6 +210,10 @@ struct wlr_scene_buffer {
 	int dst_width, dst_height;
 	enum wl_output_transform transform;
 	pixman_region32_t opaque_region;
+	// Copied scene-buffer-local coordinates. Use the setter to update these.
+	pixman_region32_t background_blur_region;
+	int background_blur_radius;
+	struct wlr_color_transform *input_color_transform;
 	enum wlr_color_transfer_function transfer_function;
 	enum wlr_color_named_primaries primaries;
 	enum wlr_color_encoding color_encoding;
@@ -238,6 +259,8 @@ struct wlr_scene_output {
 
 	struct {
 		pixman_region32_t pending_commit_damage;
+		struct scene_background_blur *background_blur;
+		bool background_blur_active;
 
 		uint8_t index;
 
@@ -251,6 +274,7 @@ struct wlr_scene_output {
 		bool prev_scanout;
 
 		bool gamma_lut_changed;
+		bool prev_disable_gamma_lut;
 		struct wlr_gamma_control_v1 *gamma_lut;
 		struct wlr_color_transform *gamma_lut_color_transform;
 
@@ -516,6 +540,30 @@ struct wlr_scene_buffer_set_buffer_options {
 void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buffer,
 	struct wlr_buffer *buffer, const struct wlr_scene_buffer_set_buffer_options *options);
 
+/** Whether the renderer/allocator support background-blur scratch buffers. */
+bool wlr_scene_background_blur_supported(struct wlr_renderer *renderer,
+	struct wlr_allocator *allocator);
+
+/**
+ * Blur already-composed content behind this buffer inside region, expressed in
+ * scene-buffer-local coordinates. The region is copied and clipped to the
+ * buffer's destination. Radius is in logical pixels and clamped to [0, 64].
+ * A NULL/empty region or radius 0 disables the effect. Foreground content is
+ * not blurred. Unsupported renderers retain normal unblurred composition.
+ */
+void wlr_scene_buffer_set_background_blur(struct wlr_scene_buffer *buffer,
+	const pixman_region32_t *region, int radius);
+
+/**
+ * Round the given corners of a box for every buffer and rectangle below this
+ * tree, with antialiased edges. It needs nothing of the renderer beyond clip
+ * regions and alpha, so every renderer and color pipeline supports it.
+ *
+ * The box is relative to the tree. A radius of 0 or no corners disables it.
+ */
+void wlr_scene_tree_set_corner_clip(struct wlr_scene_tree *tree,
+	const struct wlr_box *box, int radius, uint32_t corners);
+
 /**
  * Sets the buffer's opaque region. This is an optimization hint used to
  * determine if buffers which reside under this one need to be rendered or not.
@@ -563,6 +611,8 @@ void wlr_scene_buffer_set_filter_mode(struct wlr_scene_buffer *scene_buffer,
 void wlr_scene_buffer_set_transfer_function(struct wlr_scene_buffer *scene_buffer,
 	enum wlr_color_transfer_function transfer_function);
 
+void wlr_scene_buffer_set_input_color_transform(struct wlr_scene_buffer *buffer, struct wlr_color_transform *transform);
+
 void wlr_scene_buffer_set_primaries(struct wlr_scene_buffer *scene_buffer,
 	enum wlr_color_named_primaries primaries);
 
@@ -596,6 +646,8 @@ void wlr_scene_output_set_position(struct wlr_scene_output *scene_output,
 	int lx, int ly);
 
 struct wlr_scene_output_state_options {
+	/* Ignore external gamma controls when calibrated color is required. */
+	bool disable_gamma_lut;
 	struct wlr_scene_timer *timer;
 
 	/**

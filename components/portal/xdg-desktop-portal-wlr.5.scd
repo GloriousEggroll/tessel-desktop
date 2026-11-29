@@ -97,6 +97,11 @@ Supported types of choosers via the **chooser_type** option:
 - simple: the chooser is just called without anything further on stdin.
 - dmenu: the chooser receives a newline separated list (dmenu style) of outputs on stdin.
 
+When the source selection belongs to a remote desktop session, the chooser's
+environment contains **XDPW_CHOOSER_REMOTE_DESKTOP**, set to the bitmask of input
+devices the session will control (1: keyboard, 2: pointer). Choosers should tell
+the user that accepting also grants control of these devices.
+
 # SEE ALSO
 
 **pipewire**(1)

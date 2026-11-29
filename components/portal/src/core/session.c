@@ -5,6 +5,7 @@
 #include <assert.h>
 #include "xdpw.h"
 #include "screencast.h"
+#include "remotedesktop.h"
 #include "logger.h"
 
 static const char interface_name[] = "org.freedesktop.impl.portal.Session";
@@ -44,6 +45,7 @@ struct xdpw_session *xdpw_session_create(struct xdpw_state *state, sd_bus *bus, 
 	struct xdpw_session *sess = calloc(1, sizeof(struct xdpw_session));
 
 	sess->session_handle = object_path;
+	xdpw_remotedesktop_session_init(sess);
 
 	if (sd_bus_add_object_vtable(bus, &sess->slot, object_path, interface_name,
 			session_vtable, sess) < 0) {
@@ -70,6 +72,8 @@ void xdpw_session_destroy(struct xdpw_session *sess) {
 
 	sd_bus_slot_unref(sess->slot);
 	wl_list_remove(&sess->link);
+
+	xdpw_remotedesktop_session_finish(sess);
 
 	struct xdpw_screencast_instance *cast = sess->screencast_data.screencast_instance;
 	sess->screencast_data.screencast_instance = NULL;

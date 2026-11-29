@@ -2,7 +2,9 @@
 #ifndef LABWC_REGIONS_H
 #define LABWC_REGIONS_H
 
+#include <stdbool.h>
 #include <wlr/util/box.h>
+#include "common/edge.h"
 
 struct seat;
 struct view;
@@ -17,6 +19,8 @@ struct region {
 	struct wl_list link; /* struct rcxml.regions, struct output.regions */
 	struct output *output;
 	char *name;
+	/* Connector name from rc.xml; NULL means every output */
+	char *output_name;
 	struct wlr_box geo;
 	struct wlr_box percentage;
 	struct {
@@ -64,5 +68,22 @@ void regions_destroy(struct seat *seat, struct wl_list *regions);
 /* Get output local region from cursor or name, may be NULL */
 struct region *regions_from_cursor(void);
 struct region *regions_from_name(const char *region_name, struct output *output);
+
+/* True if the output has regions of its own (<region output="...">) */
+bool regions_output_has_layout(struct output *output);
+
+/*
+ * Keyboard snapping on an output with a layout: move the view to the next
+ * region in the given direction, or to the adjacent output. Returns false
+ * if the output has no layout and the caller should snap to the edge.
+ */
+bool regions_snap_in_direction(struct view *view, enum lab_edge edge,
+	bool toggle);
+
+/*
+ * Region offered by edge snapping on an output with a layout: the one
+ * nearest to the cursor. NULL if the output has no layout.
+ */
+struct region *regions_from_edge_cursor(struct output *output);
 
 #endif /* LABWC_REGIONS_H */

@@ -103,6 +103,7 @@ struct ssd {
 			struct wlr_scene_buffer *corner_left;
 			struct wlr_scene_buffer *corner_right;
 			struct wlr_scene_buffer *bar;
+			struct wlr_scene_rect *highlight;
 			struct scaled_font_buffer *title;
 			struct wl_list buttons_left; /* ssd_button.link */
 			struct wl_list buttons_right; /* ssd_button.link */

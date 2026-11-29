@@ -256,7 +256,12 @@ update_activation_env(bool initialize)
 	if (server.xwayland) {
 		// DISPLAY is only set if xwayland was initialized successfully,
 		// so we only update the env in that case
-		execute_update("DISPLAY", "DISPLAY=", initialize);
+		if (!initialize || getenv("XAUTHORITY")) {
+			execute_update("DISPLAY XAUTHORITY",
+				"DISPLAY= XAUTHORITY=", initialize);
+		} else {
+			execute_update("DISPLAY", "DISPLAY=", initialize);
+		}
 	}
 #endif
 }

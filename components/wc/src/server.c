@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _POSIX_C_SOURCE 200809L
+#include "tiling.h"
 #include "config.h"
 #include <assert.h>
 #include <signal.h>
@@ -11,6 +12,7 @@
 #include <wlr/render/allocator.h>
 #include <wlr/types/wlr_alpha_modifier_v1.h>
 #include <wlr/types/wlr_color_management_v1.h>
+#include "color-management.h"
 #include <wlr/types/wlr_color_representation_v1.h>
 #include <wlr/types/wlr_data_control_v1.h>
 #include <wlr/types/wlr_data_device.h>
@@ -26,6 +28,7 @@
 #include <wlr/types/wlr_input_method_v2.h>
 #include <wlr/types/wlr_linux_drm_syncobj_v1.h>
 #include <wlr/types/wlr_output_power_management_v1.h>
+#include <wlr/types/wlr_keyboard_shortcuts_inhibit_v1.h>
 #include <wlr/types/wlr_pointer_constraints_v1.h>
 #include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_primary_selection_v1.h>
@@ -52,6 +55,7 @@
 #endif
 
 #include "action.h"
+#include "background-blur.h"
 #include "common/macros.h"
 #include "common/mem.h"
 #include "common/nag.h"
@@ -121,6 +125,9 @@ reload_config_and_theme(void)
 	resize_indicator_reconfigure();
 	kde_server_decoration_update_default();
 	workspaces_reconfigure();
+	output_color_reconfigure();
+	output_reconfigure_hdr();
+	output_reconfigure_adaptive_sync();
 
 	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
 }
@@ -250,6 +257,18 @@ handle_drm_lease_request(struct wl_listener *listener, void *data)
 	}
 }
 #endif
+
+/*
+ * Honour every inhibitor. It only takes effect while its surface has
+ * keyboard focus (see keyboard.c), and ToggleKeybinds and keybinds with
+ * overrideInhibition="yes" still work.
+ */
+static void
+handle_new_keyboard_shortcuts_inhibitor(struct wl_listener *listener, void *data)
+{
+	struct wlr_keyboard_shortcuts_inhibitor_v1 *inhibitor = data;
+	wlr_keyboard_shortcuts_inhibitor_v1_activate(inhibitor);
+}
 
 static bool
 allow_for_sandbox(const struct wlr_security_context_v1_state *security_state,
@@ -438,6 +457,7 @@ handle_renderer_lost(struct wl_listener *listener, void *data)
 	reload_config_and_theme();
 
 	magnifier_reset();
+	background_blur_update_capabilities();
 
 	wlr_allocator_destroy(old_allocator);
 	wlr_renderer_destroy(old_renderer);
@@ -643,6 +663,7 @@ server_init(void)
 	if (server.renderer->features.input_color_transform) {
 		const enum wp_color_manager_v1_render_intent render_intents[] = {
 			WP_COLOR_MANAGER_V1_RENDER_INTENT_PERCEPTUAL,
+			WP_COLOR_MANAGER_V1_RENDER_INTENT_RELATIVE,
 		};
 		size_t transfer_functions_len = 0;
 		enum wp_color_manager_v1_transfer_function *transfer_functions =
@@ -657,6 +678,7 @@ server_init(void)
 		struct wlr_color_manager_v1 *cm = wlr_color_manager_v1_create(
 			server.wl_display, 2, &(struct wlr_color_manager_v1_options){
 				.features = {
+					.icc_v2_v4 = WLR_HAS_COLOR_MANAGEMENT,
 					.parametric = true,
 					.set_mastering_display_primaries = true,
 				},
@@ -709,6 +731,7 @@ server_init(void)
 		exit(EXIT_FAILURE);
 	}
 	wlr_subcompositor_create(server.wl_display);
+	background_blur_init();
 
 	struct wlr_data_device_manager *device_manager = NULL;
 	device_manager = wlr_data_device_manager_create(server.wl_display);
@@ -788,6 +811,13 @@ server_init(void)
 	server.new_constraint.notify = create_constraint;
 	wl_signal_add(&server.constraints->events.new_constraint,
 		&server.new_constraint);
+
+	server.keyboard_shortcuts_inhibit =
+		wlr_keyboard_shortcuts_inhibit_v1_create(server.wl_display);
+	server.new_keyboard_shortcuts_inhibitor.notify =
+		handle_new_keyboard_shortcuts_inhibitor;
+	wl_signal_add(&server.keyboard_shortcuts_inhibit->events.new_inhibitor,
+		&server.new_keyboard_shortcuts_inhibitor);
 
 	server.foreign_toplevel_manager =
 		wlr_foreign_toplevel_manager_v1_create(server.wl_display);
@@ -871,6 +901,8 @@ server_start(void)
 	} else {
 		wlr_log(WLR_DEBUG, "WAYLAND_DISPLAY=%s", socket);
 	}
+	output_color_write_status();
+	tiling_init();
 }
 
 void
@@ -887,7 +919,9 @@ server_finish(void)
 	wl_event_source_remove(server.sigterm_source);
 	wl_event_source_remove(server.sigchld_source);
 
+	tiling_finish();
 	wl_display_destroy_clients(server.wl_display);
+	background_blur_finish();
 
 	nag_finish();
 	seat_finish();
@@ -897,6 +931,7 @@ server_finish(void)
 	kde_server_decoration_finish();
 	xdg_server_decoration_finish();
 	wl_list_remove(&server.new_constraint.link);
+	wl_list_remove(&server.new_keyboard_shortcuts_inhibitor.link);
 	wl_list_remove(&server.output_power_manager_set_mode.link);
 	wl_list_remove(&server.tearing_new_object.link);
 	if (server.drm_lease_request.notify) {

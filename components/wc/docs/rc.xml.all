@@ -25,6 +25,22 @@
     -->
   </core>
 
+  <!-- Per-output overrides for the global <core><hdr> setting. -->
+  <hdrOutputs>
+    <!-- <output name="DP-1" enabled="no" /> -->
+  </hdrOutputs>
+
+  <!-- Per-output overrides for the global <core><adaptiveSync> setting. -->
+  <adaptiveSyncOutputs>
+    <!-- <output name="DP-2" mode="fullscreen" /> -->
+  </adaptiveSyncOutputs>
+
+  <!-- SDR monitor characterization, calibration and output precision (Vulkan). -->
+  <colorManagement>
+    <!-- <output name="DP-1" profile="/absolute/path/monitor.icc"
+                 calibration="true" sdrBitDepth="10" /> -->
+  </colorManagement>
+
   <placement>
     <policy>cascade</policy>
     <!--
@@ -44,6 +60,7 @@
       <showTitle>yes</showTitle>
     </titlebar>
     <cornerRadius>8</cornerRadius>
+    <roundWindowContent>no</roundWindowContent>
     <keepBorder>yes</keepBorder>
     <maximizedDecoration>titlebar</maximizedDecoration>
     <dropShadows>no</dropShadows>
@@ -241,6 +258,15 @@
       <region name="bottom-left"  x="0%"  y="50%" height="50%"  width="50%"  />
       <region name="bottom"       x="0%"  y="50%" height="50%"  width="100%" />
       <region name="bottom-right" x="50%" y="50%" height="50%"  width="50%"  />
+    </regions>
+  -->
+
+  <!-- Regions with an output attribute form that output's own snap layout -->
+  <!--
+    <regions>
+      <region name="top"    output="DP-2" x="0%" y="0%"  width="100%" height="33%" />
+      <region name="middle" output="DP-2" x="0%" y="33%" width="100%" height="34%" />
+      <region name="bottom" output="DP-2" x="0%" y="67%" width="100%" height="33%" />
     </regions>
   -->
 

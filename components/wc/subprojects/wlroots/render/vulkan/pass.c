@@ -214,6 +214,7 @@ static bool unwrap_color_transform(struct wlr_color_transform *transform,
 		*tf = eotf->tf;
 		return true;
 	case COLOR_TRANSFORM_LCMS2:
+	case COLOR_TRANSFORM_LUT_3D:
 	case COLOR_TRANSFORM_LUT_3X1D:
 		return false;
 	}
@@ -272,13 +273,15 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 			memcpy(matrix, transform->color_matrix, sizeof(matrix));
 			tf = transform->inverse_eotf;
 		}
-		if (pass->color_transform == NULL || need_lut) {
+		if (pass->color_transform == NULL) {
 			wlr_matrix_identity(matrix);
 		}
 
 		struct wlr_vk_frag_output_pcr_data frag_pcr_data = {
 			.lut_3d_offset = 0.5f / dim,
 			.lut_3d_scale = (float)(dim - 1) / dim,
+			.lut_is_1d = transform && transform->lut_3d.is_1d,
+			.lut_after_pq = transform && transform->lut_3d.after_pq,
 		};
 
 		encode_color_matrix(matrix, frag_pcr_data.matrix);
@@ -783,6 +786,9 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 	pixman_region32_fini(&clip);
 }
 
+static struct wlr_vk_color_transform *vk_color_transform_create(
+	struct wlr_vk_renderer *renderer, struct wlr_color_transform *transform);
+
 static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		const struct wlr_render_texture_options *options) {
 	struct wlr_vk_render_pass *pass = get_render_pass(wlr_pass);
@@ -833,6 +839,18 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		tf = WLR_COLOR_TRANSFER_FUNCTION_GAMMA22;
 	}
 
+	struct wlr_vk_color_transform *icc = NULL;
+	if (options->color_transform) {
+		icc = get_color_transform(options->color_transform, renderer);
+		if (!icc) {
+			icc = vk_color_transform_create(renderer, options->color_transform);
+		}
+		if (!icc) {
+			pass->failed = true;
+			return;
+		}
+		tf = WLR_COLOR_TRANSFER_FUNCTION_EXT_LINEAR;
+	}
 	bool srgb_image_view = false;
 	enum wlr_vk_texture_transform tex_transform = 0;
 	switch (tf) {
@@ -869,6 +887,9 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		color_range = WLR_COLOR_RANGE_LIMITED;
 	}
 
+	if (icc) {
+		tex_transform = WLR_VK_TEXTURE_TRANSFORM_ICC;
+	}
 	struct wlr_vk_pipeline *pipe = setup_get_or_create_pipeline(
 		pass->render_setup,
 		&(struct wlr_vk_pipeline_key) {
@@ -898,7 +919,7 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 	}
 
 	float color_matrix[9];
-	if (options->primaries != NULL) {
+	if (!icc && options->primaries != NULL) {
 		struct wlr_color_primaries srgb;
 		wlr_color_primaries_from_named(&srgb, WLR_COLOR_NAMED_PRIMARIES_SRGB);
 
@@ -916,13 +937,16 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 	struct wlr_vk_frag_texture_pcr_data frag_pcr_data = {
 		.alpha = alpha,
 		.luminance_multiplier = luminance_multiplier,
+		.icc_lut_offset = icc ? 0.5f / icc->lut_3d.dim : 0,
+		.icc_lut_scale = icc ? (float)(icc->lut_3d.dim - 1) / icc->lut_3d.dim : 0,
 	};
 	encode_color_matrix(color_matrix, frag_pcr_data.matrix);
 
 	bind_pipeline(pass, pipe->vk);
 
+	VkDescriptorSet texture_sets[] = {view->ds, icc ? icc->lut_3d.ds : renderer->output_ds_lut3d_dummy};
 	vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		pipe->layout->vk, 0, 1, &view->ds, 0, NULL);
+		pipe->layout->vk, 0, 2, texture_sets, 0, NULL);
 
 	vkCmdPushConstants(cb, pipe->layout->vk,
 		VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(vert_pcr_data), &vert_pcr_data);
@@ -993,9 +1017,11 @@ void vk_color_transform_destroy(struct wlr_addon *addon) {
 	struct wlr_vk_color_transform *transform = wl_container_of(addon, transform, addon);
 
 	VkDevice dev = renderer->dev->dev;
+	// Color profile replacement can precede completion of the previous frame.
+	vkDeviceWaitIdle(dev);
 	if (transform->lut_3d.image) {
-		vkDestroyImage(dev, transform->lut_3d.image, NULL);
 		vkDestroyImageView(dev, transform->lut_3d.image_view, NULL);
+		vkDestroyImage(dev, transform->lut_3d.image, NULL);
 		vkFreeMemory(dev, transform->lut_3d.memory, NULL);
 		vulkan_free_ds(renderer, transform->lut_3d.ds_pool, transform->lut_3d.ds);
 	}
@@ -1005,8 +1031,27 @@ void vk_color_transform_destroy(struct wlr_addon *addon) {
 	free(transform);
 }
 
+static struct wlr_color_transform *unwrap_matrix_curves(struct wlr_color_transform *tr,
+		float matrix[static 9]) {
+	if (tr->type != COLOR_TRANSFORM_PIPELINE) {
+		return NULL;
+	}
+	struct wlr_color_transform_pipeline *pipeline = wl_container_of(tr, pipeline, base);
+	if (pipeline->len < 2 || pipeline->transforms[0]->type != COLOR_TRANSFORM_MATRIX) {
+		return NULL;
+	}
+	for (size_t i = 1; i < pipeline->len; i++) {
+		if (pipeline->transforms[i]->type != COLOR_TRANSFORM_LUT_3X1D) {
+			return NULL;
+		}
+	}
+	struct wlr_color_transform_matrix *m = wl_container_of(pipeline->transforms[0], m, base);
+	memcpy(matrix, m->matrix, sizeof(float[9]));
+	return wlr_color_transform_init_pipeline(&pipeline->transforms[1], pipeline->len - 1);
+}
+
 static bool create_3d_lut_image(struct wlr_vk_renderer *renderer,
-		struct wlr_color_transform *tr, size_t dim_len,
+		struct wlr_color_transform *tr, size_t dim_len, bool is_1d,
 		VkImage *image, VkImageView *image_view,
 		VkDeviceMemory *memory, VkDescriptorSet *ds,
 		struct wlr_vk_descriptor_pool **ds_pool) {
@@ -1032,7 +1077,7 @@ static bool create_3d_lut_image(struct wlr_vk_renderer *renderer,
 		.samples = VK_SAMPLE_COUNT_1_BIT,
 		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
 		.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-		.extent = (VkExtent3D) { dim_len, dim_len, dim_len },
+		.extent = (VkExtent3D) { dim_len, is_1d ? 1 : dim_len, is_1d ? 1 : dim_len },
 		.tiling = VK_IMAGE_TILING_OPTIMAL,
 		.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
 	};
@@ -1093,7 +1138,8 @@ static bool create_3d_lut_image(struct wlr_vk_renderer *renderer,
 	}
 
 	size_t bytes_per_block = 4 * sizeof(float);
-	size_t size = dim_len * dim_len * dim_len * bytes_per_block;
+	size_t side_len = is_1d ? 1 : dim_len;
+	size_t size = dim_len * side_len * side_len * bytes_per_block;
 	struct wlr_vk_buffer_span span = vulkan_get_stage_span(renderer,
 		size, bytes_per_block);
 	if (!span.buffer || span.alloc.size != size) {
@@ -1101,11 +1147,16 @@ static bool create_3d_lut_image(struct wlr_vk_renderer *renderer,
 		goto fail_imageview;
 	}
 
+	struct wlr_color_primaries srgb, bt2020;
+	wlr_color_primaries_from_named(&srgb, WLR_COLOR_NAMED_PRIMARIES_SRGB);
+	wlr_color_primaries_from_named(&bt2020, WLR_COLOR_NAMED_PRIMARIES_BT2020);
+	float to_srgb[9];
+	wlr_color_primaries_transform_absolute_colorimetric(&bt2020, &srgb, to_srgb);
 	float sample_range = 1.0f / (dim_len - 1);
 	char *map = (char *)span.buffer->cpu_mapping + span.alloc.start;
 	float *dst = (float *)map;
-	for (size_t b_index = 0; b_index < dim_len; b_index++) {
-		for (size_t g_index = 0; g_index < dim_len; g_index++) {
+	for (size_t b_index = 0; b_index < side_len; b_index++) {
+		for (size_t g_index = 0; g_index < side_len; g_index++) {
 			for (size_t r_index = 0; r_index < dim_len; r_index++) {
 				size_t sample_index = r_index + dim_len * g_index + dim_len * dim_len * b_index;
 				size_t dst_offset = 4 * sample_index;
@@ -1115,6 +1166,18 @@ static bool create_3d_lut_image(struct wlr_vk_renderer *renderer,
 					g_index * sample_range,
 					b_index * sample_range,
 				};
+				if (is_1d) {
+					rgb_in[1] = rgb_in[2] = rgb_in[0];
+				} else if (!tr->input) {
+				float linear[3];
+				for (size_t c = 0; c < 3; c++) {
+					linear[c] = powf(rgb_in[c], 2.2f);
+				}
+				for (size_t c = 0; c < 3; c++) {
+					rgb_in[c] = to_srgb[3*c] * linear[0] + to_srgb[3*c+1] * linear[1]
+						+ to_srgb[3*c+2] * linear[2];
+				}
+				}
 				float rgb_out[3];
 				wlr_color_transform_eval(tr, rgb_out, rgb_in);
 
@@ -1134,8 +1197,8 @@ static bool create_3d_lut_image(struct wlr_vk_renderer *renderer,
 	VkBufferImageCopy copy = {
 		.bufferOffset = span.alloc.start,
 		.imageExtent.width = dim_len,
-		.imageExtent.height = dim_len,
-		.imageExtent.depth = dim_len,
+		.imageExtent.height = side_len,
+		.imageExtent.depth = side_len,
 		.imageSubresource.layerCount = 1,
 		.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
 	};
@@ -1189,15 +1252,51 @@ static struct wlr_vk_color_transform *vk_color_transform_create(
 	bool need_lut = !unwrap_color_transform(transform, vk_transform->color_matrix,
 		&vk_transform->inverse_eotf);
 
+    /* Keep HDR conversion analytic. Sampling the whole HDR pipeline in an SDR
+     * [0,1] blend-space LUT would clip highlights and lose dark precision. */
+    if (need_lut && transform->type == COLOR_TRANSFORM_PIPELINE) {
+        struct wlr_color_transform_pipeline *p = wl_container_of(transform, p, base);
+        if (p->len == 3 && p->transforms[0]->type == COLOR_TRANSFORM_MATRIX
+                && p->transforms[1]->type == COLOR_TRANSFORM_INVERSE_EOTF
+                && wlr_color_transform_inverse_eotf_from_base(p->transforms[1])->tf == WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ
+                && p->transforms[2]->type == COLOR_TRANSFORM_LUT_3D) {
+            struct wlr_color_transform_matrix *m = wl_container_of(p->transforms[0], m, base);
+            struct wlr_color_transform_lut_3d *cube = wl_container_of(p->transforms[2], cube, base);
+            memcpy(vk_transform->color_matrix, m->matrix, sizeof(m->matrix));
+            /* Upsample small cubes to avoid coarse hardware interpolation weights. */
+            vk_transform->lut_3d.dim = 65;
+            vk_transform->lut_3d.after_pq = true;
+            if (!create_3d_lut_image(renderer, &cube->base, 65, false,
+                    &vk_transform->lut_3d.image, &vk_transform->lut_3d.image_view,
+                    &vk_transform->lut_3d.memory, &vk_transform->lut_3d.ds,
+                    &vk_transform->lut_3d.ds_pool)) {
+                free(vk_transform); return NULL;
+            }
+            need_lut = false;
+        }
+    }
 	if (need_lut) {
-		vk_transform->lut_3d.dim = 33;
-		if (!create_3d_lut_image(renderer, transform,
-				vk_transform->lut_3d.dim,
+		struct wlr_color_primaries srgb, bt2020;
+		wlr_color_primaries_from_named(&srgb, WLR_COLOR_NAMED_PRIMARIES_SRGB);
+		wlr_color_primaries_from_named(&bt2020, WLR_COLOR_NAMED_PRIMARIES_BT2020);
+		wlr_color_primaries_transform_absolute_colorimetric(&srgb, &bt2020,
+			vk_transform->color_matrix);
+		struct wlr_color_transform *curves = unwrap_matrix_curves(transform, vk_transform->color_matrix);
+		vk_transform->lut_3d.is_1d = curves != NULL;
+		VkPhysicalDeviceProperties properties;
+		vkGetPhysicalDeviceProperties(renderer->dev->phdev, &properties);
+		// A 3D image's width limit also applies when height/depth are one.
+		vk_transform->lut_3d.dim = curves ?
+			fmin(4096, properties.limits.maxImageDimension3D) : 65;
+		bool created = create_3d_lut_image(renderer, curves ? curves : transform,
+				vk_transform->lut_3d.dim, curves != NULL,
 				&vk_transform->lut_3d.image,
 				&vk_transform->lut_3d.image_view,
 				&vk_transform->lut_3d.memory,
 				&vk_transform->lut_3d.ds,
-				&vk_transform->lut_3d.ds_pool)) {
+				&vk_transform->lut_3d.ds_pool);
+		wlr_color_transform_unref(curves);
+		if (!created) {
 			free(vk_transform);
 			return NULL;
 		}

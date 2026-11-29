@@ -9,6 +9,11 @@
 
 #include "fps_limit.h"
 
+struct wp_color_manager_v1;
+struct wp_color_management_output_v1;
+struct wp_image_description_v1;
+struct wp_image_description_info_v1;
+
 // this seems to be right based on
 // https://github.com/flatpak/xdg-desktop-portal/blob/309a1fc0cf2fb32cceb91dbc666d20cf0a3202c2/src/screen-cast.c#L955
 #define XDP_CAST_PROTO_VER 4
@@ -84,6 +89,20 @@ struct xdpw_buffer {
 	struct wl_array damage;
 
 	struct wl_buffer *buffer;
+
+	// Only for WL_SHM buffers whose frame is captured in another format than
+	// the consumer negotiated (see shm_convert.h). The members above describe
+	// what the consumer maps; these describe what the compositor writes to.
+	bool convert;
+	uint32_t capture_format;
+	uint32_t capture_stride;
+	uint32_t capture_size;
+	int capture_fd;
+	void *capture_data;
+	void *data;
+	// Whether data holds a complete frame, and the regions that changed since
+	bool converted;
+	struct wl_array convert_damage;
 };
 
 
@@ -91,6 +110,16 @@ struct xdpw_dmabuf_feedback_data {
 	void *format_table_data;
 	uint32_t format_table_size;
 	bool device_used;
+};
+
+struct xdpw_output_colorimetry {
+	bool valid;
+	enum spa_video_color_range range;
+	enum spa_video_color_matrix matrix;
+	enum spa_video_transfer_function transfer_function;
+	enum spa_video_color_primaries color_primaries;
+	// SDR reference white in nits, 0 when the compositor does not tell
+	float reference_luminance;
 };
 
 
@@ -122,6 +151,7 @@ struct xdpw_screencast_context {
 	struct zwp_linux_dmabuf_v1 *linux_dmabuf;
 	struct zwp_linux_dmabuf_feedback_v1 *linux_dmabuf_feedback;
 	struct zxdg_output_manager_v1 *xdg_output_manager;
+	struct wp_color_manager_v1 *color_manager;
 	struct xdpw_dmabuf_feedback_data feedback_data;
 	struct wl_array format_modifier_pairs;
 
@@ -225,9 +255,15 @@ struct xdpw_screencast_session_data {
 
 struct xdpw_wlr_output {
 	struct wl_list link;
+	struct xdpw_screencast_context *ctx;
 	uint32_t id;
 	struct wl_output *output;
 	struct zxdg_output_v1 *xdg_output;
+	struct wp_color_management_output_v1 *color_output;
+	struct wp_image_description_v1 *image_description;
+	struct wp_image_description_info_v1 *image_description_info;
+	struct xdpw_output_colorimetry colorimetry;
+	struct xdpw_output_colorimetry pending_colorimetry;
 	char *name;
 	char *description;
 	int x;
@@ -259,6 +295,16 @@ enum spa_video_format xdpw_format_pw_from_drm_fourcc(uint32_t format);
 enum spa_video_format xdpw_format_pw_strip_alpha(enum spa_video_format format);
 
 int xdpw_bpp_from_drm_fourcc(uint32_t format);
+
+// The shm format the compositor captures in, NULL when it does not offer it
+struct xdpw_shm_format *xdpw_shm_format_find(struct xdpw_buffer_constraints *constraints,
+	uint32_t fourcc);
+// The format captures are converted from when consumers get XRGB8888 that the
+// compositor does not offer itself; NULL when no conversion is needed or possible
+struct xdpw_shm_format *xdpw_shm_convert_source(struct xdpw_buffer_constraints *constraints);
+// The format and stride of the wl_buffer the compositor writes to
+uint32_t xdpw_buffer_capture_format(const struct xdpw_buffer *buffer);
+uint32_t xdpw_buffer_capture_stride(const struct xdpw_buffer *buffer);
 
 enum xdpw_chooser_types get_chooser_type(const char *chooser_type);
 const char *chooser_type_str(enum xdpw_chooser_types chooser_type);

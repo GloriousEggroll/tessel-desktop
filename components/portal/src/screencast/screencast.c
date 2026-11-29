@@ -163,7 +163,13 @@ bool setup_target(struct xdpw_screencast_context *ctx, struct xdpw_session *sess
 		target_initialized = xdpw_wlr_target_from_data(ctx, target, data);
 	}
 	if (!target_initialized) {
+		/* The chooser can ask this request's owner for an explicit target.
+		 * Never use a global "next request" selection: another application's
+		 * portal request may be queued concurrently. Selection is synchronous
+		 * here; the child inherits only this session's context. */
+		setenv("XDPW_CHOOSER_SESSION", sess->session_handle, 1);
 		target_initialized = xdpw_wlr_target_chooser(ctx, target, type_mask);
+		unsetenv("XDPW_CHOOSER_SESSION");
 		//TODO: Chooser option to confirm the persist mode
 		const char *env_persist_str = getenv("XDPW_PERSIST_MODE");
 		if (env_persist_str) {
@@ -366,8 +372,10 @@ static int method_screencast_select_sources(sd_bus_message *msg, void *data,
 
 	// default to embedded cursor mode if not specified
 	sess->screencast_data.cursor_mode = EMBEDDED;
-	// default to no persist if not specified
-	sess->screencast_data.persist_mode = PERSIST_NONE;
+	// default to no persist if not specified, remote desktop sessions
+	// request persistence through SelectDevices instead
+	sess->screencast_data.persist_mode = sess->remotedesktop_data.is_remotedesktop ?
+		sess->remotedesktop_data.persist_mode : PERSIST_NONE;
 
 	char *key;
 	int innerRet = 0;
@@ -490,7 +498,20 @@ static int method_screencast_select_sources(sd_bus_message *msg, void *data,
 		return ret;
 	}
 
+	if (restore_data.version == 0 && sess->remotedesktop_data.restore_output_name) {
+		restore_data.version = XDP_CAST_DATA_VER;
+		restore_data.output_name = sess->remotedesktop_data.restore_output_name;
+		logprint(INFO, "dbus: restoring remote desktop output %s", restore_data.output_name);
+	}
+
+	// tell the chooser that accepting also grants input control
+	char devices[16] = {0};
+	if (sess->remotedesktop_data.is_remotedesktop) {
+		snprintf(devices, sizeof(devices), "%u", sess->remotedesktop_data.devices);
+		setenv("XDPW_CHOOSER_REMOTE_DESKTOP", devices, 1);
+	}
 	bool selection_canceled = !setup_target(ctx, sess, restore_data.version > 0 ? &restore_data : NULL, type_mask);
+	unsetenv("XDPW_CHOOSER_REMOTE_DESKTOP");
 
 	ret = sd_bus_message_new_method_return(msg, &reply);
 	if (ret < 0) {
@@ -589,6 +610,63 @@ static int method_screencast_start(sd_bus_message *msg, void *data,
 		return -1;
 	}
 
+	ret = xdpw_screencast_start_instance(state, cast);
+	if (ret < 0) {
+		return ret;
+	}
+
+	sd_bus_message *reply = NULL;
+	ret = sd_bus_message_new_method_return(msg, &reply);
+	if (ret < 0) {
+		return ret;
+	}
+
+	ret = sd_bus_message_append(reply, "u", PORTAL_RESPONSE_SUCCESS);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = sd_bus_message_open_container(reply, 'a', "{sv}");
+	if (ret < 0) {
+		return ret;
+	}
+	ret = xdpw_screencast_append_streams(reply, cast);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = sd_bus_message_append(reply, "{sv}",
+		"persist_mode", "u", sess->screencast_data.persist_mode);
+	if (ret < 0) {
+		return ret;
+	}
+	if (sess->screencast_data.persist_mode != PERSIST_NONE && cast->target->output) {
+		struct xdpw_screencast_restore_data restore_data;
+		restore_data.output_name = cast->target->output->name;
+		ret = sd_bus_message_append(reply, "{sv}",
+			"restore_data", "(suv)",
+			"wlroots", XDP_CAST_DATA_VER,
+			"a{sv}", 1, "output_name", "s", restore_data.output_name);
+		if (ret < 0) {
+			return ret;
+		}
+	}
+
+	ret = sd_bus_message_close_container(reply);
+	if (ret < 0) {
+		return ret;
+	}
+
+	ret = sd_bus_send(NULL, reply, NULL);
+	if (ret < 0) {
+		return ret;
+	}
+	sd_bus_message_unref(reply);
+
+	return 0;
+}
+
+int xdpw_screencast_start_instance(struct xdpw_state *state, struct xdpw_screencast_instance *cast) {
+	int ret = 0;
+
 	if (!cast->initialized) {
 		ret = start_screencast(cast);
 	}
@@ -604,21 +682,13 @@ static int method_screencast_start(sd_bus_message *msg, void *data,
 		}
 	}
 
-	sd_bus_message *reply = NULL;
-	ret = sd_bus_message_new_method_return(msg, &reply);
-	if (ret < 0) {
-		return ret;
-	}
+	return 0;
+}
+
+int xdpw_screencast_append_streams(sd_bus_message *reply, struct xdpw_screencast_instance *cast) {
+	int ret = 0;
 
 	logprint(DEBUG, "dbus: start: returning node %d", (int)cast->node_id);
-	ret = sd_bus_message_append(reply, "u", PORTAL_RESPONSE_SUCCESS);
-	if (ret < 0) {
-		return ret;
-	}
-	ret = sd_bus_message_open_container(reply, 'a', "{sv}");
-	if (ret < 0) {
-		return ret;
-	}
 	ret = sd_bus_message_open_container(reply, 'e', "sv");
 	if (ret < 0) {
 		return ret;
@@ -683,33 +753,6 @@ static int method_screencast_start(sd_bus_message *msg, void *data,
 	if (ret < 0) {
 		return ret;
 	}
-	ret = sd_bus_message_append(reply, "{sv}",
-		"persist_mode", "u", sess->screencast_data.persist_mode);
-	if (ret < 0) {
-		return ret;
-	}
-	if (sess->screencast_data.persist_mode != PERSIST_NONE && cast->target->output) {
-		struct xdpw_screencast_restore_data restore_data;
-		restore_data.output_name = cast->target->output->name;
-		ret = sd_bus_message_append(reply, "{sv}",
-			"restore_data", "(suv)",
-			"wlroots", XDP_CAST_DATA_VER,
-			"a{sv}", 1, "output_name", "s", restore_data.output_name);
-		if (ret < 0) {
-			return ret;
-		}
-	}
-
-	ret = sd_bus_message_close_container(reply);
-	if (ret < 0) {
-		return ret;
-	}
-
-	ret = sd_bus_send(NULL, reply, NULL);
-	if (ret < 0) {
-		return ret;
-	}
-	sd_bus_message_unref(reply);
 
 	return 0;
 }

@@ -64,6 +64,12 @@ ssd_titlebar_create(struct ssd *ssd)
 		}
 		wlr_scene_node_set_position(&subtree->bar->node, corner_width, 0);
 
+		/* A 1px shine along the top edge, between the rounded corners */
+		float *shine = theme->window[active].title_highlight_color;
+		subtree->highlight = lab_wlr_scene_rect_create(parent, 0, 1, shine);
+		wlr_scene_node_set_position(&subtree->highlight->node, corner_width, 0);
+		wlr_scene_node_set_enabled(&subtree->highlight->node, shine[3] > 0);
+
 		subtree->corner_left = lab_wlr_scene_buffer_create(parent, corner_top_left);
 		wlr_scene_node_set_position(&subtree->corner_left->node,
 			-rc.theme->border_width, -rc.theme->border_width);
@@ -79,6 +85,9 @@ ssd_titlebar_create(struct ssd *ssd)
 		assert(subtree->title);
 		node_descriptor_create(&subtree->title->scene_buffer->node,
 			LAB_NODE_TITLE, view, /*data*/ NULL);
+
+		/* The shine stays visible above the title text */
+		wlr_scene_node_raise_to_top(&subtree->highlight->node);
 
 		/* Buttons */
 		int x = theme->window_titlebar_padding_width;
@@ -171,6 +180,8 @@ set_squared_corners(struct ssd *ssd, bool enable)
 		wlr_scene_node_set_position(&subtree->bar->node, x, 0);
 		wlr_scene_buffer_set_dest_size(subtree->bar,
 			MAX(width - 2 * x, 0), theme->titlebar_height);
+		wlr_scene_node_set_position(&subtree->highlight->node, x, 0);
+		wlr_scene_rect_set_size(subtree->highlight, MAX(width - 2 * x, 0), 1);
 
 		wlr_scene_node_set_enabled(&subtree->corner_left->node, !enable);
 
@@ -315,6 +326,8 @@ ssd_titlebar_update(struct ssd *ssd)
 		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
 		wlr_scene_buffer_set_dest_size(subtree->bar,
 			MAX(width - bg_offset * 2, 0), theme->titlebar_height);
+		wlr_scene_rect_set_size(subtree->highlight,
+			MAX(width - bg_offset * 2, 0), 1);
 
 		x = theme->window_titlebar_padding_width;
 		struct ssd_button *button;

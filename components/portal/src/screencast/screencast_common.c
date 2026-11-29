@@ -10,6 +10,7 @@
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 
 #include "logger.h"
+#include "shm_convert.h"
 
 void randname(char *buf) {
 	struct timespec ts;
@@ -116,26 +117,28 @@ struct xdpw_buffer *xdpw_buffer_create(struct xdpw_screencast_instance *cast,
 	buffer->format = format;
 	wl_array_init(&buffer->damage);
 
+	buffer->capture_fd = -1;
+	wl_array_init(&buffer->convert_damage);
+
 	switch (buffer_type) {
 	case WL_SHM:;
-		struct xdpw_shm_format *fmt;
-		bool found = false;
-		wl_array_for_each(fmt, &cast->current_constraints.shm_formats) {
-			if (fmt->fourcc == format) {
-				found = true;
-				break;
-			}
-		}
-		if (!found) {
+		struct xdpw_shm_format *fmt =
+			xdpw_shm_format_find(&cast->current_constraints, format);
+		struct xdpw_shm_format *source = NULL;
+		uint32_t stride;
+		if (fmt != NULL) {
+			stride = fmt->stride;
+		} else if (format == DRM_FORMAT_XRGB8888 &&
+				(source = xdpw_shm_convert_source(&cast->current_constraints)) != NULL) {
+			stride = buffer->width * 4;
+		} else {
 			logprint(ERROR, "xdpw: unable to find format: %d", format);
 			xdpw_buffer_destroy(buffer);
 			return NULL;
-
 		}
 
-		buffer->plane_count = 1;
-		buffer->size[0] = fmt->stride * buffer->height;
-		buffer->stride[0] = fmt->stride;
+		buffer->size[0] = stride * buffer->height;
+		buffer->stride[0] = stride;
 		buffer->offset[0] = 0;
 		buffer->fd[0] = anonymous_shm_open();
 		if (buffer->fd[0] == -1) {
@@ -143,6 +146,7 @@ struct xdpw_buffer *xdpw_buffer_create(struct xdpw_screencast_instance *cast,
 			xdpw_buffer_destroy(buffer);
 			return NULL;
 		}
+		buffer->plane_count = 1;
 
 		if (ftruncate(buffer->fd[0], buffer->size[0]) < 0) {
 			logprint(ERROR, "xdpw: unable to truncate filedescriptor");
@@ -150,12 +154,46 @@ struct xdpw_buffer *xdpw_buffer_create(struct xdpw_screencast_instance *cast,
 			return NULL;
 		}
 
-		buffer->buffer = import_wl_shm_buffer(cast, buffer->fd[0], xdpw_format_wl_shm_from_drm_fourcc(format),
-			buffer->width, buffer->height, fmt->stride);
+		if (source == NULL) {
+			buffer->buffer = import_wl_shm_buffer(cast, buffer->fd[0],
+				xdpw_format_wl_shm_from_drm_fourcc(format),
+				buffer->width, buffer->height, stride);
+		} else {
+			// The compositor writes its own format into a buffer the
+			// consumer never sees; the frame is converted on completion.
+			buffer->convert = true;
+			buffer->capture_format = source->fourcc;
+			buffer->capture_stride = source->stride;
+			buffer->capture_size = source->stride * buffer->height;
+			buffer->capture_fd = anonymous_shm_open();
+			if (buffer->capture_fd == -1 ||
+					ftruncate(buffer->capture_fd, buffer->capture_size) < 0) {
+				logprint(ERROR, "xdpw: unable to create the capture buffer");
+				xdpw_buffer_destroy(buffer);
+				return NULL;
+			}
+			buffer->capture_data = mmap(NULL, buffer->capture_size, PROT_READ,
+				MAP_SHARED, buffer->capture_fd, 0);
+			if (buffer->capture_data == MAP_FAILED) {
+				buffer->capture_data = NULL;
+			}
+			buffer->data = mmap(NULL, buffer->size[0], PROT_READ | PROT_WRITE,
+				MAP_SHARED, buffer->fd[0], 0);
+			if (buffer->data == MAP_FAILED) {
+				buffer->data = NULL;
+			}
+			if (buffer->capture_data == NULL || buffer->data == NULL) {
+				logprint(ERROR, "xdpw: unable to map the capture buffer");
+				xdpw_buffer_destroy(buffer);
+				return NULL;
+			}
+			buffer->buffer = import_wl_shm_buffer(cast, buffer->capture_fd,
+				xdpw_format_wl_shm_from_drm_fourcc(source->fourcc),
+				buffer->width, buffer->height, source->stride);
+		}
 		if (buffer->buffer == NULL) {
 			logprint(ERROR, "xdpw: unable to create wl_buffer");
-			close(buffer->fd[0]);
-			free(buffer);
+			xdpw_buffer_destroy(buffer);
 			return NULL;
 		}
 		break;
@@ -237,8 +275,62 @@ void xdpw_buffer_destroy(struct xdpw_buffer *buffer) {
 	for (int plane = 0; plane < buffer->plane_count; plane++) {
 		close(buffer->fd[plane]);
 	}
+	if (buffer->capture_data != NULL) {
+		munmap(buffer->capture_data, buffer->capture_size);
+	}
+	if (buffer->data != NULL) {
+		munmap(buffer->data, buffer->size[0]);
+	}
+	if (buffer->capture_fd >= 0) {
+		close(buffer->capture_fd);
+	}
 	wl_array_release(&buffer->damage);
+	wl_array_release(&buffer->convert_damage);
 	free(buffer);
+}
+
+struct xdpw_shm_format *xdpw_shm_format_find(struct xdpw_buffer_constraints *constraints,
+		uint32_t fourcc) {
+	struct xdpw_shm_format *fmt;
+	wl_array_for_each(fmt, &constraints->shm_formats) {
+		if (fmt->fourcc == fourcc) {
+			return fmt;
+		}
+	}
+	return NULL;
+}
+
+struct xdpw_shm_format *xdpw_shm_convert_source(struct xdpw_buffer_constraints *constraints) {
+	// Consumers that only read 8-bit RGB are served when the compositor
+	// offers any 8-bit format; convert only when it offers none.
+	struct xdpw_shm_format *fmt, *source = NULL;
+	wl_array_for_each(fmt, &constraints->shm_formats) {
+		switch (fmt->fourcc) {
+		case DRM_FORMAT_ARGB8888:
+		case DRM_FORMAT_XRGB8888:
+		case DRM_FORMAT_ABGR8888:
+		case DRM_FORMAT_XBGR8888:
+		case DRM_FORMAT_RGBA8888:
+		case DRM_FORMAT_RGBX8888:
+		case DRM_FORMAT_BGRA8888:
+		case DRM_FORMAT_BGRX8888:
+			return NULL;
+		default:
+			if (source == NULL && fmt->stride > 0 &&
+					xdpw_shm_convert_supported(fmt->fourcc)) {
+				source = fmt;
+			}
+		}
+	}
+	return source;
+}
+
+uint32_t xdpw_buffer_capture_format(const struct xdpw_buffer *buffer) {
+	return buffer->convert ? buffer->capture_format : buffer->format;
+}
+
+uint32_t xdpw_buffer_capture_stride(const struct xdpw_buffer *buffer) {
+	return buffer->convert ? buffer->capture_stride : buffer->stride[0];
 }
 
 enum wl_shm_format xdpw_format_wl_shm_from_drm_fourcc(uint32_t format) {

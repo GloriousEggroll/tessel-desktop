@@ -51,7 +51,8 @@ show_overlay(struct seat *seat, struct theme_snapping_overlay *overlay_theme,
 static void
 show_region_overlay(struct seat *seat, struct region *region)
 {
-	if (region == seat->overlay.active.region) {
+	if (region == seat->overlay.active.region
+			&& seat->overlay.active.edge == LAB_EDGE_NONE) {
 		return;
 	}
 	overlay_finish(seat);
@@ -77,6 +78,13 @@ handle_edge_overlay_timeout(void *data)
 	struct seat *seat = data;
 	assert(seat->overlay.active.edge != LAB_EDGE_NONE
 		&& seat->overlay.active.output);
+	if (seat->overlay.active.region) {
+		/* Output with its own regions */
+		struct wlr_box box = view_get_region_snap_box(NULL,
+			seat->overlay.active.region);
+		show_overlay(seat, &rc.theme->snapping_overlay_region, &box);
+		return 0;
+	}
 	struct wlr_box box = get_edge_snap_box(seat->overlay.active.edge,
 		seat->overlay.active.output);
 	show_overlay(seat, &rc.theme->snapping_overlay_edge, &box);
@@ -105,13 +113,24 @@ show_edge_overlay(struct seat *seat, enum lab_edge edge1, enum lab_edge edge2,
 		return;
 	}
 	enum lab_edge edge = edge1 | edge2;
+	struct region *region = regions_from_edge_cursor(output);
 	if (seat->overlay.active.edge == edge
-			&& seat->overlay.active.output == output) {
+			&& seat->overlay.active.output == output
+			&& seat->overlay.active.region == region) {
 		return;
 	}
+	/* Moving along the edge to another region needs no new delay */
+	bool shown = region && seat->overlay.rect
+		&& seat->overlay.active.region
+		&& seat->overlay.active.output == output;
 	overlay_finish(seat);
 	seat->overlay.active.edge = edge;
 	seat->overlay.active.output = output;
+	seat->overlay.active.region = region;
+	if (shown) {
+		handle_edge_overlay_timeout(seat);
+		return;
+	}
 
 	int delay;
 	if (edge_has_adjacent_output_from_cursor(seat, output, edge1)) {

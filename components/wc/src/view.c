@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+#include "tiling.h"
 #include "view.h"
 #include <assert.h>
 #include <strings.h>
@@ -462,8 +463,10 @@ view_discover_output(struct view *view, struct wlr_box *geometry)
 void
 view_set_activated(struct view *view, bool activated)
 {
+	tiling_schedule();
 	assert(view);
 	ssd_set_active(view->ssd, activated);
+	csd_shadow_set_active(view, activated);
 	if (view->impl->set_activated) {
 		view->impl->set_activated(view, activated);
 	}
@@ -548,8 +551,66 @@ view_move(struct view *view, int x, int y)
 }
 
 void
+view_update_corner_clip(struct view *view)
+{
+	assert(view);
+	if (!view->content_tree) {
+		return;
+	}
+
+	struct wlr_box box = view->current;
+	box.height = view_effective_height(view, /* use_pending */ false);
+	uint32_t corners = WLR_SCENE_CORNER_ALL;
+	int radius = rc.corner_radius;
+	bool rounded = rc.round_window_content && !view->fullscreen && !view->shaded
+		&& view->maximized == VIEW_AXIS_NONE && !view_is_tiled(view)
+		&& !tiling_is_managed(view) && box.width > 0 && box.height > 0;
+
+	if (rounded && view->ssd) {
+		/* The title bar rounds the top; only the bottom needs cutting */
+		struct border margin = ssd_get_margin(view->ssd);
+		box.x -= margin.left;
+		box.width += margin.left + margin.right;
+		box.height += margin.bottom;
+		if (view_titlebar_visible(view)) {
+			corners = WLR_SCENE_CORNER_BOTTOM_LEFT | WLR_SCENE_CORNER_BOTTOM_RIGHT;
+		} else {
+			box.y -= margin.top;
+			box.height += margin.top;
+		}
+	} else if (rounded && view_draws_own_margins(view)) {
+		/*
+		 * Toolkits that draw past their window geometry may also draw an
+		 * outline around it, with corners of the same size. Cut just
+		 * outside that outline: it survives, and frames that left some
+		 * of their corners square (Chromium) still come out round.
+		 */
+		box.x -= 1;
+		box.y -= 1;
+		box.width += 2;
+		box.height += 2;
+		radius += 1;
+	}
+
+	if (!rounded) {
+		wlr_scene_tree_set_corner_clip(view->content_tree, NULL, 0, 0);
+		ssd_set_corner_clip(view->ssd, NULL, 0, 0);
+		return;
+	}
+
+	int lx = 0, ly = 0;
+	wlr_scene_node_coords(&view->content_tree->node, &lx, &ly);
+	struct wlr_box local = box;
+	local.x -= lx;
+	local.y -= ly;
+	wlr_scene_tree_set_corner_clip(view->content_tree, &local, radius, corners);
+	ssd_set_corner_clip(view->ssd, &box, radius, corners);
+}
+
+void
 view_moved(struct view *view)
 {
+	tiling_schedule();
 	assert(view);
 	wlr_scene_node_set_position(&view->scene_tree->node,
 		view->current.x, view->current.y);
@@ -563,6 +624,9 @@ view_moved(struct view *view)
 	}
 	view_update_outputs(view);
 	ssd_update_geometry(view->ssd);
+	csd_shadow_update(view);
+	tiling_update_outline(view);
+	view_update_corner_clip(view);
 	cursor_update_focus();
 	if (rc.resize_indicator && server.grabbed_view == view) {
 		resize_indicator_update(view);
@@ -784,6 +848,7 @@ minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
 void
 view_minimize(struct view *view, bool minimized)
 {
+	tiling_schedule();
 	assert(view);
 	bool need_refocus = false;
 
@@ -1317,6 +1382,8 @@ view_apply_special_geometry(struct view *view)
 		view_apply_tiled_geometry(view);
 	} else if (view->tiled_region || view->tiled_region_evacuate) {
 		view_apply_region_geometry(view);
+	} else if (tiling_is_managed(view)) {
+		tiling_schedule();
 	} else {
 		assert(false); // not reached
 	}
@@ -1329,6 +1396,7 @@ view_apply_special_geometry(struct view *view)
 void
 view_set_maximized(struct view *view, enum view_axis maximized)
 {
+	tiling_schedule();
 	assert(view);
 	if (view->maximized == maximized) {
 		return;
@@ -1339,6 +1407,7 @@ view_set_maximized(struct view *view, enum view_axis maximized)
 	}
 
 	view->maximized = maximized;
+	view_update_corner_clip(view);
 	wl_signal_emit_mutable(&view->events.maximized, NULL);
 
 	/*
@@ -1353,7 +1422,7 @@ bool
 view_is_tiled(struct view *view)
 {
 	assert(view);
-	return (view->tiled || view->tiled_region
+	return (tiling_is_managed(view) || view->tiled || view->tiled_region
 		|| view->tiled_region_evacuate);
 }
 
@@ -1389,6 +1458,7 @@ view_notify_tiled(struct view *view)
 	if (view->impl->notify_tiled) {
 		view->impl->notify_tiled(view);
 	}
+	view_update_corner_clip(view);
 }
 
 /* Reset tiled state of view without changing geometry */
@@ -1586,6 +1656,7 @@ view_toggle_visible_on_all_workspaces(struct view *view)
 void
 view_move_to_workspace(struct view *view, struct workspace *workspace)
 {
+	tiling_schedule();
 	assert(view);
 	assert(workspace);
 	if (view->workspace != workspace) {
@@ -1643,10 +1714,12 @@ view_set_ssd_mode(struct view *view, enum lab_ssd_mode mode)
 	} else {
 		undecorate(view);
 	}
+	view_update_corner_clip(view);
 
 	if (!view_is_floating(view)) {
 		view_apply_special_geometry(view);
 	}
+	csd_shadow_update(view);
 }
 
 void
@@ -1676,6 +1749,7 @@ set_fullscreen(struct view *view, bool fullscreen)
 	}
 
 	view->fullscreen = fullscreen;
+	view_update_corner_clip(view);
 	wl_signal_emit_mutable(&view->events.fullscreened, NULL);
 
 	/* Re-show decorations when no longer fullscreen */
@@ -1692,6 +1766,7 @@ set_fullscreen(struct view *view, bool fullscreen)
 void
 view_set_fullscreen(struct view *view, bool fullscreen)
 {
+	tiling_schedule();
 	assert(view);
 	if (fullscreen == view->fullscreen) {
 		return;
@@ -2327,6 +2402,10 @@ view_reload_ssd(struct view *view)
 		undecorate(view);
 		decorate(view);
 	}
+	/* The theme's shadow buffers were replaced; rebuild from them */
+	csd_shadow_destroy(view);
+	csd_shadow_update(view);
+	view_update_corner_clip(view);
 }
 
 void
@@ -2439,6 +2518,7 @@ view_set_shade(struct view *view, bool shaded)
 		wlr_scene_node_set_enabled(&view->content_tree->node,
 			!view->shaded);
 	}
+	view_update_corner_clip(view);
 }
 
 void
@@ -2493,6 +2573,7 @@ view_destroy(struct view *view)
 {
 	assert(view);
 
+	tiling_forget(view);
 	wl_signal_emit_mutable(&view->events.destroy, NULL);
 	snap_constraints_invalidate(view);
 
@@ -2544,6 +2625,7 @@ view_destroy(struct view *view)
 	cycle_reinitialize();
 
 	undecorate(view);
+	csd_shadow_destroy(view);
 
 	clear_last_placement(view);
 	view_set_icon(view, NULL, NULL);

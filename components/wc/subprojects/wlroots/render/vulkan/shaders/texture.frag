@@ -1,6 +1,7 @@
 #version 450
 
 layout(set = 0, binding = 0) uniform sampler2D tex;
+layout(set = 1, binding = 0) uniform sampler3D icc_lut;
 
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 out_color;
@@ -10,6 +11,7 @@ layout(push_constant, row_major) uniform UBO {
 	layout(offset = 80) mat4 matrix;
 	float alpha;
 	float luminance_multiplier;
+	float icc_lut_offset, icc_lut_scale;
 } data;
 
 layout (constant_id = 0) const int TEXTURE_TRANSFORM = 0;
@@ -20,6 +22,7 @@ layout (constant_id = 0) const int TEXTURE_TRANSFORM = 0;
 #define TEXTURE_TRANSFORM_ST2084_PQ 2
 #define TEXTURE_TRANSFORM_GAMMA22 3
 #define TEXTURE_TRANSFORM_BT1886 4
+#define TEXTURE_TRANSFORM_ICC 5
 
 float srgb_channel_to_linear(float x) {
 	return mix(x / 12.92,
@@ -72,7 +75,9 @@ void main() {
 	if (TEXTURE_TRANSFORM != TEXTURE_TRANSFORM_IDENTITY) {
 		rgb = max(rgb, vec3(0));
 	}
-	if (TEXTURE_TRANSFORM == TEXTURE_TRANSFORM_SRGB) {
+	if (TEXTURE_TRANSFORM == TEXTURE_TRANSFORM_ICC) {
+		rgb = texture(icc_lut, data.icc_lut_offset + clamp(rgb, vec3(0), vec3(1)) * data.icc_lut_scale).rgb;
+	} else if (TEXTURE_TRANSFORM == TEXTURE_TRANSFORM_SRGB) {
 		rgb = srgb_color_to_linear(rgb);
 	} else if (TEXTURE_TRANSFORM == TEXTURE_TRANSFORM_ST2084_PQ) {
 		rgb = pq_color_to_linear(rgb);

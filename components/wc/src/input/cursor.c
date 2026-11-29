@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "input/cursor.h"
 #include <assert.h>
+#include <linux/input-event-codes.h>
 #include <time.h>
 #include <wlr/config.h>
 #include <wlr/types/wlr_cursor.h>
@@ -36,6 +37,7 @@
 #include "resize-outlines.h"
 #include "ssd.h"
 #include "view.h"
+#include "tiling.h"
 #include "xwayland.h"
 
 #if WLR_HAS_LIBINPUT_BACKEND
@@ -272,6 +274,14 @@ static void
 process_cursor_move(uint32_t time)
 {
 	struct view *view = server.grabbed_view;
+	if (server.grabbed_view_snap_to_output) {
+		struct output *output = output_nearest_to_cursor();
+		if (output_is_usable(output) && view->output != output) {
+			view_move_to_output(view, output);
+		}
+		overlay_update(&server.seat);
+		return;
+	}
 
 	int x = server.grab_box.x + (server.seat.cursor->x - server.grab_x);
 	int y = server.grab_box.y + (server.seat.cursor->y - server.grab_y);
@@ -337,6 +347,9 @@ process_cursor_resize(uint32_t time)
 	double dy = server.seat.cursor->y - server.grab_y;
 
 	struct view *view = server.grabbed_view;
+	if (tiling_resize_motion(view, dx, dy)) {
+		return;
+	}
 	struct wlr_box new_view_geo = view->current;
 
 	if (server.resize_edges & LAB_EDGE_TOP) {
@@ -532,6 +545,25 @@ update_pressed_surface(struct seat *seat, const struct cursor_context *ctx)
 	return false;
 }
 
+static struct wlr_layer_surface_v1 *get_root_layer(struct wlr_surface *wlr_surface);
+
+/* Pointer over the desktop behind windows: the root or a background/bottom layer. */
+static bool
+behind_windows(const struct cursor_context *ctx)
+{
+	if (ctx->view) {
+		return false;
+	}
+	if (ctx->type == LAB_NODE_ROOT) {
+		return true;
+	}
+	if (ctx->type != LAB_NODE_LAYER_SURFACE || !ctx->surface) {
+		return false;
+	}
+	struct wlr_layer_surface_v1 *layer = get_root_layer(ctx->surface);
+	return layer && layer->current.layer <= ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM;
+}
+
 /*
  * Common logic shared by cursor_update_focus(), process_cursor_motion()
  * and process_cursor_axis()
@@ -573,6 +605,16 @@ cursor_update_common(const struct cursor_context *ctx,
 			notified_ctx->sy = server.seat.cursor->y - ly;
 		}
 		return;
+	}
+
+	/* The gap between two tiles resizes them. */
+	if (!seat->drag.active && behind_windows(ctx)) {
+		enum lab_edge edge = tiling_divider_edge(seat->cursor->x, seat->cursor->y);
+		if (edge != LAB_EDGE_NONE) {
+			wlr_seat_pointer_notify_clear_focus(wlr_seat);
+			cursor_set(seat, cursor_get_from_edge(edge));
+			return;
+		}
 	}
 
 	if (notified_ctx) {
@@ -1143,6 +1185,13 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
 
 	/* Used on next button release to check if it can close menu or select menu item */
 	press_msec = time_msec;
+
+	if (server.input_mode == LAB_INPUT_STATE_PASSTHROUGH && button == BTN_LEFT
+			&& !wlr_seat_pointer_has_grab(seat->wlr_seat) && behind_windows(&ctx)
+			&& tiling_begin_divider_drag(seat->cursor->x, seat->cursor->y)) {
+		lab_set_add(&seat->bound_buttons, button);
+		return false;
+	}
 
 	if (ctx.view || ctx.surface) {
 		/* Store cursor context for later action processing */

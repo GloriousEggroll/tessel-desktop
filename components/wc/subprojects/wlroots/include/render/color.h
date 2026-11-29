@@ -8,6 +8,7 @@
 enum wlr_color_transform_type {
 	COLOR_TRANSFORM_INVERSE_EOTF,
 	COLOR_TRANSFORM_LCMS2,
+	COLOR_TRANSFORM_LUT_3D,
 	COLOR_TRANSFORM_LUT_3X1D,
 	COLOR_TRANSFORM_MATRIX,
 	COLOR_TRANSFORM_PIPELINE,
@@ -18,6 +19,7 @@ struct wlr_color_transform {
 	struct wlr_addon_set addons; // per-renderer helper state
 
 	enum wlr_color_transform_type type;
+	bool input; // LUT domain is encoded source RGB, not the blending space
 };
 
 struct wlr_color_transform_inverse_eotf {
@@ -39,6 +41,12 @@ struct wlr_color_transform_lut_3x1d {
 
 	uint16_t *lut_3x1d;
 	size_t dim;
+};
+
+struct wlr_color_transform_lut_3d {
+	struct wlr_color_transform base;
+	size_t dim;
+	float *values; // RGB triplets, red index varies fastest
 };
 
 struct wlr_color_transform_matrix {
@@ -101,11 +109,5 @@ bool color_transform_compose(struct wlr_color_transform **result,
  * Compute the matrix to convert RGB color values to CIE 1931 XYZ.
  */
 void wlr_color_primaries_to_xyz(const struct wlr_color_primaries *primaries, float matrix[static 9]);
-
-/**
- * Get default luminances for a transfer function.
- */
-void wlr_color_transfer_function_get_default_luminance(enum wlr_color_transfer_function tf,
-	struct wlr_color_luminances *lum);
 
 #endif

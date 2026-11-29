@@ -25,11 +25,14 @@ add_project_arguments([
 inc = include_directories('include')
 
 rt = cc.find_library('rt')
+m = cc.find_library('m', required: false)
+threads = dependency('threads')
 pipewire = dependency('libpipewire-0.3', version: '>= 0.3.62')
 wayland_client = dependency('wayland-client')
-wayland_protos = dependency('wayland-protocols', version: '>=1.24')
+wayland_protos = dependency('wayland-protocols', version: '>=1.47')
 iniparser = dependency('inih')
 gbm = dependency('gbm')
+xkbcommon = dependency('xkbcommon', version: '>=1.0.0')
 drm = dependency('libdrm')
 
 epoll = dependency('', required: false)
@@ -65,6 +68,8 @@ xdpw_files = files(
 	'src/screencast/wlr_screencopy.c',
 	'src/screencast/pipewire_screencast.c',
 	'src/screencast/fps_limit.c',
+	'src/screencast/shm_convert.c',
+	'src/remotedesktop/remotedesktop.c',
 )
 
 executable(
@@ -78,12 +83,22 @@ executable(
 		iniparser,
 		gbm,
 		drm,
+		xkbcommon,
 		epoll,
+		m,
+		threads,
 	],
 	include_directories: [inc],
 	install: true,
 	install_dir: get_option('libexecdir'),
 )
+
+test('shm-convert', executable(
+	'shm-convert-test',
+	['tests/shm_convert_test.c', 'src/screencast/shm_convert.c'],
+	dependencies: [drm, m, threads],
+	include_directories: [inc],
+))
 
 conf_data = configuration_data()
 conf_data.set('libexecdir', get_option('prefix') / get_option('libexecdir'))

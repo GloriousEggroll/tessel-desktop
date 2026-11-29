@@ -116,6 +116,33 @@ Actions are used in menus and keyboard/mouse bindings.
 	ToggleSnapToEdge additionally toggles the active window between
 	tiled to the given direction and its untiled position.
 
+	On an output with its own snap regions (*<region output="">*, see
+	labwc-config(5)), *up*, *down*, *left* and *right* move the window
+	through those regions instead and *combine* has no effect:
+
+	- A window snapped to one of the output's regions moves to the
+	  nearest region whose centre lies beyond the current one in the
+	  given direction, preferring regions that overlap it on the other
+	  axis. Without such a region it moves to the adjacent output in that
+	  direction: onto the region nearest to the shared edge if that
+	  output has its own regions, otherwise snapped to the opposite edge.
+	  Without an adjacent output nothing happens.
+
+	- Any other window (floating, maximized or snapped to an edge) is
+	  snapped to the region lying furthest in the given direction; among
+	  regions equally far, the one nearest to the window's centre.
+
+	- ToggleSnapToEdge does the same, except that where SnapToEdge would
+	  move the window to another output it restores the window's untiled
+	  position instead.
+
+	A window snapped to the right edge of an output without its own
+	regions that is snapped to the right again moves to the adjacent
+	output as usual; if that output has its own regions, the window is
+	placed in the region nearest to the shared edge instead of its left
+	half (likewise for the other directions). Fullscreen windows and
+	windows managed by tiling keep the behaviour described above.
+
 *<action name="ToggleSnapToRegion" region="value" />*++
 *<action name="SnapToRegion" region="value" />*
 	Resize and move active window according to the given region.
@@ -308,6 +335,38 @@ Actions are used in menus and keyboard/mouse bindings.
 *<action name="FitToOutput" />*
 	Resizes active window size to width and height of the output when the
 	window size exceeds the output size.
+
+*<action name="PlaceOnOutput" output="DP-2" x="0" y="0" width="0" height="0" maximized="no" />*
+	Moves the window to the named output and gives it a position and size.
+	Fullscreen, maximized, snapped and shaded states are left first. If no
+	usable output has that name, the window is left where it is.
+
+	*output* Output (connector) name. Required.
+
+	*x* and *y* Position of the window, relative to the top-left corner
+	of the output. Like *width* and *height*, they describe the window
+	without server-side decorations, as the "place" of the windows reply on
+	the tiling control socket does. Default is 0.
+
+	*width* and *height* Size of the window. 0 or unset keeps its size.
+
+	A window that does not fit the usable area of the output (the output
+	without panels) is shrunk and shifted until it does.
+
+	*maximized* [yes|no] Maximize the window on that output afterwards.
+	Default is no.
+
+	A window that tiling arranges is only moved to the output; tiling then
+	places it.
+
+	As a window rule action, it runs when the window is first mapped, after
+	the initial placement:
+
+```
+<windowRule identifier="discord" type="normal" matchOnce="true">
+  <action name="PlaceOnOutput" output="DP-2" x="1620" y="40" width="900" height="1300" />
+</windowRule>
+```
 
 *<action name="GoToDesktop" to="value" wrap="yes" toggle="no" />*
 	Switch to workspace.

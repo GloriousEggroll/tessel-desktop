@@ -16,10 +16,14 @@
 
 struct wlr_renderer;
 struct wlr_surface;
+struct wlr_output;
 
 struct wlr_image_description_v1_data {
+	/* Borrowed ICC input transform. Non-NULL replaces all parametric fields. */
+	struct wlr_color_transform *icc;
 	uint32_t tf_named; // enum wp_color_manager_v1_transfer_function, zero if unset
 	uint32_t primaries_named; // enum wp_color_manager_v1_primaries, zero if unset
+	float reference_luminance; // compositor descriptions only, zero uses TF default
 
 	bool has_mastering_display_primaries;
 	struct wlr_color_primaries mastering_display_primaries;
@@ -86,6 +90,10 @@ struct wlr_color_manager_v1 {
 
 struct wlr_color_manager_v1 *wlr_color_manager_v1_create(struct wl_display *display,
 	uint32_t version, const struct wlr_color_manager_v1_options *options);
+
+/* Publish the active SDR display characterization; NULL removes it. */
+void wlr_color_manager_v1_set_output_icc(struct wlr_color_manager_v1 *manager,
+	struct wlr_output *output, struct wlr_color_transform *transform);
 
 const struct wlr_image_description_v1_data *
 wlr_surface_get_image_description_v1_data(struct wlr_surface *surface);

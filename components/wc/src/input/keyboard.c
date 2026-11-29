@@ -6,6 +6,7 @@
 #include <wlr/config.h>
 #include <wlr/interfaces/wlr_keyboard.h>
 #include <wlr/types/wlr_keyboard_group.h>
+#include <wlr/types/wlr_keyboard_shortcuts_inhibit_v1.h>
 #include <wlr/types/wlr_seat.h>
 #include "action.h"
 #include "common/macros.h"
@@ -194,10 +195,30 @@ handle_modifiers(struct wl_listener *listener, void *data)
 	}
 }
 
+/* Whether the surface with keyboard focus has an active shortcuts inhibitor */
+static bool
+focused_surface_inhibits_shortcuts(void)
+{
+	struct wlr_seat *wlr_seat = server.seat.wlr_seat;
+	struct wlr_surface *focused = wlr_seat->keyboard_state.focused_surface;
+	if (!focused || !server.keyboard_shortcuts_inhibit) {
+		return false;
+	}
+	struct wlr_keyboard_shortcuts_inhibitor_v1 *inhibitor;
+	wl_list_for_each(inhibitor, &server.keyboard_shortcuts_inhibit->inhibitors, link) {
+		if (inhibitor->active && inhibitor->seat == wlr_seat
+				&& inhibitor->surface == focused) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static struct keybind *
 match_keybinding_for_sym(uint32_t modifiers,
 		xkb_keysym_t sym, xkb_keycode_t xkb_keycode)
 {
+	bool inhibited = focused_surface_inhibits_shortcuts();
 	struct keybind *keybind;
 	wl_list_for_each(keybind, &rc.keybinds, link) {
 		if (modifiers ^ keybind->modifiers) {
@@ -205,6 +226,9 @@ match_keybinding_for_sym(uint32_t modifiers,
 		}
 		if (!(keybind->override_inhibition)) {
 			if (view_inhibits_actions(server.active_view, &keybind->actions)) {
+				continue;
+			}
+			if (inhibited && !actions_contain_toggle_keybinds(&keybind->actions)) {
 				continue;
 			}
 		}

@@ -1,5 +1,8 @@
 labwc_sources = files(
   'action.c',
+  'tiling.c',
+  'background-blur.c',
+  'color-management.c',
   'buffer.c',
   'debug.c',
   'desktop.c',

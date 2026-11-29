@@ -14,6 +14,8 @@ wayland_scanner_server = generator(
 )
 
 server_protocols = [
+	'ext-background-effect-v1.xml',
+	'tessel-blur-v1.xml',
 	'wlr-layer-shell-unstable-v1.xml',
 	'wlr-output-power-management-unstable-v1.xml',
 ]

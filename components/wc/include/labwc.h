@@ -5,6 +5,7 @@
 #include <wlr/util/box.h>
 #include <wlr/util/log.h>
 #include "common/set.h"
+#include "config/gesturebind.h"
 #include "cycle.h"
 #include "input/cursor.h"
 #include "overlay.h"
@@ -118,6 +119,8 @@ struct seat {
 	struct wl_listener swipe_end;
 	struct wl_listener hold_begin;
 	struct wl_listener hold_end;
+	struct gesture_tracker swipe_gesture;
+	struct gesture_tracker pinch_gesture;
 
 	struct wl_listener request_set_cursor;
 	struct wl_listener request_set_shape;
@@ -214,6 +217,8 @@ struct server {
 	/* cursor interactive */
 	enum input_mode input_mode;
 	struct view *grabbed_view;
+	/* Keep fullscreen/maximized views snapped to the output under the cursor */
+	bool grabbed_view_snap_to_output;
 	/* Cursor position when interactive move/resize is requested */
 	double grab_x, grab_y;
 	/* View geometry when interactive move/resize is requested */
@@ -303,6 +308,10 @@ struct server {
 	struct wlr_relative_pointer_manager_v1 *relative_pointer_manager;
 	struct wlr_pointer_constraints_v1 *constraints;
 	struct wl_listener new_constraint;
+
+	/* Clients that need every key, such as a shortcut editor */
+	struct wlr_keyboard_shortcuts_inhibit_manager_v1 *keyboard_shortcuts_inhibit;
+	struct wl_listener new_keyboard_shortcuts_inhibitor;
 
 	struct wlr_tearing_control_manager_v1 *tearing_control;
 	struct wl_listener tearing_new_object;

@@ -24,10 +24,12 @@ if not features.get('session')
 	exclude_files += 'backend/session.h'
 endif
 
-install_subdir('wlr',
-	install_dir: get_option('includedir') / versioned_name,
-	exclude_files: exclude_files,
-)
+if get_option('install')
+	install_subdir('wlr',
+		install_dir: get_option('includedir') / versioned_name,
+		exclude_files: exclude_files,
+	)
+endif
 
 foreach name, have : internal_features
 	internal_config.set10('HAVE_' + name.underscorify().to_upper(), have)

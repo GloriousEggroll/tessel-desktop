@@ -8,6 +8,7 @@
 #include "common/mem.h"
 #include "magnifier.h"
 #include "output.h"
+#include "color-management.h"
 
 struct wlr_surface *
 lab_wlr_surface_from_node(struct wlr_scene_node *node)
@@ -91,6 +92,16 @@ scene_output_damage(struct wlr_scene_output *scene_output,
 	pixman_region32_fini(&clipped);
 }
 
+void
+lab_wlr_scene_output_damage_whole(struct wlr_scene_output *scene_output)
+{
+	struct wlr_output *output = scene_output->output;
+	pixman_region32_t damage;
+	pixman_region32_init_rect(&damage, 0, 0, output->width, output->height);
+	scene_output_damage(scene_output, &damage);
+	pixman_region32_fini(&damage);
+}
+
 /*
  * This is a copy of wlr_scene_output_commit()
  * as it doesn't use the pending state at all.
@@ -115,7 +126,15 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 		return true;
 	}
 
-	if (!wlr_scene_output_build_state(scene_output, state, NULL)) {
+	struct wlr_scene_output_state_options options = {
+		.color_transform = output_color_get_transform(output, state),
+	};
+	options.disable_gamma_lut = options.color_transform != NULL
+		|| ((state->committed & WLR_OUTPUT_STATE_IMAGE_DESCRIPTION)
+			? state->image_description != NULL : wlr_output->image_description != NULL);
+	if (!wlr_scene_output_build_state(scene_output, state, &options)) {
+		output_color_commit(output, false);
+		output_color_write_status();
 		wlr_log(WLR_ERROR, "Failed to build output state for %s",
 			wlr_output->name);
 		return false;
@@ -132,6 +151,9 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 		magnifier_draw(output, state->buffer, &additional_damage);
 	}
 
+	bool color_changed = output->color_pending_valid
+		|| (state->committed & (WLR_OUTPUT_STATE_IMAGE_DESCRIPTION | WLR_OUTPUT_STATE_RENDER_FORMAT
+			| WLR_OUTPUT_STATE_ENABLED));
 	bool committed = wlr_output_commit_state(wlr_output, state);
 	/*
 	 * Handle case where the output state test for tearing succeeded,
@@ -140,6 +162,10 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 	if (!committed && state->tearing_page_flip) {
 		state->tearing_page_flip = false;
 		committed = wlr_output_commit_state(wlr_output, state);
+	}
+	output_color_commit(output, committed);
+	if (color_changed) {
+		output_color_write_status();
 	}
 	if (committed) {
 		if (state == &output->pending) {

@@ -231,7 +231,22 @@ static struct wlr_renderer *renderer_autocreate(struct wlr_backend *backend, int
 
 	bool own_drm_fd = false;
 
-	if ((is_auto && WLR_HAS_GLES2_RENDERER) || strcmp(renderer_name, "gles2") == 0) {
+	/*
+	 * Automatic selection tries Vulkan before GLES2: HDR, ICC profiles and
+	 * output color correction need output color transforms, which only the
+	 * Vulkan renderer has. GLES2 is used when no Vulkan renderer can be
+	 * created. WLR_RENDERER_PREFER_GLES2=1 keeps the upstream order, as does
+	 * software rendering.
+	 */
+	bool vulkan_first = is_auto && WLR_HAS_VULKAN_RENDERER
+		&& !env_parse_bool("WLR_RENDERER_PREFER_GLES2")
+		&& !env_parse_bool("WLR_RENDERER_FORCE_SOFTWARE");
+	bool vulkan_failed = false;
+
+	for (int attempt = 0; attempt < 2; attempt++) {
+	bool gles2_attempt = (attempt == 0) != vulkan_first;
+
+	if (gles2_attempt && ((is_auto && WLR_HAS_GLES2_RENDERER) || strcmp(renderer_name, "gles2") == 0)) {
 		if (!open_preferred_drm_fd(backend, &drm_fd, &own_drm_fd)) {
 			log_creation_failure(is_auto, "Cannot create GLES2 renderer: no DRM FD available");
 		} else {
@@ -241,6 +256,10 @@ static struct wlr_renderer *renderer_autocreate(struct wlr_backend *backend, int
 			wlr_log(WLR_ERROR, "Cannot create GLES renderer: disabled at compile-time");
 #endif
 			if (renderer) {
+				if (vulkan_failed) {
+					wlr_log(WLR_INFO, "No Vulkan renderer could be created: "
+						"using GLES2, without HDR and ICC profiles");
+				}
 				goto out;
 			} else {
 				log_creation_failure(is_auto, "Failed to create a GLES2 renderer");
@@ -248,7 +267,8 @@ static struct wlr_renderer *renderer_autocreate(struct wlr_backend *backend, int
 		}
 	}
 
-	if ((is_auto && WLR_HAS_VULKAN_RENDERER) || strcmp(renderer_name, "vulkan") == 0) {
+	if (!gles2_attempt && ((is_auto && WLR_HAS_VULKAN_RENDERER) || strcmp(renderer_name, "vulkan") == 0)) {
+		vulkan_failed = true;
 		if (!open_preferred_drm_fd(backend, &drm_fd, &own_drm_fd)) {
 			log_creation_failure(is_auto, "Cannot create Vulkan renderer: no DRM FD available");
 		} else {
@@ -263,6 +283,8 @@ static struct wlr_renderer *renderer_autocreate(struct wlr_backend *backend, int
 				log_creation_failure(is_auto, "Failed to create a Vulkan renderer");
 			}
 		}
+	}
+
 	}
 
 	if ((is_auto && !has_render_node(backend)) || strcmp(renderer_name, "pixman") == 0) {

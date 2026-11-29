@@ -52,6 +52,11 @@ enum wlr_output_mode_aspect_ratio get_picture_aspect_ratio(const drmModeModeInfo
 
 void parse_edid(struct wlr_drm_connector *conn, size_t len, const uint8_t *data) {
 	struct wlr_output *output = &conn->output;
+	// Stable fingerprint only; this is not an authentication primitive.
+	output->display_id = UINT64_C(14695981039346656037);
+	for (size_t i = 0; i < len; i++) {
+		output->display_id = (output->display_id ^ data[i]) * UINT64_C(1099511628211);
+	}
 
 	free(output->make);
 	free(output->model);
@@ -62,6 +67,7 @@ void parse_edid(struct wlr_drm_connector *conn, size_t len, const uint8_t *data)
 
 	struct di_info *info = di_info_parse_edid(data, len);
 	if (info == NULL) {
+		output->display_id = 0;
 		wlr_log(WLR_ERROR, "Failed to parse EDID");
 		return;
 	}
@@ -101,6 +107,10 @@ void parse_edid(struct wlr_drm_connector *conn, size_t len, const uint8_t *data)
 	}
 
 	const struct di_hdr_static_metadata *hdr_static_metadata = di_info_get_hdr_static_metadata(info);
+	if (hdr_static_metadata->type1 && hdr_static_metadata->pq) {
+		output->hdr_metadata.max_luminance = hdr_static_metadata->desired_content_max_luminance;
+		output->hdr_metadata.max_frame_average_luminance = hdr_static_metadata->desired_content_max_frame_avg_luminance;
+	}
 	if (conn->props.hdr_output_metadata != 0 && hdr_static_metadata->type1 && hdr_static_metadata->pq) {
 		output->supported_transfer_functions |= WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
 	}

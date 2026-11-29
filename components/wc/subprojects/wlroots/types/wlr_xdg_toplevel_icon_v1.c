@@ -27,6 +27,11 @@ static void icon_destroy(struct wlr_xdg_toplevel_icon_v1 *icon) {
 		wl_list_remove(&icon_buffer->link);
 		free(icon_buffer);
 	}
+	wl_list_for_each_safe(icon_buffer, tmp, &icon->replaced, link) {
+		wlr_buffer_unlock(icon_buffer->buffer);
+		wl_list_remove(&icon_buffer->link);
+		free(icon_buffer);
+	}
 
 	free(icon->name);
 	free(icon);
@@ -85,7 +90,24 @@ static void icon_handle_add_buffer(struct wl_client *client, struct wl_resource 
 	struct wlr_xdg_toplevel_icon_v1_buffer *icon_buffer;
 	wl_list_for_each(icon_buffer, &icon->buffers, link) {
 		if (icon_buffer->buffer->width == buffer->width && icon_buffer->scale == scale) {
-			wlr_buffer_unlock(icon_buffer->buffer);
+			/*
+			 * Unlocking the replaced buffer here sends wl_buffer.release
+			 * while the client still holds the icon. GTK 4.22 destroys
+			 * the buffer on release and again when the window closes
+			 * (fixed in GTK 4.24), which crashes the client: every app
+			 * that sets a themed window icon sends two buffers of one
+			 * size. Keep the buffer until the icon goes away, where
+			 * the client destroys its buffers anyway.
+			 */
+			struct wlr_xdg_toplevel_icon_v1_buffer *replaced =
+				calloc(1, sizeof(*replaced));
+			if (replaced != NULL) {
+				replaced->buffer = icon_buffer->buffer;
+				replaced->scale = icon_buffer->scale;
+				wl_list_insert(&icon->replaced, &replaced->link);
+			} else {
+				wlr_buffer_unlock(icon_buffer->buffer);
+			}
 			icon_buffer->buffer = buffer;
 			return;
 		}
@@ -160,6 +182,7 @@ static void manager_handle_create_icon(struct wl_client *client, struct wl_resou
 	}
 
 	wl_list_init(&icon->buffers);
+	wl_list_init(&icon->replaced);
 	icon->n_refs = 1;
 
 	wl_resource_set_implementation(icon_resource, &icon_impl, icon, icon_handle_resource_destroy);

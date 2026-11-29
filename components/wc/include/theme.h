@@ -100,6 +100,10 @@ struct theme {
 		/* window drop-shadows */
 		int shadow_size;
 		float shadow_color[4];
+		/* moves the shadow down, as if lit from above */
+		int shadow_offset_y;
+		/* 1px line along the top of the titlebar; clear disables it */
+		float title_highlight_color[4];
 
 		/*
 		 * The texture of a window buttons for each hover/toggled/rounded

@@ -19,6 +19,8 @@
 enum wlr_color_named_primaries {
 	WLR_COLOR_NAMED_PRIMARIES_SRGB = 1 << 0,
 	WLR_COLOR_NAMED_PRIMARIES_BT2020 = 1 << 1,
+	WLR_COLOR_NAMED_PRIMARIES_DISPLAY_P3 = 1 << 2,
+	WLR_COLOR_NAMED_PRIMARIES_ADOBE_RGB = 1 << 3,
 };
 
 /**
@@ -105,6 +107,13 @@ struct wlr_color_luminances {
 };
 
 /**
+ * Get the luminance defaults used by the renderer for this transfer function.
+ * The maximum is the encoding limit, not the connected display's peak luminance.
+ */
+void wlr_color_transfer_function_get_default_luminance(enum wlr_color_transfer_function tf,
+	struct wlr_color_luminances *lum);
+
+/**
  * A color transformation formula, which maps a linear color space with
  * sRGB primaries to an output color space.
  *
@@ -120,10 +129,19 @@ struct wlr_color_luminances {
  */
 struct wlr_color_transform;
 
+/* Encoded RGB [0,1] cube, red index fastest. Values copied; dim 2..65. */
+struct wlr_color_transform *wlr_color_transform_init_lut_3d(size_t dim,
+	const float *values);
+
 /**
  * Initialize a color transformation to convert linear
  * (with sRGB(?) primaries) to an ICC profile. Returns NULL on failure.
  */
+/* ICC source pixels to the linear-sRGB blending space; no VCGT applied. */
+struct wlr_color_transform *wlr_color_transform_init_icc_to_linear(const void *data, size_t size);
+/* Original immutable ICC bytes for an ICC input transform, or NULL. */
+const void *wlr_color_transform_get_icc(struct wlr_color_transform *tr, size_t *size);
+
 struct wlr_color_transform *wlr_color_transform_init_linear_to_icc(
 	const void *data, size_t size);
 

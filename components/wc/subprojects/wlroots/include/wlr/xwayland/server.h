@@ -35,6 +35,12 @@ struct wlr_xwayland_server {
 
 	int display;
 	char display_name[16];
+	/**
+	 * Path of the Xauthority file Xwayland checks clients against, for
+	 * XAUTHORITY; empty when the file could not be written (Xwayland then
+	 * runs without one).
+	 */
+	char xauthority[128];
 	int x_fd[2];
 	struct wl_event_source *x_fd_read_event[2];
 	struct wlr_xwayland_server_options options;

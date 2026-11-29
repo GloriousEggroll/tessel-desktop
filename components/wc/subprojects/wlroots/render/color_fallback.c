@@ -22,3 +22,10 @@ void color_transform_lcms2_eval(struct wlr_color_transform_lcms2 *tr,
 		float out[static 3], const float in[static 3]) {
 	abort(); // unreachable
 }
+
+struct wlr_color_transform *wlr_color_transform_init_icc_to_linear(const void *data, size_t size) {
+	return NULL;
+}
+const void *wlr_color_transform_get_icc(struct wlr_color_transform *tr, size_t *size) {
+	return NULL;
+}

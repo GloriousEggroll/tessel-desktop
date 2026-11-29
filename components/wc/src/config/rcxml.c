@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _POSIX_C_SOURCE 200809L
 #include "config/rcxml.h"
+#include "color-management.h"
 #include <assert.h>
 #include <glib.h>
 #include <libxml/parser.h>
@@ -24,6 +25,7 @@
 #include "common/string-helpers.h"
 #include "common/xml.h"
 #include "config/default-bindings.h"
+#include "config/gesturebind.h"
 #include "config/keybind.h"
 #include "config/libinput.h"
 #include "config/mousebind.h"
@@ -266,6 +268,38 @@ fill_usable_area_override(xmlNode *node)
 	}
 }
 
+static void
+fill_output_hdr_overrides(xmlNode *node)
+{
+	xmlNode *child;
+	char *key, *content;
+	LAB_XML_FOR_EACH(node, child, key, content) {
+		if (strcasecmp(key, "output")) {
+			wlr_log(WLR_ERROR, "Unexpected element in <hdrOutputs>: %s", key);
+			continue;
+		}
+
+		char output_name[256] = {0};
+		bool enabled;
+		if (!lab_xml_get_string(child, "name", output_name,
+				ARRAY_SIZE(output_name)) || string_null_or_empty(output_name)) {
+			wlr_log(WLR_ERROR, "Ignoring <hdrOutputs><output> without a name");
+			continue;
+		}
+		if (!lab_xml_get_bool(child, "enabled", &enabled)) {
+			wlr_log(WLR_ERROR, "Ignoring HDR override for output %s without "
+				"a valid enabled value", output_name);
+			continue;
+		}
+
+		struct output_hdr_override *override = znew(*override);
+		override->output = xstrdup(output_name);
+		override->target_render_depth = enabled
+			? LAB_RENDER_BIT_DEPTH_10 : LAB_RENDER_BIT_DEPTH_8;
+		wl_list_append(&rc.output_hdr_overrides, &override->link);
+	}
+}
+
 /* Does a boolean-parse but also allows 'default' */
 static void
 set_property(const char *str, enum property *variable)
@@ -408,6 +442,13 @@ fill_region(xmlNode *node)
 	LAB_XML_FOR_EACH(node, child, key, content) {
 		if (!strcasecmp(key, "name")) {
 			xstrdup_replace(region->name, content);
+		} else if (!strcasecmp(key, "output")) {
+			/* An empty name is the same as no output attribute */
+			if (content && *content) {
+				xstrdup_replace(region->output_name, content);
+			} else {
+				zfree(region->output_name);
+			}
 		} else if (strstr("xywidtheight", key)
 				&& !strchr(content, '%')) {
 			wlr_log(WLR_ERROR, "Removing invalid region "
@@ -415,6 +456,7 @@ fill_region(xmlNode *node)
 				region->name, key, content);
 			wl_list_remove(&region->link);
 			zfree(region->name);
+			zfree(region->output_name);
 			zfree(region);
 			return;
 		} else if (!strcmp(key, "x")) {
@@ -435,7 +477,7 @@ fill_region(xmlNode *node)
 static void
 fill_regions(xmlNode *node)
 {
-	/* TODO: make sure <regions> is empty here */
+	/* Several <regions> elements add up */
 
 	xmlNode *child;
 	char *key, *content;
@@ -638,6 +680,67 @@ fill_mousebind(xmlNode *node, const char *context)
 	}
 
 	append_parsed_actions(node, &mousebind->actions);
+}
+
+static void
+fill_gesturebind(xmlNode *node)
+{
+	/*
+	 * Example of what we are parsing:
+	 * <touchpad>
+	 *   <gesture type="swipe" fingers="3" direction="left">
+	 *     <action name="GoToDesktop" to="right" />
+	 *   </gesture>
+	 * </touchpad>
+	 */
+	char buf[256];
+	enum gesture_type type = LAB_GESTURE_TYPE_INVALID;
+	if (lab_xml_get_string(node, "type", buf, sizeof(buf))) {
+		type = gesture_type_from_str(buf);
+	}
+	if (type == LAB_GESTURE_TYPE_INVALID) {
+		wlr_log(WLR_ERROR, "Invalid gesture: type must be swipe or pinch");
+		return;
+	}
+
+	enum gesture_direction direction = LAB_GESTURE_DIRECTION_NONE;
+	if (lab_xml_get_string(node, "direction", buf, sizeof(buf))) {
+		direction = gesture_direction_from_str(type, buf);
+	}
+	if (direction == LAB_GESTURE_DIRECTION_NONE) {
+		wlr_log(WLR_ERROR, "Invalid gesture: direction must be %s",
+			type == LAB_GESTURE_TYPE_SWIPE
+			? "left, right, up or down" : "in or out");
+		return;
+	}
+
+	/*
+	 * libinput reports pinches from two fingers and swipes from three.
+	 * Two-finger swipes are scrolling and never arrive as gestures.
+	 */
+	long fingers = 0;
+	int min_fingers = type == LAB_GESTURE_TYPE_SWIPE ? 3 : 2;
+	if (lab_xml_get_string(node, "fingers", buf, sizeof(buf))) {
+		char *end;
+		fingers = strtol(buf, &end, 10);
+		if (end == buf || *end != '\0') {
+			fingers = 0;
+		}
+	}
+	if (fingers < min_fingers || fingers > 5) {
+		wlr_log(WLR_ERROR, "Invalid gesture: fingers must be %d to 5",
+			min_fingers);
+		return;
+	}
+
+	struct gesturebind *gesturebind = znew(*gesturebind);
+	gesturebind->type = type;
+	gesturebind->fingers = fingers;
+	gesturebind->direction = direction;
+	wl_list_init(&gesturebind->actions);
+	wl_list_append(&rc.gesturebinds, &gesturebind->link);
+
+	append_parsed_actions(node, &gesturebind->actions);
 }
 
 static void
@@ -1068,6 +1171,41 @@ set_adaptive_sync_mode(const char *str, enum adaptive_sync_mode *variable)
 }
 
 static void
+fill_output_adaptive_sync_overrides(xmlNode *node)
+{
+	xmlNode *child;
+	char *key, *content;
+	LAB_XML_FOR_EACH(node, child, key, content) {
+		if (strcasecmp(key, "output")) {
+			wlr_log(WLR_ERROR,
+				"Unexpected element in <adaptiveSyncOutputs>: %s", key);
+			continue;
+		}
+
+		char output_name[256] = {0};
+		char mode[32] = {0};
+		if (!lab_xml_get_string(child, "name", output_name,
+				ARRAY_SIZE(output_name)) || string_null_or_empty(output_name)) {
+			wlr_log(WLR_ERROR,
+				"Ignoring <adaptiveSyncOutputs><output> without a name");
+			continue;
+		}
+		if (!lab_xml_get_string(child, "mode", mode, ARRAY_SIZE(mode))
+				|| (strcasecmp(mode, "fullscreen")
+					&& parse_bool(mode, -1) == -1)) {
+			wlr_log(WLR_ERROR, "Ignoring adaptive sync override for "
+				"output %s without a valid mode value", output_name);
+			continue;
+		}
+
+		struct output_adaptive_sync_override *override = znew(*override);
+		override->output = xstrdup(output_name);
+		set_adaptive_sync_mode(mode, &override->mode);
+		wl_list_append(&rc.output_adaptive_sync_overrides, &override->link);
+	}
+}
+
+static void
 set_tearing_mode(const char *str, enum tearing_mode *variable)
 {
 	if (!strcasecmp(str, "fullscreen")) {
@@ -1105,12 +1243,25 @@ entry(xmlNode *node, char *nodename, char *content)
 	/* handle nested nodes */
 	if (!strcasecmp(nodename, "margin")) {
 		fill_usable_area_override(node);
+	} else if (!strcasecmp(nodename, "hdrCalibration")) {
+		hdr_config_parse(node);
+	} else if (!strcasecmp(nodename, "colorManagement")) {
+		color_config_parse(node);
+	} else if (!strcasecmp(nodename, "hdrOutputs")) {
+		fill_output_hdr_overrides(node);
+	} else if (!strcasecmp(nodename, "adaptiveSyncOutputs")) {
+		fill_output_adaptive_sync_overrides(node);
 	} else if (!strcasecmp(nodename, "keybind.keyboard")) {
 		fill_keybind(node);
 	} else if (!strcasecmp(nodename, "context.mouse")) {
 		fill_mouse_context(node);
 	} else if (!strcasecmp(nodename, "touch")) {
 		fill_touch(node);
+	} else if (!strcasecmp(nodename, "gesture.touchpad")) {
+		fill_gesturebind(node);
+	} else if (!strcasecmp(nodename, "touchpad")
+			&& lab_xml_node_is_leaf(node)) {
+		/* <touchpad /> without gestures: nothing is bound */
 	} else if (!strcasecmp(nodename, "device.libinput")) {
 		fill_libinput_category(node);
 	} else if (!strcasecmp(nodename, "regions")) {
@@ -1192,6 +1343,8 @@ entry(xmlNode *node, char *nodename, char *content)
 		rc.show_title = parse_bool(content, true);
 	} else if (!strcmp(nodename, "cornerradius.theme")) {
 		rc.corner_radius = atoi(content);
+	} else if (!strcasecmp(nodename, "roundWindowContent.theme")) {
+		set_bool(content, &rc.round_window_content);
 	} else if (!strcasecmp(nodename, "keepBorder.theme")) {
 		set_bool(content, &rc.ssd_keep_border);
 	} else if (!strcasecmp(nodename, "maximizedDecoration.theme")) {
@@ -1506,8 +1659,11 @@ rcxml_init(void)
 
 	if (!has_run) {
 		wl_list_init(&rc.usable_area_overrides);
+		wl_list_init(&rc.output_hdr_overrides);
+		wl_list_init(&rc.output_adaptive_sync_overrides);
 		wl_list_init(&rc.keybinds);
 		wl_list_init(&rc.mousebinds);
+		wl_list_init(&rc.gesturebinds);
 		wl_list_init(&rc.libinput_categories);
 		wl_list_init(&rc.workspace_config.workspaces);
 		wl_list_init(&rc.regions);
@@ -1527,6 +1683,7 @@ rcxml_init(void)
 	rc.title_layout_loaded = false;
 	rc.ssd_keep_border = true;
 	rc.corner_radius = 8;
+	rc.round_window_content = false;
 	rc.shadows_enabled = false;
 	rc.shadows_on_tiled = false;
 
@@ -1944,6 +2101,17 @@ validate_actions(void)
 		}
 	}
 
+	struct gesturebind *gesturebind;
+	wl_list_for_each(gesturebind, &rc.gesturebinds, link) {
+		wl_list_for_each_safe(action, action_tmp, &gesturebind->actions, link) {
+			if (!action_is_valid(action)) {
+				wl_list_remove(&action->link);
+				action_free(action);
+				wlr_log(WLR_ERROR, "Removed invalid gesture action");
+			}
+		}
+	}
+
 	struct window_rule *rule;
 	wl_list_for_each(rule, &rc.window_rules, link) {
 		wl_list_for_each_safe(action, action_tmp, &rule->actions, link) {
@@ -1974,6 +2142,7 @@ validate(void)
 				region->name, box.width, box.height, box.x, box.y);
 			wl_list_remove(&region->link);
 			zfree(region->name);
+			zfree(region->output_name);
 			free(region);
 		}
 	}
@@ -2058,6 +2227,7 @@ rcxml_read(const char *filename)
 void
 rcxml_finish(void)
 {
+	color_config_finish();
 	zfree(rc.font_activewindow.name);
 	zfree(rc.font_inactivewindow.name);
 	zfree(rc.font_menuheader.name);
@@ -2082,6 +2252,21 @@ rcxml_finish(void)
 		zfree(area);
 	}
 
+	struct output_hdr_override *hdr, *hdr_tmp;
+	wl_list_for_each_safe(hdr, hdr_tmp, &rc.output_hdr_overrides, link) {
+		wl_list_remove(&hdr->link);
+		zfree(hdr->output);
+		zfree(hdr);
+	}
+
+	struct output_adaptive_sync_override *vrr, *vrr_tmp;
+	wl_list_for_each_safe(vrr, vrr_tmp, &rc.output_adaptive_sync_overrides,
+			link) {
+		wl_list_remove(&vrr->link);
+		zfree(vrr->output);
+		zfree(vrr);
+	}
+
 	struct keybind *k, *k_tmp;
 	wl_list_for_each_safe(k, k_tmp, &rc.keybinds, link) {
 		wl_list_remove(&k->link);
@@ -2094,6 +2279,13 @@ rcxml_finish(void)
 		wl_list_remove(&m->link);
 		action_list_free(&m->actions);
 		zfree(m);
+	}
+
+	struct gesturebind *g, *g_tmp;
+	wl_list_for_each_safe(g, g_tmp, &rc.gesturebinds, link) {
+		wl_list_remove(&g->link);
+		action_list_free(&g->actions);
+		zfree(g);
 	}
 
 	struct touch_config_entry *touch_config, *touch_config_tmp;
@@ -2129,4 +2321,29 @@ rcxml_finish(void)
 
 	/* Reset state vars for starting fresh when Reload is triggered */
 	mouse_scroll_factor = -1;
+}
+
+enum render_bit_depth
+rcxml_get_output_render_bit_depth(const char *output_name)
+{
+	struct output_hdr_override *override;
+	wl_list_for_each_reverse(override, &rc.output_hdr_overrides, link) {
+		if (!strcmp(override->output, output_name)) {
+			return override->target_render_depth;
+		}
+	}
+	return rc.target_render_depth;
+}
+
+enum adaptive_sync_mode
+rcxml_get_output_adaptive_sync(const char *output_name)
+{
+	struct output_adaptive_sync_override *override;
+	wl_list_for_each_reverse(override, &rc.output_adaptive_sync_overrides,
+			link) {
+		if (!strcmp(override->output, output_name)) {
+			return override->mode;
+		}
+	}
+	return rc.adaptive_sync;
 }

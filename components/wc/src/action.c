@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _POSIX_C_SOURCE 200809L
+#include "tiling.h"
 #include "action.h"
 #include <assert.h>
 #include <signal.h>
@@ -77,6 +78,7 @@ struct action_arg_list {
 	X(KILL, "Kill") \
 	X(DEBUG, "Debug") \
 	X(EXECUTE, "Execute") \
+	X(TILING, "Tiling") \
 	X(EXIT, "Exit") \
 	X(MOVE_TO_EDGE, "MoveToEdge") \
 	X(TOGGLE_SNAP_TO_EDGE, "ToggleSnapToEdge") \
@@ -119,6 +121,7 @@ struct action_arg_list {
 	X(FOCUS_OUTPUT, "FocusOutput") \
 	X(MOVE_TO_OUTPUT, "MoveToOutput") \
 	X(FIT_TO_OUTPUT, "FitToOutput") \
+	X(PLACE_ON_OUTPUT, "PlaceOnOutput") \
 	X(IF, "If") \
 	X(FOR_EACH, "ForEach") \
 	X(VIRTUAL_OUTPUT_ADD, "VirtualOutputAdd") \
@@ -298,6 +301,7 @@ action_arg_from_xml_node(struct action *action, const char *nodename, const char
 	string_truncate_at_pattern(argument, ".action");
 
 	switch (action->type) {
+	case ACTION_TYPE_TILING:
 	case ACTION_TYPE_EXECUTE:
 		/*
 		 * <action name="Execute"> with an <execute> child is
@@ -510,6 +514,21 @@ action_arg_from_xml_node(struct action *action, const char *nodename, const char
 			goto cleanup;
 		}
 		break;
+	case ACTION_TYPE_PLACE_ON_OUTPUT:
+		if (!strcmp(argument, "output")) {
+			action_arg_add_str(action, argument, content);
+			goto cleanup;
+		}
+		if (!strcmp(argument, "x") || !strcmp(argument, "y")
+				|| !strcmp(argument, "width") || !strcmp(argument, "height")) {
+			action_arg_add_int(action, argument, atoi(content));
+			goto cleanup;
+		}
+		if (!strcmp(argument, "maximized")) {
+			action_arg_add_bool(action, argument, parse_bool(content, false));
+			goto cleanup;
+		}
+		break;
 	case ACTION_TYPE_VIRTUAL_OUTPUT_ADD:
 	case ACTION_TYPE_VIRTUAL_OUTPUT_REMOVE:
 		if (!strcmp(argument, "output_name")) {
@@ -631,6 +650,7 @@ action_is_valid(struct action *action)
 	enum action_arg_type arg_type = LAB_ACTION_ARG_STR;
 
 	switch (action->type) {
+	case ACTION_TYPE_TILING:
 	case ACTION_TYPE_EXECUTE:
 		arg_name = "command";
 		break;
@@ -652,6 +672,9 @@ action_is_valid(struct action *action)
 	case ACTION_TYPE_TOGGLE_SNAP_TO_REGION:
 	case ACTION_TYPE_SNAP_TO_REGION:
 		arg_name = "region";
+		break;
+	case ACTION_TYPE_PLACE_ON_OUTPUT:
+		arg_name = "output";
 		break;
 	case ACTION_TYPE_IF:
 	case ACTION_TYPE_FOR_EACH:
@@ -1080,6 +1103,9 @@ run_action(struct view *view, struct action *action,
 	case ACTION_TYPE_DEBUG:
 		debug_dump_scene();
 		break;
+	case ACTION_TYPE_TILING:
+		tiling_action(view, action_get_str(action, "command", ""));
+		break;
 	case ACTION_TYPE_EXECUTE: {
 		struct buf cmd = BUF_INIT;
 		buf_add(&cmd, action_get_str(action, "command", NULL));
@@ -1111,6 +1137,11 @@ run_action(struct view *view, struct action *action,
 					&& view->tiled == edge) {
 				view_set_untiled(view);
 				view_apply_natural_geometry(view);
+				break;
+			}
+			/* Outputs with their own regions snap to those */
+			if (regions_snap_in_direction(view, edge,
+					action->type == ACTION_TYPE_TOGGLE_SNAP_TO_EDGE)) {
 				break;
 			}
 			bool combine = action_get_bool(action, "combine", false);
@@ -1400,6 +1431,28 @@ run_action(struct view *view, struct action *action,
 		}
 		view_constrain_size_to_that_of_usable_area(view);
 		break;
+	case ACTION_TYPE_PLACE_ON_OUTPUT: {
+		if (!view) {
+			break;
+		}
+		/* An unknown or unusable output leaves the window alone */
+		struct output *output =
+			output_from_name(action_get_str(action, "output", ""));
+		if (!output) {
+			wlr_log(WLR_DEBUG, "PlaceOnOutput: no output '%s'",
+				action_get_str(action, "output", ""));
+			break;
+		}
+		struct wlr_box box = {
+			.x = action_get_int(action, "x", 0),
+			.y = action_get_int(action, "y", 0),
+			.width = action_get_int(action, "width", 0),
+			.height = action_get_int(action, "height", 0),
+		};
+		tiling_place_on_output(view, output, &box,
+			action_get_bool(action, "maximized", false));
+		break;
+	}
 	case ACTION_TYPE_TOGGLE_SNAP_TO_REGION:
 	case ACTION_TYPE_SNAP_TO_REGION: {
 		if (!view) {

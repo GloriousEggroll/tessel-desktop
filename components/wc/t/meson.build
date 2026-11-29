@@ -3,6 +3,7 @@ test_deps = [
   glib,
   xml2,
   wlroots,
+  math,
 ]
 
 test_lib = static_library(
@@ -13,6 +14,7 @@ test_lib = static_library(
     '../src/common/string-helpers.c',
     '../src/common/xml.c',
     '../src/common/parse-bool.c',
+    '../src/config/gesturebind.c',
   ),
   include_directories: [labwc_inc],
   dependencies: test_deps,
@@ -22,6 +24,7 @@ tests = [
   'buf-simple',
   'str',
   'xml',
+  'gesture',
 ]
 
 foreach t : tests
@@ -37,3 +40,16 @@ foreach t : tests
     is_parallel: false,
   )
 endforeach
+
+# The touchpad gesture handlers, with the compositor around them stubbed
+test(
+  'test_gesture-handlers',
+  executable(
+    'test_gesture-handlers',
+    sources: ['gesture-handlers.c', '../src/input/gestures.c'],
+    include_directories: [labwc_inc],
+    link_with: [test_lib],
+    dependencies: test_deps + [server_protos, wayland_server, xkbcommon, input, pixman, cairo, pangocairo],
+  ),
+  is_parallel: false,
+)

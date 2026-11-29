@@ -11,6 +11,18 @@ struct output {
 	struct wl_list link; /* server.outputs */
 	struct wlr_output *wlr_output;
 	struct wlr_output_state pending;
+	bool hdr_reconfigure_pending;
+	struct wlr_color_transform *color_transform, *color_pending;
+	bool color_pending_valid;
+	struct wlr_color_transform *color_description, *color_pending_description;
+	char *color_profile, *color_pending_profile;
+	const char *color_error;
+    struct wlr_color_transform *hdr_correction, *hdr_correction_pending;
+    char *hdr_correction_path, *hdr_correction_pending_path;
+    char *hdr_correction_sha, *hdr_correction_pending_sha;
+    uint64_t hdr_correction_identity, hdr_correction_pending_identity;
+    bool hdr_correction_pending_valid;
+    const char *hdr_correction_error;
 	struct wlr_scene_output *scene_output;
 	struct wlr_scene_tree *layer_tree[LAB_NR_LAYERS];
 	struct wlr_scene_tree *layer_popup_tree;
@@ -74,6 +86,8 @@ void output_enable_adaptive_sync(struct output *output, bool enabled);
 void output_enable_hdr(struct output *output, struct wlr_output_state *os,
 	bool enabled, bool silent);
 void output_state_setup_hdr(struct output *output, bool silent);
+void output_reconfigure_hdr(void);
+void output_reconfigure_adaptive_sync(void);
 
 /**
  * Notifies whether a fullscreen view is displayed on the given output.

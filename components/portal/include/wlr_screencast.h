@@ -27,5 +27,7 @@ bool xdpw_wlr_target_from_data(struct xdpw_screencast_context *ctx, struct xdpw_
 void xdpw_wlr_frame_capture(struct xdpw_screencast_instance *cast);
 int xdpw_wlr_session_init(struct xdpw_screencast_instance *cast);
 void xdpw_wlr_session_close(struct xdpw_screencast_instance *cast);
+// Abandon the capture that is in flight, if any; the session stays
+void xdpw_wlr_frame_cancel(struct xdpw_screencast_instance *cast);
 
 #endif

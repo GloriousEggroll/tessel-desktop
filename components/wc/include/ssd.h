@@ -2,6 +2,7 @@
 #ifndef LABWC_SSD_H
 #define LABWC_SSD_H
 
+#include <stdint.h>
 #include "common/node-type.h"
 #include "config/types.h"
 
@@ -12,6 +13,7 @@ enum ssd_active_state {
 
 #define FOR_EACH_ACTIVE_STATE(active) for (active = SSD_INACTIVE; active <= SSD_ACTIVE; active++)
 
+struct wlr_box;
 struct wlr_cursor;
 
 /*
@@ -39,7 +41,15 @@ struct wlr_scene_node;
  * NULL scene/view arguments are not allowed.
  */
 struct ssd *ssd_create(struct view *view, bool active);
+
+/* Drop-shadows for client-side decorated views (ssd-shadow.c) */
+void csd_shadow_update(struct view *view);
+void csd_shadow_set_active(struct view *view, bool active);
+void csd_shadow_destroy(struct view *view);
 struct border ssd_get_margin(const struct ssd *ssd);
+/* Round the borders' outer corners; box in layout coordinates, NULL disables */
+void ssd_set_corner_clip(struct ssd *ssd, const struct wlr_box *box, int radius,
+	uint32_t corners);
 int ssd_get_corner_width(void);
 void ssd_update_margin(struct ssd *ssd);
 void ssd_set_active(struct ssd *ssd, bool active);

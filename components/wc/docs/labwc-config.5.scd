@@ -199,6 +199,24 @@ this is for compatibility with Openbox.
 	*fullscreen* enables adaptive sync whenever a window is in fullscreen
 	mode.
 
+*<adaptiveSyncOutputs><output name="..." mode="..." />* [yes|no|fullscreen]
+	Override the global adaptive sync setting for an individual output. The
+	output name is the connector name advertised by the compositor, such as
+	"HDMI-A-1" or "DP-1". *mode* takes the same values as
+	*<core><adaptiveSync>*; with *fullscreen*, adaptive sync is enabled while
+	a fullscreen window is shown on that output. Outputs without an entry use
+	the global setting. Later entries for the same output take precedence.
+	Changes are applied to connected outputs on reconfigure.
+
+	For example, keep adaptive sync off globally but use it for fullscreen
+	windows on one output:
+
+	```
+	<adaptiveSyncOutputs>
+	  <output name="DP-2" mode="fullscreen" />
+	</adaptiveSyncOutputs>
+	```
+
 *<core><allowTearing>* [yes|no|fullscreen|fullscreenForced]
 	Allow tearing to reduce input lag. Default is no.
 
@@ -247,6 +265,56 @@ this is for compatibility with Openbox.
 	where supported by the particular output device and display. Default
 	is no. Additionally requires the Vulkan backend. Can be set
 	via `WLR_RENDERER=vulkan` in `~/.config/labwc/environment`.
+
+*<hdrOutputs><output name="..." enabled="..." />* [yes|no]
+	Override the global HDR setting for an individual output. The output name
+	is the connector name advertised by the compositor, such as "HDMI-A-1" or
+	"DP-1". Later entries for the same output take precedence. Changes are
+	applied to connected outputs on reconfigure.
+
+	For example, keep HDR enabled globally but force one output to SDR:
+
+	```
+	<hdrOutputs>
+	  <output name="DP-1" enabled="no" />
+	</hdrOutputs>
+	```
+
+*<hdrCalibration><output name="..." displayId="..." black="..." peak="..." fullFrame="..." white="..." />*
+	Per-output HDR luminance setup, normally written by HDR Calibration. The
+	16-digit hexadecimal displayId must match the connected monitor's EDID
+	fingerprint. Values are nits: black is nonnegative and below white; white
+	is 20–500; peak is 40–10000; fullFrame is between white and peak. Settings
+	apply only in HDR mode. White adjusts SDR content while retaining absolute
+	PQ levels. The other limits are shared with color-managed applications;
+	they do not constitute a measured color correction. An output entry with
+	enabled="false" restores defaults. Reloads take effect at frame boundaries.
+
+*<colorManagement><output name="..." profile="..." calibration="..." sdrBitDepth="..." />*
+	Configure SDR color management independently for each connector. Later
+	entries take precedence. Changes apply on reconfigure. *profile* is an
+	absolute path to an ICC v2 or v4 RGB display profile (maximum 16 MiB).
+	An empty or omitted path removes the profile. Vulkan is required for ICC
+	conversion. Invalid profiles retain the last successfully applied profile.
+
+	*calibration* accepts true or false (default true). When enabled, the
+	profile's VCGT calibration curves are applied once after color conversion.
+	External gamma controls are suspended while an ICC profile or HDR is active.
+	*sdrBitDepth* accepts 8 (default) or 10. The compositor falls back to 8-bit
+	if the output cannot use a 10-bit format. This setting does not enable HDR.
+
+	SDR profiles and their calibration are suspended while HDR is active and
+	resume when returning to SDR. Native Wayland clients can submit their source
+	ICC profiles or supported parametric color descriptions through
+	color-management-v1. Conversion is performed separately for every output,
+	including windows spanning outputs. Applications must identify their pixel
+	color space correctly; untagged XWayland pixels cannot be inferred. Avoid
+	applying a monitor conversion both in the application and the compositor.
+
+	Matrix/TRC display profiles use a matrix and per-channel curves. Other ICC
+	profiles use a sampled 3D lookup table and require workflow validation.
+	Display characterization and application compatibility still need to be
+	verified for color-critical work.
 
 *<core><reuseOutputMode>* [yes|no]
 	Try to re-use the existing output mode (resolution / refresh rate).
@@ -597,6 +665,27 @@ extending outward from the snapped edge.
 	Windows can either be snapped to regions by keeping a keyboard modifier
 	pressed while moving a window (Ctrl, Alt, Shift, Logo) or by using the
 	SnapToRegion action. By default there are no regions defined.
+	Several *<regions>* elements add up.
+
+*<regions><region name="" output="HDMI-A-1" x="" y="" width="" height="">*
+	The optional *output* attribute gives a region to one output only,
+	named by its connector, such as "HDMI-A-1" or "DP-1". An output named
+	by at least one region uses its own regions as a snap layout and does
+	not get the regions without an *output* attribute. Outputs that no
+	region names keep all regions without an *output* attribute. An empty
+	*output* is the same as leaving it out; a name that matches no output
+	has no effect. Region names only need to be unique per output.
+
+	On an output with a snap layout, the cardinal SnapToEdge and
+	ToggleSnapToEdge actions move the window between the layout's regions
+	(see labwc-actions(5)), and dragging a window to an output edge snaps
+	it to the layout's region nearest to the cursor instead of an edge,
+	corner or maximized position. The overlay then shows that region,
+	with the usual edge delay and region theme.
+
+	When an output is removed or the regions change, windows snapped to a
+	region move to the region of the same name on their new output, or
+	return to their untiled size if there is none.
 
 ## WORKSPACES
 
@@ -658,6 +747,12 @@ extending outward from the snapped edge.
 
 *<theme><cornerRadius>*
 	The radius of server side decoration top corners. Default is 8.
+
+*<theme><roundWindowContent>* [yes|no]
+	Cut window contents to <cornerRadius>, including applications that draw
+	square windows and the bottom corners of server-side decorated windows.
+	Maximized, tiled and fullscreen windows stay square.
+	Default is no.
 
 *<theme><keepBorder>* [yes|no]
 	Even when disabling server side decorations via ToggleDecorations,
@@ -1015,6 +1110,51 @@ input-devices by the Wayland protocol.
 	allowing user specific binds. Note that if no rc.xml is found, or if no
 	<mouse><mousebind> entries exist, the same default mousebinds will be
 	loaded even if the <default /> element is not provided.
+
+## TOUCHPAD
+
+Multi-finger touchpad gestures can run actions. A gesture that is bound
+here is handled by the compositor and is not passed on to the client;
+all other gestures are passed on as before.
+
+```
+<touchpad>
+  <gesture type="swipe" fingers="3" direction="left">
+    <action name="GoToDesktop" to="right" />
+  </gesture>
+  <gesture type="pinch" fingers="4" direction="in">
+    <action name="ToggleShowDesktop" />
+  </gesture>
+</touchpad>
+```
+
+*<touchpad><gesture type="" fingers="" direction=""><action>*
+	Run the actions when the gesture is made. All three attributes are
+	required.
+
+	*type* [swipe|pinch]
+
+	*fingers* The number of fingers, 3 to 5 for a swipe and 2 to 5 for
+	a pinch. Two-finger swipes are scrolling and cannot be bound. Once
+	any direction is bound for a type and number of fingers, no gesture
+	of that type and number of fingers is passed on to the client.
+
+	*direction* [left|right|up|down] for a swipe is the direction the
+	fingers move in. [in|out] for a pinch is whether the fingers move
+	together or apart.
+
+	The actions run once per gesture, as soon as the fingers have moved
+	far enough for the direction to be clear, and without waiting for
+	them to be lifted. If the same gesture is defined more than once,
+	the last definition is used. Gestures do nothing while the session
+	is locked.
+
+	A *<touchpad>* section without gestures is allowed and binds
+	nothing.
+
+	The libinput setting *threeFingerDrag* uses three or four fingers
+	for dragging, in which case swipes with that many fingers are not
+	reported and cannot be bound.
 
 ## TOUCH
 

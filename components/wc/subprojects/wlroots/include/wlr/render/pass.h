@@ -101,6 +101,8 @@ struct wlr_render_texture_options {
 	enum wlr_scale_filter_mode filter_mode;
 	/* Blend mode */
 	enum wlr_render_blend_mode blend_mode;
+	/* ICC conversion to linear sRGB, replacing transfer_function/primaries. */
+	struct wlr_color_transform *color_transform;
 	/* Transfer function the source texture is encoded with */
 	enum wlr_color_transfer_function transfer_function;
 	/* Primaries describing the color volume of the source texture */

@@ -156,6 +156,7 @@ struct wlr_vk_pipeline_layout {
 // Constants used to pick the color transform for the texture drawing
 // fragment shader. Must match those in shaders/texture.frag
 enum wlr_vk_texture_transform {
+	WLR_VK_TEXTURE_TRANSFORM_ICC = 5,
 	WLR_VK_TEXTURE_TRANSFORM_IDENTITY = 0,
 	WLR_VK_TEXTURE_TRANSFORM_SRGB = 1,
 	WLR_VK_TEXTURE_TRANSFORM_ST2084_PQ = 2,
@@ -368,12 +369,15 @@ struct wlr_vk_frag_texture_pcr_data {
 	float matrix[4][4]; // only a 3x3 subset is used
 	float alpha;
 	float luminance_multiplier;
+	float icc_lut_offset, icc_lut_scale;
 };
 
 struct wlr_vk_frag_output_pcr_data {
 	float matrix[4][4]; // only a 3x3 subset is used
 	float lut_3d_offset;
 	float lut_3d_scale;
+	int lut_is_1d;
+	int lut_after_pq;
 };
 
 struct wlr_vk_texture_view {
@@ -558,6 +562,8 @@ struct wlr_vk_color_transform {
 	// if populated, carries the entire transform, other parameters are to be ignored
 	struct {
 		size_t dim;
+		bool is_1d;
+		bool after_pq;
 		VkImage image;
 		VkImageView image_view;
 		VkDeviceMemory memory;

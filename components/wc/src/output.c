@@ -7,7 +7,9 @@
  */
 
 #define _POSIX_C_SOURCE 200809L
+#include "tiling.h"
 #include "output.h"
+#include "color-management.h"
 #include <assert.h>
 #include <drm_fourcc.h>
 #include <glib.h>
@@ -132,9 +134,9 @@ bit_depth_from_format(uint32_t render_format)
 }
 
 static enum render_bit_depth
-get_config_render_bit_depth(void)
+get_config_render_bit_depth(const struct output *output)
 {
-	return rc.target_render_depth;
+	return rcxml_get_output_render_bit_depth(output->wlr_output->name);
 }
 
 static bool
@@ -155,58 +157,100 @@ output_supports_hdr(const struct wlr_output *output, const char **unsupported_re
 	return !unsupported_reason;
 }
 
+static bool
+output_wants_hdr(const struct output *output)
+{
+	enum render_bit_depth target = get_config_render_bit_depth(output);
+	if (target != LAB_RENDER_BIT_DEPTH_DEFAULT) {
+		return target == LAB_RENDER_BIT_DEPTH_10;
+	}
+	return output->wlr_output->image_description
+		&& output->wlr_output->image_description->transfer_function
+			== WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
+}
+
+static enum render_bit_depth
+output_target_depth(const struct output *output, bool hdr)
+{
+	const struct output_color_config *color = color_config_get(output->wlr_output->name);
+	if (hdr || (color && color->sdr_bit_depth == 10)) {
+		return LAB_RENDER_BIT_DEPTH_10;
+	}
+	return LAB_RENDER_BIT_DEPTH_8;
+}
+
 void
 output_state_setup_hdr(struct output *output, bool silent)
 {
-	uint32_t render_format = output->wlr_output->render_format;
-	const char *unsupported_reason = NULL;
-	bool hdr_supported = output_supports_hdr(output->wlr_output,
-		&unsupported_reason);
-	bool hdr_succeeded = false;
-
-	enum render_bit_depth render_bit_depth = get_config_render_bit_depth();
-	if (render_bit_depth == LAB_RENDER_BIT_DEPTH_DEFAULT) {
-		render_bit_depth = bit_depth_from_format(render_format);
-	}
-
-	if (!hdr_supported && render_bit_depth == LAB_RENDER_BIT_DEPTH_10) {
+	bool hdr = output_wants_hdr(output);
+	const char *reason = NULL;
+	if (hdr && !output_supports_hdr(output->wlr_output, &reason)) {
 		if (!silent) {
-			wlr_log(WLR_INFO, "Cannot enable HDR on output %s: %s",
-				output->wlr_output->name, unsupported_reason);
+			wlr_log(WLR_ERROR, "Cannot enable HDR on %s: %s", output->wlr_output->name, reason);
 		}
-		render_bit_depth = LAB_RENDER_BIT_DEPTH_8;
+		hdr = false;
 	}
+	output_enable_hdr(output, &output->pending, hdr, silent);
+	enum render_bit_depth depth = output_target_depth(output, hdr);
+	if (depth == LAB_RENDER_BIT_DEPTH_10
+			&& output_set_render_format(output, output_formats_10bit,
+				ARRAY_SIZE(output_formats_10bit), silent)) {
+		return;
+	}
+	if (depth == LAB_RENDER_BIT_DEPTH_10 && !silent) {
+		wlr_log(WLR_ERROR, "10-bit output unavailable for %s; using 8-bit SDR",
+			output->wlr_output->name);
+	}
+	output_enable_hdr(output, &output->pending, false, silent);
+	if (!output_set_render_format(output, output_formats_8bit,
+			ARRAY_SIZE(output_formats_8bit), silent) && !silent) {
+		wlr_log(WLR_ERROR, "No supported output format for %s", output->wlr_output->name);
+	}
+}
 
-	if (render_bit_depth == LAB_RENDER_BIT_DEPTH_10 &&
-			bit_depth_from_format(render_format) == render_bit_depth) {
-		/* 10-bit was set successfully before, try to save some
-		 * tests by reusing the format
+static bool
+output_hdr_matches_config(const struct output *output)
+{
+	bool hdr = output_wants_hdr(output);
+	bool active_hdr = output->wlr_output->image_description
+		&& output->wlr_output->image_description->transfer_function
+			== WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
+	if (active_hdr) {
+		struct wlr_output_image_description expected = {0};
+		output_color_hdr_description(output, &expected);
+		const struct wlr_output_image_description *active = output->wlr_output->image_description;
+		if (active->reference_luminance != expected.reference_luminance
+				|| active->target_luminance.min != expected.target_luminance.min
+				|| active->target_luminance.max != expected.target_luminance.max
+				|| active->target_max_fall != expected.target_max_fall) {
+			return false;
+		}
+	}
+	return hdr == active_hdr && output_target_depth(output, hdr)
+		== bit_depth_from_format(output->wlr_output->render_format);
+}
+
+void
+output_reconfigure_hdr(void)
+{
+	struct output *output;
+	wl_list_for_each(output, &server.outputs, link) {
+		if (!output->wlr_output->enabled || output_hdr_matches_config(output)) {
+			continue;
+		}
+
+		/* HDR metadata and scanout bit-depth changes may require a modeset. */
+		output->pending.allow_reconfiguration = true;
+		output_state_setup_hdr(output, false);
+		output->hdr_reconfigure_pending = true;
+		/*
+		 * Render-format and image-description changes must be committed with
+		 * a matching scene buffer. Defer the commit to the output's next frame
+		 * so it also cannot race an in-flight DRM page flip.
 		 */
-		hdr_succeeded = true;
-	} else if (render_bit_depth == LAB_RENDER_BIT_DEPTH_10) {
-		hdr_succeeded = output_set_render_format(output, output_formats_10bit,
-			ARRAY_SIZE(output_formats_10bit), silent);
-		if (!hdr_succeeded) {
-			if (!silent) {
-				wlr_log(WLR_INFO, "No 10 bit color formats"
-					" supported, HDR disabled.");
-			}
-			if (!output_set_render_format(output, output_formats_8bit,
-					ARRAY_SIZE(output_formats_8bit), silent)) {
-				if (!silent) {
-					wlr_log(WLR_ERROR, "No 8 bit color formats"
-						" supported either!");
-				}
-			}
-		}
-	} else {
-		if (!output_set_render_format(output, output_formats_8bit,
-				ARRAY_SIZE(output_formats_8bit), silent) && !silent) {
-			wlr_log(WLR_ERROR, "No 8 bit color formats supported!");
-		}
+		lab_wlr_scene_output_damage_whole(output->scene_output);
+		wlr_output_schedule_frame(output->wlr_output);
 	}
-
-	output_enable_hdr(output, &output->pending, hdr_succeeded, silent);
 }
 
 bool
@@ -272,9 +316,26 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	struct wlr_scene_output *scene_output = output->scene_output;
 	struct wlr_output_state *pending = &output->pending;
 
-	pending->tearing_page_flip = output_get_tearing_allowance(output);
+	pending->tearing_page_flip = output->hdr_reconfigure_pending
+		? false : output_get_tearing_allowance(output);
 
-	lab_wlr_scene_output_commit(scene_output, pending);
+	bool committed = lab_wlr_scene_output_commit(scene_output, pending);
+	if (output->hdr_reconfigure_pending) {
+		output->hdr_reconfigure_pending = false;
+		if (!committed) {
+			/*
+			 * A failed HDR modeset leaves pending state and the replacement
+			 * swapchain in place. Drop both by resetting the state and force a
+			 * frame in the output's last known-good format.
+			 */
+			wlr_log(WLR_ERROR, "HDR reconfiguration failed for output %s; "
+				"restoring its previous state", output->wlr_output->name);
+			wlr_output_state_finish(pending);
+			wlr_output_state_init(pending);
+			lab_wlr_scene_output_damage_whole(scene_output);
+			wlr_output_schedule_frame(output->wlr_output);
+		}
+	}
 
 	struct timespec now = { 0 };
 	clock_gettime(CLOCK_MONOTONIC, &now);
@@ -306,7 +367,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 		output->scene_output = NULL;
 	}
 
+	output_color_finish(output);
 	wl_list_remove(&output->link);
+	output_color_write_status();
 	wl_list_remove(&output->frame.link);
 	wl_list_remove(&output->destroy.link);
 	wl_list_remove(&output->request_state.link);
@@ -415,14 +478,12 @@ add_output_to_layout(struct output *output)
 			wlr_log(WLR_ERROR, "unable to create scene output");
 			return;
 		}
-		/*
-		 * Note: wlr_scene_output_layout_add_output() is safe to
-		 * call multiple times, but we only need to add the output
-		 * when initially creating the scene_output.
-		 */
-		wlr_scene_output_layout_add_output(server.scene_layout,
-			layout_output, output->scene_output);
 	}
+	/* A re-enabled output may already have a scene created for its first
+	 * atomic frame. Attaching it to the layout is safe more than once.
+	 */
+	wlr_scene_output_layout_add_output(server.scene_layout,
+		layout_output, output->scene_output);
 
 	wlr_ext_workspace_group_handle_v1_output_enter(
 		server.workspaces.ext_group, output->wlr_output);
@@ -536,7 +597,8 @@ configure_new_output(struct output *output)
 		return;
 	}
 
-	if (rc.adaptive_sync == LAB_ADAPTIVE_SYNC_ENABLED) {
+	if (rcxml_get_output_adaptive_sync(wlr_output->name)
+			== LAB_ADAPTIVE_SYNC_ENABLED) {
 		output_enable_adaptive_sync(output, true);
 	}
 
@@ -753,6 +815,7 @@ handle_new_output(struct wl_listener *listener, void *data)
 	 * it would result in no outputs being enabled at all. This check
 	 * might need tweaking if wlroots adds other output backends.
 	 */
+	output_color_load(output);
 	if (rc.auto_enable_outputs || !wlr_output_is_drm(wlr_output)) {
 		configure_new_output(output);
 	}
@@ -836,52 +899,83 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 		struct wlr_output_state *os = &output->pending;
 		bool output_enabled = head->state.enabled;
 
-		wlr_output_state_set_enabled(os, output_enabled);
-		if (output_enabled) {
-			/* Output specific actions only */
-			if (head->state.mode) {
-				wlr_output_state_set_mode(os, head->state.mode);
-			} else {
-				wlr_output_state_set_custom_mode(os,
-					head->state.custom_mode.width,
-					head->state.custom_mode.height,
-					head->state.custom_mode.refresh);
-			}
-			/*
-			 * Try to ensure a valid mode. Ignore failures
-			 * here and just check the commit below.
-			 */
-			(void)output_test_auto(o, os,
-				/* is_client_request */ true);
-			wlr_output_state_set_scale(os, head->state.scale);
-			wlr_output_state_set_transform(os, head->state.transform);
-			output_enable_adaptive_sync(output,
-				head->state.adaptive_sync_enabled);
-			output_state_setup_hdr(output, false);
-		}
-		if (!output_state_commit(output)) {
-			/*
-			 * FIXME: This is only part of the story, we should revert
-			 *        all previously committed outputs as well here.
-			 *
-			 *        See https://github.com/labwc/labwc/pull/1528
-			 */
-			wlr_log(WLR_INFO, "Output config commit failed: %s", o->name);
-			success = false;
-			break;
-		}
+		bool mode_changed = head->state.mode
+			? head->state.mode != o->current_mode
+			: o->current_mode || o->width != head->state.custom_mode.width
+				|| o->height != head->state.custom_mode.height
+				|| o->refresh != head->state.custom_mode.refresh;
+		bool enabled_changed = output_enabled != o->enabled;
+		bool hdr_changed = output_enabled && !output_hdr_matches_config(output);
 
+		/* A position/scale update must not retrain every display link. Output
+		 * management includes unchanged heads, and setting enabled/mode even
+		 * to their current values grants the DRM backend a blocking modeset.
+		 */
+		if (enabled_changed) {
+			wlr_output_state_set_enabled(os, output_enabled);
+		}
 		if (output_enabled) {
-			/*
-			 * The above commit was likely made without an image
-			 * buffer attached. This will break applying HDR color
-			 * transformation, since image descriptions must be
-			 * committed with a buffer attached. Queue the HDR mode
-			 * again if output is enabled, but make it silent,
-			 * since it would have emitted messages already when
-			 * called above.
-			 */
-			output_state_setup_hdr(output, true);
+			if (mode_changed || enabled_changed) {
+				if (head->state.mode) {
+					wlr_output_state_set_mode(os, head->state.mode);
+				} else {
+					wlr_output_state_set_custom_mode(os,
+						head->state.custom_mode.width,
+						head->state.custom_mode.height,
+						head->state.custom_mode.refresh);
+				}
+			}
+			if (mode_changed || enabled_changed) {
+				(void)output_test_auto(o, os, /* is_client_request */ true);
+			}
+			if (head->state.scale != o->scale) {
+				wlr_output_state_set_scale(os, head->state.scale);
+			}
+			if (head->state.transform != o->transform) {
+				wlr_output_state_set_transform(os, head->state.transform);
+			}
+			bool vrr_enabled = o->adaptive_sync_status != WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED;
+			if (head->state.adaptive_sync_enabled != vrr_enabled) {
+				os->allow_reconfiguration = true;
+				output_enable_adaptive_sync(output, head->state.adaptive_sync_enabled);
+			}
+			if (mode_changed || enabled_changed || hdr_changed) {
+				os->allow_reconfiguration = true;
+				output_state_setup_hdr(output, false);
+			}
+		}
+		if (os->committed) {
+			bool committed;
+			wlr_log(WLR_DEBUG, "Applying changed output state: %s (modeset %s)",
+				o->name, os->allow_reconfiguration ? "yes" : "no");
+			if (output_enabled && os->allow_reconfiguration) {
+				/* Commit the mode, HDR metadata, and matching scene buffer
+				 * together. A bare commit followed by an HDR frame can send
+				 * an intermediate SDR/old-format frame over the new link.
+				 */
+				bool created_scene = !output->scene_output;
+				if (created_scene) {
+					output->scene_output = wlr_scene_output_create(server.scene, o);
+				}
+				committed = false;
+				if (output->scene_output) {
+					lab_wlr_scene_output_damage_whole(output->scene_output);
+					wlr_output_schedule_frame(o);
+					committed = lab_wlr_scene_output_commit(output->scene_output, os);
+					if (!committed && created_scene) {
+						wlr_scene_output_destroy(output->scene_output);
+						output->scene_output = NULL;
+					}
+				}
+			} else {
+				committed = output_state_commit(output);
+			}
+			if (!committed) {
+				/* FIXME: Previously committed heads also need rollback. */
+				wlr_log(WLR_INFO, "Output config commit failed: %s", o->name);
+				success = false;
+				break;
+			}
 		}
 
 		/*
@@ -1261,6 +1355,7 @@ output_update_usable_area(struct output *output)
 void
 output_update_all_usable_areas(bool layout_changed)
 {
+	tiling_schedule();
 	bool usable_area_changed = false;
 	struct output *output;
 
@@ -1331,25 +1426,91 @@ output_enable_adaptive_sync(struct output *output, bool enabled)
 	wlr_output_state_set_adaptive_sync_enabled(&output->pending, enabled);
 	if (!wlr_output_test_state(output->wlr_output, &output->pending)) {
 		wlr_output_state_set_adaptive_sync_enabled(&output->pending, false);
-		wlr_log(WLR_DEBUG,
-			"failed to enable adaptive sync for output %s",
-			output->wlr_output->name);
+		if (enabled) {
+			wlr_log(WLR_INFO,
+				"failed to enable adaptive sync for output %s",
+				output->wlr_output->name);
+		}
 	} else {
 		wlr_log(WLR_INFO, "adaptive sync %sabled for output %s",
 			enabled ? "en" : "dis", output->wlr_output->name);
 	}
 }
 
+static bool
+output_has_fullscreen_view(struct output *output)
+{
+	struct view *view;
+	wl_list_for_each(view, &server.views, link) {
+		if (view->mapped && !view->minimized && view->fullscreen
+				&& view->output == output) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/* Change adaptive sync only when the output is not already in that state */
+static void
+output_update_adaptive_sync(struct output *output, bool wanted)
+{
+	bool enabled = output->wlr_output->adaptive_sync_status
+		!= WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED;
+	if (wanted == enabled) {
+		return;
+	}
+
+	output_enable_adaptive_sync(output, wanted);
+	if (output->pending.adaptive_sync_enabled != wanted) {
+		/* The output refused, there is nothing to change */
+		output->pending.committed &=
+			~WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED;
+		return;
+	}
+	output_state_commit(output);
+}
+
+void
+output_reconfigure_adaptive_sync(void)
+{
+	struct output *output;
+	wl_list_for_each(output, &server.outputs, link) {
+		struct wlr_output *wlr_output = output->wlr_output;
+		if (!output_is_usable(output)) {
+			continue;
+		}
+
+		bool wanted;
+		switch (rcxml_get_output_adaptive_sync(wlr_output->name)) {
+		case LAB_ADAPTIVE_SYNC_ENABLED:
+			wanted = true;
+			break;
+		case LAB_ADAPTIVE_SYNC_FULLSCREEN:
+			wanted = output_has_fullscreen_view(output);
+			break;
+		default:
+			wanted = false;
+			break;
+		}
+		output_update_adaptive_sync(output, wanted);
+	}
+}
+
 void
 output_set_has_fullscreen_view(struct output *output, bool has_fullscreen_view)
 {
-	if (rc.adaptive_sync != LAB_ADAPTIVE_SYNC_FULLSCREEN
-			|| !output_is_usable(output)) {
+	if (!output_is_usable(output)
+			|| rcxml_get_output_adaptive_sync(output->wlr_output->name)
+				!= LAB_ADAPTIVE_SYNC_FULLSCREEN) {
 		return;
 	}
-	/* Enable adaptive sync if view is fullscreen */
-	output_enable_adaptive_sync(output, has_fullscreen_view);
-	output_state_commit(output);
+	/*
+	 * Enable adaptive sync if view is fullscreen. A fullscreen view
+	 * that is deactivated after it was unmapped still reports
+	 * fullscreen, so check that one is actually shown.
+	 */
+	output_update_adaptive_sync(output,
+		has_fullscreen_view && output_has_fullscreen_view(output));
 }
 
 void
@@ -1376,9 +1537,10 @@ output_enable_hdr(struct output *output, struct wlr_output_state *os,
 		wlr_log(WLR_DEBUG, "Enabling HDR on output %s",
 			output->wlr_output->name);
 	}
-	const struct wlr_output_image_description image_desc = {
+	struct wlr_output_image_description image_desc = {
 		.primaries = WLR_COLOR_NAMED_PRIMARIES_BT2020,
 		.transfer_function = WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ,
 	};
+	output_color_hdr_description(output, &image_desc);
 	wlr_output_state_set_image_description(os, &image_desc);
 }

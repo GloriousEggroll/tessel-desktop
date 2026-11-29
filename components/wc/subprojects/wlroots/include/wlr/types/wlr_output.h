@@ -99,6 +99,11 @@ enum wlr_output_state_mode_type {
 struct wlr_output_image_description {
 	enum wlr_color_named_primaries primaries;
 	enum wlr_color_transfer_function transfer_function;
+	// SDR reference white on an HDR output. Zero uses the transfer default.
+	float reference_luminance;
+	// Display target volume advertised to clients; not content mastering metadata.
+	struct { float min, max; } target_luminance;
+	float target_max_fall;
 
 	struct wlr_color_primaries mastering_display_primaries;
 	struct {
@@ -198,6 +203,14 @@ struct wlr_output {
 
 	uint32_t supported_primaries; // bitfield of enum wlr_color_named_primaries
 	uint32_t supported_transfer_functions; // bitfield of enum wlr_color_transfer_function
+
+	// Desired content limits from the display's HDR static metadata, in cd/m².
+	// Zero means unspecified. These are reported capabilities, not measurements.
+	struct {
+		float max_luminance;
+		float max_frame_average_luminance;
+	} hdr_metadata;
+	uint64_t display_id; // EDID fingerprint for matching local calibration, zero if unknown
 
 	bool enabled;
 	float scale;

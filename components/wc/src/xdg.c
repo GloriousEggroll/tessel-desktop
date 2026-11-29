@@ -841,6 +841,22 @@ xdg_toplevel_view_notify_tiled(struct view *view)
 	}
 }
 
+bool
+view_draws_own_margins(struct view *view)
+{
+	if (view->type != LAB_XDG_SHELL_VIEW) {
+		return false;
+	}
+	/*
+	 * Asked while the view is destroyed too (tiling releases its tile and
+	 * updates the corner clip), when the xdg_surface is already gone.
+	 */
+	struct wlr_xdg_surface *base =
+		((struct xdg_toplevel_view *)view)->xdg_surface;
+	return base && base->initialized
+		&& (base->geometry.x > 0 || base->geometry.y > 0);
+}
+
 static void
 handle_map(struct wl_listener *listener, void *data)
 {

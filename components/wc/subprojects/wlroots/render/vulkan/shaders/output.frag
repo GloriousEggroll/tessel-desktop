@@ -12,6 +12,8 @@ layout(push_constant, row_major) uniform UBO {
 	layout(offset = 80) mat4 matrix;
 	float lut_3d_offset;
 	float lut_3d_scale;
+	int lut_is_1d;
+	int lut_after_pq;
 } data;
 
 layout (constant_id = 0) const int OUTPUT_TRANSFORM = 0;
@@ -77,8 +79,19 @@ void main() {
 	}
 	if (OUTPUT_TRANSFORM == OUTPUT_TRANSFORM_LUT_3D) {
 		// Apply 3D LUT
-		vec3 pos = data.lut_3d_offset + rgb * data.lut_3d_scale;
+        if (data.lut_after_pq != 0) {
+            vec3 pos = data.lut_3d_offset + linear_color_to_pq(rgb) * data.lut_3d_scale;
+            rgb = texture(lut_3d, pos).rgb;
+        } else if (data.lut_is_1d != 0) {
+			vec3 pos = data.lut_3d_offset + clamp(rgb, vec3(0), vec3(1)) * data.lut_3d_scale;
+			rgb = vec3(texture(lut_3d, vec3(pos.r, 0.5, 0.5)).r,
+				texture(lut_3d, vec3(pos.g, 0.5, 0.5)).g,
+				texture(lut_3d, vec3(pos.b, 0.5, 0.5)).b);
+		} else {
+		vec3 shaped = pow(clamp(rgb, vec3(0), vec3(1)), vec3(1.0 / 2.2));
+		vec3 pos = data.lut_3d_offset + shaped * data.lut_3d_scale;
 		rgb = texture(lut_3d, pos).rgb;
+		}
 	} else if (OUTPUT_TRANSFORM == OUTPUT_TRANSFORM_INVERSE_ST2084_PQ) {
 		rgb = linear_color_to_pq(rgb);
 	} else if (OUTPUT_TRANSFORM == OUTPUT_TRANSFORM_INVERSE_SRGB) {

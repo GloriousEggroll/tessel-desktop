@@ -1,7 +1,9 @@
 #include <assert.h>
 #include <drm_fourcc.h>
 #include <poll.h>
+#include <pwd.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_compositor.h>
@@ -436,6 +438,10 @@ static void xwm_set_focused_window(struct wlr_xwm *xwm,
 
 	if (xsurface == unfocus_surface) {
 		return;
+	}
+
+	if (xsurface != NULL && unfocus_surface == NULL) {
+		xwm_selection_handle_focus(xwm);
 	}
 
 	if (unfocus_surface) {
@@ -1237,6 +1243,16 @@ static void xwayland_surface_associate(struct wlr_xwm *xwm,
 	}
 
 	wl_signal_emit_mutable(&xsurface->events.associate, NULL);
+
+	/* X11 window association and Wayland commits arrive on separate sockets.
+	 * The first buffer may already have been committed before the association
+	 * listener was installed. Map it now, after the compositor has installed
+	 * its own map listener, rather than waiting for another commit which may
+	 * depend on a frame callback from this still-unmapped surface.
+	 */
+	if (wlr_surface_has_buffer(surface)) {
+		wlr_surface_map(surface);
+	}
 }
 
 static void xwm_handle_create_notify(struct wlr_xwm *xwm,
@@ -2574,6 +2590,37 @@ void xwm_set_cursor(struct wlr_xwm *xwm, struct wlr_buffer *buffer,
 	xwm_schedule_flush(xwm);
 }
 
+/**
+ * Started with an Xauthority file, Xwayland only accepts clients which send
+ * its cookie. Keep accepting the session's own user without one, as it does
+ * when started without a file: programs which lost XAUTHORITY, or were
+ * started before it was set, still connect.
+ */
+static void xwm_allow_local_user(struct wlr_xwm *xwm) {
+	if (xwm->xwayland->server == NULL ||
+			xwm->xwayland->server->xauthority[0] == '\0') {
+		return;
+	}
+	struct passwd *passwd = getpwuid(getuid());
+	if (passwd == NULL || passwd->pw_name == NULL) {
+		wlr_log(WLR_ERROR, "Could not find the user name to allow on Xwayland");
+		return;
+	}
+	// Server-interpreted address: type, NUL, value
+	static const char type[] = "localuser";
+	size_t name_len = strlen(passwd->pw_name);
+	size_t len = sizeof(type) + name_len;
+	uint8_t *address = malloc(len);
+	if (address == NULL) {
+		return;
+	}
+	memcpy(address, type, sizeof(type));
+	memcpy(address + sizeof(type), passwd->pw_name, name_len);
+	xcb_change_hosts(xwm->xcb_conn, XCB_HOST_MODE_INSERT,
+		XCB_FAMILY_SERVER_INTERPRETED, len, address);
+	free(address);
+}
+
 struct wlr_xwm *xwm_create(struct wlr_xwayland *xwayland, int wm_fd) {
 	struct wlr_xwm *xwm = calloc(1, sizeof(*xwm));
 	if (xwm == NULL) {
@@ -2614,6 +2661,8 @@ struct wlr_xwm *xwm_create(struct wlr_xwayland *xwayland, int wm_fd) {
 	xcb_screen_iterator_t screen_iterator =
 		xcb_setup_roots_iterator(xcb_get_setup(xwm->xcb_conn));
 	xwm->screen = screen_iterator.data;
+
+	xwm_allow_local_user(xwm);
 
 	struct wl_event_loop *event_loop =
 		wl_display_get_event_loop(xwayland->wl_display);

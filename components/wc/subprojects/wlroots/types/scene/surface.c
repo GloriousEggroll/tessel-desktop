@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <math.h>
 #include <stdlib.h>
 #include <wlr/types/wlr_alpha_modifier_v1.h>
 #include <wlr/types/wlr_color_management_v1.h>
@@ -57,7 +58,11 @@ static int get_primaries_preference(enum wlr_color_named_primaries primaries) {
 	case WLR_COLOR_NAMED_PRIMARIES_SRGB:
 		return 0;
 	case WLR_COLOR_NAMED_PRIMARIES_BT2020:
+		return 3;
+	case WLR_COLOR_NAMED_PRIMARIES_DISPLAY_P3:
 		return 1;
+	case WLR_COLOR_NAMED_PRIMARIES_ADOBE_RGB:
+		return 2;
 	}
 	abort(); // unreachable
 }
@@ -77,7 +82,7 @@ static void get_surface_preferred_image_description(struct wlr_surface *surface,
 			continue;
 		}
 		if (get_tf_preference(preferred.transfer_function) < get_tf_preference(img_desc->transfer_function)) {
-			preferred.transfer_function = img_desc->transfer_function;
+			preferred = *img_desc;
 		}
 		if (get_primaries_preference(preferred.primaries) < get_primaries_preference(img_desc->primaries)) {
 			preferred.primaries = img_desc->primaries;
@@ -87,6 +92,11 @@ static void get_surface_preferred_image_description(struct wlr_surface *surface,
 	*out = (struct wlr_image_description_v1_data){
 		.tf_named = wlr_color_manager_v1_transfer_function_from_wlr(preferred.transfer_function),
 		.primaries_named = wlr_color_manager_v1_primaries_from_wlr(preferred.primaries),
+		.reference_luminance = preferred.reference_luminance,
+		.has_mastering_luminance = preferred.target_luminance.max > 0,
+		.mastering_luminance = { .min = preferred.target_luminance.min, .max = preferred.target_luminance.max },
+		.max_cll = lroundf(preferred.target_luminance.max),
+		.max_fall = lroundf(preferred.target_max_fall),
 	};
 }
 
@@ -291,7 +301,7 @@ static void surface_reconfigure(struct wlr_scene_surface *scene_surface) {
 	enum wlr_color_named_primaries primaries = WLR_COLOR_NAMED_PRIMARIES_SRGB;
 	const struct wlr_image_description_v1_data *img_desc =
 		wlr_surface_get_image_description_v1_data(surface);
-	if (img_desc != NULL) {
+	if (img_desc != NULL && !img_desc->icc) {
 		tf = wlr_color_manager_v1_transfer_function_to_wlr(img_desc->tf_named);
 		primaries = wlr_color_manager_v1_primaries_to_wlr(img_desc->primaries_named);
 	}
@@ -314,6 +324,7 @@ static void surface_reconfigure(struct wlr_scene_surface *scene_surface) {
 	wlr_scene_buffer_set_dest_size(scene_buffer, width, height);
 	wlr_scene_buffer_set_transform(scene_buffer, state->transform);
 	wlr_scene_buffer_set_opacity(scene_buffer, opacity);
+	wlr_scene_buffer_set_input_color_transform(scene_buffer, img_desc ? img_desc->icc : NULL);
 	wlr_scene_buffer_set_transfer_function(scene_buffer, tf);
 	wlr_scene_buffer_set_primaries(scene_buffer, primaries);
 	wlr_scene_buffer_set_color_encoding(scene_buffer, color_encoding);

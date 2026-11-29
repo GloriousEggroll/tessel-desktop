@@ -63,6 +63,18 @@ struct usable_area_override {
 	struct wl_list link; /* struct rcxml.usable_area_overrides */
 };
 
+struct output_hdr_override {
+	char *output;
+	enum render_bit_depth target_render_depth;
+	struct wl_list link; /* struct rcxml.output_hdr_overrides */
+};
+
+struct output_adaptive_sync_override {
+	char *output;
+	enum adaptive_sync_mode mode;
+	struct wl_list link; /* struct rcxml.output_adaptive_sync_overrides */
+};
+
 struct workspace_config {
 	struct wl_list link; /* struct rcxml.workspace_config.workspaces */
 	char *name;
@@ -111,6 +123,7 @@ struct rcxml {
 	int nr_title_buttons_right;
 
 	int corner_radius;
+	bool round_window_content;
 	bool show_title;
 	bool title_layout_loaded;
 	bool ssd_keep_border;
@@ -128,6 +141,12 @@ struct rcxml {
 	/* <margin top="" bottom="" left="" right="" output="" /> */
 	struct wl_list usable_area_overrides;
 
+	/* <hdrOutputs><output name="" enabled="" /></hdrOutputs> */
+	struct wl_list output_hdr_overrides;
+
+	/* <adaptiveSyncOutputs><output name="" mode="" /></adaptiveSyncOutputs> */
+	struct wl_list output_adaptive_sync_overrides;
+
 	/* keyboard */
 	int repeat_rate;
 	int repeat_delay;
@@ -138,6 +157,9 @@ struct rcxml {
 	/* mouse */
 	long doubleclick_time;     /* in ms */
 	struct wl_list mousebinds; /* struct mousebind.link */
+
+	/* touchpad */
+	struct wl_list gesturebinds; /* struct gesturebind.link */
 
 	/* touch tablet */
 	struct wl_list touch_configs;
@@ -228,6 +250,8 @@ extern struct rcxml rc;
 
 void rcxml_read(const char *filename);
 void rcxml_finish(void);
+enum render_bit_depth rcxml_get_output_render_bit_depth(const char *output_name);
+enum adaptive_sync_mode rcxml_get_output_adaptive_sync(const char *output_name);
 
 /*
  * Parse the child <action> nodes and append them to the list.

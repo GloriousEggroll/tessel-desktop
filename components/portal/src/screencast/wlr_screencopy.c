@@ -109,7 +109,8 @@ static bool check_constraints(struct xdpw_buffer_constraints *constraints, struc
 	case WL_SHM:;
 		struct xdpw_shm_format *format;
 		wl_array_for_each(format, &constraints->shm_formats) {
-			if (buffer->format == format->fourcc && buffer->stride[0] == format->stride) {
+			if (xdpw_buffer_capture_format(buffer) == format->fourcc &&
+					xdpw_buffer_capture_stride(buffer) == format->stride) {
 				return true;
 			}
 		}

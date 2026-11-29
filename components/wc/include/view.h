@@ -11,6 +11,8 @@
 #include "config.h"
 #include "config/types.h"
 
+struct csd_shadow;
+
 /*
  * Default minimal window size. Clients can explicitly set smaller values via
  * e.g. xdg_toplevel::set_min_size.
@@ -183,6 +185,7 @@ struct view {
 		struct wl_listener on_capture_source_destroy;
 	} capture;
 
+	bool auto_tiled; /* optional dynamic tiling controller */
 	bool mapped;
 	bool been_mapped;
 	uint64_t creation_id;
@@ -247,6 +250,7 @@ struct view {
 	struct wl_event_source *pending_configure_timeout;
 
 	struct ssd *ssd;
+	struct csd_shadow *csd_shadow;
 	struct resize_indicator {
 		int width, height;
 		struct wlr_scene_tree *tree;
@@ -495,6 +499,10 @@ void view_resize_relative(struct view *view,
 void view_move_relative(struct view *view, int x, int y);
 void view_move(struct view *view, int x, int y);
 void view_moved(struct view *view);
+/* Apply rc.round_window_content for the view's current state */
+void view_update_corner_clip(struct view *view);
+/* The client draws outside its window geometry, like a shadow or an outline */
+bool view_draws_own_margins(struct view *view);
 void view_minimize(struct view *view, bool minimized);
 bool view_compute_centered_position(struct view *view,
 	const struct wlr_box *ref, int w, int h, int *x, int *y);

@@ -41,6 +41,13 @@ struct xwayland_view {
 	bool focused_before_map;
 	bool initial_geometry_set;
 
+	/* Last tiled client placement request, consumed when entering fullscreen.
+	 * Store coordinates rather than an output pointer to survive hot-unplug.
+	 * A changed source output invalidates the request (e.g. a user move).
+	 */
+	struct wlr_box fullscreen_request_geometry;
+	uint64_t fullscreen_request_from_output;
+
 	/* Events unique to XWayland views */
 	struct wl_listener associate;
 	struct wl_listener dissociate;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* view-impl-common.c: common code for shell view->impl functions */
+#include "tiling.h"
 #include "view-impl-common.h"
 #include "foreign-toplevel/foreign.h"
 #include "labwc.h"
@@ -9,6 +10,7 @@
 void
 view_impl_map(struct view *view)
 {
+	tiling_schedule();
 	view_update_visibility(view);
 
 	/* Leave minimized, if minimized before map */
@@ -44,6 +46,7 @@ view_impl_map(struct view *view)
 void
 view_impl_unmap(struct view *view)
 {
+	tiling_schedule();
 	view_update_visibility(view);
 
 	/*
@@ -115,4 +118,5 @@ view_impl_apply_geometry(struct view *view, int w, int h)
 
 	current->width = w;
 	current->height = h;
+	tiling_constrain_geometry(view, current);
 }

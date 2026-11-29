@@ -9,3 +9,7 @@ option('allocators', type: 'array', choices: ['auto', 'gbm', 'udmabuf'], value: 
 option('session', type: 'feature', value: 'auto', description: 'Enable session support')
 option('color-management', type: 'feature', value: 'auto', description: 'Enable support for color management')
 option('libliftoff', type: 'feature', value: 'auto', description: 'Enable support for libliftoff')
+
+option('install', type: 'boolean', value: true, description: 'Install wlroots library and development files')
+option('background-blur-tests', type: 'boolean', value: false, description: 'Build isolated background blur pixel regression')
+option('xwayland-tests', type: 'boolean', value: false, description: 'Build Xwayland surface association regressions')

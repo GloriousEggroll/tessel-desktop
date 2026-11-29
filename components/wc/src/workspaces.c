@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _POSIX_C_SOURCE 200809L
+#include "tiling.h"
 #include "workspaces.h"
 #include <assert.h>
 #include <cairo.h>
@@ -434,6 +435,7 @@ workspaces_init(void)
 void
 workspaces_switch_to(struct workspace *target, bool update_focus)
 {
+	tiling_schedule();
 	assert(target);
 	if (target == server.workspaces.current) {
 		return;

@@ -20,6 +20,7 @@
 #include "labwc.h"
 #include "node.h"
 #include "output.h"
+#include "tiling.h"
 #include "view.h"
 #include "view-impl-common.h"
 #include "window-rules.h"
@@ -469,6 +470,17 @@ xwayland_view_configure(struct view *view, struct wlr_box geo)
 	}
 }
 
+/* Pick an actual output, not the nearest monitor to an offscreen request. */
+static struct output *
+output_for_client_geometry(const struct wlr_box *box)
+{
+	struct wlr_output *wlr_output = wlr_output_layout_output_at(
+		server.output_layout, box->x + box->width / 2.0,
+		box->y + box->height / 2.0);
+	struct output *output = wlr_output ? output_from_wlr_output(wlr_output) : NULL;
+	return output_is_usable(output) ? output : NULL;
+}
+
 static void
 handle_request_configure(struct wl_listener *listener, void *data)
 {
@@ -478,6 +490,33 @@ handle_request_configure(struct wl_listener *listener, void *data)
 	struct wlr_xwayland_surface_configure_event *event = data;
 	bool ignore_configure_requests = window_rules_get_property(
 		view, "ignoreConfigureRequest") == LAB_PROP_TRUE;
+
+	if (event->mask & (XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y)) {
+		xwayland_view->fullscreen_request_from_output = 0;
+		/* Unspecified fields come from pending, which is newer than the
+		 * X surface geometry while ConfigureNotify replies are in flight. */
+		struct wlr_box requested = {
+			.x = event->mask & XCB_CONFIG_WINDOW_X ? event->x : view->pending.x,
+			.y = event->mask & XCB_CONFIG_WINDOW_Y ? event->y : view->pending.y,
+			.width = event->mask & XCB_CONFIG_WINDOW_WIDTH ? event->width : view->pending.width,
+			.height = event->mask & XCB_CONFIG_WINDOW_HEIGHT ? event->height : view->pending.height,
+		};
+		if (!ignore_configure_requests && view->fullscreen) {
+			struct output *output = output_for_client_geometry(&requested);
+			if (output && output != view->output) {
+				/* Fullscreen may arrive before Wine's placement request.
+				 * Change the output, but retain compositor fullscreen size. */
+				view_move_to_output(view, output);
+				return;
+			}
+		} else if (!ignore_configure_requests && tiling_is_managed(view)
+				&& view->maximized == VIEW_AXIS_NONE && output_is_usable(view->output)) {
+			/* A game can ask to move before requesting fullscreen. Keep
+			 * that destination without letting a normal window escape its tile. */
+			xwayland_view->fullscreen_request_geometry = requested;
+			xwayland_view->fullscreen_request_from_output = view->output->id_bit;
+		}
+	}
 
 	if (view_is_floating(view) && !ignore_configure_requests) {
 		/* Honor client configure requests for floating views */
@@ -567,10 +606,21 @@ static void
 handle_request_fullscreen(struct wl_listener *listener, void *data)
 {
 	struct view *view = wl_container_of(listener, view, request_fullscreen);
+	struct xwayland_view *xwayland_view = xwayland_view_from_view(view);
 	bool fullscreen = xwayland_surface_from_view(view)->fullscreen;
 	if (!view->mapped) {
 		ensure_initial_geometry_and_output(view);
 	}
+	if (fullscreen && tiling_is_managed(view) && output_is_usable(view->output)
+			&& xwayland_view->fullscreen_request_from_output == view->output->id_bit
+			&& window_rules_get_property(view, "ignoreConfigureRequest") != LAB_PROP_TRUE) {
+		struct output *output = output_for_client_geometry(
+			&xwayland_view->fullscreen_request_geometry);
+		if (output) {
+			view_set_output(view, output);
+		}
+	}
+	xwayland_view->fullscreen_request_from_output = 0;
 	view_set_fullscreen(view, fullscreen);
 }
 
@@ -785,6 +835,7 @@ handle_map(struct wl_listener *listener, void *data)
 	}
 
 	wlr_scene_node_set_enabled(&view->content_tree->node, !view->shaded);
+	view_update_corner_clip(view);
 
 	if (!view->been_mapped) {
 		check_natural_geometry(view);
@@ -829,6 +880,7 @@ static void
 handle_unmap(struct wl_listener *listener, void *data)
 {
 	struct view *view = wl_container_of(listener, view, mappable.unmap);
+	xwayland_view_from_view(view)->fullscreen_request_from_output = 0;
 	if (!view->mapped) {
 		return;
 	}
@@ -1091,6 +1143,7 @@ xwayland_server_init(struct wlr_compositor *compositor)
 	if (!server.xwayland) {
 		wlr_log(WLR_ERROR, "failed to create xwayland server, continuing without");
 		unsetenv("DISPLAY");
+		unsetenv("XAUTHORITY");
 		return;
 	}
 	server.xwayland_new_surface.notify = handle_new_surface;
@@ -1110,6 +1163,18 @@ xwayland_server_init(struct wlr_compositor *compositor)
 	} else {
 		wlr_log(WLR_DEBUG, "xwayland is running on display %s",
 			server.xwayland->display_name);
+	}
+
+	/*
+	 * The cookie file Xwayland checks clients against. An inherited
+	 * XAUTHORITY belongs to another display (a nested session's parent),
+	 * so it is dropped when there is no file for this one.
+	 */
+	const char *xauthority = server.xwayland->server->xauthority;
+	if (xauthority[0] == '\0') {
+		unsetenv("XAUTHORITY");
+	} else if (setenv("XAUTHORITY", xauthority, true) < 0) {
+		wlr_log_errno(WLR_ERROR, "unable to set XAUTHORITY for xwayland");
 	}
 
 	struct wlr_xcursor *xcursor;
