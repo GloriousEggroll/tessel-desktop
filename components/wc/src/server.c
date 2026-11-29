@@ -407,7 +407,7 @@ static const char helpful_seat_error_message[] =
 "documentation on how to use seatd, elogind or similar. This is likely to involve\n"
 "manually adding users to groups.\n"
 "\n"
-"If the above does not work, try running with `WLR_RENDERER=pixman labwc` in\n"
+"If the above does not work, try running with `WLR_RENDERER=pixman tessel-wc` in\n"
 "order to use the software rendering fallback\n";
 
 static void

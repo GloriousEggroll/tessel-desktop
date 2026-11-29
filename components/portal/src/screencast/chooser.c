@@ -183,7 +183,7 @@ static bool wlr_chooser(const struct xdpw_chooser *chooser,
 		found = strcmp(selected_label, label) == 0;
 		free(label);
 		if (!found && chooser->type == XDPW_CHOOSER_SIMPLE) {
-			// Compatibility with xdg-desktop-portal-wlr < v0.8.0
+			// Compatibility with xdg-desktop-portal-tessel < v0.8.0
 			found = strcmp(selected_label, out->name) == 0;
 		}
 		if (found) {

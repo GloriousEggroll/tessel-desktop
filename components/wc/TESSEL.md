@@ -1,0 +1,39 @@
+# tessel-wc
+
+The Tessel desktop's compositor. It is [labwc](https://github.com/labwc/labwc) 0.20.2 with
+[wlroots](https://gitlab.freedesktop.org/wlroots/wlroots) 0.20.2 as a private static subproject
+(`subprojects/wlroots`), plus Tessel's changes. labwc is GPL-2.0-only (`LICENSE`); wlroots is MIT.
+
+## History in this repository
+
+1. "Import labwc 0.20.2, wlroots 0.20.2 and xdg-desktop-portal-wlr 0.8.4": the unchanged release
+   sources (without the upstream CI files).
+2. "Apply the Nobara patches…": the 23 labwc and 8 wlroots patches of Nobara's labwc 0.20.2-32.
+3. The rename, and everything after it.
+
+`git diff <commit 1> -- components/wc` is everything that differs from upstream.
+
+## What is renamed
+
+| labwc | tessel-wc |
+|---|---|
+| `labwc`, `labnag`, `lab-sensible-terminal` | `tessel-wc`, `tessel-wc-nag`, `tessel-wc-terminal` |
+| `~/.config/labwc`, `/etc/xdg/labwc` | `~/.config/tessel-wc`, `/etc/xdg/tessel-wc` (labwc's are never read) |
+| window themes in `themes/<name>/labwc/` | `themes/<name>/tessel-wc/` (`openbox-3` themes are still read) |
+| `LABWC_PID`, `LABWC_VER`, `LABWC_FALLBACK_OUTPUT`, `LABWC_UPDATE_ACTIVATION_ENV`, `LABWC_DEBUG_*` | `TESSEL_WC_…` |
+| `XDG_CURRENT_DESKTOP=labwc:wlroots` | `Tessel:wlroots` |
+| `$XDG_RUNTIME_DIR/labwc-color-$WAYLAND_DISPLAY.ini` | `tessel-wc-color-…` |
+| translations `labwc.mo`, man pages `labwc*(1,5)`, `labwc-session.target`, icons `labwc*.svg` | `tessel-wc…` |
+| `labwc.desktop` session entry, `labwc-portals.conf` | not installed: Tessel's session entry and `xdg-desktop-portal-tessel` provide them |
+
+Not renamed, on purpose: the file formats inside the configuration directory (`rc.xml` with its
+`<labwc_config>` root element, `menu.xml`, `themerc`, `autostart`, `environment`, `shutdown`), the
+`# labwc-hdr-pq-correction-v1` marker of correction cubes, the Wayland interface names and the
+tiling socket (`tessel-tiling-$WAYLAND_DISPLAY.sock`), and the C identifiers, so that upstream
+changes still apply.
+
+## Taking a new upstream release
+
+Diff the new labwc (and wlroots) release against the one imported in commit 1 and apply that diff
+here; conflicts are in the files Tessel changed. Build and test with
+`distribution/fedora/build.sh tessel-wc` (it runs the unit tests).

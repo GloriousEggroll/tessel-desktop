@@ -1094,7 +1094,7 @@ run_action(struct view *view, struct action *action,
 			assert(view->impl->get_pid);
 			pid_t pid = view->impl->get_pid(view);
 			if (pid == getpid()) {
-				wlr_log(WLR_ERROR, "Preventing sending SIGTERM to labwc");
+				wlr_log(WLR_ERROR, "Preventing sending SIGTERM to tessel-wc");
 			} else if (pid > 0) {
 				kill(pid, SIGTERM);
 			}

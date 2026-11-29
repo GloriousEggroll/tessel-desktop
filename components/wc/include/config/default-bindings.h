@@ -20,7 +20,7 @@ static struct key_combos {
 		.action = "Execute",
 		.attributes[0] = {
 			.name = "command",
-			.value = "lab-sensible-terminal",
+			.value = "tessel-wc-terminal",
 		},
 	}, {
 		.binding = "A-F4",

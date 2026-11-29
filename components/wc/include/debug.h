@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-#ifndef LABWC_DEBUG_H
-#define LABWC_DEBUG_H
+#ifndef TESSEL_WC_DEBUG_H
+#define TESSEL_WC_DEBUG_H
 
 struct server;
 
 void debug_dump_scene(void);
 
-#endif /* LABWC_DEBUG_H */
+#endif /* TESSEL_WC_DEBUG_H */

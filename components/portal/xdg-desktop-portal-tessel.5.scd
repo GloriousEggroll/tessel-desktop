@@ -1,21 +1,21 @@
-xdg-desktop-portal-wlr(5)
+xdg-desktop-portal-tessel(5)
 
 # NAME
 
-xdg-desktop-portal-wlr - an xdg-desktop-portal backend for wlroots
+xdg-desktop-portal-tessel - an xdg-desktop-portal backend for wlroots
 
 # DESCRIPTION
 
-xdg-desktop-portal-wlr (or xdpw for short) allows applications to request
+xdg-desktop-portal-tessel (or xdpw for short) allows applications to request
 screenshots and screencasts via xdg-desktop-portal in wlroots-based Wayland
 compositors.
 
 xdpw will try to load the configuration file from these locations:
 
-- $XDG_CONFIG_HOME/xdg-desktop-portal-wlr/$XDG_CURRENT_DESKTOP
-- $XDG_CONFIG_HOME/xdg-desktop-portal-wlr/config
-- /etc/xdg/xdg-desktop-portal-wlr/$XDG_CURRENT_DESKTOP
-- /etc/xdg/xdg-desktop-portal-wlr/config
+- $XDG_CONFIG_HOME/xdg-desktop-portal-tessel/$XDG_CURRENT_DESKTOP
+- $XDG_CONFIG_HOME/xdg-desktop-portal-tessel/config
+- /etc/xdg/xdg-desktop-portal-tessel/$XDG_CURRENT_DESKTOP
+- /etc/xdg/xdg-desktop-portal-tessel/config
 
 _$XDG_CONFIG_HOME_ defaults to _~/.config_.
 _$XDG_CURRENT_DESKTOP_ can be a colon separated list. Each element of that list will be tried.

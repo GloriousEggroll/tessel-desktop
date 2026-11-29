@@ -25,11 +25,11 @@ static struct dir config_dirs[] = {
 	{
 		.prefix = "XDG_CONFIG_HOME",
 		.default_prefix = "$HOME/.config",
-		.path = "labwc"
+		.path = "tessel-wc"
 	}, {
 		.prefix = "XDG_CONFIG_DIRS",
 		.default_prefix = "/etc/xdg",
-		.path = "labwc",
+		.path = "tessel-wc",
 	}, {
 		.path = NULL,
 	}
@@ -83,7 +83,7 @@ static void
 build_theme_path_labwc(struct ctx *ctx, char *prefix, const char *path)
 {
 	assert(prefix);
-	snprintf(ctx->buf, ctx->len, "%s/%s/%s/labwc/%s", prefix, path,
+	snprintf(ctx->buf, ctx->len, "%s/%s/%s/tessel-wc/%s", prefix, path,
 		ctx->theme_name, ctx->filename);
 }
 
@@ -98,7 +98,7 @@ build_theme_path_openbox(struct ctx *ctx, char *prefix, const char *path)
 static void
 find_dir(struct ctx *ctx)
 {
-	char *debug = getenv("LABWC_DEBUG_DIR_CONFIG_AND_THEME");
+	char *debug = getenv("TESSEL_WC_DEBUG_DIR_CONFIG_AND_THEME");
 
 	struct buf prefix = BUF_INIT;
 	for (int i = 0; ctx->dirs[i].path; i++) {

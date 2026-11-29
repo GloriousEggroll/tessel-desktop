@@ -595,7 +595,7 @@ output_color_write_status(void)
 	}
 	gsize length;
 	char *text = g_key_file_to_data(status, &length, NULL);
-	char *path = g_strdup_printf("%s/labwc-color-%s.ini", runtime, display);
+	char *path = g_strdup_printf("%s/tessel-wc-color-%s.ini", runtime, display);
 	char *previous = NULL;
 	g_file_get_contents(path, &previous, NULL, NULL);
 	if (g_strcmp0(text, previous)) {

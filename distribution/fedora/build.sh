@@ -101,6 +101,8 @@ for folder in "${folders[@]}"; do
     spec=$(echo "$here/$folder"/*.spec)
     name=$(basename "$spec" .spec)
     echo "==> $name"
+    # The compositor and the portal keep their upstream versions.
+    version=$(rpmspec -q --srpm --qf '%{version}' "$spec")
     rm -f "$out/SRPMS/$name-$version-"*.src.rpm "$out/RPMS/$name-$version-"*.rpm
     make_sources "$spec"
     rpmbuild -bs "$spec" "${defines[@]}" --define "_sourcedir $sources" --define "_srcrpmdir $out/SRPMS" --define "dist .fc44" >/dev/null

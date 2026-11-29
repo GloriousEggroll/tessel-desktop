@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.tessel
+Exec=@libexecdir@/xdg-desktop-portal-tessel
+@systemd_service@

@@ -1236,7 +1236,7 @@ entry(xmlNode *node, char *nodename, char *content)
 	string_truncate_at_pattern(nodename, ".openbox_config");
 	string_truncate_at_pattern(nodename, ".labwc_config");
 
-	if (getenv("LABWC_DEBUG_CONFIG_NODENAMES")) {
+	if (getenv("TESSEL_WC_DEBUG_CONFIG_NODENAMES")) {
 		printf("%s: %s\n", nodename, content);
 	}
 
@@ -1946,7 +1946,7 @@ post_processing(void)
 
 	if (!rc.prompt_command) {
 		rc.prompt_command =
-			xstrdup("labnag "
+			xstrdup("tessel-wc-nag "
 				"--message '%m' "
 				"--button-dismiss '%n' "
 				"--button-dismiss '%y' "
@@ -1964,7 +1964,7 @@ post_processing(void)
 	}
 	if (!rc.error_command) {
 		rc.error_command =
-			xstrdup("labnag "
+			xstrdup("tessel-wc-nag "
 				"--message 'Config errors detected' "
 				"--button-dismiss 'Close' "
 				"--layer overlay "
@@ -1972,7 +1972,7 @@ post_processing(void)
 				"--detailed-message");
 	}
 	if (!rc.fallback_app_icon_name) {
-		rc.fallback_app_icon_name = xstrdup("labwc");
+		rc.fallback_app_icon_name = xstrdup("tessel-wc");
 	}
 
 	if (!rc.icon_theme_name && rc.theme_name) {

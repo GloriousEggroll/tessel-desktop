@@ -1,5 +1,5 @@
 project(
-	'xdg-desktop-portal-wlr',
+	'xdg-desktop-portal-tessel',
 	'c',
 	version: '0.8.4',
 	license: 'MIT',
@@ -73,7 +73,7 @@ xdpw_files = files(
 )
 
 executable(
-	'xdg-desktop-portal-wlr',
+	'xdg-desktop-portal-tessel',
 	[xdpw_files, wl_proto_files],
 	dependencies: [
 		wayland_client,
@@ -106,7 +106,7 @@ conf_data.set('systemd_service', '')
 
 systemd = dependency('systemd', required: get_option('systemd'))
 if systemd.found()
-	systemd_service_file = 'xdg-desktop-portal-wlr.service'
+	systemd_service_file = 'xdg-desktop-portal-tessel.service'
 	user_unit_dir = systemd.get_variable(pkgconfig: 'systemduserunitdir',
 		pkgconfig_define: ['prefix', get_option('prefix')])
 	conf_data.set('systemd_service', 'SystemdService=' + systemd_service_file)
@@ -121,21 +121,27 @@ endif
 
 configure_file(
 	configuration: conf_data,
-	input: 'org.freedesktop.impl.portal.desktop.wlr.service.in',
+	input: 'org.freedesktop.impl.portal.desktop.tessel.service.in',
 	output: '@BASENAME@',
 	install_dir: get_option('datadir') / 'dbus-1' / 'services',
 )
 
 install_data(
-	'wlr.portal',
+	'tessel.portal',
 	install_dir: get_option('datadir') / 'xdg-desktop-portal' / 'portals',
+)
+
+# portals.conf(5) for XDG_CURRENT_DESKTOP=Tessel
+install_data(
+	'contrib/tessel-portals.conf',
+	install_dir: get_option('datadir') / 'xdg-desktop-portal',
 )
 
 scdoc = dependency('scdoc', required: get_option('man-pages'), version: '>= 1.9.7', native: true)
 if scdoc.found()
 	scdoc_prog = find_program(scdoc.get_variable(pkgconfig: 'scdoc'), native: true)
 
-	man_pages = ['xdg-desktop-portal-wlr.5.scd']
+	man_pages = ['xdg-desktop-portal-tessel.5.scd']
 	foreach src : man_pages
 		topic = src.split('.')[0]
 		section = src.split('.')[1]

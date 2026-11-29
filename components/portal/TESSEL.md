@@ -1,0 +1,29 @@
+# xdg-desktop-portal-tessel
+
+The Tessel desktop's xdg-desktop-portal backend (ScreenCast, Screenshot, RemoteDesktop). It is
+[xdg-desktop-portal-wlr](https://github.com/emersion/xdg-desktop-portal-wlr) 0.8.4 (MIT, `LICENSE`)
+plus Tessel's changes.
+
+## History in this repository
+
+1. "Import labwc 0.20.2, wlroots 0.20.2 and xdg-desktop-portal-wlr 0.8.4": the unchanged release.
+2. "Apply the Nobara patches…": the five patches of Nobara's xdg-desktop-portal-wlr 0.8.4-5
+   (output colorimetry, RemoteDesktop, the chooser's session context, 8-bit shm frames for 10-bit
+   outputs, the pause race).
+3. The rename, and everything after it.
+
+## What is renamed
+
+| xdg-desktop-portal-wlr | xdg-desktop-portal-tessel |
+|---|---|
+| `/usr/libexec/xdg-desktop-portal-wlr`, `xdg-desktop-portal-wlr.service` | `…-tessel` |
+| bus name `org.freedesktop.impl.portal.desktop.wlr` | `org.freedesktop.impl.portal.desktop.tessel` |
+| `wlr.portal` (`UseIn=wlroots;sway;…`) | `tessel.portal` (`UseIn=Tessel`) |
+| `wlroots-portals.conf` | `tessel-portals.conf`, chosen when `XDG_CURRENT_DESKTOP` starts with `Tessel` |
+| `xdg-desktop-portal-wlr/<desktop>` or `/config` in `~/.config` and `/etc/xdg` | `xdg-desktop-portal-tessel/…` |
+
+Not renamed: the chooser's environment (`XDPW_CHOOSER_SESSION`, `XDPW_CHOOSER_REMOTE_DESKTOP`,
+`XDPW_PERSIST_MODE`), which `tessel-capture-picker` reads, and the C identifiers.
+
+Applications never name a backend: they call `org.freedesktop.portal.Desktop`, and
+xdg-desktop-portal picks this one from `tessel-portals.conf`.

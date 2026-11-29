@@ -1,0 +1,94 @@
+# Tessel's xdg-desktop-portal backend: xdg-desktop-portal-wlr with Tessel's
+# changes, under its own name. Sources: components/portal of the Tessel
+# repository (xdg-desktop-portal-wlr 0.8.4); see components/portal/TESSEL.md.
+# It shares no file, bus name or configuration with xdg-desktop-portal-wlr, so
+# both can be installed side by side.
+%{!?commit:%global commit 0000000000000000000000000000000000000000}
+
+Name:           xdg-desktop-portal-tessel
+Version:        0.8.4
+Release:        1%{?dist}
+Summary:        xdg-desktop-portal backend for the Tessel desktop
+
+License:        MIT
+URL:            https://github.com/GloriousEggroll/tessel-desktop
+Source0:        %{url}/archive/%{commit}/tessel-desktop-%{commit}.tar.gz
+
+BuildRequires:  gcc
+BuildRequires:  meson
+BuildRequires:  systemd-rpm-macros
+BuildRequires:  pkgconfig(gbm)
+BuildRequires:  pkgconfig(inih)
+BuildRequires:  pkgconfig(libdrm)
+BuildRequires:  pkgconfig(libpipewire-0.3)
+BuildRequires:  pkgconfig(libspa-0.2)
+BuildRequires:  pkgconfig(libsystemd)
+BuildRequires:  pkgconfig(scdoc)
+BuildRequires:  pkgconfig(systemd)
+BuildRequires:  pkgconfig(wayland-client)
+BuildRequires:  pkgconfig(wayland-protocols) >= 1.47
+BuildRequires:  pkgconfig(wayland-scanner)
+BuildRequires:  pkgconfig(xkbcommon) >= 1.0.0
+
+Provides:       bundled(xdg-desktop-portal-wlr) = 0.8.4
+
+Requires:       dbus
+# required for Screenshot portal implementation
+Requires:       grim
+Requires:       xdg-desktop-portal
+
+%description
+The screenshot, screencast and remote desktop xdg-desktop-portal interfaces
+for the Tessel desktop (XDG_CURRENT_DESKTOP=Tessel). It is
+xdg-desktop-portal-wlr with Tessel's additions: output colorimetry for HDR
+capture, the RemoteDesktop portal, the chooser's session context and 8-bit
+frames for consumers that cannot take 10-bit ones. Its bus name is
+org.freedesktop.impl.portal.desktop.tessel and its configuration is
+xdg-desktop-portal-tessel/config.
+
+
+%prep
+%autosetup -n tessel-desktop-%{commit}
+cp components/portal/LICENSE LICENSE
+
+
+%build
+cd components/portal
+%meson \
+    -Dsd-bus-provider=libsystemd
+%meson_build
+
+
+%check
+cd components/portal
+%meson_test
+
+
+%install
+cd components/portal
+%meson_install
+
+
+%post
+%systemd_user_post %{name}.service
+
+%preun
+%systemd_user_preun %{name}.service
+
+
+%files
+%license LICENSE
+%doc components/portal/TESSEL.md components/portal/contrib/config.sample
+%{_libexecdir}/%{name}
+%{_mandir}/man5/%{name}.5*
+%{_datadir}/xdg-desktop-portal/portals/tessel.portal
+%{_datadir}/xdg-desktop-portal/tessel-portals.conf
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.tessel.service
+%{_userunitdir}/%{name}.service
+
+
+%changelog
+* Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-1
+- Tessel's own portal backend: xdg-desktop-portal-wlr 0.8.4 with the changes of Nobara's 0.8.4-5, renamed
+- Bus name org.freedesktop.impl.portal.desktop.tessel, tessel.portal, tessel-portals.conf for XDG_CURRENT_DESKTOP=Tessel
+- Configuration in xdg-desktop-portal-tessel/config; installs next to xdg-desktop-portal-wlr

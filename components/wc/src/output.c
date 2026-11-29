@@ -719,7 +719,7 @@ handle_new_output(struct wl_listener *listener, void *data)
 		g_string_replace(title, "%o", wlr_output->name, 0);
 		wlr_wl_output_set_title(wlr_output, title->str);
 		g_string_free(title, TRUE);
-		wlr_wl_output_set_app_id(wlr_output, "labwc");
+		wlr_wl_output_set_app_id(wlr_output, "tessel-wc");
 	}
 
 	/*
