@@ -20,6 +20,8 @@ Source0:        %{url}/archive/%{commit}/tessel-desktop-%{commit}.tar.gz
 Source1:        %{url}/releases/download/vendor-%{vendorlock}/tessel-desktop-vendor-%{vendorlock}.tar.xz
 
 BuildRequires:  cargo
+# The settings pages it shows include Printers, which links libcups
+BuildRequires:  cups-devel
 BuildRequires:  gcc
 BuildRequires:  pkgconfig(cairo)
 BuildRequires:  pkgconfig(gdk-pixbuf-2.0)
@@ -90,6 +92,7 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Welcome.desktop
 %changelog
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
+- Build with cups-devel: the Printers page it embeds needs it (the build failed in a clean chroot)
 
 * Fri Nov 13 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-9
 - Rebuilt with the settings pages that add Window positions
