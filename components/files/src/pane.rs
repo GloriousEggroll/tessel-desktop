@@ -117,15 +117,22 @@ pub fn drop_actions(internal: bool) -> gdk::DragAction {
     actions
 }
 
-pub fn drop_acceptable(offered: gdk::DragAction, actions: gdk::DragAction, has_file_list: bool, busy: bool) -> bool {
-    !busy && offered.intersects(actions) && has_file_list
+/// Whether the file list target of a tile or of the view takes a drop.
+///
+/// `archive_drag`: an archive manager's extraction drag (`ark_drop`). It is left to
+/// the extraction target of the same tile or of the view. Such a drag may offer
+/// text/uri-list as well, for targets that do not know the protocol; taking that
+/// here would make a drop on a file's tile do nothing, because a file is no
+/// destination, and would extract everything to a staging folder first for nothing.
+pub fn drop_acceptable(offered: gdk::DragAction, actions: gdk::DragAction, has_file_list: bool, busy: bool, archive_drag: bool) -> bool {
+    !busy && !archive_drag && offered.intersects(actions) && has_file_list
 }
 
 pub fn configure_file_drop(target: &gtk::DropTarget, drop: &gdk::Drop, busy: bool) -> bool {
     let actions = drop_actions(drop.drag().is_some());
     target.set_actions(actions);
     let formats = drop.formats().union_deserialize_types();
-    drop_acceptable(drop.actions(), actions, formats.contains_type(gdk::FileList::static_type()), busy)
+    drop_acceptable(drop.actions(), actions, formats.contains_type(gdk::FileList::static_type()), busy, crate::ark_drop::accepts(drop))
 }
 
 /// `external_drop_choice`: 'copy', 'move', 'link' or 'ask' for a drop from another app.

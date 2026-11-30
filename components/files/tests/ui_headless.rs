@@ -2284,10 +2284,12 @@ fn test_external_sources_are_copy_only_and_choice_rules(_f: &mut Fixture) -> Out
     use tessel_files::pane::{drop_acceptable, drop_actions, external_drop_choice, internal_drop_kind};
     let (copy, mv, link) = (gdk::DragAction::COPY, gdk::DragAction::MOVE, gdk::DragAction::LINK);
     ensure_eq!(drop_actions(false), copy);
-    ensure!(drop_acceptable(copy | mv, drop_actions(false), true, false));
-    ensure!(!drop_acceptable(mv, drop_actions(false), true, false));
-    ensure!(!drop_acceptable(copy | mv, drop_actions(false), true, true));
-    ensure!(!drop_acceptable(copy, drop_actions(false), false, false));
+    ensure!(drop_acceptable(copy | mv, drop_actions(false), true, false, false));
+    ensure!(!drop_acceptable(mv, drop_actions(false), true, false, false));
+    ensure!(!drop_acceptable(copy | mv, drop_actions(false), true, true, false));
+    ensure!(!drop_acceptable(copy, drop_actions(false), false, false, false));
+    // An archive manager's extraction drag also offers a file list: the extraction target takes it.
+    ensure!(!drop_acceptable(copy, drop_actions(false), true, false, true));
     ensure_eq!(drop_actions(true), copy | mv | link);
     for (action, name) in [(copy, "copy"), (mv, "move"), (link, "link")] {
         ensure_eq!(internal_drop_kind(action), name);
