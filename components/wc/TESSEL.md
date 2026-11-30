@@ -23,7 +23,8 @@ The Tessel desktop's compositor. It is [labwc](https://github.com/labwc/labwc) 0
 | `LABWC_PID`, `LABWC_VER`, `LABWC_FALLBACK_OUTPUT`, `LABWC_UPDATE_ACTIVATION_ENV`, `LABWC_DEBUG_*` | `TESSEL_WC_…` |
 | `XDG_CURRENT_DESKTOP=labwc:wlroots` | `Tessel:wlroots` |
 | `$XDG_RUNTIME_DIR/labwc-color-$WAYLAND_DISPLAY.ini` | `tessel-wc-color-…` |
-| translations `labwc.mo`, man pages `labwc*(1,5)`, `labwc-session.target`, icons `labwc*.svg` | `tessel-wc…` |
+| translations `labwc.mo`, man pages `labwc*(1,5)`, `labwc-session.target` | `tessel-wc…` |
+| icons `labwc.svg`, `labwc-symbolic.svg` (labwc's logo) | `tessel-wc.svg`, `tessel-wc-symbolic.svg`: Tessel's logo, copies of `branding/tessel-logo.svg` and `branding/tessel-symbolic.svg` (the package build fails if they differ). `tessel-wc` is the default `<fallbackAppIcon>`, drawn for a window that has no icon of its own. |
 | `labwc.desktop` session entry, `labwc-portals.conf` | not installed: Tessel's session entry and `xdg-desktop-portal-tessel` provide them |
 
 Not renamed, on purpose: the file formats inside the configuration directory (`rc.xml` with its
