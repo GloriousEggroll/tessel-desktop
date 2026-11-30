@@ -89,7 +89,9 @@ pub const DEFAULT_APPS: &[(&str, &str)] = &[
     ("brightness", "Displays"),
     ("showdesktop", "Minimize / restore windows"),
 ];
-pub const ALWAYS_VISIBLE_APPS: &[&str] = &["idle_inhibitor", "capslock", "audio", "brightness", "showdesktop"];
+/// The applets shown in the panel itself, not behind More apps, while they have
+/// something to show (Battery only where there is a battery to report).
+pub const ALWAYS_VISIBLE_APPS: &[&str] = &["idle_inhibitor", "capslock", "network", "battery", "audio", "brightness", "showdesktop"];
 pub const BORDER_SIDES: &[&str] = &["top", "bottom", "left", "right"];
 /// System tray icon sizes (`tray_icon_size`), smallest first. Small is the
 /// size the tray always had; see `ui::indicators::system_tray_icon_size`.

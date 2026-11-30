@@ -11,6 +11,8 @@
       "idle_inhibitor",
       "capslock",
       "bluetooth",
+      "network",
+      "battery",
       "audio",
       "showdesktop"
     ],

@@ -141,6 +141,15 @@ fn valid_icon_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 128 && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
 }
 
+/// A tessel-battery-status line: hidden (`"visible": false`) while there is no
+/// battery to report, neither the computer's own nor a device's. A line without
+/// the key is shown, like the other streams.
+pub fn battery_status(line: &Value, mut value: Status) -> Status {
+    let visible = line.get("visible").is_none_or(tessel_core::pyjson::truthy);
+    value.insert("visible".into(), Value::Bool(visible));
+    value
+}
+
 /// How often the dock looks for tessel-printers again while it is not installed.
 pub const PRINTERS_RECHECK_MS: u32 = 30000;
 
@@ -717,7 +726,11 @@ impl StatusBackend {
             } else {
                 let parsed: Value = serde_json::from_str(text).map_err(|error| python_json_error(text, &error))?;
                 let value = indicator(&parsed, key == "capslock")?;
-                if key == "printers" { printers_status(&parsed, value) } else { value }
+                match key.as_str() {
+                    "printers" => printers_status(&parsed, value),
+                    "battery" => battery_status(&parsed, value),
+                    _ => value,
+                }
             };
             got.set(true);
             backend.set(&key, value);

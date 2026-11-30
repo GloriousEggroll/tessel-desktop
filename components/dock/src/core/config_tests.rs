@@ -70,7 +70,7 @@ fn bar_border_defaults_validation_and_persistence() {
 
 #[test]
 fn default_app_visibility_defaults_empty_and_custom_round_trip() {
-    let defaults = s(&["idle_inhibitor", "capslock", "audio", "brightness", "showdesktop"]);
+    let defaults = s(&["idle_inhibitor", "capslock", "network", "battery", "audio", "brightness", "showdesktop"]);
     assert_eq!(from(json!({})).always_visible_apps, defaults);
     for selection in [vec![], s(&["network", "screen_record"]), defaults.clone()] {
         let dir = TempDir::new();

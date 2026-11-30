@@ -606,6 +606,25 @@ fn media_switch_starts_and_stops_the_service_live_and_repeatedly() {
     assert_eq!(f.media.borrow().len(), 3, "a closed backend never starts media again");
 }
 
+/// Battery is always shown in the panel by default, but only where there is a
+/// battery: its status says when there is none.
+#[test]
+fn battery_hides_while_its_status_reports_no_battery() {
+    let f = Fixture::new();
+    f.backend.start();
+    let job = f.job("battery");
+    job.line(json!({"text": "\u{f1e6}", "tooltip": "Plugged in", "class": ["plugged"], "visible": false}));
+    assert_eq!(f.status("battery")["visible"], false);
+    // A mouse or a laptop battery appears: the line no longer says hidden.
+    job.line(json!({"text": "\u{f1e6}", "tooltip": "Plugged in\nMouse: 40% \u{b7} Discharging", "class": ["plugged"]}));
+    let status = f.status("battery");
+    assert_eq!(status["visible"], true);
+    assert_eq!(classes(&status), ["plugged"]);
+    job.line(json!({"text": "\u{f1e6}", "tooltip": "Plugged in", "class": ["plugged"], "visible": false}));
+    assert_eq!(f.status("battery")["visible"], false);
+    assert!(f.errors.borrow().is_empty());
+}
+
 #[test]
 fn printers_follow_the_stream_visibility_and_counts() {
     let f = Fixture::new();

@@ -61,10 +61,18 @@ pub fn status(backend: &dyn BatteryModel) -> Value {
             summary += &format!(" · {}%", whole(value));
         }
     }
+    let devices = backend.batteries();
     let mut lines = vec![summary];
-    lines.extend(backend.batteries().iter().map(device_line));
+    lines.extend(devices.iter().map(device_line));
     lines.push(tr!("Click for batteries · Right-click for charging settings"));
-    json!({"text": glyph, "tooltip": lines.join("\n"), "class": [css]})
+    let mut value = json!({"text": glyph, "tooltip": lines.join("\n"), "class": [css]});
+    // No battery to report: none of the computer's own and no device that has one (a
+    // desktop PC, or before the power service has answered). The panel then hides the
+    // applet; a status without the key is shown, as before.
+    if !backend.has_battery() && devices.is_empty() {
+        value["visible"] = false.into();
+    }
+    value
 }
 
 /// `json.dumps(status(backend))` (ASCII escapes, `", "` separators).
@@ -184,6 +192,28 @@ pub mod tests {
         assert!(text.contains("Mouse: Low · Discharging"));
         assert!(text.contains("Headphones: Level unavailable · Status unavailable"));
         assert!(!text.contains("On battery"));
+    }
+
+    /// The panel shows the applet only where there is a battery: the computer's own,
+    /// or a device's (mouse, controller, headphones, UPS).
+    #[test]
+    fn no_battery_at_all_hides_the_applet() {
+        let none = status(&Fake { has_battery: false, on_battery: false, percentage: None, ..Fake::default() });
+        assert_eq!(none["visible"], json!(false));
+        assert_eq!(none["class"], json!(["plugged"]));
+        // Before the power service has answered nothing is known, so nothing is shown yet.
+        let early = status(&Fake { power_ready: false, has_battery: false, percentage: None, ..Fake::default() });
+        assert_eq!(early["visible"], json!(false));
+        // A status that is shown has no such key (absent means visible).
+        let laptop = status(&Fake::default());
+        assert!(laptop.get("visible").is_none(), "{laptop}");
+        let unknown_level = status(&Fake { percentage: None, ..Fake::default() });
+        assert!(unknown_level.get("visible").is_none());
+        let peripheral = status(&Fake { has_battery: false, on_battery: false, percentage: None,
+                                        batteries: vec![json!({"name": "Mouse", "percentage": 40, "state": "Discharging"})], ..Fake::default() });
+        assert!(peripheral.get("visible").is_none(), "{peripheral}");
+        assert_eq!(encode(&Fake { has_battery: false, on_battery: false, percentage: None, ..Fake::default() }),
+                   "{\"text\": \"\\uf1e6\", \"tooltip\": \"Plugged in\\nClick for batteries \\u00b7 Right-click for charging settings\", \"class\": [\"plugged\"], \"visible\": false}");
     }
 
     #[test]

@@ -102,6 +102,10 @@ No config/state files of its own. Never writes sysfs, never reapplies limits at 
   - battery valid %: glyph by ≤10/≤25/≤50/≤80/else = `    `; class critical ≤10, low ≤25, full ≥95, else `battery`; tr("On battery · {percent:.0f}%")
   - battery invalid %: ``, `unavailable`, tr("On battery · Level unavailable")
   - then one line per device `"<name>: <NN%|tr(level)|tr('Level unavailable')> · <tr(state)|tr('Status unavailable')>"`, last line tr("Click for batteries · Right-click for charging settings").
+  - Tessel change: `"visible": false` is added while there is no battery to report at all, neither a
+    system battery nor a device with one (a desktop PC; also before UPower has answered). The dock
+    then hides the applet in the panel and in More apps (`battery_status` in
+    `components/dock/src/status/backend.rs`). A status that is shown has no `visible` key.
 
 ## 7. External commands
 `wlrctl toplevel focus app_id:org.tessel.BatteryManager title:<title>`; `systemd-run … tessel-bluetooth.py` (above). Everything else is D-Bus.

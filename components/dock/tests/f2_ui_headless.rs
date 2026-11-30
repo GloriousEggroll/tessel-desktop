@@ -1064,7 +1064,10 @@ fn more_apps_popup_on_every_edge() -> TestResult {
     let app = default_apps_setup();
     set_property(&app.fake_tray.items()[2], "Id", "always-item".to_variant());
     compact_status(&app);
-    let always_apps: BTreeSet<String> = ALWAYS_VISIBLE_APPS.iter().map(|s| s.to_string()).collect();
+    // compact_status() reports nothing for Network and Battery: an always-visible
+    // applet with nothing to show (no battery anywhere) stays out of the panel.
+    let always_apps: BTreeSet<String> = ALWAYS_VISIBLE_APPS.iter().filter(|name| !["network", "battery"].contains(*name))
+        .map(|s| s.to_string()).collect();
     for mode in ["dock", "bar"] {
         for edge in ["top", "bottom", "left", "right"] {
             let dock = make_dock(&app, 0, "HEADLESS-1", |c| {
