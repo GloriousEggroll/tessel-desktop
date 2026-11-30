@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?commit:%global commit 12f52fbcaae50f5bed195af7846536f011eac19e}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -132,6 +132,11 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-2
+- A window whose buffer the renderer cannot upload no longer ends the session: nothing is drawn for it until a buffer arrives that can be (a game sending an 11520x6528 buffer aborted the compositor)
+- The Vulkan renderer draws a single buffer larger than 256 MB (up to 1 GB) instead of refusing it
+- Dragging from a Wayland window onto an X11 window follows XDND's position and status exchange, so Chromium-based X11 programs such as Discord receive the dragged files
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-1
 - Tessel's own compositor: labwc 0.20.2 with the changes of Nobara's labwc 0.20.2-32, renamed
 - Program tessel-wc, with tessel-wc-nag and tessel-wc-terminal; configuration only in ~/.config/tessel-wc and /etc/xdg/tessel-wc; window themes in themes/<name>/tessel-wc
