@@ -41,6 +41,11 @@
 
 static const VkDeviceSize min_stage_size = 1024 * 1024; // 1MB
 static const VkDeviceSize max_stage_size = 256 * min_stage_size; // 256MB
+// Tessel: a single upload larger than max_stage_size (a wl_shm buffer of
+// 11520x6528 is 300 MB) gets a staging buffer of exactly its own size, which
+// is freed like the others once it has been unused for a while. The limit of
+// one such upload covers a 16384x16384 image of 4 bytes per pixel.
+static const VkDeviceSize max_single_stage_size = 1024 * min_stage_size; // 1GB
 static const size_t start_descriptor_pool_size = 256u;
 static bool default_debug = true;
 
@@ -254,10 +259,10 @@ struct wlr_vk_buffer_span vulkan_get_stage_span(struct wlr_vk_renderer *r,
 		};
 	}
 
-	if (size > max_stage_size) {
+	if (size > max_single_stage_size) {
 		wlr_log(WLR_ERROR, "cannot vulkan stage buffer: "
 			"requested size (%zu bytes) exceeds maximum (%zu bytes)",
-			(size_t)size, (size_t)max_stage_size);
+			(size_t)size, (size_t)max_single_stage_size);
 		goto error_alloc;
 	}
 
@@ -269,11 +274,17 @@ struct wlr_vk_buffer_span vulkan_get_stage_span(struct wlr_vk_renderer *r,
 		struct wl_list *last_link = r->stage.buffers.prev;
 		struct wlr_vk_shared_buffer *prev = wl_container_of(
 			last_link, prev, link);
-		VkDeviceSize last_size = 2 * prev->buf_size;
+		// A buffer made for one oversized upload says nothing about the
+		// size the next ones need.
+		VkDeviceSize last_size = prev->buf_size > max_stage_size ?
+			0 : 2 * prev->buf_size;
 		bsize = bsize < last_size ? last_size : bsize;
 	}
 
-	if (bsize > max_stage_size) {
+	if (size > max_stage_size) {
+		// One oversized upload: exactly its own size.
+		bsize = size;
+	} else if (bsize > max_stage_size) {
 		wlr_log(WLR_INFO, "vulkan stage buffers have reached max size");
 		bsize = max_stage_size;
 	}

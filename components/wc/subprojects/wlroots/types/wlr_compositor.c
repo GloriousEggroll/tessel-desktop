@@ -435,6 +435,21 @@ static void surface_apply_damage(struct wlr_surface *surface) {
 
 	if (buffer == NULL) {
 		wlr_log(WLR_ERROR, "Failed to upload buffer");
+		/*
+		 * Tessel: the surface state already describes the new buffer (its
+		 * size, and with it the source box). Keeping the previous texture
+		 * would pair that state with a texture of another size, and the
+		 * next render pass asserts that the source box fits the texture:
+		 * one client could end the session with a buffer the renderer
+		 * cannot take (too large to stage, larger than the maximum image
+		 * size, out of memory). Show nothing for this surface instead; a
+		 * later commit with a buffer that can be uploaded brings it back.
+		 */
+		if (surface->buffer != NULL) {
+			wlr_buffer_unlock(&surface->buffer->base);
+			surface->buffer = NULL;
+		}
+		surface->opaque = false;
 		return;
 	}
 

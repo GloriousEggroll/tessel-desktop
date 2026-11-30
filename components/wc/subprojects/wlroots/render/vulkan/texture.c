@@ -46,7 +46,9 @@ static bool write_pixels(struct wlr_vk_texture *texture,
 	const struct wlr_pixel_format_info *format_info = drm_get_pixel_format_info(texture->format->drm);
 	assert(format_info);
 
-	uint32_t bsize = 0;
+	// Tessel: 64 bits, so that the size of a very large upload cannot wrap
+	// around and get a staging span smaller than what is copied into it.
+	uint64_t bsize = 0;
 
 	// deferred upload by transfer; using staging buffer
 	// calculate maximum side needed
@@ -61,7 +63,7 @@ static bool write_pixels(struct wlr_vk_texture *texture,
 		assert((uint32_t)rect.x2 <= texture->wlr_texture.width);
 		assert((uint32_t)rect.y2 <= texture->wlr_texture.height);
 
-		bsize += height * pixel_format_info_min_stride(format_info, width);
+		bsize += (uint64_t)height * pixel_format_info_min_stride(format_info, width);
 	}
 
 	VkBufferImageCopy *copies = calloc((size_t)rects_len, sizeof(*copies));
@@ -81,7 +83,7 @@ static bool write_pixels(struct wlr_vk_texture *texture,
 
 	// upload data
 
-	uint32_t buf_off = span.alloc.start;
+	VkDeviceSize buf_off = span.alloc.start;
 	for (int i = 0; i < rects_len; i++) {
 		pixman_box32_t rect = rects[i];
 		uint32_t width = rect.x2 - rect.x1;
@@ -92,12 +94,12 @@ static bool write_pixels(struct wlr_vk_texture *texture,
 
 		// write data into staging buffer span
 		const char *pdata = vdata; // data iterator
-		pdata += stride * src_y;
+		pdata += (size_t)stride * src_y;
 		pdata += format_info->bytes_per_block * src_x;
 		if (src_x == 0 && width == texture->wlr_texture.width &&
 				stride == packed_stride) {
-			memcpy(map, pdata, packed_stride * height);
-			map += packed_stride * height;
+			memcpy(map, pdata, (size_t)packed_stride * height);
+			map += (size_t)packed_stride * height;
 		} else {
 			for (unsigned i = 0u; i < height; ++i) {
 				memcpy(map, pdata, packed_stride);
@@ -123,7 +125,7 @@ static bool write_pixels(struct wlr_vk_texture *texture,
 		};
 
 
-		buf_off += height * packed_stride;
+		buf_off += (VkDeviceSize)height * packed_stride;
 	}
 
 	// record staging cb
