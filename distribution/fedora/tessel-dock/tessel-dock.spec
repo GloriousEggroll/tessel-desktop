@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?commit:%global commit 6e81e49d7ee41c54de917b036333df66b546bb28}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        32%{?dist}
+Release:        33%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -51,6 +51,8 @@ Recommends:     /usr/bin/ffmpeg
 Recommends:     tessel-capture
 Recommends:     tessel-media
 Recommends:     tessel-session >= 0.1.0-5
+# Its status says when there is no battery, which keeps the always-shown Battery applet hidden there
+Conflicts:      tessel-battery < 0.1.0-5
 
 %description
 Tessel Dock: application dock, panel and system tray. Part of the Tessel desktop.
@@ -100,6 +102,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-33
+- Network and Battery are always shown in the system tray by default
+- The Battery applet is hidden while there is no battery to report
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-32
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
 
