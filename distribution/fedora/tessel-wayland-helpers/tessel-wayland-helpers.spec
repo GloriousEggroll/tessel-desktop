@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 9e2c93a5ea13b8c2991f561aae0bae7993f2ee6d}
-%{!?vendorlock:%global vendorlock ace8d23feae6}
+%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-wayland-helpers
 Version:        0.1.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Tessel Wayland helpers: toplevels, workspaces and overview
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -76,6 +76,9 @@ ln -s ../lib/tessel/tessel-shell-toplevel %{buildroot}%{_bindir}/tessel-shell-to
 %{_bindir}/tessel-shell-toplevel
 
 %changelog
+* Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-3
+- Require tessel-wc, Tessel's own compositor, instead of labwc
+
 * Sun Nov 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-2
 - Add the missing cairo-gobject build dependency
 

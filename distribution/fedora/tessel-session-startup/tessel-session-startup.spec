@@ -43,6 +43,7 @@ Conflicts:      tessel-session < 0.1.0-6
 Conflicts:      tessel-settings < 0.1.0-40
 Conflicts:      tessel-shell < 0.1.0-9
 Conflicts:      tessel-tiling < 0.1.0-6
+Conflicts:      tessel-wayland-helpers < 0.1.0-3
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
 Requires:       ptyxis
