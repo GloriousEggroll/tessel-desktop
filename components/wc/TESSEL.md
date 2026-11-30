@@ -32,6 +32,17 @@ Not renamed, on purpose: the file formats inside the configuration directory (`r
 tiling socket (`tessel-tiling-$WAYLAND_DISPLAY.sock`), and the C identifiers, so that upstream
 changes still apply.
 
+## Fixes made here (candidates for upstream wlroots)
+
+- `types/wlr_compositor.c`: a buffer the renderer cannot upload no longer leaves the previous,
+  differently sized texture on the surface. That pairing tripped the source box assertion in the
+  next render pass and ended the session (a game's 11520x6528 `wl_shm` buffer did).
+- `render/vulkan`: one upload larger than the 256 MB staging limit gets a staging buffer of its own
+  size (up to 1 GB); the size of an upload is computed in 64 bits.
+- `xwayland/selection/dnd.c`: a drag from a Wayland window over an X11 window sends one
+  `XdndPosition` at a time and waits for its `XdndStatus`, as XDND asks. Chromium-based X11
+  programs (Discord) lost the drag's data otherwise.
+
 ## Taking a new upstream release
 
 Diff the new labwc (and wlroots) release against the one imported in commit 1 and apply that diff

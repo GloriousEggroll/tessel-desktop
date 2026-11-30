@@ -139,6 +139,14 @@ struct wlr_xwm {
 	struct wlr_drag *drag;
 	struct wlr_xwayland_surface *drag_focus;
 	struct wlr_xwayland_surface *drop_focus;
+	// Tessel: XDND flow control, see xwm_dnd_position() in selection/dnd.c.
+	// An XdndPosition was sent and its XdndStatus has not arrived yet.
+	bool drag_position_pending;
+	uint32_t drag_position_sent_time;
+	// The newest position that waits for that XdndStatus.
+	bool drag_position_queued;
+	uint32_t drag_position_queued_time;
+	int16_t drag_position_queued_x, drag_position_queued_y;
 
 	const xcb_query_extension_reply_t *xfixes;
 	const xcb_query_extension_reply_t *xres;

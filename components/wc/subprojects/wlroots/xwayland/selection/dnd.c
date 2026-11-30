@@ -126,6 +126,46 @@ static void xwm_dnd_send_position(struct wlr_xwm *xwm, uint32_t time, int16_t x,
 	xwm_dnd_send_event(xwm, xwm->atoms[DND_POSITION], &data);
 }
 
+/*
+ * Tessel: XDND flow control. The protocol has the source wait for the
+ * XdndStatus of one XdndPosition before it sends the next. Sending a position
+ * for every pointer motion instead breaks targets that fetch the drag data
+ * while the drag is over them: Chromium (Discord, Electron, browsers on X11)
+ * answers a position with a selection request for the next target it has not
+ * read yet and sends XdndStatus only once it has them all. A second position
+ * makes it ask for the next target while the first transfer is still running,
+ * and that transfer is then dropped as stale (xwm_selection_send_data) and
+ * reported to the client as failed. Transfers that take a moment were lost
+ * that way, such as the file transfer portal's (application/vnd.portal.*),
+ * which sandboxed applications need to open a dropped file at all.
+ *
+ * So: one position at a time; the newest one waits for the status. A target
+ * that never answers gets the next position after DND_STATUS_TIMEOUT_MS.
+ */
+#define DND_STATUS_TIMEOUT_MS 1000
+
+static void xwm_dnd_position(struct wlr_xwm *xwm, uint32_t time, int16_t x,
+		int16_t y) {
+	if (xwm->drag_position_pending &&
+			time - xwm->drag_position_sent_time < DND_STATUS_TIMEOUT_MS) {
+		xwm->drag_position_queued = true;
+		xwm->drag_position_queued_time = time;
+		xwm->drag_position_queued_x = x;
+		xwm->drag_position_queued_y = y;
+		return;
+	}
+
+	xwm->drag_position_pending = true;
+	xwm->drag_position_sent_time = time;
+	xwm->drag_position_queued = false;
+	xwm_dnd_send_position(xwm, time, x, y);
+}
+
+static void xwm_dnd_position_reset(struct wlr_xwm *xwm) {
+	xwm->drag_position_pending = false;
+	xwm->drag_position_queued = false;
+}
+
 static void xwm_dnd_send_drop(struct wlr_xwm *xwm, uint32_t time) {
 	struct wlr_drag *drag = xwm->drag;
 	assert(drag != NULL);
@@ -201,6 +241,13 @@ int xwm_handle_selection_client_message(struct wlr_xwm *xwm,
 
 		wlr_log(WLR_DEBUG, "DND_STATUS window=%" PRIu32 " accepted=%d action=%d",
 			target_window, accepted, action);
+
+		// The target is ready for the next position (see xwm_dnd_position()).
+		xwm->drag_position_pending = false;
+		if (xwm->drag_position_queued) {
+			xwm_dnd_position(xwm, xwm->drag_position_queued_time,
+				xwm->drag_position_queued_x, xwm->drag_position_queued_y);
+		}
 		return 1;
 	} else if (ev->type == xwm->atoms[DND_FINISHED]) {
 		// This should only happen after the drag has ended, but before the drag
@@ -267,6 +314,7 @@ static void xwm_set_drag_focus(struct wlr_xwm *xwm, struct wlr_xwayland_surface 
 	wl_list_init(&xwm->drag_focus_destroy.link);
 
 	xwm->drag_focus = focus;
+	xwm_dnd_position_reset(xwm);
 
 	if (xwm->drag_focus != NULL) {
 		xwm->drag_focus_destroy.notify = drag_focus_handle_destroy;
@@ -297,7 +345,7 @@ static void seat_handle_drag_motion(struct wl_listener *listener, void *data) {
 		return; // No xwayland surface focused
 	}
 
-	xwm_dnd_send_position(xwm, event->time, surface->x + (int16_t)event->sx,
+	xwm_dnd_position(xwm, event->time, surface->x + (int16_t)event->sx,
 		surface->y + (int16_t)event->sy);
 }
 
@@ -361,6 +409,7 @@ void xwm_seat_handle_start_drag(struct wlr_xwm *xwm, struct wlr_drag *drag) {
 	xwm->drag = drag;
 	xwm->drag_focus = NULL;
 	xwm->drop_focus = NULL;
+	xwm_dnd_position_reset(xwm);
 
 	if (drag != NULL) {
 		wl_signal_add(&drag->events.focus, &xwm->seat_drag_focus);
