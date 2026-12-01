@@ -2645,5 +2645,9 @@
   "Shut down the PC.": "Den PC herunterfahren.",
   "Desktop icons: shown": "Desktop-Symbole: angezeigt",
   "Desktop icons: hidden": "Desktop-Symbole: ausgeblendet",
-  "Invalid desktop icons setting": "Ungültige Einstellung für Desktop-Symbole"
+  "Invalid desktop icons setting": "Ungültige Einstellung für Desktop-Symbole",
+  "Present timing": "Bildausgabe-Timing",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Ermöglicht Spielen und anderen Vulkan-Programmen, den genauen Zeitpunkt festzulegen, zu dem jedes Bild angezeigt wird. So bleibt die Bildfolge auch auf Monitoren mit variabler Bildwiederholrate gleichmäßig. Gilt für Programme, die nach der Änderung gestartet werden.",
+  "Let games choose the exact moment each frame is shown.": "Spiele den genauen Zeitpunkt festlegen lassen, zu dem jedes Bild angezeigt wird.",
+  "Could not change present timing: {error}": "Das Bildausgabe-Timing konnte nicht geändert werden: {error}"
 }

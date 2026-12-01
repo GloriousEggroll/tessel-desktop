@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Vypnout počítač.",
   "Desktop icons: shown": "Ikony na ploše: zobrazené",
   "Desktop icons: hidden": "Ikony na ploše: skryté",
-  "Invalid desktop icons setting": "Neplatné nastavení ikon na ploše"
+  "Invalid desktop icons setting": "Neplatné nastavení ikon na ploše",
+  "Present timing": "Časování zobrazení snímků",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Umožňuje hrám a dalším programům Vulkan zvolit přesný okamžik zobrazení každého snímku, takže tempo snímků zůstává rovnoměrné i na monitorech s proměnnou obnovovací frekvencí. Platí pro programy spuštěné po změně.",
+  "Let games choose the exact moment each frame is shown.": "Nechte hry zvolit přesný okamžik zobrazení každého snímku.",
+  "Could not change present timing: {error}": "Časování zobrazení snímků nelze změnit: {error}"
 }

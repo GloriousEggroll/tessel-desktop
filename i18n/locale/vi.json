@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Tắt máy tính.",
   "Desktop icons: shown": "Biểu tượng màn hình nền: hiện",
   "Desktop icons: hidden": "Biểu tượng màn hình nền: ẩn",
-  "Invalid desktop icons setting": "Thiết lập biểu tượng màn hình nền không hợp lệ"
+  "Invalid desktop icons setting": "Thiết lập biểu tượng màn hình nền không hợp lệ",
+  "Present timing": "Định thời hiển thị khung hình",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Cho phép trò chơi và các chương trình Vulkan khác chọn chính xác thời điểm hiển thị từng khung hình, giúp nhịp khung hình đều đặn ngay cả trên màn hình có tần số quét biến thiên. Áp dụng cho các chương trình khởi động sau khi thay đổi.",
+  "Let games choose the exact moment each frame is shown.": "Cho phép trò chơi chọn chính xác thời điểm hiển thị từng khung hình.",
+  "Could not change present timing: {error}": "Không thể thay đổi định thời hiển thị khung hình: {error}"
 }

@@ -2493,5 +2493,9 @@
   "Shut down the PC.": "關閉電腦。",
   "Desktop icons: shown": "桌面圖示：顯示",
   "Desktop icons: hidden": "桌面圖示：隱藏",
-  "Invalid desktop icons setting": "桌面圖示設定無效"
+  "Invalid desktop icons setting": "桌面圖示設定無效",
+  "Present timing": "畫格呈現時機",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "讓遊戲和其他 Vulkan 程式選擇每個畫格顯示的確切時刻，即使在可變更新率顯示器上也能保持畫格間隔均勻。適用於變更後啟動的程式。",
+  "Let games choose the exact moment each frame is shown.": "讓遊戲選擇每個畫格顯示的確切時刻。",
+  "Could not change present timing: {error}": "無法變更畫格呈現時機：{error}"
 }

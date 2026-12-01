@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Wyłącz komputer.",
   "Desktop icons: shown": "Ikony pulpitu: widoczne",
   "Desktop icons: hidden": "Ikony pulpitu: ukryte",
-  "Invalid desktop icons setting": "Nieprawidłowe ustawienie ikon pulpitu"
+  "Invalid desktop icons setting": "Nieprawidłowe ustawienie ikon pulpitu",
+  "Present timing": "Czas wyświetlania klatek",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Pozwala grom i innym programom Vulkan wybrać dokładny moment wyświetlenia każdej klatki, dzięki czemu tempo klatek pozostaje równe nawet na monitorach o zmiennej częstotliwości odświeżania. Dotyczy programów uruchomionych po zmianie.",
+  "Let games choose the exact moment each frame is shown.": "Pozwól grom wybrać dokładny moment wyświetlenia każdej klatki.",
+  "Could not change present timing: {error}": "Nie można zmienić czasu wyświetlania klatek: {error}"
 }

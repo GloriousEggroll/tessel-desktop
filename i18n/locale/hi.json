@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "पीसी को बंद करें।",
   "Desktop icons: shown": "डेस्कटॉप आइकन: दिखाए गए",
   "Desktop icons: hidden": "डेस्कटॉप आइकन: छिपे हुए",
-  "Invalid desktop icons setting": "डेस्कटॉप आइकन की सेटिंग अमान्य है"
+  "Invalid desktop icons setting": "डेस्कटॉप आइकन की सेटिंग अमान्य है",
+  "Present timing": "फ़्रेम प्रस्तुति समय",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "गेम और अन्य Vulkan प्रोग्राम को यह चुनने देता है कि हर फ़्रेम ठीक किस क्षण दिखाया जाए, जिससे परिवर्तनीय रिफ़्रेश दर वाले मॉनिटर पर भी फ़्रेम की गति एकसमान रहती है। बदलाव के बाद शुरू किए गए प्रोग्राम पर लागू होता है।",
+  "Let games choose the exact moment each frame is shown.": "गेम को यह चुनने दें कि हर फ़्रेम ठीक किस क्षण दिखाया जाए।",
+  "Could not change present timing: {error}": "फ़्रेम प्रस्तुति समय नहीं बदला जा सका: {error}"
 }

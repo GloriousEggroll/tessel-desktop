@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Oprește PC-ul.",
   "Desktop icons: shown": "Pictograme pe desktop: afișate",
   "Desktop icons: hidden": "Pictograme pe desktop: ascunse",
-  "Invalid desktop icons setting": "Setare nevalidă pentru pictogramele de pe desktop"
+  "Invalid desktop icons setting": "Setare nevalidă pentru pictogramele de pe desktop",
+  "Present timing": "Temporizarea prezentării",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Permite jocurilor și altor programe Vulkan să aleagă momentul exact în care este afișat fiecare cadru, ceea ce menține un ritm uniform al cadrelor chiar și pe monitoarele cu rată de reîmprospătare variabilă. Se aplică programelor pornite după modificare.",
+  "Let games choose the exact moment each frame is shown.": "Permite jocurilor să aleagă momentul exact în care este afișat fiecare cadru.",
+  "Could not change present timing: {error}": "Nu s-a putut modifica temporizarea prezentării: {error}"
 }

@@ -12,6 +12,7 @@ use tessel_displays::color_config::{self, Status};
 use tessel_displays::ipc;
 use tessel_displays::window::{ClientFactory, TesselDisplaysApp};
 
+use crate::present_timing::{PresentTimingGroup, PresentTimingOptions};
 use crate::util::label;
 
 /// Connectors whose monitor supports HDR, from the compositor's color status.
@@ -53,6 +54,8 @@ pub struct DisplaysOptions {
     pub load_data: Option<bool>,
     pub hdr_status: Option<Status>,
     pub launch: Option<Launch>,
+    /// rc.xml, `tessel-wc --reconfigure` and the runner of the Present timing switch.
+    pub present_timing: Option<PresentTimingOptions>,
 }
 
 pub struct DisplaysPage {
@@ -66,6 +69,8 @@ pub struct DisplaysPage {
     pub calibrate: RefCell<Option<gtk::Button>>,
     pub identify_button: RefCell<Option<gtk::Button>>,
     pub closed: Cell<bool>,
+    /// The Present timing switch, below the embedded editor.
+    pub present_timing: Rc<PresentTimingGroup>,
     overlay_timer: RefCell<Option<glib::SourceId>>,
     factory: RefCell<Option<ClientFactory>>,
 }
@@ -83,11 +88,12 @@ impl DisplaysPage {
         let status = label(&tr!("Loading display controls…"), Some("subtitle"));
         status.set_margin_start(24);
         widget.append(&status);
+        let present_timing = PresentTimingGroup::new(options.present_timing.unwrap_or_default());
         let page = Rc::new(Self {
             host: host.clone(), widget, header, status: RefCell::new(status.upcast()), owner: RefCell::new(None),
             hdr: RefCell::new(options.hdr_status.as_ref().map(hdr_outputs).unwrap_or_default()),
             launch: RefCell::new(options.launch.unwrap_or_else(|| Rc::new(default_launch))),
-            calibrate: RefCell::new(None), identify_button: RefCell::new(None), closed: Cell::new(false),
+            calibrate: RefCell::new(None), identify_button: RefCell::new(None), closed: Cell::new(false), present_timing,
             overlay_timer: RefCell::new(None), factory: RefCell::new(options.brightness_client_factory),
         });
         if options.load_data.unwrap_or(true) {
@@ -156,10 +162,13 @@ impl DisplaysPage {
         // Page actions sit at the end of the shared header, which replaces
         // the editor's own title; its body lines up with the header.
         self.header.root.append(&toolbar);
+        // The editor's scrolled column, where the page's own settings follow it.
+        let mut column = None;
         if let Some(content) = &content {
             if let Some(title) = find_title(content, 9) {
                 if let Some(heading) = title.parent() {
                     heading.set_visible(false);
+                    column = heading.parent().and_then(|c| c.downcast::<gtk::Box>().ok());
                     let inner = heading.parent().and_then(|body| body.parent());
                     if let Some(inner) = inner.filter(|inner| inner.margin_start() == 30) {
                         inner.set_margin_start(24);
@@ -169,6 +178,17 @@ impl DisplaysPage {
                 }
             }
             self.widget.append(content);
+        }
+        let present_timing = &self.present_timing.widget;
+        present_timing.set_margin_top(12);
+        match column {
+            Some(column) => column.append(present_timing),
+            None => {
+                present_timing.set_margin_start(24);
+                present_timing.set_margin_end(24);
+                present_timing.set_margin_bottom(24);
+                self.widget.append(present_timing);
+            }
         }
         self.calibrate.replace(Some(calibrate));
         self.identify_button.replace(Some(identify));
@@ -250,6 +270,9 @@ impl DisplaysPage {
         if let Some(owner) = self.owner.borrow().as_ref() {
             owner.refresh_brightness();
         }
+        if !self.closed.get() {
+            self.present_timing.refresh();
+        }
     }
 
     pub fn deactivate(&self) {
@@ -283,6 +306,7 @@ pub fn build_displays_page(host: &Host, options: DisplaysOptions) -> SettingsPag
     page.set_close(move || c1.close());
     page.set_activate(move || c2.activate());
     page.set_deactivate(move || c3.deactivate());
+    page.add_target("present_timing", &controller.present_timing.row);
     page.set_controller(controller);
     page
 }

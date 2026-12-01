@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Вимкнути ПК.",
   "Desktop icons: shown": "Значки стільниці: показано",
   "Desktop icons: hidden": "Значки стільниці: приховано",
-  "Invalid desktop icons setting": "Неприпустиме налаштування значків стільниці"
+  "Invalid desktop icons setting": "Неприпустиме налаштування значків стільниці",
+  "Present timing": "Час показу кадрів",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Дає змогу іграм та іншим програмам Vulkan вибирати точний момент показу кожного кадру, завдяки чому темп кадрів залишається рівним навіть на моніторах зі змінною частотою оновлення. Застосовується до програм, запущених після зміни.",
+  "Let games choose the exact moment each frame is shown.": "Дозволити іграм вибирати точний момент показу кожного кадру.",
+  "Could not change present timing: {error}": "Не вдалося змінити час показу кадрів: {error}"
 }

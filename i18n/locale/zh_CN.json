@@ -2493,5 +2493,9 @@
   "Shut down the PC.": "关闭电脑。",
   "Desktop icons: shown": "桌面图标：显示",
   "Desktop icons: hidden": "桌面图标：隐藏",
-  "Invalid desktop icons setting": "桌面图标设置无效"
+  "Invalid desktop icons setting": "桌面图标设置无效",
+  "Present timing": "帧呈现时机",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "让游戏和其他 Vulkan 程序选择每一帧显示的确切时刻，即使在可变刷新率显示器上也能保持帧间隔均匀。适用于更改后启动的程序。",
+  "Let games choose the exact moment each frame is shown.": "让游戏选择每一帧显示的确切时刻。",
+  "Could not change present timing: {error}": "无法更改帧呈现时机：{error}"
 }

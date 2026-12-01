@@ -2493,5 +2493,9 @@
   "Shut down the PC.": "PC를 종료합니다.",
   "Desktop icons: shown": "바탕 화면 아이콘: 표시",
   "Desktop icons: hidden": "바탕 화면 아이콘: 숨김",
-  "Invalid desktop icons setting": "바탕 화면 아이콘 설정이 잘못되었습니다"
+  "Invalid desktop icons setting": "바탕 화면 아이콘 설정이 잘못되었습니다",
+  "Present timing": "프레임 표시 타이밍",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "게임 및 기타 Vulkan 프로그램이 각 프레임을 표시할 정확한 시점을 선택할 수 있게 하여 가변 주사율 모니터에서도 프레임 간격을 고르게 유지합니다. 변경 후 시작한 프로그램에 적용됩니다.",
+  "Let games choose the exact moment each frame is shown.": "게임이 각 프레임을 표시할 정확한 시점을 선택하도록 합니다.",
+  "Could not change present timing: {error}": "프레임 표시 타이밍을 변경할 수 없습니다: {error}"
 }

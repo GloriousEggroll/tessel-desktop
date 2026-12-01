@@ -962,7 +962,24 @@ fn display_hooks() -> Hooks {
     }
 }
 
+/// Present timing on a private rc.xml; a reconfigure that only counts.
+fn present_timing_options(rc: PathBuf, calls: Arc<std::sync::atomic::AtomicUsize>) -> gs_desktop::present_timing::PresentTimingOptions {
+    gs_desktop::present_timing::PresentTimingOptions {
+        rc: Some(rc),
+        reconfigure: Some(Arc::new(move || {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (true, None)
+        })),
+        runner: Some(Runner::Inline),
+    }
+}
+
 fn display_page(app: &gtk::Application) -> (Rc<TestHost>, SettingsPage, Rc<gs_desktop::displays::DisplaysPage>, Rc<FakeClient>) {
+    display_page_with(app, present_timing_options(scratch("present-timing").join("rc.xml"), Arc::default()))
+}
+
+fn display_page_with(app: &gtk::Application, present_timing: gs_desktop::present_timing::PresentTimingOptions)
+    -> (Rc<TestHost>, SettingsPage, Rc<gs_desktop::displays::DisplaysPage>, Rc<FakeClient>) {
     wd_window::set_default_hooks(Some(display_hooks()));
     tessel_displays::color_config::set_status_override(Some(Rc::new(Default::default)));
     let monitors = gtk::gdk::Display::default().unwrap().monitors();
@@ -983,7 +1000,7 @@ fn display_page(app: &gtk::Application) -> (Rc<TestHost>, SettingsPage, Rc<gs_de
             fake.on_changed.replace(changed);
             Ok(fake as Rc<dyn BrightnessModel>)
         })),
-        load_data: Some(false), hdr_status: None, launch: None,
+        load_data: Some(false), hdr_status: None, launch: None, present_timing: Some(present_timing),
     });
     show(&test_host, &page);
     let controller = page.controller::<gs_desktop::displays::DisplaysPage>().unwrap();
@@ -1049,6 +1066,67 @@ fn display_tests(app: &gtk::Application) {
         let _ = std::fs::remove_file(&launcher);
         let command = launched.borrow()[0].clone();
         assert_eq!(command[command.len() - 2..], ["--output".to_owned(), "DP-1".to_owned()]);
+        finish(&host, &page);
+    });
+    run("present_timing_switch_follows_and_writes_rc_xml", || {
+        let dir = scratch("present-timing");
+        let rc = dir.join("rc.xml");
+        let original = "<?xml version=\"1.0\"?>\n<labwc_config>\n  <core><presentTiming>no</presentTiming></core>\n</labwc_config>\n";
+        std::fs::write(&rc, original).unwrap();
+        let calls: Arc<std::sync::atomic::AtomicUsize> = Arc::default();
+        let (host, page, c, _client) = display_page_with(app, present_timing_options(rc.clone(), calls.clone()));
+        let group = c.present_timing.clone();
+        // Below the embedded editor, in its scrolled column, with the title the search finds.
+        assert!(group.widget.is_mapped() || group.widget.parent().is_some());
+        assert!(group.widget.ancestor(gtk::ScrolledWindow::static_type()).is_some());
+        let titles: Vec<String> = {
+            let mut found = Vec::new();
+            let mut stack = vec![group.row.clone().upcast::<gtk::Widget>()];
+            while let Some(widget) = stack.pop() {
+                if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                    found.push(label.text().to_string());
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    child = next.next_sibling();
+                    stack.push(next);
+                }
+            }
+            found
+        };
+        assert!(titles.iter().any(|t| t == "Present timing"), "{titles:?}");
+        let setting = gs_base::Setting { section: "displays", key: "present_timing", title: "Present timing", detail: "",
+                                         keywords: "", labels: &["Present timing"], target: "", subpage: "" };
+        assert_eq!(page.search_target(&setting), Some(group.row.clone().upcast::<gtk::Widget>()));
+        // It shows rc.xml's value.
+        assert!(group.switch.is_sensitive());
+        assert!(!group.switch.is_active());
+        group.switch.set_active(true);
+        assert!(!group.is_busy());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let text = std::fs::read_to_string(&rc).unwrap();
+        assert!(text.starts_with("<?xml version=\"1.0\"?>\n<labwc_config>\n  <core><presentTiming>no</presentTiming></core>\n\n  <!-- tessel present timing begin -->\n  <core><presentTiming>yes</presentTiming></core>\n"), "{text}");
+        assert!(gs_desktop::present_timing::enabled(&text));
+        assert!(group.switch.is_active());
+        assert!(!group.error.is_visible());
+        group.switch.set_active(false);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert!(!gs_desktop::present_timing::enabled(&std::fs::read_to_string(&rc).unwrap()));
+        // A file changed elsewhere is read again on activation.
+        std::fs::write(&rc, original.replace(">no<", ">yes<")).unwrap();
+        page.activate();
+        assert!(group.switch.is_active());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        // A failed write shows the error and puts the switch back.
+        std::fs::write(&rc, "<labwc_config_broken>\n").unwrap();
+        page.activate();
+        assert!(group.switch.is_active());
+        group.switch.set_active(false);
+        assert!(group.switch.is_active());
+        assert!(group.error.is_visible());
+        assert!(group.error.text().contains("no closing labwc_config"), "{}", group.error.text());
+        assert_eq!(std::fs::read_to_string(&rc).unwrap(), "<labwc_config_broken>\n");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
         finish(&host, &page);
     });
     run("displays_failure_uses_the_shared_error_state", || {
@@ -2975,9 +3053,9 @@ fn font_tests(app: &gtk::Application) {
                     assert_eq!(label.ellipsize(), gtk::pango::EllipsizeMode::End);
                 }
                 let mut child = widget.first_child();
-                while let Some(c) = child {
-                    child = c.next_sibling();
-                    stack.push(c);
+                while let Some(next) = child {
+                    child = next.next_sibling();
+                    stack.push(next);
                 }
             }
         }

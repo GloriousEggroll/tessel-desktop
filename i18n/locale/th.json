@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "ปิดเครื่อง",
   "Desktop icons: shown": "ไอคอนเดสก์ท็อป: แสดง",
   "Desktop icons: hidden": "ไอคอนเดสก์ท็อป: ซ่อน",
-  "Invalid desktop icons setting": "การตั้งค่าไอคอนเดสก์ท็อปไม่ถูกต้อง"
+  "Invalid desktop icons setting": "การตั้งค่าไอคอนเดสก์ท็อปไม่ถูกต้อง",
+  "Present timing": "การกำหนดเวลาแสดงเฟรม",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "ให้เกมและโปรแกรม Vulkan อื่นๆ เลือกช่วงเวลาที่แน่นอนในการแสดงแต่ละเฟรม ซึ่งช่วยให้จังหวะเฟรมสม่ำเสมอแม้บนจอภาพที่มีอัตรารีเฟรชแบบแปรผัน มีผลกับโปรแกรมที่เริ่มหลังการเปลี่ยนแปลง",
+  "Let games choose the exact moment each frame is shown.": "ให้เกมเลือกช่วงเวลาที่แน่นอนในการแสดงแต่ละเฟรม",
+  "Could not change present timing: {error}": "ไม่สามารถเปลี่ยนการกำหนดเวลาแสดงเฟรมได้: {error}"
 }

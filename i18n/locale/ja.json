@@ -2493,5 +2493,9 @@
   "Shut down the PC.": "PC をシャットダウンします。",
   "Desktop icons: shown": "デスクトップアイコン: 表示",
   "Desktop icons: hidden": "デスクトップアイコン: 非表示",
-  "Invalid desktop icons setting": "デスクトップアイコンの設定が無効です"
+  "Invalid desktop icons setting": "デスクトップアイコンの設定が無効です",
+  "Present timing": "フレーム表示タイミング",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "ゲームやその他の Vulkan プログラムが各フレームを表示する正確なタイミングを指定できるようにし、可変リフレッシュレートのモニターでもフレームペーシングを均一に保ちます。変更後に起動したプログラムに適用されます。",
+  "Let games choose the exact moment each frame is shown.": "ゲームが各フレームを表示する正確なタイミングを指定できるようにします。",
+  "Could not change present timing: {error}": "フレーム表示タイミングを変更できませんでした: {error}"
 }

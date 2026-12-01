@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "De pc afsluiten.",
   "Desktop icons: shown": "Bureaubladpictogrammen: zichtbaar",
   "Desktop icons: hidden": "Bureaubladpictogrammen: verborgen",
-  "Invalid desktop icons setting": "Ongeldige instelling voor bureaubladpictogrammen"
+  "Invalid desktop icons setting": "Ongeldige instelling voor bureaubladpictogrammen",
+  "Present timing": "Presentatietiming",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Laat games en andere Vulkan-programma’s het exacte moment kiezen waarop elk beeld wordt getoond, zodat de beeldopvolging gelijkmatig blijft, ook op monitoren met variabele verversingssnelheid. Geldt voor programma’s die na de wijziging worden gestart.",
+  "Let games choose the exact moment each frame is shown.": "Laat games het exacte moment kiezen waarop elk beeld wordt getoond.",
+  "Could not change present timing: {error}": "Presentatietiming kon niet worden gewijzigd: {error}"
 }

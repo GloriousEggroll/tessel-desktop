@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "إيقاف تشغيل الحاسوب.",
   "Desktop icons: shown": "أيقونات سطح المكتب: ظاهرة",
   "Desktop icons: hidden": "أيقونات سطح المكتب: مخفية",
-  "Invalid desktop icons setting": "إعداد أيقونات سطح المكتب غير صالح"
+  "Invalid desktop icons setting": "إعداد أيقونات سطح المكتب غير صالح",
+  "Present timing": "توقيت عرض الإطارات",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "يتيح للألعاب وبرامج Vulkan الأخرى اختيار اللحظة الدقيقة لعرض كل إطار، مما يحافظ على انتظام وتيرة الإطارات حتى على الشاشات ذات معدل التحديث المتغير. ينطبق على البرامج التي تُشغَّل بعد التغيير.",
+  "Let games choose the exact moment each frame is shown.": "السماح للألعاب باختيار اللحظة الدقيقة لعرض كل إطار.",
+  "Could not change present timing: {error}": "تعذّر تغيير توقيت عرض الإطارات: {error}"
 }

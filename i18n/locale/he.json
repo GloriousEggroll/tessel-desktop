@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "כיבוי המחשב.",
   "Desktop icons: shown": "סמלי שולחן העבודה: מוצגים",
   "Desktop icons: hidden": "סמלי שולחן העבודה: מוסתרים",
-  "Invalid desktop icons setting": "הגדרת סמלי שולחן העבודה אינה תקינה"
+  "Invalid desktop icons setting": "הגדרת סמלי שולחן העבודה אינה תקינה",
+  "Present timing": "תזמון הצגת פריימים",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "מאפשר למשחקים ולתוכניות Vulkan אחרות לבחור את הרגע המדויק שבו כל פריים מוצג, וכך קצב הפריימים נשאר אחיד גם במסכים עם קצב רענון משתנה. חל על תוכניות שמופעלות לאחר השינוי.",
+  "Let games choose the exact moment each frame is shown.": "לאפשר למשחקים לבחור את הרגע המדויק שבו כל פריים מוצג.",
+  "Could not change present timing: {error}": "לא ניתן לשנות את תזמון הצגת הפריימים: {error}"
 }

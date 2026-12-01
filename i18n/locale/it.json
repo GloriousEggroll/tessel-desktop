@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Spegni il PC.",
   "Desktop icons: shown": "Icone del desktop: visibili",
   "Desktop icons: hidden": "Icone del desktop: nascoste",
-  "Invalid desktop icons setting": "Impostazione delle icone del desktop non valida"
+  "Invalid desktop icons setting": "Impostazione delle icone del desktop non valida",
+  "Present timing": "Temporizzazione della presentazione",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Consente ai giochi e ad altri programmi Vulkan di scegliere il momento esatto in cui viene mostrato ogni fotogramma, mantenendo un ritmo dei fotogrammi regolare anche sui monitor a frequenza di aggiornamento variabile. Si applica ai programmi avviati dopo la modifica.",
+  "Let games choose the exact moment each frame is shown.": "Consente ai giochi di scegliere il momento esatto in cui viene mostrato ogni fotogramma.",
+  "Could not change present timing: {error}": "Impossibile modificare la temporizzazione della presentazione: {error}"
 }

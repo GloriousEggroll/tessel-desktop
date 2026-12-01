@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Τερματισμός του υπολογιστή.",
   "Desktop icons: shown": "Εικονίδια επιφάνειας εργασίας: εμφανή",
   "Desktop icons: hidden": "Εικονίδια επιφάνειας εργασίας: κρυφά",
-  "Invalid desktop icons setting": "Μη έγκυρη ρύθμιση εικονιδίων επιφάνειας εργασίας"
+  "Invalid desktop icons setting": "Μη έγκυρη ρύθμιση εικονιδίων επιφάνειας εργασίας",
+  "Present timing": "Χρονισμός παρουσίασης",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Επιτρέπει στα παιχνίδια και σε άλλα προγράμματα Vulkan να επιλέγουν την ακριβή στιγμή εμφάνισης κάθε καρέ, ώστε ο ρυθμός των καρέ να παραμένει ομαλός ακόμη και σε οθόνες με μεταβλητό ρυθμό ανανέωσης. Ισχύει για προγράμματα που ξεκινούν μετά την αλλαγή.",
+  "Let games choose the exact moment each frame is shown.": "Αφήστε τα παιχνίδια να επιλέγουν την ακριβή στιγμή εμφάνισης κάθε καρέ.",
+  "Could not change present timing: {error}": "Δεν ήταν δυνατή η αλλαγή του χρονισμού παρουσίασης: {error}"
 }

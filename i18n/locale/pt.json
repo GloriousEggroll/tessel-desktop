@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Encerrar o PC.",
   "Desktop icons: shown": "Ícones do ambiente de trabalho: visíveis",
   "Desktop icons: hidden": "Ícones do ambiente de trabalho: ocultos",
-  "Invalid desktop icons setting": "Definição de ícones do ambiente de trabalho inválida"
+  "Invalid desktop icons setting": "Definição de ícones do ambiente de trabalho inválida",
+  "Present timing": "Temporização de apresentação",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Permite que os jogos e outros programas Vulkan escolham o momento exato em que cada fotograma é mostrado, o que mantém o ritmo dos fotogramas uniforme mesmo em monitores com taxa de atualização variável. Aplica-se aos programas iniciados após a alteração.",
+  "Let games choose the exact moment each frame is shown.": "Permite que os jogos escolham o momento exato em que cada fotograma é mostrado.",
+  "Could not change present timing: {error}": "Não foi possível alterar a temporização de apresentação: {error}"
 }

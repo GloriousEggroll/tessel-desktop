@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Slå av PC-en.",
   "Desktop icons: shown": "Skrivebordsikoner: vist",
   "Desktop icons: hidden": "Skrivebordsikoner: skjult",
-  "Invalid desktop icons setting": "Ugyldig innstilling for skrivebordsikoner"
+  "Invalid desktop icons setting": "Ugyldig innstilling for skrivebordsikoner",
+  "Present timing": "Presentasjonstiming",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Lar spill og andre Vulkan-programmer velge nøyaktig når hvert bilde vises, slik at bildetempoet holder seg jevnt også på skjermer med variabel oppdateringsfrekvens. Gjelder programmer som startes etter endringen.",
+  "Let games choose the exact moment each frame is shown.": "La spill velge nøyaktig når hvert bilde vises.",
+  "Could not change present timing: {error}": "Kunne ikke endre presentasjonstiming: {error}"
 }

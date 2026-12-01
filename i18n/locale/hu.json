@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "A számítógép leállítása.",
   "Desktop icons: shown": "Asztali ikonok: láthatók",
   "Desktop icons: hidden": "Asztali ikonok: rejtettek",
-  "Invalid desktop icons setting": "Érvénytelen asztaliikon-beállítás"
+  "Invalid desktop icons setting": "Érvénytelen asztaliikon-beállítás",
+  "Present timing": "Képmegjelenítés időzítése",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Lehetővé teszi, hogy a játékok és más Vulkan-programok megválasszák az egyes képkockák megjelenítésének pontos pillanatát, így a képkockák üteme egyenletes marad a változó frissítési frekvenciájú monitorokon is. A módosítás után indított programokra érvényes.",
+  "Let games choose the exact moment each frame is shown.": "A játékok megválaszthatják az egyes képkockák megjelenítésének pontos pillanatát.",
+  "Could not change present timing: {error}": "A képmegjelenítés időzítése nem módosítható: {error}"
 }

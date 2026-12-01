@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Bilgisayarı kapat.",
   "Desktop icons: shown": "Masaüstü simgeleri: gösteriliyor",
   "Desktop icons: hidden": "Masaüstü simgeleri: gizli",
-  "Invalid desktop icons setting": "Geçersiz masaüstü simgeleri ayarı"
+  "Invalid desktop icons setting": "Geçersiz masaüstü simgeleri ayarı",
+  "Present timing": "Sunum zamanlaması",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Oyunların ve diğer Vulkan programlarının her karenin gösterileceği anı tam olarak seçmesini sağlar; böylece değişken yenileme hızına sahip monitörlerde bile kare akışı düzgün kalır. Değişiklikten sonra başlatılan programlara uygulanır.",
+  "Let games choose the exact moment each frame is shown.": "Oyunların her karenin gösterileceği anı tam olarak seçmesine izin verin.",
+  "Could not change present timing: {error}": "Sunum zamanlaması değiştirilemedi: {error}"
 }

@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Matikan PC.",
   "Desktop icons: shown": "Ikon desktop: ditampilkan",
   "Desktop icons: hidden": "Ikon desktop: disembunyikan",
-  "Invalid desktop icons setting": "Pengaturan ikon desktop tidak valid"
+  "Invalid desktop icons setting": "Pengaturan ikon desktop tidak valid",
+  "Present timing": "Waktu presentasi bingkai",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Memungkinkan game dan program Vulkan lainnya memilih saat yang tepat untuk menampilkan setiap bingkai, sehingga laju bingkai tetap merata bahkan pada monitor dengan laju penyegaran variabel. Berlaku untuk program yang dijalankan setelah perubahan.",
+  "Let games choose the exact moment each frame is shown.": "Biarkan game memilih saat yang tepat untuk menampilkan setiap bingkai.",
+  "Could not change present timing: {error}": "Tidak dapat mengubah waktu presentasi bingkai: {error}"
 }

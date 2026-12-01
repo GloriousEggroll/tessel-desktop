@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Sammuta tietokone.",
   "Desktop icons: shown": "Työpöydän kuvakkeet: näkyvissä",
   "Desktop icons: hidden": "Työpöydän kuvakkeet: piilotettu",
-  "Invalid desktop icons setting": "Virheellinen työpöydän kuvakkeiden asetus"
+  "Invalid desktop icons setting": "Virheellinen työpöydän kuvakkeiden asetus",
+  "Present timing": "Esitysajoitus",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Antaa pelien ja muiden Vulkan-ohjelmien valita tarkan hetken, jolloin kukin kuva näytetään, mikä pitää kuvatahdin tasaisena myös vaihtelevan virkistystaajuuden näytöissä. Koskee muutoksen jälkeen käynnistettyjä ohjelmia.",
+  "Let games choose the exact moment each frame is shown.": "Anna pelien valita tarkka hetki, jolloin kukin kuva näytetään.",
+  "Could not change present timing: {error}": "Esitysajoitusta ei voitu muuttaa: {error}"
 }

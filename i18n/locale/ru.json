@@ -2314,5 +2314,9 @@
   "Shut down the PC.": "Выключить ПК.",
   "Desktop icons: shown": "Значки рабочего стола: показаны",
   "Desktop icons: hidden": "Значки рабочего стола: скрыты",
-  "Invalid desktop icons setting": "Недопустимая настройка значков рабочего стола"
+  "Invalid desktop icons setting": "Недопустимая настройка значков рабочего стола",
+  "Present timing": "Время показа кадров",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Позволяет играм и другим программам Vulkan выбирать точный момент показа каждого кадра, благодаря чему темп кадров остаётся ровным даже на мониторах с переменной частотой обновления. Применяется к программам, запущенным после изменения.",
+  "Let games choose the exact moment each frame is shown.": "Позволить играм выбирать точный момент показа каждого кадра.",
+  "Could not change present timing: {error}": "Не удалось изменить время показа кадров: {error}"
 }

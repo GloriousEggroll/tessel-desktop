@@ -14,6 +14,7 @@ pub mod layout;
 pub mod layout_presets;
 pub mod lock;
 pub mod login;
+pub mod present_timing;
 pub mod snap_layouts;
 pub mod theme;
 pub mod util;

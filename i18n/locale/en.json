@@ -440,5 +440,9 @@
   "printer notification notify problem error paper jam toner ink offline attention": "printer notification notify problem error paper jam toner ink offline attention",
   "Desktop icons: shown": "Desktop icons: shown",
   "Desktop icons: hidden": "Desktop icons: hidden",
-  "Invalid desktop icons setting": "Invalid desktop icons setting"
+  "Invalid desktop icons setting": "Invalid desktop icons setting",
+  "Present timing": "Present timing",
+  "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.": "Lets games and other Vulkan programs choose the exact moment each frame is shown, which keeps frame pacing even on variable refresh rate monitors. Applies to programs started after the change.",
+  "Let games choose the exact moment each frame is shown.": "Let games choose the exact moment each frame is shown.",
+  "Could not change present timing: {error}": "Could not change present timing: {error}"
 }
