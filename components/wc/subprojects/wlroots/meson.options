@@ -13,3 +13,4 @@ option('libliftoff', type: 'feature', value: 'auto', description: 'Enable suppor
 option('install', type: 'boolean', value: true, description: 'Install wlroots library and development files')
 option('background-blur-tests', type: 'boolean', value: false, description: 'Build isolated background blur pixel regression')
 option('xwayland-tests', type: 'boolean', value: false, description: 'Build Xwayland surface association regressions')
+option('frame-timing-tests', type: 'boolean', value: false, description: 'Build the fifo-v1, commit-timing-v1 and presentation-time regressions')

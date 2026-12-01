@@ -370,6 +370,19 @@ struct wlr_texture *wlr_surface_get_texture(struct wlr_surface *surface);
 struct wlr_surface *wlr_surface_get_root_surface(struct wlr_surface *surface);
 
 /**
+ * Get the output whose refresh cycle paces this surface: its frame callbacks,
+ * presentation feedback, FIFO barriers and commit timing. This is the fastest
+ * of the outputs the surface is shown on, or NULL when it is shown on none.
+ */
+struct wlr_output *wlr_surface_get_frame_pacing_output(struct wlr_surface *surface);
+
+/**
+ * Whether the surface is a subsurface whose content updates are applied
+ * together with its parent's (itself or an ancestor is in synchronized mode).
+ */
+bool wlr_surface_is_synchronized(struct wlr_surface *surface);
+
+/**
  * Check if the surface accepts input events at the given surface-local
  * coordinates. Does not check the surface's subsurfaces.
  */

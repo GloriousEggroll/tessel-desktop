@@ -99,6 +99,7 @@ cd components/wc
     -Dwlroots:examples=false \
     -Dwlroots:background-blur-tests=true \
     -Dwlroots:xwayland-tests=true \
+    -Dwlroots:frame-timing-tests=true \
     -Dwlroots:renderers=gles2,vulkan \
     -Dwlroots:backends=drm,libinput,x11 \
     -Dwlroots:allocators=gbm,udmabuf \

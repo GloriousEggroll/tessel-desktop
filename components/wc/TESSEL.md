@@ -44,6 +44,38 @@ changes still apply.
   `XdndPosition` at a time and waits for its `XdndStatus`, as XDND asks. Chromium-based X11
   programs (Discord) lost the drag's data otherwise.
 
+## Frame timing (not in upstream wlroots)
+
+tessel-wc implements the three protocols a Vulkan program needs to present frames at chosen times
+(`VK_EXT_present_timing`: the frame rate limiters of DXVK and VKD3D-Proton, Mesa's V-Sync):
+
+- `fifo-v1` (`types/wlr_fifo_v1.c`): a content update can wait until the one before it has been
+  through a refresh of the output. `wlr_scene` clears a surface's barrier after each frame of the
+  output that paces it (`types/scene/surface.c`). A surface that no output shows gets its barrier
+  cleared by a timer at the pace of the output that showed it last, so a hidden program keeps
+  running at display rate instead of stopping (frame callbacks) or running free.
+- `commit-timing-v1` (`types/wlr_commit_timing_v1.c`): a content update can carry a target time
+  and is held back until the frame it goes into is shown at or after that time. On a fixed
+  refresh rate that is the first refresh at or after the target; the refresh cycle comes from the
+  output's present events. On a variable refresh rate (adaptive sync on, or tearing) the content
+  update is applied at the target time and the frame goes out at once. The compositor calls
+  `wlr_commit_timing_manager_v1_latch_output()` at the start of every output frame
+  (`src/output.c`). The whole policy is `wlr_commit_timing_v1_release_time()`.
+- `presentation-time` version 3: the feedback says whether the refresh interval it reports is a
+  fixed rate or the shortest interval of a variable rate.
+
+Mesa offers `presentAtAbsoluteTime` only when both fifo-v1 and commit-timing-v1 are there, and
+SDL 3 (also SDL 2 programs, through sdl2-compat) runs as a native Wayland client instead of
+through XWayland only when fifo-v1 is there. `<core><presentTiming>no</presentTiming>` in rc.xml
+hides both protocols from programs started afterwards (Global Settings > Displays > Present
+timing).
+
+Tests: `subprojects/wlroots/tests/frame_timing.c` (meson option `wlroots:frame-timing-tests`) plays
+Mesa's content update sequences against the three protocols over a real client connection, without
+a GPU or a display. `WLR_HEADLESS_VSYNC=fixed|variable` makes a headless output keep time like a
+display (present events with a refresh interval), for trying real Vulkan clients in a nested
+session; unset, a headless output behaves as upstream.
+
 ## Taking a new upstream release
 
 Diff the new labwc (and wlroots) release against the one imported in commit 1 and apply that diff

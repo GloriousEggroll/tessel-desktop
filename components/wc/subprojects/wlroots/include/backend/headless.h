@@ -22,6 +22,13 @@ struct wlr_headless_output {
 
 	struct wl_event_source *frame_timer;
 	int frame_delay; // ms
+
+	// WLR_HEADLESS_VSYNC (tests): the refresh cycle the output plays
+	int64_t refresh_nsec;
+	int64_t last_present; // CLOCK_MONOTONIC, nsec
+	bool present_pending;
+	uint32_t present_commit_seq;
+	int64_t present_when;
 };
 
 struct wlr_headless_backend *headless_backend_from_backend(

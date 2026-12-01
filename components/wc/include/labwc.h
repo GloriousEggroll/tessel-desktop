@@ -314,6 +314,9 @@ struct server {
 	struct wl_listener new_keyboard_shortcuts_inhibitor;
 
 	struct wlr_tearing_control_manager_v1 *tearing_control;
+	/* frame timing: fifo-v1 and commit-timing-v1 (rc.present_timing) */
+	struct wlr_fifo_manager_v1 *fifo_manager;
+	struct wlr_commit_timing_manager_v1 *commit_timing_manager;
 	struct wl_listener tearing_new_object;
 
 	struct wlr_input_method_manager_v2 *input_method_manager;

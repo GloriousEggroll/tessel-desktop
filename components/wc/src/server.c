@@ -14,6 +14,7 @@
 #include <wlr/types/wlr_color_management_v1.h>
 #include "color-management.h"
 #include <wlr/types/wlr_color_representation_v1.h>
+#include <wlr/types/wlr_commit_timing_v1.h>
 #include <wlr/types/wlr_data_control_v1.h>
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_drm.h>
@@ -22,6 +23,7 @@
 #include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
 #include <wlr/types/wlr_ext_image_capture_source_v1.h>
 #include <wlr/types/wlr_ext_image_copy_capture_v1.h>
+#include <wlr/types/wlr_fifo_v1.h>
 #include <wlr/types/wlr_fixes.h>
 #include <wlr/types/wlr_foreign_toplevel_management_v1.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
@@ -87,7 +89,7 @@
 #define LAB_WLR_COMPOSITOR_VERSION 6
 #define LAB_WLR_FRACTIONAL_SCALE_V1_VERSION 1
 #define LAB_WLR_LINUX_DMABUF_VERSION 4
-#define LAB_WLR_PRESENTATION_TIME_VERSION 2
+#define LAB_WLR_PRESENTATION_TIME_VERSION 3
 
 static void
 reload_config_and_theme(void)
@@ -301,6 +303,8 @@ allow_for_sandbox(const struct wlr_security_context_v1_state *security_state,
 		"org_kde_kwin_server_decoration_manager",
 		"zxdg_decoration_manager_v1",
 		"wp_presentation",
+		"wp_fifo_manager_v1",
+		"wp_commit_timing_manager_v1",
 		"wp_viewporter",
 		"wp_single_pixel_buffer_manager_v1",
 		"wp_fractional_scale_manager_v1",
@@ -331,6 +335,14 @@ allow_for_sandbox(const struct wlr_security_context_v1_state *security_state,
 }
 
 static bool
+is_frame_timing_global(const struct wl_global *global)
+{
+	return (server.fifo_manager && global == server.fifo_manager->global)
+		|| (server.commit_timing_manager
+			&& global == server.commit_timing_manager->global);
+}
+
+static bool
 server_global_filter(const struct wl_client *client, const struct wl_global *global, void *data)
 {
 	const struct wl_interface *iface = wl_global_get_interface(global);
@@ -354,6 +366,14 @@ server_global_filter(const struct wl_client *client, const struct wl_global *glo
 
 	uint32_t iface_id = parse_privileged_interface(iface->name);
 	if (iface_id && !(iface_id & rc.allowed_interfaces)) {
+		return false;
+	}
+
+	/*
+	 * <core><presentTiming>: the two frame timing protocols are offered
+	 * together or not at all, clients use the one only with the other.
+	 */
+	if (!rc.present_timing && is_frame_timing_global(global)) {
 		return false;
 	}
 
@@ -768,6 +788,13 @@ server_init(void)
 		LAB_WLR_PRESENTATION_TIME_VERSION);
 	if (!presentation) {
 		wlr_log(WLR_ERROR, "unable to create presentation interface");
+		exit(EXIT_FAILURE);
+	}
+	server.fifo_manager = wlr_fifo_manager_v1_create(server.wl_display, 1);
+	server.commit_timing_manager =
+		wlr_commit_timing_manager_v1_create(server.wl_display, 1);
+	if (!server.fifo_manager || !server.commit_timing_manager) {
+		wlr_log(WLR_ERROR, "unable to create the frame timing interfaces");
 		exit(EXIT_FAILURE);
 	}
 	if (server.linux_dmabuf) {

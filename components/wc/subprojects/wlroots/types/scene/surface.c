@@ -5,6 +5,7 @@
 #include <wlr/types/wlr_color_management_v1.h>
 #include <wlr/types/wlr_color_representation_v1.h>
 #include <wlr/types/wlr_compositor.h>
+#include <wlr/types/wlr_fifo_v1.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_linux_drm_syncobj_v1.h>
@@ -23,20 +24,6 @@ static double get_surface_preferred_buffer_scale(struct wlr_surface *surface) {
 		}
 	}
 	return scale;
-}
-
-// Output used for frame pacing (surface frame callbacks, presentation
-// time feedback, etc), may be NULL
-static struct wlr_output *get_surface_frame_pacing_output(struct wlr_surface *surface) {
-	struct wlr_output *frame_pacing_output = NULL;
-	struct wlr_surface_output *surface_output;
-	wl_list_for_each(surface_output, &surface->current_outputs, link) {
-		if (!surface_output->suspended && (frame_pacing_output == NULL ||
-				surface_output->output->refresh > frame_pacing_output->refresh)) {
-			frame_pacing_output = surface_output->output;
-		}
-	}
-	return frame_pacing_output;
 }
 
 static int get_tf_preference(enum wlr_color_transfer_function tf) {
@@ -144,6 +131,10 @@ static void handle_scene_buffer_outputs_update(
 
 	// No reason to update the preferred configuration if we aren't sending leave/enter events.
 	if (suspend) {
+		// No output paces the surface any more: no frame will come to clear
+		// the FIFO barrier it may have. (Those it sets from now on are cleared
+		// by a timer.)
+		wlr_fifo_v1_surface_clear_barrier(surface->surface);
 		return;
 	}
 
@@ -171,7 +162,7 @@ static void handle_scene_buffer_output_sample(
 		wl_container_of(listener, surface, output_sample);
 	const struct wlr_scene_output_sample_event *event = data;
 	struct wlr_output *output = event->output->output;
-	if (get_surface_frame_pacing_output(surface->surface) != output) {
+	if (wlr_surface_get_frame_pacing_output(surface->surface) != output) {
 		return;
 	}
 
@@ -194,11 +185,15 @@ static void handle_scene_buffer_frame_done(
 	struct wlr_scene_surface *surface =
 		wl_container_of(listener, surface, frame_done);
 	struct wlr_scene_frame_done_event *event = data;
-	if (get_surface_frame_pacing_output(surface->surface) != event->output->output) {
+	if (wlr_surface_get_frame_pacing_output(surface->surface) != event->output->output) {
 		return;
 	}
 
 	wlr_surface_send_frame_done(surface->surface, &event->when);
+
+	// The output has latched this surface's contents for a frame: that is
+	// the latching deadline its FIFO barrier waits for.
+	wlr_fifo_v1_surface_clear_barrier(surface->surface);
 }
 
 void wlr_scene_surface_send_frame_done(struct wlr_scene_surface *scene_surface,
@@ -383,7 +378,7 @@ static void handle_scene_surface_surface_commit(
 	// the surface anyway.
 	int lx, ly;
 	bool enabled = wlr_scene_node_coords(&scene_buffer->node, &lx, &ly);
-	struct wlr_output *output = get_surface_frame_pacing_output(surface->surface);
+	struct wlr_output *output = wlr_surface_get_frame_pacing_output(surface->surface);
 	if (!wl_list_empty(&surface->surface->current.frame_callback_list) && output && enabled) {
 		wlr_output_schedule_frame(output);
 	}

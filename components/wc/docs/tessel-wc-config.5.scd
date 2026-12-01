@@ -174,6 +174,7 @@ this is for compatibility with Openbox.
   <gap>0</gap>
   <adaptiveSync>no</adaptiveSync>
   <allowTearing>no</allowTearing>
+  <presentTiming>yes</presentTiming>
   <autoEnableOutputs>yes</autoEnableOutputs>
   <hdr>no</hdr>
   <reuseOutputMode>no</reuseOutputMode>
@@ -234,6 +235,18 @@ this is for compatibility with Openbox.
 	you experience undesirable side effects when tearing is allowed,
 	consider setting the environment variable WLR_DRM_NO_ATOMIC=1 when
 	launching tessel-wc.
+
+*<core><presentTiming>* [yes|no]
+	Offer the frame timing protocols fifo-v1 and commit-timing-v1 to
+	programs. With them a program hands over a frame together with the time
+	it is meant to be shown (Vulkan's present timing, used by game frame
+	rate limiters) and tessel-wc shows it at that time: on a display with a
+	variable refresh rate the frames come evenly spaced however long each
+	took to draw. Vulkan programs also use them for V-Sync, which then keeps
+	running while the window is hidden. Default is yes.
+
+	A change applies to programs that are started after it. Set this to no
+	if a program misbehaves with V-Sync on.
 
 *<core><autoEnableOutputs>* [yes|no]
 	Automatically enable outputs at startup and when new outputs are

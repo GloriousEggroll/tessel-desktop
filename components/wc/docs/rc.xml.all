@@ -12,6 +12,7 @@
     <gap>0</gap>
     <adaptiveSync>no</adaptiveSync>
     <allowTearing>no</allowTearing>
+    <presentTiming>yes</presentTiming>
     <autoEnableOutputs>yes</autoEnableOutputs>
     <hdr>no</hdr>
     <reuseOutputMode>no</reuseOutputMode>

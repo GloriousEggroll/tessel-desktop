@@ -7,7 +7,7 @@
 #include <wlr/util/addon.h>
 #include "presentation-time-protocol.h"
 
-#define PRESENTATION_VERSION 2
+#define PRESENTATION_VERSION 3
 
 struct wlr_presentation_surface_state {
 	struct wlr_presentation_feedback *feedback;
@@ -40,9 +40,15 @@ static void feedback_resource_send_presented(
 	uint32_t tv_sec_lo = event->tv_sec & 0xFFFFFFFF;
 	uint32_t seq_hi = event->seq >> 32;
 	uint32_t seq_lo = event->seq & 0xFFFFFFFF;
+	uint32_t flags = event->flags;
+	if (wl_resource_get_version(feedback_resource) <
+			WP_PRESENTATION_FEEDBACK_KIND_FIXED_RATE_SINCE_VERSION) {
+		flags &= ~(WP_PRESENTATION_FEEDBACK_KIND_FIXED_RATE |
+			WP_PRESENTATION_FEEDBACK_KIND_VARIABLE_RATE);
+	}
 	wp_presentation_feedback_send_presented(feedback_resource,
 		tv_sec_hi, tv_sec_lo, event->tv_nsec, event->refresh,
-		seq_hi, seq_lo, event->flags);
+		seq_hi, seq_lo, flags);
 
 	wl_resource_destroy(feedback_resource);
 }
@@ -295,6 +301,15 @@ static void feedback_handle_output_present(struct wl_listener *listener,
 		}
 		if (!feedback->zero_copy) {
 			event.flags &= ~WP_PRESENTATION_FEEDBACK_KIND_ZERO_COPY;
+		}
+		// Version 3: say whether `refresh` is the output's constant refresh
+		// interval or the shortest one of a variable refresh rate. A client
+		// that paces its frames (VK_EXT_present_timing) needs to know which.
+		if (event.refresh != 0) {
+			event.flags |= event.output->adaptive_sync_status ==
+					WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED ?
+				WP_PRESENTATION_FEEDBACK_KIND_VARIABLE_RATE :
+				WP_PRESENTATION_FEEDBACK_KIND_FIXED_RATE;
 		}
 		wlr_presentation_feedback_send_presented(feedback, &event);
 	}

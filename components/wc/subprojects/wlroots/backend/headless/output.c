@@ -1,6 +1,8 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
+#include <time.h>
 #include <wlr/interfaces/wlr_output.h>
 #include <wlr/types/wlr_output_layer.h>
 #include <wlr/util/log.h>
@@ -14,6 +16,87 @@ static const uint32_t SUPPORTED_OUTPUT_STATE =
 	WLR_OUTPUT_STATE_MODE;
 
 static size_t last_output_num = 0;
+
+/**
+ * WLR_HEADLESS_VSYNC=fixed|variable makes a headless output keep time like a
+ * display, for tests of frame pacing: a frame is "shown" at the next refresh
+ * (fixed: refreshes at a constant interval; variable: at once, but no sooner
+ * than one interval after the last one), and the present event says so, with
+ * the refresh interval and the VSYNC flag. The output's next frame starts
+ * then, as on a display. Unset, a headless output reports every frame as
+ * shown at once with no refresh interval.
+ */
+enum headless_vsync {
+	HEADLESS_VSYNC_NONE,
+	HEADLESS_VSYNC_FIXED,
+	HEADLESS_VSYNC_VARIABLE,
+};
+
+static enum headless_vsync headless_vsync(void) {
+	const char *value = getenv("WLR_HEADLESS_VSYNC");
+	if (value == NULL) {
+		return HEADLESS_VSYNC_NONE;
+	} else if (strcmp(value, "fixed") == 0) {
+		return HEADLESS_VSYNC_FIXED;
+	} else if (strcmp(value, "variable") == 0) {
+		return HEADLESS_VSYNC_VARIABLE;
+	}
+	return HEADLESS_VSYNC_NONE;
+}
+
+static int64_t headless_now_nsec(void) {
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+
+static void output_send_pending_present(struct wlr_headless_output *output,
+		bool presented) {
+	if (!output->present_pending) {
+		return;
+	}
+	output->present_pending = false;
+	struct wlr_output_event_present event = {
+		.commit_seq = output->present_commit_seq,
+		.presented = presented,
+		.when = {
+			.tv_sec = output->present_when / 1000000000,
+			.tv_nsec = output->present_when % 1000000000,
+		},
+		.refresh = (int)output->refresh_nsec,
+		.flags = WLR_OUTPUT_PRESENT_VSYNC,
+	};
+	if (presented) {
+		output->last_present = output->present_when;
+	}
+	wlr_output_send_present(&output->wlr_output, &event);
+}
+
+/* The frame that is being committed is shown at the output's next refresh */
+static void output_schedule_vsync(struct wlr_headless_output *output,
+		enum headless_vsync vsync) {
+	// A frame that was replaced before its refresh was never shown
+	output_send_pending_present(output, false);
+
+	int64_t now = headless_now_nsec();
+	int64_t when;
+	if (vsync == HEADLESS_VSYNC_FIXED) {
+		when = (now / output->refresh_nsec + 1) * output->refresh_nsec;
+	} else {
+		when = output->last_present + output->refresh_nsec;
+		if (when < now) {
+			when = now;
+		}
+	}
+	output->present_pending = true;
+	output->present_commit_seq = output->wlr_output.commit_seq + 1;
+	output->present_when = when;
+
+	// The timer counts in milliseconds: it may run up to one late, the time
+	// that is reported is the exact one.
+	int delay = (int)((when - now + 999999) / 1000000);
+	wl_event_source_timer_update(output->frame_timer, delay < 1 ? 1 : delay);
+}
 
 static struct wlr_headless_output *headless_output_from_output(
 		struct wlr_output *wlr_output) {
@@ -29,6 +112,7 @@ static void output_update_refresh(struct wlr_headless_output *output,
 	}
 
 	output->frame_delay = 1000000 / refresh;
+	output->refresh_nsec = 1000000000000 / refresh;
 }
 
 static bool output_test(struct wlr_output *wlr_output,
@@ -66,7 +150,10 @@ static bool output_commit(struct wlr_output *wlr_output,
 		output_update_refresh(output, state->custom_mode.refresh);
 	}
 
-	if (output_pending_enabled(wlr_output, state)) {
+	enum headless_vsync vsync = headless_vsync();
+	if (output_pending_enabled(wlr_output, state) && vsync != HEADLESS_VSYNC_NONE) {
+		output_schedule_vsync(output, vsync);
+	} else if (output_pending_enabled(wlr_output, state)) {
 		struct wlr_output_event_present present_event = {
 			.commit_seq = wlr_output->commit_seq + 1,
 			.presented = true,
@@ -112,6 +199,8 @@ bool wlr_output_is_headless(struct wlr_output *wlr_output) {
 
 static int signal_frame(void *data) {
 	struct wlr_headless_output *output = data;
+	// WLR_HEADLESS_VSYNC: this is the refresh that shows the last frame
+	output_send_pending_present(output, true);
 	wlr_output_send_frame(&output->wlr_output);
 	return 0;
 }
@@ -137,6 +226,9 @@ struct wlr_output *wlr_headless_add_output(struct wlr_backend *wlr_backend,
 	wlr_output_state_finish(&state);
 
 	output_update_refresh(output, 0);
+	if (headless_vsync() == HEADLESS_VSYNC_VARIABLE) {
+		wlr_output->adaptive_sync_status = WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
+	}
 
 	size_t output_num = ++last_output_num;
 

@@ -16,6 +16,7 @@
 #include <strings.h>
 #include <wlr/backend/wayland.h>
 #include <wlr/config.h>
+#include <wlr/types/wlr_commit_timing_v1.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_ext_workspace_v1.h>
 #include <wlr/types/wlr_gamma_control_v1.h>
@@ -315,6 +316,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
 
 	struct wlr_scene_output *scene_output = output->scene_output;
 	struct wlr_output_state *pending = &output->pending;
+
+	/*
+	 * commit-timing-v1: this is where the output latches what its surfaces
+	 * show. Apply the timed content updates this frame is on time for first.
+	 */
+	wlr_commit_timing_manager_v1_latch_output(server.commit_timing_manager,
+		output->wlr_output);
 
 	pending->tearing_page_flip = output->hdr_reconfigure_pending
 		? false : output_get_tearing_allowance(output);

@@ -217,3 +217,15 @@ if get_option('xwayland-tests') and features['xwayland']
 		c_args: ['-UNDEBUG'])
 	test('xwayland-associate', xwayland_test)
 endif
+
+if get_option('frame-timing-tests')
+	frame_timing_test = executable('test-frame-timing',
+		['tests/frame_timing.c',
+			protocols_client_header['fifo-v1'],
+			protocols_client_header['commit-timing-v1'],
+			protocols_client_header['presentation-time']],
+		dependencies: [wlroots, dependency('wayland-client')],
+		include_directories: wlr_inc,
+		c_args: ['-UNDEBUG'])
+	test('frame-timing', frame_timing_test)
+endif

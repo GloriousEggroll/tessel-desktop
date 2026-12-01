@@ -1009,6 +1009,29 @@ struct wlr_surface *wlr_surface_get_root_surface(struct wlr_surface *surface) {
 	return surface;
 }
 
+struct wlr_output *wlr_surface_get_frame_pacing_output(struct wlr_surface *surface) {
+	struct wlr_output *frame_pacing_output = NULL;
+	struct wlr_surface_output *surface_output;
+	wl_list_for_each(surface_output, &surface->current_outputs, link) {
+		if (!surface_output->suspended && (frame_pacing_output == NULL ||
+				surface_output->output->refresh > frame_pacing_output->refresh)) {
+			frame_pacing_output = surface_output->output;
+		}
+	}
+	return frame_pacing_output;
+}
+
+bool wlr_surface_is_synchronized(struct wlr_surface *surface) {
+	struct wlr_subsurface *subsurface;
+	while ((subsurface = wlr_subsurface_try_from_wlr_surface(surface))) {
+		if (subsurface->synchronized) {
+			return true;
+		}
+		surface = subsurface->parent;
+	}
+	return false;
+}
+
 bool wlr_surface_point_accepts_input(struct wlr_surface *surface,
 		double sx, double sy) {
 	return sx >= 0 && sx < surface->current.width &&
