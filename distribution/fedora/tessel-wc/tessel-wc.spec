@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 35f702d8a495e9b69c92abf2b40386fdbcc4e234}
+%{!?commit:%global commit 1237af401573670b5e7b874477c3874cb56f2a85}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -136,6 +136,12 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-4
+- Present timing: the frame timing protocols fifo-v1 and commit-timing-v1, and presentation-time version 3. A Vulkan program can give each frame the time it is meant to be shown (VK_EXT_present_timing: the frame rate limiters of DXVK and VKD3D-Proton with V-Sync on), and frames then come evenly spaced on a variable refresh rate monitor
+- Vulkan programs with V-Sync keep running at display rate while their window is hidden or minimized, instead of stopping
+- SDL 3 programs (and SDL 2 ones through sdl2-compat) run as native Wayland windows instead of through XWayland, as SDL does on any compositor with fifo-v1
+- <core><presentTiming>no</presentTiming> in rc.xml turns the two new protocols off for programs started afterwards
+
 * Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-3
 - The tessel-wc icon is Tessel's logo instead of labwc's: windows without an icon of their own show it in their title bar
 
