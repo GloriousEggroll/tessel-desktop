@@ -30,6 +30,8 @@ enum lab_key_handled {
 	LAB_KEY_HANDLED_FALSE = 0,
 	LAB_KEY_HANDLED_TRUE = 1,
 	LAB_KEY_HANDLED_TRUE_AND_VT_CHANGED,
+	/* Consumed, but must not start the keybind repeat timer */
+	LAB_KEY_HANDLED_TRUE_NO_REPEAT,
 };
 
 struct keysyms {
@@ -490,6 +492,27 @@ handle_menu_keys(struct keysyms *syms)
 	}
 }
 
+/*
+ * During a move begun with no button held: Escape puts the window back,
+ * Return/KP_Enter drop it. Returns true if the keystroke is consumed.
+ */
+static bool
+handle_sticky_move_key(struct keysyms *syms)
+{
+	for (int i = 0; i < syms->nr_syms; i++) {
+		switch (syms->syms[i]) {
+		case XKB_KEY_Escape:
+			interactive_end_sticky_move(/*restore*/ true);
+			return true;
+		case XKB_KEY_Return:
+		case XKB_KEY_KP_Enter:
+			interactive_end_sticky_move(/*restore*/ false);
+			return true;
+		}
+	}
+	return false;
+}
+
 /* Returns true if the keystroke is consumed */
 static bool
 handle_cycle_view_key(struct keyinfo *keyinfo)
@@ -567,6 +590,18 @@ handle_compositor_keybindings(struct keyboard *keyboard,
 				key_state_store_pressed_key_as_bound(event->keycode);
 				return LAB_KEY_HANDLED_TRUE;
 			}
+		} else if (server.input_mode == LAB_INPUT_STATE_MOVE
+				&& server.seat.sticky_move && !keyinfo.is_modifier) {
+			/*
+			 * Mark it bound first: ending the move restores
+			 * keyboard focus, which must not get this key.
+			 */
+			key_state_store_pressed_key_as_bound(event->keycode);
+			if (handle_sticky_move_key(&keyinfo.translated)) {
+				cur_keybind = NULL;
+				return LAB_KEY_HANDLED_TRUE_NO_REPEAT;
+			}
+			key_state_bound_key_remove(event->keycode);
 		}
 	}
 
@@ -670,7 +705,8 @@ handle_key(struct wl_listener *listener, void *data)
 	enum lab_key_handled handled =
 		handle_compositor_keybindings(keyboard, event);
 
-	if (handled == LAB_KEY_HANDLED_TRUE_AND_VT_CHANGED) {
+	if (handled == LAB_KEY_HANDLED_TRUE_AND_VT_CHANGED
+			|| handled == LAB_KEY_HANDLED_TRUE_NO_REPEAT) {
 		return;
 	}
 

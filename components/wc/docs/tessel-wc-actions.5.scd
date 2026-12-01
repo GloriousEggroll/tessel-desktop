@@ -40,7 +40,10 @@ Actions are used in menus and keyboard/mouse bindings.
 	Iconify (minimize) focused window.
 
 *<action name="Move" />*
-	Begin interactive move of window under cursor.
+	Begin interactive move of window under cursor. A move begun with no
+	mouse button held (from a keybind) follows the pointer until a click,
+	Return or KP_Enter drops the window, or Escape puts it back where it
+	was; that click and those keys reach no window.
 
 *<action name="MoveToEdge" direction="value" snapWindows="value" />*
 	Move window until it hits the next edge.

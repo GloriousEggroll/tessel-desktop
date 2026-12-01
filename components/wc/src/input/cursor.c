@@ -1181,6 +1181,16 @@ static uint32_t press_msec;
 bool
 cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_msec)
 {
+	/*
+	 * A click ends a move begun with no button held: no client and no
+	 * mousebind sees the press or its release, and the release drops
+	 * the window (cursor_finish_button_release()).
+	 */
+	if (seat->sticky_move && server.input_mode == LAB_INPUT_STATE_MOVE) {
+		lab_set_add(&seat->bound_buttons, button);
+		return false;
+	}
+
 	struct cursor_context ctx = get_cursor_context();
 
 	/* Used on next button release to check if it can close menu or select menu item */

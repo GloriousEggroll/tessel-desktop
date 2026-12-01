@@ -76,6 +76,31 @@ a GPU or a display. `WLR_HEADLESS_VSYNC=fixed|variable` makes a headless output 
 display (present events with a refresh interval), for trying real Vulkan clients in a nested
 session; unset, a headless output behaves as upstream.
 
+## Moving a window without holding a button
+
+The tiling socket request `move-window <id>` (`id` from the `windows` reply; every reply has
+`"move_supported":true`) is the "Move" of a task bar menu: it unminimizes the window, switches
+to its workspace, focuses and raises it, puts the pointer on the middle of its title bar (a
+window without a server-side title bar: its horizontal middle, 20 px below its top; a window
+that sticks out of its output: the middle of its visible part) and starts an interactive move
+(`interactive_move_window()` in `src/interactive.c`). An open popup grab (the menu the request
+came from) is closed first. Refusals, in `error`: `No such window.`, `This window cannot be
+moved.` (fullscreen, no usable output, `fixedPosition`, panels), `Another window operation is in
+progress.` (any input mode but passthrough, a pressed button, a drag and drop), `The session is
+locked.`.
+
+A move that begins while no pointer button is down (this request, or a keybind's `Move`) is
+sticky (`seat->sticky_move`): the window follows the pointer; a click drops it (press and
+release reach no client and no mousebind; the drop snaps to edges and regions as a release
+does); Return or KP_Enter drop it too; Escape puts it back where it was (position, size, output,
+workspace, maximized, edge or region tiling; Tessel tiling re-arranges it into its tile). Those
+keys reach no client and do not repeat. Moves made by holding a button behave as in labwc
+(Escape does nothing there).
+
+Tests: `target/gest/fork/move/run-all.sh` (outside the source tree) drives nested headless
+sessions with two outputs, a virtual pointer and keyboard, and checks with `WAYLAND_DEBUG`
+logs that the clients (vkcube, a GTK app; glxgears through Xwayland) see no event of a drop.
+
 ## Taking a new upstream release
 
 Diff the new labwc (and wlroots) release against the one imported in commit 1 and apply that diff

@@ -935,6 +935,7 @@ void
 seat_focus_override_end(struct seat *seat, bool restore_focus)
 {
 	server.input_mode = LAB_INPUT_STATE_PASSTHROUGH;
+	seat->sticky_move = false;
 
 	if (seat->focus_override.surface) {
 		if (restore_focus) {

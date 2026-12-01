@@ -98,6 +98,14 @@ struct seat {
 	/* Used to prevent region snapping when starting a move with A-Left */
 	bool region_prevent_snap;
 
+	/*
+	 * Set while an interactive move that began with no pointer button
+	 * held (keybind-triggered Move, the "move-window" tiling socket
+	 * request) is in progress: a click, Return or KP_Enter drops the
+	 * window, Escape puts it back. Cleared whenever the move ends.
+	 */
+	bool sticky_move;
+
 	struct wl_list inputs;
 	struct wl_listener new_input;
 	struct wl_listener focus_change;
@@ -451,6 +459,20 @@ void interactive_begin(struct view *view, enum input_mode mode,
 	enum lab_edge edges);
 void interactive_finish(struct view *view);
 void interactive_cancel(struct view *view);
+
+/*
+ * Ends a sticky move (see seat->sticky_move): restore=false drops the
+ * window where it is (as a button release would), restore=true puts it
+ * back where it was when the move began. No-op if no sticky move.
+ */
+void interactive_end_sticky_move(bool restore);
+
+/*
+ * Raises and focuses the view (unminimizing it and switching to its
+ * workspace if needed), puts the pointer on its title bar and starts a
+ * sticky move. Returns NULL on success, else the reason in English.
+ */
+const char *interactive_move_window(struct view *view);
 
 /**
  * Returns the edge to snap a window to.

@@ -937,6 +937,20 @@ static void put_windows(FILE *stream, bool titles) {
             v->maximized == VIEW_AXIS_BOTH ? "true" : "false", place.x, place.y, place.width, place.height);
     }
 }
+/* "move-window <id>": start a sticky move of the window with that "id" (creation_id). */
+static const char *move_window(const char *argument) {
+    if (*argument < '0' || *argument > '9') return "No such window.";
+    char *end; errno = 0;
+    unsigned long long id = strtoull(argument, &end, 10);
+    if (errno || *end) return "No such window.";
+    struct view *v;
+    wl_list_for_each(v, &server.views, link) {
+        if (v->creation_id != id) continue;
+        const char *refusal = interactive_move_window(v);
+        return refusal ? refusal : "";
+    }
+    return "No such window.";
+}
 static int control(int fd, uint32_t mask, void *data) {
     (void)mask; (void)data;
     struct sockaddr_un peer;
@@ -957,6 +971,7 @@ static int control(int fd, uint32_t mask, void *data) {
     if (!strcmp(request, "status") || !strcmp(request, "windows")) { }
     else if (locked) error = "The session is locked.";
     else if (!strncmp(request, "capture-output ", 15)) { /* Read-only lookup below. */ }
+    else if (!strncmp(request, "move-window ", 12)) error = move_window(request + 12);
     else if (!strcmp(request, "enable")) set_enabled(true);
     else if (!strcmp(request, "disable")) set_enabled(false);
     else if (!strcmp(request, "outline on") || !strcmp(request, "outline off")) {
@@ -1003,7 +1018,7 @@ static int control(int fd, uint32_t mask, void *data) {
             fprintf(stream, "{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
                 capture_box.x, capture_box.y, capture_box.width, capture_box.height);
         } else fputs("null", stream);
-        fputs(",\"positions_supported\":true}", stream); fclose(stream);
+        fputs(",\"move_supported\":true,\"positions_supported\":true}", stream); fclose(stream);
         if (length < 60000 || strcmp(request, "windows")) break;
     }
     if (length < 60000) sendto(fd, text, length, MSG_DONTWAIT | MSG_NOSIGNAL, (struct sockaddr *)&peer, msg.msg_namelen);

@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "tiling.h"
 #include <assert.h>
+#include <string.h>
+#include <time.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_keyboard.h>
+#include <wlr/types/wlr_output_layout.h>
+#include <wlr/types/wlr_seat.h>
+#include "common/macros.h"
+#include "common/mem.h"
 #include "config/rcxml.h"
 #include "edges.h"
 #include "input/keyboard.h"
@@ -10,8 +16,11 @@
 #include "output.h"
 #include "regions.h"
 #include "resize-indicator.h"
+#include "ssd.h"
+#include "theme.h"
 #include "view.h"
 #include "window-rules.h"
+#include "workspaces.h"
 
 /*
  *   pos_old  pos_cursor
@@ -54,6 +63,49 @@ interactive_anchor_to_cursor(struct wlr_box *geo)
 
 	geo->x = server.grab_box.x + (server.seat.cursor->x - server.grab_x);
 	geo->y = server.grab_box.y + (server.seat.cursor->y - server.grab_y);
+}
+
+/*
+ * Where the view was when a sticky move began, to put it back on Escape.
+ * Only valid while seat->sticky_move is set (and just after it ends).
+ */
+static struct {
+	struct wlr_box geometry;
+	struct wlr_box natural_geometry;
+	enum view_axis maximized;
+	enum lab_edge tiled;
+	char *region_name;
+	struct output *output;
+	struct workspace *workspace;
+} sticky_saved;
+
+/*
+ * Whether any pointer button is down: one bound by the compositor, one
+ * sent to a client, or a tablet tip/button press emulating one.
+ */
+static bool
+pointer_button_held(struct seat *seat)
+{
+	return seat->bound_buttons.size > 0
+		|| seat->wlr_seat->pointer_state.button_count > 0
+		|| seat->pressed.ctx.view || seat->pressed.ctx.surface;
+}
+
+static void
+sticky_save(struct view *view)
+{
+	sticky_saved.geometry = view->pending;
+	sticky_saved.natural_geometry = view->natural_geometry;
+	sticky_saved.maximized = view->maximized;
+	sticky_saved.tiled = view->tiled;
+	zfree(sticky_saved.region_name);
+	if (view->tiled_region) {
+		sticky_saved.region_name = xstrdup(view->tiled_region->name);
+	} else if (view->tiled_region_evacuate) {
+		sticky_saved.region_name = xstrdup(view->tiled_region_evacuate);
+	}
+	sticky_saved.output = view->output;
+	sticky_saved.workspace = view->workspace;
 }
 
 /*
@@ -104,8 +156,17 @@ interactive_begin(struct view *view, enum input_mode mode, enum lab_edge edges)
 
 	enum lab_cursors cursor_shape = LAB_CURSOR_DEFAULT;
 
+	/*
+	 * A move begun with no button held (keybind, "move-window") is
+	 * sticky: it follows the pointer until a click, Return or Escape.
+	 */
+	bool sticky = mode == LAB_INPUT_STATE_MOVE && !pointer_button_held(seat);
+
 	switch (mode) {
 	case LAB_INPUT_STATE_MOVE: {
+		if (sticky) {
+			sticky_save(view);
+		}
 		uint32_t modifiers = keyboard_get_all_modifiers(seat);
 		server.grabbed_view_snap_to_output = view->fullscreen
 			|| (view->maximized == VIEW_AXIS_BOTH
@@ -162,6 +223,7 @@ interactive_begin(struct view *view, enum input_mode mode, enum lab_edge edges)
 	}
 
 	seat_focus_override_begin(seat, mode, cursor_shape);
+	seat->sticky_move = sticky;
 
 	/*
 	 * Un-tile maximized/tiled view immediately if <unSnapThreshold> is
@@ -365,6 +427,7 @@ interactive_cancel(struct view *view)
 	tiling_schedule();
 	server.grabbed_view = NULL;
 	server.grabbed_view_snap_to_output = false;
+	server.seat.sticky_move = false;
 
 	/*
 	 * It's possible that grabbed_view was set but interactive_begin()
@@ -381,4 +444,212 @@ interactive_cancel(struct view *view)
 
 	/* Restore keyboard/pointer focus */
 	seat_focus_override_end(&server.seat, /*restore_focus*/ true);
+}
+
+static struct output *
+sticky_saved_output(void)
+{
+	struct output *output;
+	wl_list_for_each(output, &server.outputs, link) {
+		if (output == sticky_saved.output) {
+			return output_is_usable(output) ? output : NULL;
+		}
+	}
+	return NULL;
+}
+
+static struct workspace *
+sticky_saved_workspace(void)
+{
+	struct workspace *workspace;
+	wl_list_for_each(workspace, &server.workspaces.all, link) {
+		if (workspace == sticky_saved.workspace) {
+			return workspace;
+		}
+	}
+	return NULL;
+}
+
+/* Put the view back where it was when the sticky move began */
+static void
+sticky_restore(struct view *view)
+{
+	struct workspace *workspace = sticky_saved_workspace();
+	if (workspace && workspace != view->workspace) {
+		view_move_to_workspace(view, workspace);
+	}
+	if (view->fullscreen) {
+		/* Keybind Move of a fullscreen view only changes its output */
+		struct output *output = sticky_saved_output();
+		if (output && output != view->output) {
+			view_move_to_output(view, output);
+		}
+		return;
+	}
+	const char *region_name = view->tiled_region
+		? view->tiled_region->name : view->tiled_region_evacuate;
+	bool same_region = !region_name == !sticky_saved.region_name
+		&& (!region_name || !strcmp(region_name, sticky_saved.region_name));
+	if (view->maximized == sticky_saved.maximized
+			&& view->tiled == sticky_saved.tiled && same_region
+			&& view->output == sticky_saved.output
+			&& wlr_box_equal(&view->pending, &sticky_saved.geometry)) {
+		/* Not moved yet (e.g. still held by <unSnapThreshold>) */
+		view->natural_geometry = sticky_saved.natural_geometry;
+		tiling_schedule();
+		return;
+	}
+	/* Reset to floating without touching the geometry, then re-apply */
+	view_set_maximized(view, VIEW_AXIS_NONE);
+	view_set_untiled(view);
+	struct output *output = sticky_saved_output();
+	if (output) {
+		view_set_output(view, output);
+	}
+	struct region *region = sticky_saved.region_name && output_is_usable(view->output)
+		? regions_from_name(sticky_saved.region_name, view->output) : NULL;
+	if (sticky_saved.maximized != VIEW_AXIS_NONE) {
+		view_maximize(view, sticky_saved.maximized);
+	} else if (sticky_saved.tiled != LAB_EDGE_NONE) {
+		view_snap_to_edge(view, sticky_saved.tiled,
+			/*across_outputs*/ false, /*combine*/ false);
+	} else if (region) {
+		view_snap_to_region(view, region);
+	} else {
+		view_move_resize(view, sticky_saved.geometry);
+	}
+	/* The calls above may have stored the dragged geometry */
+	view->natural_geometry = sticky_saved.natural_geometry;
+	/* Tessel tiling puts an auto-tiled window back into its tile */
+	tiling_schedule();
+}
+
+void
+interactive_end_sticky_move(bool restore)
+{
+	struct view *view = server.grabbed_view;
+	if (!server.seat.sticky_move || !view
+			|| server.input_mode != LAB_INPUT_STATE_MOVE) {
+		return;
+	}
+	if (!restore) {
+		interactive_finish(view);
+		return;
+	}
+	interactive_cancel(view);
+	sticky_restore(view);
+	cursor_update_focus();
+}
+
+const char *
+interactive_move_window(struct view *view)
+{
+	struct seat *seat = &server.seat;
+	const char *in_progress = "Another window operation is in progress.";
+	const char *cannot = "This window cannot be moved.";
+
+	if (!view || (!view->mapped && !view->minimized)) {
+		return "No such window.";
+	}
+	if (view->fullscreen || !output_is_usable(view->output)
+			|| window_rules_get_property(view, "fixedPosition") == LAB_PROP_TRUE
+			|| view_has_strut_partial(view)) {
+		return cannot;
+	}
+	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH
+			|| server.grabbed_view || seat->drag.active
+			|| pointer_button_held(seat)) {
+		return in_progress;
+	}
+	if (wlr_seat_pointer_has_grab(seat->wlr_seat)) {
+		/*
+		 * With no drag and no button down this is an open popup
+		 * (e.g. the menu the request came from, whose close may
+		 * arrive after the request). Close it as a click on a
+		 * server-side decoration would.
+		 */
+		wlr_seat_pointer_end_grab(seat->wlr_seat);
+	}
+
+	if (view->minimized) {
+		view_minimize(view, false);
+	}
+	if (!view->mapped || view->minimized) {
+		return cannot;
+	}
+	desktop_focus_view(view, /*raise*/ true);
+	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH) {
+		return in_progress;
+	}
+
+	/*
+	 * Grab point: the middle of the title bar, or for a window
+	 * without one, a little below its top edge. Layout coordinates
+	 * are logical, so this holds at any output scale.
+	 */
+	struct wlr_box box = view->current;
+	double x = box.x + box.width / 2.0;
+	double y;
+	if (view->ssd && view_titlebar_visible(view)) {
+		y = box.y - rc.theme->titlebar_height / 2.0;
+	} else {
+		y = box.y + MIN(20, box.height / 2);
+	}
+	/* Keep the point on the window's own output if the window sticks out */
+	struct wlr_box out_box;
+	wlr_output_layout_get_box(server.output_layout, view->output->wlr_output,
+		&out_box);
+	if (!wlr_box_contains_point(&out_box, x, y)) {
+		struct border margin = ssd_get_margin(view->ssd);
+		struct wlr_box frame = {
+			.x = box.x - margin.left,
+			.y = box.y - margin.top,
+			.width = box.width + margin.left + margin.right,
+			.height = box.height + margin.top + margin.bottom,
+		};
+		struct wlr_box visible;
+		if (!wlr_box_intersection(&visible, &frame, &out_box)) {
+			visible = out_box;
+		}
+		/*
+		 * The middle of the visible part, and away from the
+		 * output's edges (a drop there would snap the window).
+		 */
+		int inset = MAX(rc.snap_edge_range_inner, rc.snap_edge_range_outer) + 1;
+		if (x < visible.x || x >= visible.x + visible.width) {
+			x = visible.x + visible.width / 2.0;
+		}
+		if (visible.height > 2 * inset) {
+			y = MAX(visible.y + inset, MIN(y, visible.y + visible.height - 1 - inset));
+		} else {
+			y = visible.y + visible.height / 2.0;
+		}
+	}
+
+	/*
+	 * Warp, then process it like real motion (pointer focus, hover,
+	 * cursor image) but without relative motion events.
+	 */
+	wlr_cursor_warp_closest(seat->cursor, NULL, x, y);
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	uint32_t time_msec = now.tv_sec * 1000 + now.tv_nsec / 1000000;
+	double sx, sy;
+	if (cursor_process_motion(time_msec, &sx, &sy)) {
+		wlr_seat_pointer_notify_motion(seat->wlr_seat, time_msec, sx, sy);
+	}
+	wlr_seat_pointer_notify_frame(seat->wlr_seat);
+	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH) {
+		return in_progress;
+	}
+
+	struct cursor_context ctx = { .view = view };
+	interactive_set_grab_context(&ctx);
+	interactive_begin(view, LAB_INPUT_STATE_MOVE, LAB_EDGE_NONE);
+	if (server.input_mode != LAB_INPUT_STATE_MOVE
+			|| server.grabbed_view != view) {
+		interactive_cancel(view);
+		return cannot;
+	}
+	return NULL;
 }
