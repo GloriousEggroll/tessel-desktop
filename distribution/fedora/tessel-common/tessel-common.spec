@@ -5,12 +5,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?commit:%global commit 2fd86d588c311d1ab1a3709cadca37b55afebe55}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-common
 Version:        0.1.0
-Release:        30%{?dist}
+Release:        31%{?dist}
 Summary:        Tessel desktop: translations, logo and system defaults
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -65,6 +65,9 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/security/tessel-login-faillock.conf
 
 %changelog
+* Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-31
+- Translations of the Present timing setting
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-30
 - Default applications are in tessel-mimeapps.list (was labwc-mimeapps.list); the portal file of the keyring is used in the Tessel desktop; translations name tessel-wc
 

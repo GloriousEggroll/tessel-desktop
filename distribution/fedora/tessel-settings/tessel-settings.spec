@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 6e81e49d7ee41c54de917b036333df66b546bb28}
+%{!?commit:%global commit 2fd86d588c311d1ab1a3709cadca37b55afebe55}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        41%{?dist}
+Release:        42%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -46,7 +46,7 @@ Requires:       tessel-common >= %{version}
 # Desktop Layout sends the desktop's desktop-icons request
 Conflicts:      tessel-shell < 0.1.0-8
 Conflicts:      tessel-tiling < 0.1.0-5
-Requires:       tessel-wc >= 0.20.2-1
+Requires:       tessel-wc >= 0.20.2-4
 # The Remote control switch is read by the picker from this release on
 Conflicts:      tessel-capture-picker < 0.1.0-4
 Requires:       glib2
@@ -117,6 +117,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-42
+- Displays: a Present timing switch. It turns tessel-wc's frame timing protocols (fifo-v1, commit-timing-v1) off or on for programs started afterwards; they are on by default and need tessel-wc 0.20.2-4
+
 * Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-41
 - Every desktop layout always shows Network and Battery in the system tray
 
