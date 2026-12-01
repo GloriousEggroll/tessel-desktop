@@ -36,6 +36,7 @@ pub const SECTIONS: &[Section] = &[
     ("language", "Language", "preferences-desktop-locale-symbolic", "language_page"),
     ("accessibility", "Accessibility", "preferences-desktop-accessibility-symbolic", "accessibility_page"),
     ("defaultapps", "Default Apps", "applications-system-symbolic", "default_apps_page"),
+    ("autostart", "Startup Apps", "system-run-symbolic", "autostart_page"),
     ("nightlight", "Night Light", "weather-clear-night-symbolic", "night_light_page"),
     ("users", "Users", "avatar-default-symbolic", "users_page"),
     ("capture", "Screenshots", "camera-photo-symbolic", "capture_page"),

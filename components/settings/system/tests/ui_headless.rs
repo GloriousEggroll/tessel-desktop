@@ -8,12 +8,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use std::os::unix::fs::PermissionsExt;
 
 use gs_base::{Host, PageHost, Setting, SettingsPage};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use gs_system::about_page::{AboutPage, AboutValues, RESTART_COMMAND};
+use gs_system::autostart_page::{AppChoice, AutostartOptions, AutostartPage, Runner as AutostartRunner};
 use gs_system::accessibility_page::{settings, AccessibilityBackend, AccessibilityPage, INTERFACE};
 use gs_system::compat::Result as PyResult;
 use gs_system::default_apps_page::{App, DefaultApps, DefaultAppsPage, Done, CATEGORIES};
@@ -1456,6 +1458,258 @@ fn workspace_controls_load_apply_and_report_errors(app: &gtk::Application) -> Re
 
 // ---- every section ---------------------------------------------------------
 
+// ---- startup apps ----------------------------------------------------------
+
+/// Every file under a directory with its bytes (links as their target).
+fn tree(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut found = Vec::new();
+    fn walk(base: &Path, dir: &Path, found: &mut Vec<(String, Vec<u8>)>) {
+        let Ok(items) = std::fs::read_dir(dir) else { return };
+        for item in items.flatten() {
+            let path = item.path();
+            let name = path.strip_prefix(base).unwrap().display().to_string();
+            match std::fs::symlink_metadata(&path) {
+                Ok(m) if m.is_dir() => walk(base, &path, found),
+                Ok(m) if m.file_type().is_symlink() => found.push((name, std::fs::read_link(&path).unwrap().display().to_string().into_bytes())),
+                Ok(_) => found.push((name, std::fs::read(&path).unwrap_or_default())),
+                Err(_) => {}
+            }
+        }
+    }
+    walk(dir, dir, &mut found);
+    found.sort();
+    found
+}
+
+fn autostart_options(root: &Path, runner: AutostartRunner) -> AutostartOptions {
+    let apps = root.join("apps");
+    let tool = root.join("home/bin/tool").display().to_string();
+    AutostartOptions {
+        user_dir: Some(root.join("cfg/autostart")),
+        system_dirs: Some(vec![root.join("etc/autostart")]),
+        desktops: Some(vec!["Tessel".into(), "wlroots".into()]),
+        languages: Some(Vec::new()),
+        home: Some(root.join("home")),
+        exists: Some(Arc::new(move |p: &str| matches!(p, "true" | "sh" | "/usr/bin/true") || p == tool)),
+        applications: Some(Rc::new(move || vec![
+            AppChoice { id: "org.x.Chat.desktop".into(), name: "Chat".into(), icon: None, path: apps.join("org.x.Chat.desktop") },
+            AppChoice { id: "applet.desktop".into(), name: "Applet".into(), icon: None, path: apps.join("applet.desktop") },
+            AppChoice { id: "org.x.Music.desktop".into(), name: "Music".into(), icon: None, path: apps.join("org.x.Music.desktop") },
+        ])),
+        runner: Some(runner),
+    }
+}
+
+fn put(dir: &Path, name: &str, content: &[u8]) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join(name), content).unwrap();
+}
+
+fn autostart_fixtures(root: &Path) {
+    let (user, system, apps) = (root.join("cfg/autostart"), root.join("etc/autostart"), root.join("apps"));
+    put(&user, "mine.desktop", b"# mine\n[Desktop Entry]\nType=Application\nName=Mine\nExec=true --mine\n");
+    put(&user, "backup.desktop", b"[Desktop Entry]\nType=Application\nName=Backup\nExec=sh -c \"echo hi\"\nX-Tessel-Autostart=command\n");
+    put(&user, "broken.desktop", b"[Desktop Entry]\nType=Application\nName=\xff\nExec=true\n");
+    put(&user, "changed.desktop", b"[Desktop Entry]\nType=Application\nName=Changed\nExec=true --changed\n");
+    put(&user, "nm-applet.desktop", b"[Desktop Entry]\nType=Application\nName=Network\nExec=true\nNotShowIn=Tessel;\n");
+    put(&system, "applet.desktop", b"[Desktop Entry]\nType=Application\nName=Applet\nExec=true --tray\n");
+    put(&system, "changed.desktop", b"[Desktop Entry]\nType=Application\nName=Changed\nExec=true\n");
+    put(&system, "nm-applet.desktop", b"[Desktop Entry]\nType=Application\nName=Network\nExec=true\n");
+    put(&system, "gnome-only.desktop", b"[Desktop Entry]\nType=Application\nName=GNOME thing\nExec=true\nOnlyShowIn=GNOME;\n");
+    put(&system, "tessel-plumbing.desktop", b"[Desktop Entry]\nType=Application\nName=Plumbing\nExec=true\n");
+    put(&system, "gone.desktop", b"[Desktop Entry]\nType=Application\nName=Gone\nExec=nope-zz\n");
+    put(&apps, "org.x.Chat.desktop", b"[Desktop Entry]\nType=Application\nName=Chat\nExec=sh -c \"exit 0\" %U\nNoDisplay=true\nOnlyShowIn=GNOME;\n");
+    put(&apps, "applet.desktop", b"[Desktop Entry]\nType=Application\nName=Applet\nExec=true --tray\n");
+    put(&apps, "org.x.Music.desktop", b"[Desktop Entry]\nType=Application\nName=Music\nTerminal=true\nExec=true\n");
+}
+
+fn group_ids(c: &AutostartPage, group: gs_system::autostart::Group) -> Vec<String> {
+    c.rows.borrow().iter().filter(|r| r.group == group).map(|r| r.id.clone()).collect()
+}
+
+fn row_switch(c: &AutostartPage, id: &str) -> Option<gtk::Switch> { c.rows.borrow().iter().find(|r| r.id == id).map(|r| r.switch.clone()) }
+
+fn autostart_lists_entries_and_switches_write_private_files(app: &gtk::Application) -> Result<(), String> {
+    use gs_system::autostart::Group;
+    let base = Base::new(app, "autostart-list");
+    autostart_fixtures(&base.root);
+    let system_before = tree(&base.root.join("etc"));
+    let real = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("autostart");
+    let page = base.show(gs_system::autostart_page::build_page_with(autostart_options(&base.root, AutostartRunner::Thread)));
+    let c = page.controller::<AutostartPage>().unwrap();
+    check!(wait(|| c.is_loaded() && !c.is_busy(), 5.0), "never loaded");
+    check!(group_ids(&c, Group::Yours) == ["backup.desktop", "broken.desktop", "changed.desktop", "mine.desktop"], "{:?}", group_ids(&c, Group::Yours));
+    check!(group_ids(&c, Group::System) == ["applet.desktop"], "{:?}", group_ids(&c, Group::System));
+    let shown = texts(&page.widget);
+    for text in ["Startup Apps", "Your startup apps", "Add…", "Started by the system or other programs", "Changes apply the next time you sign in.",
+                 "Mine", "true --mine", "Backup", "sh -c 'echo hi'", "Applet", "true --tray"] {
+        check!(shown.iter().any(|t| t == text), "missing {text:?} in {shown:?}");
+    }
+    for hidden in ["Network", "GNOME thing", "Plumbing", "Gone"] {
+        check!(!shown.iter().any(|t| t == hidden), "{hidden} should not be listed");
+    }
+    // Search targets and their labels.
+    for (key, label) in [("autostart-apps", "Your startup apps"), ("autostart-add", "Add…"), ("autostart-system", "Started by the system or other programs")] {
+        let setting = Setting { section: "autostart", key, title: "x", detail: "", keywords: "", labels: &[], target: "", subpage: "" };
+        check!(page.search_target(&setting).is_some(), "no target {key}");
+        check!(shown.iter().any(|t| t == label), "no label {label:?} on the page");
+    }
+    {
+        let rows = c.rows.borrow();
+        let row = |id: &str| rows.iter().find(|r| r.id == id).unwrap();
+        check!(row("backup.desktop").edit.is_some() && row("backup.desktop").remove.is_some());
+        check!(row("mine.desktop").edit.is_none() && row("mine.desktop").remove.is_some());
+        check!(row("applet.desktop").edit.is_none() && row("applet.desktop").remove.is_none());
+        check!(!row("broken.desktop").switch.is_sensitive() && row("broken.desktop").note.is_visible());
+        check!(row("changed.desktop").note.is_visible() && row("changed.desktop").note.text().contains("Remove brings"), "{}", row("changed.desktop").note.text());
+        check!(row("mine.desktop").switch.is_active() && row("applet.desktop").switch.is_active());
+    }
+    // A user entry: off and on again, byte for byte.
+    row_switch(&c, "mine.desktop").unwrap().set_active(false);
+    check!(wait(|| !c.is_busy(), 5.0));
+    check!(read(&base.root.join("cfg/autostart/mine.desktop")) == "# mine\n[Desktop Entry]\nHidden=true\nType=Application\nName=Mine\nExec=true --mine\n");
+    check!(!row_switch(&c, "mine.desktop").unwrap().is_active());
+    row_switch(&c, "mine.desktop").unwrap().set_active(true);
+    check!(wait(|| !c.is_busy(), 5.0));
+    check!(read(&base.root.join("cfg/autostart/mine.desktop")) == "# mine\n[Desktop Entry]\nType=Application\nName=Mine\nExec=true --mine\n");
+    // A system entry: an override in the user's directory, then none.
+    row_switch(&c, "applet.desktop").unwrap().set_active(false);
+    check!(wait(|| !c.is_busy(), 5.0));
+    check!(read(&base.root.join("cfg/autostart/applet.desktop")) == "[Desktop Entry]\nHidden=true\nType=Application\nName=Applet\nExec=true --tray\n");
+    check!(group_ids(&c, Group::System) == ["applet.desktop"] && !row_switch(&c, "applet.desktop").unwrap().is_active());
+    row_switch(&c, "applet.desktop").unwrap().set_active(true);
+    check!(wait(|| !c.is_busy(), 5.0));
+    check!(!base.root.join("cfg/autostart/applet.desktop").exists());
+    check!(row_switch(&c, "applet.desktop").unwrap().is_active());
+    // A refused write is shown on the page and the switch shows the real state.
+    let user = base.root.join("cfg/autostart");
+    std::fs::set_permissions(&user, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let writable = std::fs::write(user.join(".probe"), b"").is_ok();
+    if !writable {
+        row_switch(&c, "mine.desktop").unwrap().set_active(false);
+        check!(wait(|| !c.is_busy(), 5.0));
+        check!(c.error.is_visible() && c.error.text().contains("Could not"), "{}", c.error.text());
+        check!(row_switch(&c, "mine.desktop").unwrap().is_active(), "the switch went back");
+    }
+    std::fs::set_permissions(&user, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = std::fs::remove_file(user.join(".probe"));
+    // Files changed elsewhere are read again when the page is shown.
+    put(&user, "later.desktop", b"[Desktop Entry]\nType=Application\nName=Later\nExec=true\n");
+    page.activate();
+    check!(wait(|| !c.is_busy() && group_ids(&c, Group::Yours).contains(&"later.desktop".to_owned()), 5.0));
+    check!(!c.error.is_visible(), "{}", c.error.text());
+    check!(tree(&base.root.join("etc")) == system_before, "a system file changed");
+    check!(!real.exists(), "the session's autostart directory was touched");
+    base.keep(page);
+    Ok(())
+}
+
+fn autostart_add_edit_and_remove(app: &gtk::Application) -> Result<(), String> {
+    use gs_system::autostart::Group;
+    let base = Base::new(app, "autostart-add");
+    autostart_fixtures(&base.root);
+    let system_before = tree(&base.root.join("etc"));
+    let apps_before = tree(&base.root.join("apps"));
+    let real = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("autostart");
+    let answers = Rc::new(RefCell::new(Vec::<(String, String)>::new()));
+    let answer = Rc::new(std::cell::Cell::new(Some(1)));
+    let (log, reply) = (answers.clone(), answer.clone());
+    gs_base::style::set_chooser(Some(Rc::new(move |message: &str, detail: &str, _buttons: &[String], callback: Box<dyn FnOnce(Option<i32>)>, _d: i32, _c: Option<i32>| {
+        log.borrow_mut().push((message.to_owned(), detail.to_owned()));
+        callback(reply.get());
+    })));
+    let result = (|| -> Result<(), String> {
+        let page = base.show(gs_system::autostart_page::build_page_with(autostart_options(&base.root, AutostartRunner::Inline)));
+        let c = page.controller::<AutostartPage>().unwrap();
+        check!(c.is_loaded());
+        let user = base.root.join("cfg/autostart");
+        // Choose an application: the chooser lists what can start (no terminal apps are offered by the real source).
+        c.add_application.emit_clicked();
+        let chooser = c.chooser.borrow().clone().ok_or("no chooser")?;
+        check!(chooser.window.is_visible());
+        chooser.search.set_text("cha");
+        check!(wait(|| chooser.first_visible().is_some_and(|r| r.index() == 0) && chooser.row_of("applet.desktop").is_some_and(|r| !r.is_child_visible()), 2.0),
+               "the search did not filter");
+        chooser.choose(chooser.first_visible());
+        check!(!chooser.window.is_visible());
+        let chat = read(&user.join("org.x.Chat.desktop"));
+        check!(chat == "[Desktop Entry]\nType=Application\nName=Chat\nExec=sh -c \"exit 0\" %U\nX-Tessel-Autostart=application\n", "{chat}");
+        check!(group_ids(&c, Group::Yours).contains(&"org.x.Chat.desktop".to_owned()));
+        check!(c.revealed.borrow().as_deref() == Some("org.x.Chat.desktop"));
+        // An application already starting from the system: turned on, not copied.
+        row_switch(&c, "applet.desktop").unwrap().set_active(false);
+        check!(user.join("applet.desktop").exists());
+        c.add_application.emit_clicked();
+        let chooser = c.chooser.borrow().clone().unwrap();
+        chooser.choose(chooser.row_of("applet.desktop"));
+        check!(!user.join("applet.desktop").exists() && row_switch(&c, "applet.desktop").unwrap().is_active());
+        check!(c.revealed.borrow().as_deref() == Some("applet.desktop"));
+        // A terminal application is refused with a message, nothing written.
+        c.add_application.emit_clicked();
+        let chooser = c.chooser.borrow().clone().unwrap();
+        chooser.choose(chooser.row_of("org.x.Music.desktop"));
+        check!(c.error.is_visible() && c.error.text().contains("terminal"), "{}", c.error.text());
+        check!(!user.join("org.x.Music.desktop").exists());
+        // Enter a command: problems stay in the dialog.
+        c.add_command.emit_clicked();
+        let dialog = c.dialog.borrow().clone().ok_or("no dialog")?;
+        check!(dialog.window.is_visible());
+        dialog.command.set_text("true");
+        check!(!dialog.submit());
+        check!(dialog.error.is_visible() && dialog.error.text() == "Enter a name.", "{}", dialog.error.text());
+        dialog.name.set_text("Sync notes");
+        dialog.command.set_text("nope-zz --x");
+        check!(!dialog.submit() && dialog.error.text().contains("nope-zz") && dialog.window.is_visible());
+        dialog.command.set_text("sh -c 'unclosed");
+        check!(!dialog.submit() && dialog.error.text().contains("quotation"));
+        dialog.command.set_text("bin/tool");
+        check!(!dialog.submit() && dialog.error.text().contains("full path"));
+        dialog.command.set_text("~/bin/tool --sync \"my notes\" 100%");
+        check!(dialog.submit());
+        check!(!dialog.window.is_visible());
+        let tool = base.root.join("home/bin/tool").display().to_string();
+        let text = read(&user.join("sync-notes.desktop"));
+        check!(text == format!("[Desktop Entry]\nType=Application\nName=Sync notes\nExec={tool} --sync \"my notes\" 100%%\nX-Tessel-Autostart=command\n"), "{text}");
+        check!(c.revealed.borrow().as_deref() == Some("sync-notes.desktop"));
+        // Edit… shows what is there and keeps the file name.
+        let edit = c.rows.borrow().iter().find(|r| r.id == "sync-notes.desktop").and_then(|r| r.edit.clone()).ok_or("no Edit…")?;
+        edit.emit_clicked();
+        let dialog = c.dialog.borrow().clone().unwrap();
+        check!(dialog.name.text() == "Sync notes" && dialog.command.text() == format!("{tool} --sync 'my notes' 100%"), "{}", dialog.command.text());
+        dialog.command.set_text("");
+        check!(!dialog.submit() && dialog.error.text() == "Enter a command.");
+        dialog.name.set_text("Sync");
+        dialog.command.set_text("true --now");
+        check!(dialog.submit());
+        check!(read(&user.join("sync-notes.desktop")) == "[Desktop Entry]\nType=Application\nName=Sync\nExec=true --now\nX-Tessel-Autostart=command\n");
+        // Remove asks first; Cancel keeps the file.
+        let remove = |id: &str| c.rows.borrow().iter().find(|r| r.id == id).and_then(|r| r.remove.clone());
+        answer.set(Some(0));
+        remove("sync-notes.desktop").ok_or("no Remove")?.emit_clicked();
+        check!(user.join("sync-notes.desktop").exists());
+        answer.set(Some(1));
+        remove("sync-notes.desktop").unwrap().emit_clicked();
+        check!(!user.join("sync-notes.desktop").exists() && !group_ids(&c, Group::Yours).contains(&"sync-notes.desktop".to_owned()));
+        check!(answers.borrow().last().is_some_and(|(m, _)| m.contains("Sync")), "{:?}", answers.borrow());
+        // Removing an override brings the system version back, and says so.
+        remove("changed.desktop").unwrap().emit_clicked();
+        check!(answers.borrow().last().is_some_and(|(_, d)| d.contains("system")), "{:?}", answers.borrow());
+        check!(!user.join("changed.desktop").exists());
+        check!(group_ids(&c, Group::System).contains(&"changed.desktop".to_owned()));
+        // An unreadable file can be removed; it is never rewritten.
+        check!(std::fs::read(user.join("broken.desktop")).unwrap() == b"[Desktop Entry]\nType=Application\nName=\xff\nExec=true\n");
+        remove("broken.desktop").unwrap().emit_clicked();
+        check!(!user.join("broken.desktop").exists());
+        check!(tree(&base.root.join("etc")) == system_before, "a system file changed");
+        check!(tree(&base.root.join("apps")) == apps_before, "a launcher changed");
+        check!(!real.exists(), "the session's autostart directory was touched");
+        base.keep(page);
+        Ok(())
+    })();
+    gs_base::style::set_chooser(None);
+    result
+}
+
 fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<(), String> {
     let base = Base::new(app, "sections");
     let expected: &[(&str, &[&str])] = &[
@@ -1465,6 +1719,7 @@ fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<()
         ("accessibility", &["a11y-text", "a11y-contrast", "a11y-motion", "a11y-cursor-size", "a11y-large-cursor", "a11y-screen-reader"]),
         ("defaultapps", &["default-browser", "default-mail", "default-files", "default-terminal", "default-editor", "default-documents",
                           "default-images", "default-video", "default-music", "default-archives"]),
+        ("autostart", &["autostart-apps", "autostart-add", "autostart-system"]),
         ("nightlight", &["night-enabled", "night-schedule", "night-temperature", "night-times"]),
         ("users", &["users-name", "users-picture", "users-password", "users-others"]),
     ];
@@ -1489,7 +1744,7 @@ fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<()
         check!(input.search_targets.borrow().contains_key(key), "input: missing {key}");
     }
     input.close();
-    check!(gs_system::SECTIONS == ["input", "keyboard", "shortcuts", "accessibility", "defaultapps", "nightlight", "users"]);
+    check!(gs_system::SECTIONS == ["input", "keyboard", "shortcuts", "accessibility", "defaultapps", "autostart", "nightlight", "users"]);
     Ok(())
 }
 
@@ -1516,6 +1771,8 @@ fn main() {
         ("users_name_and_password_flow", users_name_and_password_flow),
         ("default_apps_set_through_backend", default_apps_set_through_backend),
         ("default_apps_states_new_categories_and_refusals", default_apps_states_new_categories_and_refusals),
+        ("autostart_lists_entries_and_switches_write_private_files", autostart_lists_entries_and_switches_write_private_files),
+        ("autostart_add_edit_and_remove", autostart_add_edit_and_remove),
         ("accessibility_writes_gsettings_and_cursor_environment", accessibility_writes_gsettings_and_cursor_environment),
         ("night_light_saves_and_controls_the_unit_and_warns_about_hdr", night_light_saves_and_controls_the_unit_and_warns_about_hdr),
         ("night_light_is_disabled_when_every_output_is_hdr", night_light_is_disabled_when_every_output_is_hdr),

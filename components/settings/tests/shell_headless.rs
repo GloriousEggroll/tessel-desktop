@@ -546,6 +546,45 @@ fn every_real_section_builds_in_one_window() {
     assert!(window.closed.get());
 }
 
+/// Startup Apps is a sidebar section after Default Apps in SECTIONS, opens with
+/// the shared header, is found by its words, and opening it writes nothing.
+#[cfg(feature = "pages")]
+fn startup_apps_section_is_in_the_sidebar_and_opens() {
+    let keys: Vec<&str> = SECTIONS.iter().map(|s| s.0).collect();
+    let at = keys.iter().position(|k| *k == "autostart").expect("autostart section");
+    assert_eq!(keys[at - 1], "defaultapps");
+    let app = test_app();
+    app.register(gio::Cancellable::NONE).unwrap();
+    let window = GlobalSettingsWindow::new(&app, None);
+    window.window.present();
+    let row = window.rows.borrow().get("autostart").cloned().expect("sidebar row");
+    let mut labels = Vec::new();
+    let mut stack = vec![row.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            labels.push(label.text().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+    assert!(labels.iter().any(|l| l == "Startup Apps"), "{labels:?}");
+    let config = std::path::PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("autostart");
+    window.show_section("autostart").unwrap();
+    settle(0.4);
+    let page = window.page("autostart").unwrap();
+    assert!(page.error_state.borrow().is_none());
+    assert_eq!(style::find_title(&page.widget, 9).map(|t| t.text().to_string()).as_deref(), Some("Startup Apps"));
+    for query in ["autostart", "startup", "login apps"] {
+        assert!(window.search_index.search(query).iter().any(|s| s.section == "autostart"), "{query}");
+    }
+    assert!(!config.exists(), "opening the page wrote {}", config.display());
+    window.window.close();
+    settle(0.3);
+}
+
 fn main() {
     if std::env::var("GS_HEADLESS").as_deref() != Ok("1") {
         eprintln!("shell_headless: run through tests/run_headless.sh (private compositor only); skipping");
@@ -569,6 +608,8 @@ fn main() {
         ("search_preserves_busy_page_close_guard", search_preserves_busy_page_close_guard),
         ("audio_result_reveals_nested_audio_page", audio_result_reveals_nested_audio_page),
         ("repeated_launch_focuses_and_routes_section_in_existing_window", repeated_launch_focuses_and_routes_section_in_existing_window),
+        #[cfg(feature = "pages")]
+        ("startup_apps_section_is_in_the_sidebar_and_opens", startup_apps_section_is_in_the_sidebar_and_opens),
         #[cfg(feature = "pages")]
         ("every_real_section_builds_in_one_window", every_real_section_builds_in_one_window),
     ];

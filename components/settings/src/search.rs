@@ -236,6 +236,9 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "defaultapps", key: "default-music", title: "Music player", detail: "Choose the application that plays music.", keywords: "default apps applications music audio player songs mp3 flac", labels: &["Music player"], target: "", subpage: "" },
     Setting { section: "defaultapps", key: "default-documents", title: "Document viewer", detail: "Choose the application that opens PDF files and other documents.", keywords: "default apps applications document viewer pdf postscript djvu epub reader", labels: &["Document viewer"], target: "", subpage: "" },
     Setting { section: "defaultapps", key: "default-archives", title: "Archive manager", detail: "Choose the application that opens archives.", keywords: "default apps applications archive manager zip tar 7z rar compressed extract", labels: &["Archive manager"], target: "", subpage: "" },
+    Setting { section: "autostart", key: "autostart-apps", title: "Startup apps", detail: "See the applications that start when you sign in and turn them on or off.", keywords: "autostart auto start startup start up login log in logon sign in boot launch at start launch on login run automatically open at login programs applications apps turn off disable enable", labels: &["Your startup apps"], target: "autostart-apps", subpage: "" },
+    Setting { section: "autostart", key: "autostart-add", title: "Add a startup app", detail: "Start an application or a command automatically when you sign in.", keywords: "autostart auto start startup add new application program command script login log in sign in boot launch at start run automatically", labels: &["Add…"], target: "autostart-add", subpage: "" },
+    Setting { section: "autostart", key: "autostart-system", title: "Startup programs from the system", detail: "Turn off programs that the system or other applications start when you sign in.", keywords: "autostart auto start startup system background programs tray applets agents login log in boot disable turn off stop", labels: &["Started by the system or other programs"], target: "autostart-system", subpage: "" },
     Setting { section: "accessibility", key: "a11y-text", title: "Text size", detail: "Make text in applications larger.", keywords: "accessibility a11y text size scaling font larger bigger zoom", labels: &["Text size"], target: "", subpage: "" },
     Setting { section: "accessibility", key: "a11y-contrast", title: "High contrast", detail: "Increase the contrast of controls and text.", keywords: "accessibility a11y high contrast visibility", labels: &["High contrast"], target: "", subpage: "" },
     Setting { section: "accessibility", key: "a11y-motion", title: "Reduce motion", detail: "Turn off animations.", keywords: "accessibility a11y reduce reduced motion animations effects", labels: &["Reduce motion"], target: "", subpage: "" },
@@ -426,6 +429,17 @@ mod tests {
         assert_eq!(keys(&index, "Window dragging")[0], ("input", "window_drag"));
         for query in ["vrr", "adaptive sync", "freesync", "g-sync", "gsync", "variable refresh"] {
             assert!(keys(&index, query).contains(&("displays", "vrr")), "{query}");
+        }
+        for query in ["autostart", "startup", "start up", "login apps", "launch at start", "boot", "run at login", "sign in"] {
+            assert!(keys(&index, query).contains(&("autostart", "autostart-apps")), "{query}");
+        }
+        assert_eq!(keys(&index, "Startup Apps")[0], ("autostart", "__section__"));
+        assert_eq!(keys(&index, "Add a startup app")[0], ("autostart", "autostart-add"));
+        for query in ["add startup command", "autostart script", "start program at login"] {
+            assert!(keys(&index, query).contains(&("autostart", "autostart-add")), "{query}");
+        }
+        for query in ["disable autostart", "startup tray applets", "turn off startup programs"] {
+            assert!(keys(&index, query).contains(&("autostart", "autostart-system")), "{query}");
         }
         assert!(index.search("not_a_real_setting_zyx").is_empty());
         assert!(index.search("").is_empty());
