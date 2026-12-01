@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 6e81e49d7ee41c54de917b036333df66b546bb28}
+%{!?commit:%global commit 657fa6c78fdad8d95e133bf8df2abe231145b5ae}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        33%{?dist}
+Release:        34%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -38,7 +38,7 @@ BuildRequires:  rust
 BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
-Requires:       tessel-wc >= 0.20.2-1
+Requires:       tessel-wc >= 0.20.2-5
 Requires:       tessel-wayland-helpers
 Requires:       tessel-shell
 Requires:       pipewire-utils
@@ -102,6 +102,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-34
+- Window previews have a right-click menu: Move, Minimize or Restore, and Close
+- Move lets the window follow the pointer with no button held, to carry it to another screen; a click drops it and Escape puts it back (needs tessel-wc 0.20.2-5)
+
 * Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-33
 - Network and Battery are always shown in the system tray by default
 - The Battery applet is hidden while there is no battery to report

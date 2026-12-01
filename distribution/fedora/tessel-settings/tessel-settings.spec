@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 2fd86d588c311d1ab1a3709cadca37b55afebe55}
+%{!?commit:%global commit 657fa6c78fdad8d95e133bf8df2abe231145b5ae}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        42%{?dist}
+Release:        43%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -117,6 +117,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-43
+- New section Startup Apps: see the applications that start when you sign in, turn them on or off, add an application or a command, edit and remove your own
+
 * Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-42
 - Displays: a Present timing switch. It turns tessel-wc's frame timing protocols (fifo-v1, commit-timing-v1) off or on for programs started afterwards; they are on by default and need tessel-wc 0.20.2-4
 

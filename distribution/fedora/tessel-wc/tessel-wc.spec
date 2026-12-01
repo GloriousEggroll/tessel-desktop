@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 1237af401573670b5e7b874477c3874cb56f2a85}
+%{!?commit:%global commit 657fa6c78fdad8d95e133bf8df2abe231145b5ae}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -136,6 +136,10 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-5
+- A window can be moved without holding a mouse button: the control socket request "move-window" (the dock's new Move entry) and a keybind's Move action make the window follow the pointer until a click or Return drops it; Escape puts it back where it was
+- The click that ends such a move no longer reaches the window under the pointer
+
 * Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-4
 - Present timing: the frame timing protocols fifo-v1 and commit-timing-v1, and presentation-time version 3. A Vulkan program can give each frame the time it is meant to be shown (VK_EXT_present_timing: the frame rate limiters of DXVK and VKD3D-Proton with V-Sync on), and frames then come evenly spaced on a variable refresh rate monitor
 - Vulkan programs with V-Sync keep running at display rate while their window is hidden or minimized, instead of stopping
