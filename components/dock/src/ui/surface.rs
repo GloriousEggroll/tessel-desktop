@@ -1161,6 +1161,10 @@ impl PreviewHost<Window> for DockSurface {
         }
     }
     fn icon_size(&self) -> i32 { self.config.icon_size as i32 }
+    fn mover(&self) -> Option<Rc<dyn super::window_move::WindowMover>> {
+        self.app().map(|app| app.window_mover() as Rc<dyn super::window_move::WindowMover>)
+    }
+    fn set_menu_blur(&self, menu: &gtk::Popover) { self.set_popover_blur(menu) }
 }
 
 struct NoWindows;
@@ -1168,6 +1172,7 @@ impl WindowActions for NoWindows {
     fn window(&self, _id: &str) -> Option<Window> { None }
     fn activate(&self, _id: &str) -> bool { false }
     fn minimize(&self, _id: &str) -> bool { false }
+    fn unminimize(&self, _id: &str) -> bool { false }
     fn close_window(&self, _id: &str) -> bool { false }
 }
 

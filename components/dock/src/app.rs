@@ -116,6 +116,8 @@ pub struct App {
     menu_probe: RefCell<Option<Rc<MenuProbe>>>,
     activities_request: RefCell<Option<gio::Subprocess>>,
     focused_title: Rc<RefCell<FocusedTitle>>,
+    /// Move from a preview tile's menu (the compositor control socket).
+    window_mover: Rc<crate::ui::window_move::SocketMover>,
     dock_app: OnceCell<Rc<AppRef>>,
 }
 
@@ -145,6 +147,7 @@ impl App {
             catalog_timer: RefCell::new(None), catalog_monitor: RefCell::new(None), display_signals: RefCell::default(),
             workarea_monitor_signals: RefCell::default(), signal_sources: RefCell::default(), quit_requested: Cell::new(false), menu_probe: RefCell::new(None),
             activities_request: RefCell::new(None), focused_title: Rc::new(RefCell::new(FocusedTitle::new())),
+            window_mover: crate::ui::window_move::SocketMover::new(),
             dock_app: OnceCell::new(),
         })
     }
@@ -157,6 +160,7 @@ impl App {
     pub fn config(&self) -> Rc<DockConfig> { self.config.borrow().clone() }
     pub fn docks(&self) -> Vec<Rc<DockSurface>> { self.docks.borrow().clone() }
     pub fn backend(&self) -> Option<WindowBackend> { self.backend.borrow().clone() }
+    pub fn window_mover(&self) -> Rc<crate::ui::window_move::SocketMover> { self.window_mover.clone() }
     pub fn workspace_backend(&self) -> Option<WorkspaceBackend> { self.workspace_backend.borrow().clone() }
     pub fn status_backend(&self) -> Option<StatusBackend> { self.status_backend.borrow().clone() }
     pub fn tray_backend(&self) -> Option<Rc<StatusTrayBackend>> { self.tray_backend.borrow().clone() }
@@ -716,6 +720,8 @@ impl App {
 
     pub fn changed(self: &Rc<Self>) {
         let Some(backend) = self.backend() else { return };
+        // Ask whether the compositor can move windows once per connection.
+        self.window_mover.connection(backend.ready().then(|| backend.session()));
         {
             let mut state = std::mem::take(&mut *self.show_desktop.borrow_mut());
             let cleared = state.windows_changed(&backend);

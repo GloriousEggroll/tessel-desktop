@@ -12,7 +12,10 @@
 //!   `--desktop-status` Waybar JSON.
 //! - [`link`] — the in-process transport (helper line protocol rendered by
 //!   tessel-wayland's model) and test fakes (`link::fake`).
+//! - [`compositor_ctl`] — owner-only requests to tessel-wc's control socket
+//!   (blocking; worker threads only).
 
+pub mod compositor_ctl;
 pub mod link;
 pub mod windows;
 pub mod workspaces;

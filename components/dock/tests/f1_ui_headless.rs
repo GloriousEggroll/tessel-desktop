@@ -28,6 +28,8 @@ use tessel_dock::ui::app_menu::logic::{DropValue, MenuMetrics, PopupPlacement};
 use tessel_dock::ui::app_menu::popup::{children, translate, PopupAnchor, PopupHost};
 use tessel_dock::ui::app_menu::{self, desktop_id, AppMenu, MenuHost};
 use tessel_dock::ui::preview::{PreviewHost, WindowActions, WindowPreview};
+use tessel_dock::ui::window_move::{Done, MoveTiming, WindowMover};
+use tessel_dock::wl::compositor_ctl::{parse_reply, CtlError, Reply};
 use tessel_dock::wl::Window;
 
 // ---- harness -----------------------------------------------------------------
@@ -197,6 +199,40 @@ struct Fake {
     pinned_box: gtk::Box,
     menu: RefCell<Option<Rc<AppMenu>>>,
     preview: RefCell<Option<Rc<WindowPreview<WindowData>>>>,
+    /// The tile menu's Move: a scripted control socket (never a real one).
+    mover: RefCell<Option<Rc<FakeMover>>>,
+    /// Whether `activate` also gives the window the focus (for Move).
+    activation_focuses: Cell<bool>,
+}
+
+/// A scripted compositor control socket: replies are answered on the next
+/// main-loop iteration, like the real worker thread's.
+#[derive(Default)]
+struct FakeMover {
+    supported: Cell<bool>,
+    prepared: Cell<u32>,
+    replies: RefCell<std::collections::VecDeque<Result<Reply, CtlError>>>,
+    commands: RefCell<Vec<String>>,
+}
+
+impl WindowMover for FakeMover {
+    fn supported(&self) -> bool {
+        self.supported.get()
+    }
+    fn prepare(&self) {
+        self.prepared.set(self.prepared.get() + 1);
+    }
+    fn request(&self, command: String, done: Done) {
+        self.commands.borrow_mut().push(command);
+        let reply = self.replies.borrow_mut().pop_front().unwrap_or(Err(CtlError::NoReply));
+        glib::idle_add_local_once(move || done(reply));
+    }
+    fn later(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
+        glib::timeout_add_local_once(delay, callback);
+    }
+    fn timing(&self) -> MoveTiming {
+        MoveTiming { poll: Duration::from_millis(10), attempts: 20 }
+    }
 }
 
 fn info(id: &str, name: &str, categories: &str, wm_class: &str) -> AppInfoData {
@@ -269,6 +305,8 @@ impl Fake {
             pinned_box,
             menu: RefCell::new(None),
             preview: RefCell::new(None),
+            mover: RefCell::new(None),
+            activation_focuses: Cell::new(false),
         });
         let host: Rc<dyn MenuHost> = fake.clone();
         *fake.menu.borrow_mut() = Some(AppMenu::new(Rc::downgrade(&host)));
@@ -331,7 +369,7 @@ impl Fake {
 
     fn window_of(data: &WindowData) -> Window {
         Window { id: data.id.clone(), app_id: data.app_id.clone(), title: data.title.clone(), activated: data.activated,
-                 minimized: data.minimized, ..Default::default() }
+                 minimized: data.minimized, fullscreen: data.fullscreen, ..Default::default() }
     }
 }
 
@@ -347,6 +385,22 @@ impl WindowActions for Actions {
             return false;
         }
         fake.record("activate", id);
+        if fake.activation_focuses.get() {
+            for (key, window) in fake.windows.borrow_mut().iter_mut() {
+                window.activated = key == id;
+                if key == id {
+                    window.minimized = false;
+                }
+            }
+        }
+        true
+    }
+    fn unminimize(&self, id: &str) -> bool {
+        let Some(fake) = self.0.upgrade() else { return false };
+        if !fake.windows.borrow().contains_key(id) {
+            return false;
+        }
+        fake.record("unminimize", id);
         true
     }
     fn minimize(&self, id: &str) -> bool {
@@ -497,6 +551,12 @@ impl PreviewHost<WindowData> for Fake {
         *audio.changed.borrow_mut() = Some(changed);
         *self.audio.borrow_mut() = Some(audio.clone());
         audio
+    }
+    fn mover(&self) -> Option<Rc<dyn WindowMover>> {
+        self.mover.borrow().clone().map(|mover| mover as Rc<dyn WindowMover>)
+    }
+    fn set_menu_blur(&self, _menu: &gtk::Popover) {
+        self.holds.borrow_mut().push("menu-blur".into());
     }
 }
 
@@ -1230,6 +1290,251 @@ fn native_preview_close_targets_one_window(monitor: &gdk::Monitor) -> Result<(),
     Ok(())
 }
 
+// ---- preview tile menu ------------------------------------------------------------
+
+fn right_click_widget(monitor: &gdk::Monitor, window: &gtk::Window, widget: &impl IsA<gtk::Widget>) {
+    let (x, y) = surface_origin(monitor, window);
+    let (wx, wy) = translate(widget, window, 0.0, 0.0).unwrap_or((0.0, 0.0));
+    pointer_to(x + wx + widget.width() as f64 / 2.0, y + wy + widget.height() as f64 / 2.0);
+    wlrctl(&["pointer", "click", "right"]);
+    settle(0.2);
+}
+
+/// The hover zones the holds leave held (the dock's HoverState set).
+fn held_zones(holds: &[String]) -> std::collections::BTreeSet<String> {
+    let mut zones = std::collections::BTreeSet::new();
+    for hold in holds {
+        if let Some(zone) = hold.strip_prefix("enter:") {
+            zones.insert(zone.to_owned());
+        } else if let Some(zone) = hold.strip_prefix("leave:") {
+            zones.remove(zone);
+        }
+    }
+    zones
+}
+
+/// The open tile menu's rows: (title, sensitive).
+fn menu_rows(preview: &WindowPreview<WindowData>) -> Vec<(String, bool)> {
+    preview.window_menu().map(|menu| buttons(&menu).iter().map(|b| (b.label().unwrap_or_default().to_string(), b.is_sensitive())).collect())
+        .unwrap_or_default()
+}
+
+fn choose(preview: &WindowPreview<WindowData>, title: &str) -> Result<(), String> {
+    let menu = preview.window_menu().ok_or("no tile menu")?;
+    let row = buttons(&menu).into_iter().find(|b| b.label().as_deref() == Some(title)).ok_or(format!("no {title} row"))?;
+    row.emit_clicked();
+    settle(0.05);
+    Ok(())
+}
+
+fn with_mover(fake: &Rc<Fake>, supported: bool) -> Rc<FakeMover> {
+    let mover = Rc::new(FakeMover::default());
+    mover.supported.set(supported);
+    *fake.mover.borrow_mut() = Some(mover.clone());
+    mover
+}
+
+fn reply(text: &str) -> Result<Reply, CtlError> {
+    parse_reply(text.as_bytes())
+}
+
+fn windows_reply(id: i64, app_id: &str) -> Result<Reply, CtlError> {
+    reply(&format!(r#"{{"version":1,"ready":true,"error":"","move_supported":true,"windows":[
+        {{"id":3,"active":false,"app_id":"files","title":"Downloads","minimized":false,"fullscreen":false,"output_name":"HEADLESS-1"}},
+        {{"id":{id},"active":true,"app_id":"{app_id}","title":"Mail inbox","minimized":false,"fullscreen":false,"output_name":"HEADLESS-1"}}]}}"#))
+}
+
+/// A secondary click on a tile opens that window's menu: Move (when the
+/// compositor supports it; insensitive for fullscreen), Minimize or Restore,
+/// Close. The preview stays and holds the dock open under it; closing the
+/// menu without a choice changes nothing else.
+fn preview_tile_menu_entries_and_hold(monitor: &gdk::Monitor) -> Result<(), String> {
+    let fake = fake(monitor, base_catalog());
+    let mover = with_mover(&fake, true);
+    let preview = fake.preview();
+    preview.show(&fake.item("browser.desktop"));
+    settle(0.15);
+    ensure!(mover.prepared.get() == 1, "opening a preview asks about Move in the background: {}", mover.prepared.get());
+    let popup = preview.window().unwrap();
+    let second = preview.row("browser-second").unwrap();
+    right_click_widget(monitor, &popup, &second.tile);
+    ensure!(preview.window_menu_id().as_deref() == Some("browser-second"), "a right click opens the menu of that window: {:?}", preview.window_menu_id());
+    ensure!(menu_rows(&preview) == [("Move".to_owned(), true), ("Minimize".to_owned(), true), ("Close".to_owned(), true)], "{:?}", menu_rows(&preview));
+    let menu = preview.window_menu().unwrap();
+    ensure!(menu.has_css_class("tessel-dock-context-menu") && menu.has_css_class("tessel-dock-palette-f1") && !menu.has_arrow() && menu.is_autohide(),
+            "the dock's context menu style");
+    ensure!(menu.parent().as_ref() == Some(second.tile.upcast_ref()) && menu.is_visible(), "on its tile");
+    ensure!(fake.holds.borrow().iter().any(|h| h == "menu-blur"), "blurred like the dock's menus");
+    ensure!(held_zones(&fake.holds.borrow()).contains("preview-menu"), "the menu holds the dock: {:?}", fake.holds.borrow());
+    ensure!(fake.history.borrow().is_empty(), "a right click never activates: {:?}", fake.history.borrow());
+    ensure!(preview.is_open(), "the preview stays under the menu");
+    // No other preview replaces it while the menu is open.
+    preview.show(&fake.item("files.desktop"));
+    ensure!(preview.preview_id().as_deref() == Some("browser.desktop") && preview.window_menu().is_some(), "kept under the menu");
+    // Dismissed without a choice: the preview is as before, the hold is gone.
+    menu.popdown();
+    settle(0.1);
+    ensure!(preview.window_menu().is_none() && menu.parent().is_none(), "dismissed");
+    let zones = held_zones(&fake.holds.borrow());
+    ensure!(!zones.contains("preview-menu") && zones.contains("preview"), "hover held as if the pointer stayed over the preview: {zones:?}");
+    ensure!(preview.is_open() && preview.window().as_ref() == Some(&popup), "the preview stays");
+    ensure!(fake.history.borrow().is_empty(), "nothing chosen: {:?}", fake.history.borrow());
+    // A minimized window offers Restore; a fullscreen one cannot be moved.
+    {
+        let mut windows = fake.windows.borrow_mut();
+        windows.get_mut("browser-second").unwrap().minimized = true;
+        windows.get_mut("browser-first").unwrap().fullscreen = true;
+    }
+    fake.render();
+    ensure!(tessel_dock::ui::host::forward_click(second.tile.upcast_ref(), 3), "the tile takes secondary clicks");
+    ensure!(menu_rows(&preview) == [("Move".to_owned(), true), ("Restore".to_owned(), true), ("Close".to_owned(), true)], "{:?}", menu_rows(&preview));
+    // One menu at a time.
+    ensure!(preview.open_window_menu("browser-first"), "menu of the fullscreen window");
+    ensure!(preview.window_menu_id().as_deref() == Some("browser-first"), "the second menu replaces the first");
+    ensure!(menu_rows(&preview) == [("Move".to_owned(), false), ("Minimize".to_owned(), true), ("Close".to_owned(), true)], "{:?}", menu_rows(&preview));
+    let holds = fake.holds.borrow().iter().filter(|h| h.ends_with(":preview-menu")).cloned().collect::<Vec<_>>();
+    ensure!(holds == ["enter:preview-menu", "leave:preview-menu", "enter:preview-menu", "leave:preview-menu", "enter:preview-menu"], "{holds:?}");
+    preview.close_window_menu();
+    // Without compositor support there is no Move, without a mover either.
+    mover.supported.set(false);
+    preview.open_window_menu("browser-second");
+    ensure!(menu_rows(&preview) == [("Restore".to_owned(), true), ("Close".to_owned(), true)], "{:?}", menu_rows(&preview));
+    *fake.mover.borrow_mut() = None;
+    preview.open_window_menu("browser-first");
+    ensure!(menu_rows(&preview) == [("Minimize".to_owned(), true), ("Close".to_owned(), true)], "{:?}", menu_rows(&preview));
+    // Closing the preview takes the menu and its hold with it.
+    preview.close();
+    ensure!(preview.window_menu().is_none() && !held_zones(&fake.holds.borrow()).contains("preview-menu"), "{:?}", fake.holds.borrow());
+    ensure!(!preview.open_window_menu("browser-first"), "no tile, no menu");
+    Ok(())
+}
+
+/// Minimize, Restore and Close act on that window and close menu and
+/// preview; the left click keeps its rule; a window that goes away takes its
+/// menu along.
+fn preview_tile_menu_actions(monitor: &gdk::Monitor) -> Result<(), String> {
+    let fake = fake(monitor, base_catalog());
+    with_mover(&fake, true);
+    let preview = fake.preview();
+    let open = |id: &str| -> Result<(), String> {
+        if !preview.is_open() {
+            preview.show(&fake.item("browser.desktop"));
+            settle(0.05);
+        }
+        ensure!(preview.open_window_menu(id), "menu for {id}");
+        Ok(())
+    };
+    open("browser-second")?;
+    choose(&preview, "Minimize")?;
+    ensure!(fake.history.borrow().as_slice() == [("minimize".to_owned(), "browser-second".to_owned())], "{:?}", fake.history.borrow());
+    ensure!(!preview.is_open() && preview.window_menu().is_none(), "a choice closes menu and preview");
+    ensure!(held_zones(&fake.holds.borrow()).is_empty(), "no hold left: {:?}", fake.holds.borrow());
+    fake.history.borrow_mut().clear();
+    fake.windows.borrow_mut().get_mut("browser-second").unwrap().minimized = true;
+    open("browser-second")?;
+    choose(&preview, "Restore")?;
+    ensure!(fake.history.borrow().as_slice() == [("unminimize".to_owned(), "browser-second".to_owned()), ("activate".to_owned(), "browser-second".to_owned())],
+            "{:?}", fake.history.borrow());
+    ensure!(!preview.is_open(), "Restore closes the preview");
+    fake.history.borrow_mut().clear();
+    // The left click after a dismissed menu: the usual rule (focused → minimize).
+    open("browser-first")?;
+    preview.close_window_menu();
+    ensure!(preview.is_open(), "dismissing keeps the preview");
+    preview.row("browser-first").unwrap().button.emit_clicked();
+    ensure!(fake.history.borrow().as_slice() == [("minimize".to_owned(), "browser-first".to_owned())], "{:?}", fake.history.borrow());
+    fake.history.borrow_mut().clear();
+    // The × still closes only that window and keeps the preview.
+    open("browser-first")?;
+    preview.close_window_menu();
+    fake.windows.borrow_mut().insert("browser-third".into(), WindowData::new("browser-third", "browser", "Notes"));
+    fake.render();
+    preview.row("browser-third").unwrap().close_button.emit_clicked();
+    ensure!(fake.history.borrow().as_slice() == [("close".to_owned(), "browser-third".to_owned())] && preview.is_open(), "{:?}", fake.history.borrow());
+    fake.history.borrow_mut().clear();
+    // Close in the menu closes the window and the preview.
+    open("browser-second")?;
+    choose(&preview, "Close")?;
+    ensure!(fake.history.borrow().as_slice() == [("close".to_owned(), "browser-second".to_owned())], "{:?}", fake.history.borrow());
+    ensure!(!preview.is_open(), "Close closes the preview");
+    // A window that closes while its menu is open takes the menu along.
+    fake.windows.borrow_mut().insert("browser-second".into(), WindowData::new("browser-second", "BrowserClass", "Mail inbox"));
+    fake.windows.borrow_mut().insert("browser-third".into(), WindowData::new("browser-third", "browser", "Notes"));
+    open("browser-third")?;
+    fake.windows.borrow_mut().shift_remove("browser-third");
+    fake.render();
+    ensure!(preview.window_menu().is_none() && preview.is_open() && !held_zones(&fake.holds.borrow()).contains("preview-menu"), "menu went with its window");
+    preview.close();
+    ensure!(!fake.history.borrow().iter().any(|h| h.0 == "error"), "{:?}", fake.history.borrow());
+    Ok(())
+}
+
+/// Move: close the preview, activate, wait for the activation, find the
+/// compositor's active window, check it is that application, move it.
+/// Failures show the host's error.
+fn preview_tile_menu_move(monitor: &gdk::Monitor) -> Result<(), String> {
+    let fake = fake(monitor, base_catalog());
+    let mover = with_mover(&fake, true);
+    let preview = fake.preview();
+    let start = |id: &str| -> Result<(), String> {
+        fake.history.borrow_mut().clear();
+        mover.commands.borrow_mut().clear();
+        preview.show(&fake.item("browser.desktop"));
+        settle(0.05);
+        ensure!(preview.open_window_menu(id), "menu for {id}");
+        choose(&preview, "Move")?;
+        ensure!(!preview.is_open() && preview.window_menu().is_none(), "Move closes menu and preview first");
+        Ok(())
+    };
+    let wait = |seconds: f64| settle(seconds);
+    // Success: the compositor's active window is that application's.
+    fake.activation_focuses.set(true);
+    mover.replies.borrow_mut().extend([windows_reply(12, "BrowserClass"), reply(r#"{"version":1,"ready":true,"error":"","move_supported":true}"#)]);
+    start("browser-second")?;
+    wait(0.2);
+    ensure!(*mover.commands.borrow() == ["windows", "move-window 12"], "{:?}", mover.commands.borrow());
+    ensure!(fake.history.borrow().as_slice() == [("activate".to_owned(), "browser-second".to_owned())], "{:?}", fake.history.borrow());
+    // The window never reports activated: give up, never ask the socket.
+    fake.activation_focuses.set(false);
+    fake.windows.borrow_mut().get_mut("browser-second").unwrap().activated = false;
+    fake.windows.borrow_mut().get_mut("browser-first").unwrap().activated = true;
+    start("browser-second")?;
+    wait(0.4);
+    ensure!(mover.commands.borrow().is_empty(), "{:?}", mover.commands.borrow());
+    ensure!(fake.last() == Some(("error".into(), "The window did not become active in time.".into())), "{:?}", fake.history.borrow());
+    // Another application is active in the compositor.
+    fake.activation_focuses.set(true);
+    mover.replies.borrow_mut().push_back(windows_reply(5, "terminal"));
+    start("browser-second")?;
+    wait(0.2);
+    ensure!(*mover.commands.borrow() == ["windows"], "{:?}", mover.commands.borrow());
+    ensure!(fake.last() == Some(("error".into(), "Another window became active before the move could start.".into())), "{:?}", fake.history.borrow());
+    // The compositor refuses.
+    mover.replies.borrow_mut().extend([windows_reply(12, "BrowserClass"), reply(r#"{"version":1,"ready":true,"error":"This window cannot be moved."}"#)]);
+    start("browser-second")?;
+    wait(0.2);
+    ensure!(*mover.commands.borrow() == ["windows", "move-window 12"], "{:?}", mover.commands.borrow());
+    ensure!(fake.last() == Some(("error".into(), "This window cannot be moved.".into())), "{:?}", fake.history.borrow());
+    // No socket.
+    mover.replies.borrow_mut().push_back(Err(CtlError::Unavailable));
+    start("browser-second")?;
+    wait(0.2);
+    ensure!(fake.last() == Some(("error".into(), "Moving windows is unavailable in this session.".into())), "{:?}", fake.history.borrow());
+    // A fullscreen window's Move row does nothing.
+    fake.history.borrow_mut().clear();
+    mover.commands.borrow_mut().clear();
+    fake.windows.borrow_mut().get_mut("browser-first").unwrap().fullscreen = true;
+    preview.show(&fake.item("browser.desktop"));
+    preview.open_window_menu("browser-first");
+    let row = buttons(&preview.window_menu().unwrap()).into_iter().find(|b| b.label().as_deref() == Some("Move")).ok_or("no Move row")?;
+    ensure!(!row.is_sensitive(), "insensitive for fullscreen");
+    row.emit_clicked();
+    wait(0.1);
+    ensure!(fake.history.borrow().is_empty() && mover.commands.borrow().is_empty(), "{:?}", fake.history.borrow());
+    preview.close();
+    Ok(())
+}
+
 // ---- main --------------------------------------------------------------------------
 
 // ---- search flyout ----------------------------------------------------------------
@@ -1457,6 +1762,9 @@ fn main() {
         ("preview_refresh_mute_and_stale", Box::new({ let m = m.clone(); move || preview_refresh_mute_and_stale(&m) })),
         ("preview_close_requests", Box::new({ let m = m.clone(); move || preview_close_requests(&m) })),
         ("native_preview_close_targets_one_window", Box::new({ let m = m.clone(); move || native_preview_close_targets_one_window(&m) })),
+        ("preview_tile_menu_entries_and_hold", Box::new({ let m = m.clone(); move || preview_tile_menu_entries_and_hold(&m) })),
+        ("preview_tile_menu_actions", Box::new({ let m = m.clone(); move || preview_tile_menu_actions(&m) })),
+        ("preview_tile_menu_move", Box::new({ let m = m.clone(); move || preview_tile_menu_move(&m) })),
     ];
     let mut failed = 0;
     let mut ran = 0;

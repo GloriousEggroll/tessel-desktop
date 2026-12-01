@@ -3,7 +3,7 @@
 //! (`popup_menu`, item/background/trash menus), trash count.
 
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 use gtk4_layer_shell::Edge;
 use std::rc::Rc;
 
@@ -15,7 +15,7 @@ use crate::wl::Window;
 use tessel_core::tr;
 
 /// One context-menu row: title and action (`None` = insensitive).
-pub type Entry = (String, Option<Rc<dyn Fn()>>);
+pub type Entry = crate::ui::app_menu::popup::MenuRow;
 
 fn reorder(container: &gtk::Box, widget: &impl IsA<gtk::Widget>, index: usize) {
     let widget = widget.upcast_ref::<gtk::Widget>();
@@ -480,37 +480,9 @@ impl DockSurface {
         self.close_preview();
         self.close_app_menu();
         self.enter("menu");
-        let menu = gtk::Popover::new();
-        menu.set_autohide(true);
-        menu.set_has_arrow(false);
-        menu.add_css_class(&self.popup_class);
-        menu.add_css_class("tessel-dock-context-menu");
-        menu.set_parent(widget);
-        menu.set_position(match self.config.edge.as_str() {
-            "bottom" => gtk::PositionType::Top,
-            "top" => gtk::PositionType::Bottom,
-            "left" => gtk::PositionType::Right,
-            _ => gtk::PositionType::Left,
-        });
-        let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        menu.set_child(Some(&rows));
+        let menu = crate::ui::app_menu::popup::context_popover(widget, &self.popup_class, &self.config.edge, entries);
         self.set_popover_blur(&menu);
         self.context_menu.replace(Some(menu.clone()));
-        for (title, callback) in entries {
-            let row = gtk::Button::with_label(&title);
-            row.set_halign(gtk::Align::Fill);
-            row.set_sensitive(callback.is_some());
-            if let Some(action) = callback {
-                let menu = menu.downgrade();
-                row.connect_clicked(move |_| {
-                    if let Some(menu) = menu.upgrade() {
-                        menu.popdown();
-                    }
-                    action();
-                });
-            }
-            rows.append(&row);
-        }
         let weak = self.this.clone();
         menu.connect_closed(move |menu| {
             let Some(dock) = weak.upgrade() else { return };
@@ -524,12 +496,7 @@ impl DockSurface {
             if let Some(expander) = dock.application_expander() {
                 expander.menu_active(false);
             }
-            let menu = menu.clone();
-            glib::idle_add_local_once(move || {
-                if menu.parent().is_some() {
-                    menu.unparent();
-                }
-            });
+            crate::ui::app_menu::popup::unparent_later(menu);
         });
         menu.popup();
     }

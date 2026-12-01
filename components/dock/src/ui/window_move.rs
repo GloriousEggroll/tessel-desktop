@@ -1,0 +1,458 @@
+//! "Move" in a window preview tile's menu: the compositor picks the window up
+//! so it follows the pointer without a button held (the next click drops it).
+//!
+//! The dock knows windows by their foreign-toplevel ids; tessel-wc's control
+//! socket knows them by its own integer ids. [`start_move`] bridges the two:
+//! activate the window, wait until it reports `activated`, ask the socket for
+//! `windows`, take the single `"active": true` entry, check its `app_id`, and
+//! send `move-window <id>`.
+//!
+//! Everything that talks to the socket or waits goes through [`WindowMover`]
+//! ([`SocketMover`] in the dock, fakes in tests), so no test opens a real
+//! control socket and nothing blocks the GTK main loop: the socket exchange
+//! runs on a GIO worker thread.
+
+use gtk::{gio, glib};
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use std::time::Duration;
+
+use crate::ui::preview::WindowActions;
+use crate::wl::compositor_ctl::{self, CtlError, Reply};
+use tessel_core::tr;
+
+/// A request's answer.
+pub type Done = Box<dyn FnOnce(Result<Reply, CtlError>)>;
+
+/// The compositor side of Move (see the module documentation).
+pub trait WindowMover {
+    /// The cached `move_supported` answer; never blocks (false until known).
+    fn supported(&self) -> bool;
+    /// A preview opened: ask again if the last attempt got no answer.
+    fn prepare(&self) {}
+    /// Sends `command` and calls `done` on the main loop with the reply.
+    fn request(&self, command: String, done: Done);
+    /// Runs `callback` on the main loop after `delay`.
+    fn later(&self, delay: Duration, callback: Box<dyn FnOnce()>);
+    /// How long to wait for the window to become active.
+    fn timing(&self) -> MoveTiming { MoveTiming::default() }
+}
+
+/// The activation wait: `attempts` checks `poll` apart (1.5 s by default).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MoveTiming {
+    pub poll: Duration,
+    pub attempts: u32,
+}
+
+impl Default for MoveTiming {
+    fn default() -> Self { Self { poll: Duration::from_millis(15), attempts: 100 } }
+}
+
+/// Why a Move did not start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MoveError {
+    /// The window vanished, or activating it failed.
+    Gone,
+    /// It did not report `activated` in time.
+    NotActivated,
+    /// The compositor's active window is not that window (or none is).
+    WrongWindow,
+    /// The control socket failed or refused.
+    Ctl(CtlError),
+}
+
+/// A compositor refusal, translated when it is one of tessel-wc's own texts.
+pub fn refusal_text(english: &str) -> String {
+    match english {
+        "No such window." => tr!("This window is no longer available."),
+        "This window cannot be moved." => tr!("This window cannot be moved."),
+        "Another window operation is in progress." => tr!("Another window operation is in progress."),
+        "The session is locked." => tr!("The session is locked."),
+        other => other.to_owned(),
+    }
+}
+
+/// The message shown for a failed Move.
+pub fn error_text(error: &MoveError) -> String {
+    match error {
+        MoveError::Gone => tr!("This window is no longer available."),
+        MoveError::NotActivated => tr!("The window did not become active in time."),
+        MoveError::WrongWindow => tr!("Another window became active before the move could start."),
+        MoveError::Ctl(CtlError::Unavailable) => tr!("Moving windows is unavailable in this session."),
+        MoveError::Ctl(CtlError::NoReply) => tr!("The compositor did not respond."),
+        MoveError::Ctl(CtlError::Unsupported) => tr!("This compositor cannot move windows."),
+        MoveError::Ctl(CtlError::Refused(text)) => refusal_text(text),
+    }
+}
+
+struct Sequence {
+    window_id: String,
+    app_id: String,
+    actions: Rc<dyn WindowActions>,
+    mover: Rc<dyn WindowMover>,
+    timing: MoveTiming,
+    done: RefCell<Option<Box<dyn FnOnce(Result<(), MoveError>)>>>,
+}
+
+impl Sequence {
+    fn finish(&self, result: Result<(), MoveError>) {
+        if let Some(done) = self.done.borrow_mut().take() {
+            done(result);
+        }
+    }
+}
+
+/// Runs the Move sequence for `window_id`; `done` gets the outcome once.
+/// The caller has already closed the menu and the preview.
+pub fn start_move(window_id: &str, actions: Rc<dyn WindowActions>, mover: Rc<dyn WindowMover>,
+                  done: Box<dyn FnOnce(Result<(), MoveError>)>) {
+    let Some(window) = actions.window(window_id) else { return done(Err(MoveError::Gone)) };
+    // Activation also unminimizes.
+    if !actions.activate(window_id) {
+        return done(Err(MoveError::Gone));
+    }
+    let timing = mover.timing();
+    let sequence = Rc::new(Sequence {
+        window_id: window_id.to_owned(), app_id: window.app_id, actions, mover, timing, done: RefCell::new(Some(done)),
+    });
+    poll(sequence, 0);
+}
+
+fn poll(sequence: Rc<Sequence>, attempt: u32) {
+    match sequence.actions.window(&sequence.window_id) {
+        None => sequence.finish(Err(MoveError::Gone)),
+        Some(window) if window.activated && !window.minimized => query(sequence),
+        Some(_) if attempt >= sequence.timing.attempts => sequence.finish(Err(MoveError::NotActivated)),
+        Some(_) => {
+            let (mover, delay) = (sequence.mover.clone(), sequence.timing.poll);
+            mover.later(delay, Box::new(move || poll(sequence, attempt + 1)));
+        }
+    }
+}
+
+fn query(sequence: Rc<Sequence>) {
+    let mover = sequence.mover.clone();
+    mover.request("windows".into(), Box::new(move |reply| {
+        let reply = match reply {
+            Ok(reply) => reply,
+            Err(error) => return sequence.finish(Err(MoveError::Ctl(error))),
+        };
+        match compositor_ctl::active_window(&reply) {
+            Some((id, app_id)) if app_id == sequence.app_id => {
+                let mover = sequence.mover.clone();
+                mover.request(format!("move-window {id}"), Box::new(move |reply| {
+                    sequence.finish(reply.map(|_| ()).map_err(MoveError::Ctl));
+                }));
+            }
+            _ => sequence.finish(Err(MoveError::WrongWindow)),
+        }
+    }));
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Probe {
+    Unknown,
+    Pending,
+    Known(bool),
+    /// No answer (no socket yet, timeout): ask again on the next preview.
+    Failed,
+}
+
+/// The dock's [`WindowMover`]: the real control socket on a worker thread,
+/// `move_supported` cached per window-backend connection.
+pub struct SocketMover {
+    probe: Cell<Probe>,
+    generation: Cell<u64>,
+    session: Cell<Option<u64>>,
+    this: Weak<SocketMover>,
+}
+
+impl SocketMover {
+    pub fn new() -> Rc<Self> {
+        Rc::new_cyclic(|this| SocketMover {
+            probe: Cell::new(Probe::Unknown), generation: Cell::new(0), session: Cell::new(None), this: this.clone(),
+        })
+    }
+
+    /// The window backend's connection: `Some(session)` while it is ready.
+    /// A new connection (the compositor restarted or reconnected) asks again.
+    pub fn connection(&self, session: Option<u64>) {
+        if self.session.replace(session) == session {
+            return;
+        }
+        match session {
+            Some(_) => self.ask(),
+            None => {
+                self.generation.set(self.generation.get() + 1);
+                self.probe.set(Probe::Unknown);
+            }
+        }
+    }
+
+    fn ask(&self) {
+        let generation = self.generation.get() + 1;
+        self.generation.set(generation);
+        self.probe.set(Probe::Pending);
+        let this = self.this.clone();
+        self.request("status".into(), Box::new(move |reply| {
+            let Some(this) = this.upgrade() else { return };
+            if this.generation.get() != generation {
+                return;
+            }
+            this.probe.set(match reply {
+                Ok(reply) => Probe::Known(compositor_ctl::move_supported(&reply)),
+                Err(CtlError::Unavailable | CtlError::NoReply) => Probe::Failed,
+                Err(_) => Probe::Known(false),
+            });
+        }));
+    }
+}
+
+impl WindowMover for SocketMover {
+    fn supported(&self) -> bool { self.probe.get() == Probe::Known(true) }
+
+    fn prepare(&self) {
+        if matches!(self.probe.get(), Probe::Unknown | Probe::Failed) && self.session.get().is_some() {
+            self.ask();
+        }
+    }
+
+    fn request(&self, command: String, done: Done) {
+        glib::spawn_future_local(async move {
+            let reply = gio::spawn_blocking(move || compositor_ctl::request(&command)).await;
+            done(reply.unwrap_or(Err(CtlError::NoReply)));
+        });
+    }
+
+    fn later(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
+        glib::timeout_add_local_once(delay, callback);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wl::Window;
+    use indexmap::IndexMap;
+    use std::collections::VecDeque;
+
+    /// Windows whose activation takes effect after `delay` polls.
+    #[derive(Default)]
+    struct FakeWindows {
+        windows: RefCell<IndexMap<String, Window>>,
+        /// Polls until an activated window reports `activated` (None = never).
+        delay: Cell<Option<u32>>,
+        pending: RefCell<Option<(String, u32)>>,
+        calls: RefCell<Vec<String>>,
+    }
+
+    impl FakeWindows {
+        fn with(windows: &[(&str, &str, bool)]) -> Rc<Self> {
+            let fake = Rc::new(FakeWindows::default());
+            for (id, app, active) in windows {
+                let mut window = Window::new(id, app, id);
+                window.activated = *active;
+                fake.windows.borrow_mut().insert(id.to_string(), window);
+            }
+            fake.delay.set(Some(0));
+            fake
+        }
+    }
+
+    impl WindowActions for FakeWindows {
+        fn window(&self, id: &str) -> Option<Window> {
+            let mut pending = self.pending.borrow_mut();
+            if let Some((target, left)) = pending.as_mut() {
+                if *left == 0 {
+                    for (key, window) in self.windows.borrow_mut().iter_mut() {
+                        window.activated = key == target;
+                        if key == target {
+                            window.minimized = false;
+                        }
+                    }
+                    *pending = None;
+                } else {
+                    *left -= 1;
+                }
+            }
+            drop(pending);
+            self.windows.borrow().get(id).cloned()
+        }
+        fn activate(&self, id: &str) -> bool {
+            self.calls.borrow_mut().push(format!("activate {id}"));
+            if !self.windows.borrow().contains_key(id) {
+                return false;
+            }
+            if let Some(delay) = self.delay.get() {
+                *self.pending.borrow_mut() = Some((id.to_owned(), delay));
+            }
+            true
+        }
+        fn minimize(&self, _id: &str) -> bool { true }
+        fn unminimize(&self, _id: &str) -> bool { true }
+        fn close_window(&self, _id: &str) -> bool { true }
+    }
+
+    /// A scripted socket and a virtual clock (callbacks run when `run` drains them).
+    #[derive(Default)]
+    struct FakeMover {
+        supported: Cell<bool>,
+        replies: RefCell<VecDeque<Result<Reply, CtlError>>>,
+        commands: RefCell<Vec<String>>,
+        queue: RefCell<VecDeque<Box<dyn FnOnce()>>>,
+        waited: Cell<Duration>,
+    }
+
+    impl WindowMover for FakeMover {
+        fn supported(&self) -> bool { self.supported.get() }
+        fn request(&self, command: String, done: Done) {
+            self.commands.borrow_mut().push(command);
+            let reply = self.replies.borrow_mut().pop_front().unwrap_or(Err(CtlError::NoReply));
+            self.queue.borrow_mut().push_back(Box::new(move || done(reply)));
+        }
+        fn later(&self, delay: Duration, callback: Box<dyn FnOnce()>) {
+            self.waited.set(self.waited.get() + delay);
+            self.queue.borrow_mut().push_back(callback);
+        }
+    }
+
+    impl FakeMover {
+        fn run(&self) {
+            loop {
+                let next = self.queue.borrow_mut().pop_front();
+                match next {
+                    Some(callback) => callback(),
+                    None => break,
+                }
+            }
+        }
+    }
+
+    fn reply(text: &str) -> Result<Reply, CtlError> { compositor_ctl::parse_reply(text.as_bytes()) }
+
+    fn windows_reply(active_id: i64, app_id: &str) -> Result<Reply, CtlError> {
+        reply(&format!(r#"{{"version":1,"ready":true,"error":"","move_supported":true,"windows":[
+            {{"id":2,"active":false,"app_id":"files","title":"Downloads","minimized":false,"fullscreen":false,"output_name":"DP-1"}},
+            {{"id":{active_id},"active":true,"app_id":"{app_id}","title":"Mail","minimized":false,"fullscreen":false,"output_name":"DP-1"}}]}}"#))
+    }
+
+    fn ok() -> Result<Reply, CtlError> { reply(r#"{"version":1,"ready":true,"error":"","move_supported":true}"#) }
+
+    fn run(window: &str, actions: &Rc<FakeWindows>, mover: &Rc<FakeMover>) -> Option<Result<(), MoveError>> {
+        let outcome = Rc::new(RefCell::new(None));
+        let sink = outcome.clone();
+        start_move(window, actions.clone(), mover.clone(), Box::new(move |result| *sink.borrow_mut() = Some(result)));
+        mover.run();
+        outcome.take()
+    }
+
+    #[test]
+    fn move_activates_waits_and_sends_the_compositor_id() {
+        let actions = FakeWindows::with(&[("1:a", "browser", false), ("1:b", "files", true)]);
+        actions.delay.set(Some(3));
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().extend([windows_reply(7, "browser"), ok()]);
+        assert_eq!(run("1:a", &actions, &mover), Some(Ok(())));
+        assert_eq!(*actions.calls.borrow(), ["activate 1:a"]);
+        assert_eq!(*mover.commands.borrow(), ["windows", "move-window 7"]);
+        assert_eq!(mover.waited.get(), Duration::from_millis(45), "three polls before it reported activated");
+    }
+
+    #[test]
+    fn an_already_active_window_needs_no_wait() {
+        let actions = FakeWindows::with(&[("1:a", "browser", true)]);
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().extend([windows_reply(4, "browser"), ok()]);
+        assert_eq!(run("1:a", &actions, &mover), Some(Ok(())));
+        assert_eq!(mover.waited.get(), Duration::ZERO);
+    }
+
+    #[test]
+    fn activation_timeout_stops_before_asking_the_socket() {
+        let actions = FakeWindows::with(&[("1:a", "browser", false)]);
+        actions.delay.set(None);
+        let mover = Rc::new(FakeMover::default());
+        assert_eq!(run("1:a", &actions, &mover), Some(Err(MoveError::NotActivated)));
+        assert!(mover.commands.borrow().is_empty());
+        assert_eq!(mover.waited.get(), Duration::from_millis(1500), "gives up after about 1.5 s");
+    }
+
+    #[test]
+    fn a_different_active_app_is_never_moved() {
+        let actions = FakeWindows::with(&[("1:a", "browser", false)]);
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().push_back(windows_reply(9, "terminal"));
+        assert_eq!(run("1:a", &actions, &mover), Some(Err(MoveError::WrongWindow)));
+        assert_eq!(*mover.commands.borrow(), ["windows"]);
+        // No active entry at all.
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().push_back(reply(r#"{"version":1,"ready":true,"error":"","windows":[]}"#));
+        assert_eq!(run("1:a", &actions, &mover), Some(Err(MoveError::WrongWindow)));
+    }
+
+    #[test]
+    fn compositor_refusals_and_socket_failures_are_reported() {
+        let actions = FakeWindows::with(&[("1:a", "browser", false)]);
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().extend([windows_reply(7, "browser"), reply(r#"{"version":1,"ready":true,"error":"The session is locked."}"#)]);
+        let refused = run("1:a", &actions, &mover);
+        assert_eq!(refused, Some(Err(MoveError::Ctl(CtlError::Refused("The session is locked.".into())))));
+        assert_eq!(*mover.commands.borrow(), ["windows", "move-window 7"]);
+        // No socket.
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().push_back(Err(CtlError::Unavailable));
+        assert_eq!(run("1:a", &actions, &mover), Some(Err(MoveError::Ctl(CtlError::Unavailable))));
+        // Silence.
+        let mover = Rc::new(FakeMover::default());
+        assert_eq!(run("1:a", &actions, &mover), Some(Err(MoveError::Ctl(CtlError::NoReply))));
+    }
+
+    #[test]
+    fn a_vanished_window_is_not_activated_or_moved() {
+        let actions = FakeWindows::with(&[("1:a", "browser", false)]);
+        let mover = Rc::new(FakeMover::default());
+        assert_eq!(run("1:gone", &actions, &mover), Some(Err(MoveError::Gone)));
+        assert!(actions.calls.borrow().is_empty());
+        assert!(mover.commands.borrow().is_empty());
+        // It closes while the dock waits for it.
+        actions.delay.set(None);
+        let outcome = Rc::new(RefCell::new(None));
+        let sink = outcome.clone();
+        start_move("1:a", actions.clone(), mover.clone(), Box::new(move |result| *sink.borrow_mut() = Some(result)));
+        actions.windows.borrow_mut().clear();
+        mover.run();
+        assert_eq!(outcome.take(), Some(Err(MoveError::Gone)));
+    }
+
+    #[test]
+    fn errors_have_translated_texts_and_unknown_refusals_pass_through() {
+        assert_eq!(refusal_text("No such window."), "This window is no longer available.");
+        for known in ["This window cannot be moved.", "Another window operation is in progress.", "The session is locked."] {
+            assert_eq!(refusal_text(known), known);
+        }
+        assert_eq!(refusal_text("Something new."), "Something new.");
+        assert_eq!(error_text(&MoveError::Ctl(CtlError::Refused("Something new.".into()))), "Something new.");
+        assert_eq!(error_text(&MoveError::Ctl(CtlError::Unavailable)), "Moving windows is unavailable in this session.");
+        assert_eq!(error_text(&MoveError::NotActivated), "The window did not become active in time.");
+        assert_eq!(error_text(&MoveError::WrongWindow), "Another window became active before the move could start.");
+    }
+
+    #[test]
+    fn socket_mover_starts_unsupported_and_forgets_on_disconnect() {
+        let mover = SocketMover::new();
+        assert!(!mover.supported());
+        // Known answers are per connection.
+        mover.probe.set(Probe::Known(true));
+        mover.session.set(Some(1));
+        assert!(mover.supported());
+        mover.connection(Some(1));
+        assert!(mover.supported(), "the same connection keeps its answer");
+        mover.connection(None);
+        assert!(!mover.supported());
+        assert_eq!(mover.probe.get(), Probe::Unknown);
+        // Without a connection a preview does not ask.
+        mover.prepare();
+        assert_eq!(mover.probe.get(), Probe::Unknown);
+    }
+}

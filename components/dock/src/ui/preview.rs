@@ -16,6 +16,12 @@
 //!   The dock's own single-window click must also call `activate_window`.
 //! - [`WindowActions`] (implemented here for `wl::WindowBackend`) and
 //!   [`PreviewHost`] — what the dock surface (agent E) implements.
+//! - The tile menu (secondary click on a tile): `open_window_menu(id)`,
+//!   `window_menu()`, `window_menu_id()`, `close_window_menu()`. Entries:
+//!   Move (only when [`PreviewHost::mover`] reports support; insensitive for
+//!   a fullscreen window), Minimize or Restore, Close. While it is open the
+//!   dock holds the `preview-menu` hover zone (no hover-leave close, no
+//!   auto-hide) and no other preview opens; a choice closes menu and preview.
 //!
 //! Surface: `tessel-dock-windows` (TOP, keyboard NONE), class `popup_class`;
 //! rows are `Gtk.Overlay` tiles: activation button (icon 32 + ellipsized
@@ -35,9 +41,10 @@ use crate::core::model::{DockItem, WindowRecord};
 use crate::ui::app_audio::{update_mute_button, ApplicationAudio, AudioControl};
 use crate::ui::app_menu::logic::scroll_value;
 use crate::ui::app_menu::popup::{
-    accessible_name, children, close_blur, crossing, icon_image, named_image, pack, position_popup, remove, surface, toggle_class, PopupAnchor,
-    PopupHost,
+    accessible_name, children, close_blur, context_popover, crossing, icon_image, named_image, pack, position_popup, remove, surface, toggle_class,
+    unparent_later, MenuRow, PopupAnchor, PopupHost,
 };
+use crate::ui::window_move::{error_text, start_move, WindowMover};
 use crate::wl::{Window, WindowBackend};
 use tessel_core::tr;
 
@@ -47,8 +54,12 @@ pub trait WindowActions {
     fn window(&self, id: &str) -> Option<Window>;
     fn activate(&self, id: &str) -> bool;
     fn minimize(&self, id: &str) -> bool;
+    fn unminimize(&self, id: &str) -> bool;
     fn close_window(&self, id: &str) -> bool;
 }
+
+/// The hover hold of an open tile menu.
+pub const MENU_ZONE: &str = "preview-menu";
 
 impl WindowActions for WindowBackend {
     fn window(&self, id: &str) -> Option<Window> {
@@ -59,6 +70,9 @@ impl WindowActions for WindowBackend {
     }
     fn minimize(&self, id: &str) -> bool {
         WindowBackend::minimize(self, id)
+    }
+    fn unminimize(&self, id: &str) -> bool {
+        WindowBackend::unminimize(self, id)
     }
     fn close_window(&self, id: &str) -> bool {
         WindowBackend::close_window(self, id)
@@ -87,6 +101,12 @@ pub trait PreviewHost<W: WindowRecord>: PopupHost {
     fn create_audio(&self, changed: Rc<dyn Fn()>) -> Rc<dyn AudioControl> {
         Rc::new(ApplicationAudio::new(self.catalog(), changed))
     }
+    /// The compositor side of the tile menu's Move (`None`: no Move entry).
+    fn mover(&self) -> Option<Rc<dyn WindowMover>> {
+        None
+    }
+    /// The blur of the dock's context menus, for the tile menu.
+    fn set_menu_blur(&self, _menu: &gtk::Popover) {}
 }
 
 /// One window tile (`preview_buttons[id]` and its attributes).
@@ -124,6 +144,10 @@ pub struct WindowPreview<W: WindowRecord + 'static> {
     rows: RefCell<IndexMap<String, Rc<PreviewRow>>>,
     preview_box: RefCell<Option<gtk::Box>>,
     audio: RefCell<Option<Rc<dyn AudioControl>>>,
+    /// The open tile menu and the window it is for.
+    menu: RefCell<Option<(String, gtk::Popover)>>,
+    /// Closed tile menus GTK has not let go of yet (unparented on close).
+    closed_menus: RefCell<Vec<gtk::Popover>>,
     this: Weak<WindowPreview<W>>,
 }
 
@@ -151,6 +175,8 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
             rows: RefCell::new(IndexMap::new()),
             preview_box: RefCell::new(None),
             audio: RefCell::new(None),
+            menu: RefCell::new(None),
+            closed_menus: RefCell::new(Vec::new()),
             this: this.clone(),
         })
     }
@@ -220,7 +246,7 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
             return;
         }
         self.cancel_timer();
-        if item.windows.is_empty() || host.menu_open() {
+        if item.windows.is_empty() || host.menu_open() || self.window_menu().is_some() {
             return;
         }
         if self.is_open() && self.preview_id().as_deref() == Some(item.id.as_str()) {
@@ -295,6 +321,10 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
         scroll.set_visible(true);
         position_popup(&*host, &popup, &PopupAnchor::Item(item.id.clone()));
         popup.set_visible(true);
+        // Whether Move is offered must be known before a tile menu opens.
+        if let Some(mover) = host.mover() {
+            mover.prepare();
+        }
     }
 
     fn new_row(&self, window_id: &str, horizontal: bool) -> Rc<PreviewRow> {
@@ -351,6 +381,8 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
             }
         });
         tile.add_overlay(&mute);
+        let (this, id) = (self.this.clone(), window_id.to_owned());
+        crate::ui::host::click(&tile, 3, false, true, move |_, _| this.upgrade().is_some_and(|this| this.open_window_menu(&id)));
         Rc::new(PreviewRow {
             button,
             tile,
@@ -381,6 +413,9 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
             let gone: Vec<String> = rows.keys().filter(|id| !ids.contains(id)).cloned().collect();
             gone.iter().filter_map(|id| rows.shift_remove(id)).collect()
         };
+        if self.window_menu_id().is_some_and(|id| !ids.contains(&id)) {
+            self.close_window_menu();
+        }
         for row in stale {
             remove(&row.tile);
         }
@@ -444,6 +479,13 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
     /// `close_preview`.
     pub fn close(&self) {
         self.cancel_timer();
+        self.close_window_menu();
+        // A menu that closed for a choice is still parented to its tile.
+        for menu in self.closed_menus.borrow_mut().drain(..) {
+            if menu.parent().is_some() {
+                menu.unparent();
+            }
+        }
         if let Some(audio) = self.audio.borrow_mut().take() {
             audio.close();
         }
@@ -504,5 +546,131 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
         if failed {
             host.show_error(&tr!("Some windows could not be closed."));
         }
+    }
+
+    // ------------------------------------------------------------ tile menu
+
+    /// The open tile menu.
+    pub fn window_menu(&self) -> Option<gtk::Popover> {
+        self.menu.borrow().as_ref().map(|(_, menu)| menu.clone())
+    }
+    /// The window the open tile menu is for.
+    pub fn window_menu_id(&self) -> Option<String> {
+        self.menu.borrow().as_ref().map(|(id, _)| id.clone())
+    }
+
+    /// The tile menu's entries for a window in its current state.
+    fn window_menu_entries(&self, window_id: &str, window: &Window) -> Vec<MenuRow> {
+        let action = |run: fn(&Self, &str)| -> Option<Rc<dyn Fn()>> {
+            let (this, id) = (self.this.clone(), window_id.to_owned());
+            Some(Rc::new(move || {
+                if let Some(this) = this.upgrade() {
+                    run(&this, &id);
+                }
+            }))
+        };
+        let mut entries: Vec<MenuRow> = Vec::new();
+        let host = self.host.upgrade();
+        if host.and_then(|host| host.mover()).is_some_and(|mover| mover.supported()) {
+            // A fullscreen window has no title bar to carry.
+            entries.push((tr!("Move"), if window.fullscreen { None } else { action(Self::move_window) }));
+        }
+        if window.minimized {
+            entries.push((tr!("Restore"), action(Self::restore_window)));
+        } else {
+            entries.push((tr!("Minimize"), action(Self::minimize_window)));
+        }
+        entries.push((tr!("Close"), action(Self::close_from_menu)));
+        entries
+    }
+
+    /// Opens the menu of a tile (secondary click). False when that window
+    /// has no tile or is gone.
+    pub fn open_window_menu(&self, window_id: &str) -> bool {
+        let Some(host) = self.host.upgrade() else { return false };
+        let Some(row) = self.row(window_id) else { return false };
+        let Some(window) = host.actions().window(window_id) else { return false };
+        self.close_window_menu();
+        self.cancel_timer();
+        let menu = context_popover(&row.tile, &host.popup_class(), &host.edge(), self.window_menu_entries(window_id, &window));
+        host.set_menu_blur(&menu);
+        host.enter(MENU_ZONE);
+        *self.menu.borrow_mut() = Some((window_id.to_owned(), menu.clone()));
+        let this = self.this.clone();
+        menu.connect_closed(move |menu| {
+            // Closed by Escape, an outside click or a choice. Without a
+            // choice the preview's own hover state takes over again.
+            if let Some(this) = this.upgrade() {
+                let current = this.menu.borrow().as_ref().is_some_and(|(_, open)| open == menu);
+                if current {
+                    this.menu.borrow_mut().take();
+                    if let Some(host) = this.host.upgrade() {
+                        host.leave(MENU_ZONE);
+                    }
+                }
+                let mut closed = this.closed_menus.borrow_mut();
+                closed.retain(|old| old.parent().is_some());
+                closed.push(menu.clone());
+            }
+            unparent_later(menu);
+        });
+        menu.popup();
+        true
+    }
+
+    /// Closes the tile menu without a choice.
+    pub fn close_window_menu(&self) {
+        let Some((_, menu)) = self.menu.borrow_mut().take() else { return };
+        menu.popdown();
+        if menu.parent().is_some() {
+            menu.unparent();
+        }
+        if let Some(host) = self.host.upgrade() {
+            host.leave(MENU_ZONE);
+        }
+    }
+
+    /// "Move": close the preview, then the [`start_move`] sequence.
+    pub fn move_window(&self, window_id: &str) {
+        let Some(host) = self.host.upgrade() else { return };
+        let Some(mover) = host.mover() else { return };
+        host.clear_focused_title();
+        self.close();
+        host.collapse_application_expander();
+        let weak = self.host.clone();
+        start_move(window_id, host.actions(), mover, Box::new(move |result| {
+            if let (Err(error), Some(host)) = (result, weak.upgrade()) {
+                host.show_error(&error_text(&error));
+            }
+        }));
+    }
+
+    /// "Minimize".
+    pub fn minimize_window(&self, window_id: &str) {
+        let Some(host) = self.host.upgrade() else { return };
+        host.clear_focused_title();
+        self.close();
+        host.collapse_application_expander();
+        if !host.actions().minimize(window_id) {
+            host.show_error(&tr!("This window is no longer available."));
+        }
+    }
+
+    /// "Restore": unminimize and bring it to the front.
+    pub fn restore_window(&self, window_id: &str) {
+        let Some(host) = self.host.upgrade() else { return };
+        host.clear_focused_title();
+        self.close();
+        host.collapse_application_expander();
+        let actions = host.actions();
+        if !(actions.unminimize(window_id) && actions.activate(window_id)) {
+            host.show_error(&tr!("This window is no longer available."));
+        }
+    }
+
+    /// "Close" in the menu: unlike the × it also closes the preview.
+    pub fn close_from_menu(&self, window_id: &str) {
+        self.close();
+        self.close_window(window_id);
     }
 }

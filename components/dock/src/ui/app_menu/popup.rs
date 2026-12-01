@@ -319,6 +319,57 @@ pub fn crossing(widget: &impl IsA<gtk::Widget>, enter: impl Fn() + 'static, leav
     widget.add_controller(controller);
 }
 
+/// One context-menu row: title and action (`None` = insensitive).
+pub type MenuRow = (String, Option<std::rc::Rc<dyn Fn()>>);
+
+/// The dock's right-click menu (`popup_menu`): an autohiding popover without
+/// an arrow on `anchor`, opening away from the dock `edge`, classes
+/// `popup_class` and `tessel-dock-context-menu`, one button per row. A row
+/// pops the menu down before running its action. The caller adds blur, the
+/// `closed` handling and calls `popup()`.
+pub fn context_popover(anchor: &impl IsA<gtk::Widget>, popup_class: &str, edge: &str, entries: Vec<MenuRow>) -> gtk::Popover {
+    let menu = gtk::Popover::new();
+    menu.set_autohide(true);
+    menu.set_has_arrow(false);
+    menu.add_css_class(popup_class);
+    menu.add_css_class("tessel-dock-context-menu");
+    menu.set_parent(anchor);
+    menu.set_position(match edge {
+        "bottom" => gtk::PositionType::Top,
+        "top" => gtk::PositionType::Bottom,
+        "left" => gtk::PositionType::Right,
+        _ => gtk::PositionType::Left,
+    });
+    let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    menu.set_child(Some(&rows));
+    for (title, callback) in entries {
+        let row = gtk::Button::with_label(&title);
+        row.set_halign(gtk::Align::Fill);
+        row.set_sensitive(callback.is_some());
+        if let Some(action) = callback {
+            let menu = menu.downgrade();
+            row.connect_clicked(move |_| {
+                if let Some(menu) = menu.upgrade() {
+                    menu.popdown();
+                }
+                action();
+            });
+        }
+        rows.append(&row);
+    }
+    menu
+}
+
+/// Unparents a closed popover once GTK is done with it (after `closed`).
+pub fn unparent_later(menu: &gtk::Popover) {
+    let menu = menu.clone();
+    glib::idle_add_local_once(move || {
+        if menu.parent().is_some() {
+            menu.unparent();
+        }
+    });
+}
+
 /// `gtk4_support.remove(widget)`.
 pub fn remove(widget: &impl IsA<gtk::Widget>) {
     let Some(parent) = widget.parent() else { return };
