@@ -130,6 +130,22 @@ fn password_only_and_fingerprint_use_fixed_policies_and_reject_other_arguments()
     }
 }
 
+/// An account without a password (pam_unix `nullok`): the password services let
+/// PAM accept it without a prompt; the fingerprint service never does.
+#[test]
+fn passwordless_account_unlocks_through_the_password_services_only() {
+    let helper = rust_helper();
+    for (args, service) in [(&[][..], "tessel-lock"), (&["--password-only"][..], "tessel-lock-password")] {
+        let env = [("FIXTURE_SERVICE", service), ("FIXTURE_MODE", "blank")];
+        let (code, packets) = authenticate(&helper, &[], args, &env);
+        assert_eq!((code, packets), (0, vec![ok()]), "{service}: no prompt, success");
+    }
+    let env = [("FIXTURE_SERVICE", "tessel-lock-fingerprint"), ("FIXTURE_MODE", "blank")];
+    let (code, packets) = authenticate(&helper, &[], &["--fingerprint"], &env);
+    assert_ne!(code, 0, "fingerprint keeps refusing a null token");
+    assert!(!packets.contains(&ok()));
+}
+
 /// Regression: like the C helper, a vanished client (closed stdout) kills the
 /// helper with SIGPIPE (the Rust runtime would otherwise ignore SIGPIPE, and
 /// PAM modules' children would inherit SIG_IGN).

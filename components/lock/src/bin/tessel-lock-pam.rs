@@ -8,6 +8,12 @@
 //!   --fingerprint      -> tessel-lock-fingerprint (pam_fprintd)
 //! Any other argv exits 1 without output.
 //!
+//! The password services let the system's PAM configuration decide about an
+//! account without a password (pam_unix `nullok`): such an account unlocks
+//! without a prompt, as it signed in. The lock screen starts the transaction
+//! only when the user presses Unlock or Enter. Tessel Login does not use this
+//! helper.
+//!
 //! Packet framing (stdout): one type byte (PAM msg style 1..4, 5 = success),
 //! a network-order u32 length, then UTF-8 (at most 4096 bytes, no NUL).
 //! Responses (stdin): network-order u32 length followed by the secret
@@ -186,10 +192,12 @@ fn run() -> i32 {
     // rejected like C; Linux >= 5.18 turns an empty argv into argc == 1, "".)
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
     let Some((_, arguments)) = argv.split_first() else { return 1 };
-    let (service, legacy): (&CStr, &CStr) = match arguments {
-        [] => (c"tessel-lock", c"waylock"),
-        [one] if one.as_encoded_bytes() == b"--password-only" => (c"tessel-lock-password", c"waylock-password"),
-        [one] if one.as_encoded_bytes() == b"--fingerprint" => (c"tessel-lock-fingerprint", c"waylock-fingerprint"),
+    // (service, desktop-suite service, pam_authenticate flags)
+    let (service, legacy, flags): (&CStr, &CStr, c_int) = match arguments {
+        [] => (c"tessel-lock", c"waylock", 0),
+        [one] if one.as_encoded_bytes() == b"--password-only" => (c"tessel-lock-password", c"waylock-password", 0),
+        [one] if one.as_encoded_bytes() == b"--fingerprint" => (c"tessel-lock-fingerprint", c"waylock-fingerprint",
+                                                                  PAM_DISALLOW_NULL_AUTHTOK),
         _ => return 1,
     };
     // Until the Tessel PAM services are installed (install.py --system), the
@@ -223,7 +231,7 @@ fn run() -> i32 {
     }
     // SAFETY: handle from pam_start.
     unsafe {
-        status = pam_authenticate(handle, PAM_DISALLOW_NULL_AUTHTOK);
+        status = pam_authenticate(handle, flags);
         if status == PAM_SUCCESS {
             status = pam_acct_mgmt(handle, 0);
         }

@@ -86,7 +86,8 @@ impl Fake {
 impl Transaction for Fake {
     fn start(&self) {
         self.waiting.set(true);
-        if !self.fingerprint.get() {
+        // PAM accepts an account without a password without asking (nullok).
+        if !self.fingerprint.get() && !NO_PROMPT.with(Cell::get) {
             (self.cb.prompt)("Password:", false);
         }
     }
@@ -103,6 +104,7 @@ impl Transaction for Fake {
     fn as_any(&self) -> &dyn std::any::Any { self }
 }
 
+thread_local!(static NO_PROMPT: Cell<bool> = const { Cell::new(false) });
 thread_local!(static CREATED: RefCell<Vec<Rc<dyn Transaction>>> = const { RefCell::new(Vec::new()) });
 
 fn fake_factory() -> AuthFactory {
@@ -136,11 +138,13 @@ struct Fixture {
     dir: PathBuf,
 }
 
-fn application(dir: &Path, preview: bool) -> (Rc<App>, ConfigStore) {
+fn application(dir: &Path, preview: bool) -> (Rc<App>, ConfigStore) { application_with(dir, preview, false) }
+
+fn application_with(dir: &Path, preview: bool, passwordless: bool) -> (Rc<App>, ConfigStore) {
     let store = ConfigStore::new(Some(dir.join("lock.json")));
     let app = App::new(Options { preview, auth_factory: fake_factory(), store: ConfigStore::new(Some(dir.join("lock.json"))),
         has_assistant: Some(false), fingerprint_policy: dir.join("no-fingerprint-policy"),
-        password_only_policy: dir.join("no-password-policy") });
+        password_only_policy: dir.join("no-password-policy"), passwordless: Some(passwordless) });
     // SAFETY: single-threaded test runner.
     let n = unsafe { SEQ += 1; SEQ };
     app.application.set_application_id(Some(&format!("org.tessel.TestLock{n}x{}", std::process::id())));
@@ -150,9 +154,11 @@ fn application(dir: &Path, preview: bool) -> (Rc<App>, ConfigStore) {
 
 thread_local!(static CURRENT: RefCell<Option<Rc<App>>> = const { RefCell::new(None) });
 
-fn setup(name: &str) -> Fixture {
+fn setup(name: &str) -> Fixture { setup_with(name, false) }
+
+fn setup_with(name: &str, passwordless: bool) -> Fixture {
     let dir = folder(name);
-    let (app, store) = application(&dir, false);
+    let (app, store) = application_with(&dir, false, passwordless);
     CURRENT.with(|c| *c.borrow_mut() = Some(app.clone()));
     app.application.activate();
     assert!(wait(3.0, || app.is_locked() && app.windows.borrow().len() == 2), "locked with two lock surfaces");
@@ -280,6 +286,48 @@ fn failure_cancellation_stale_success_and_valid_authentication() {
     settle(0.1);
     assert!(!app.is_locked());
     assert!(app.authorized.get());
+    finish(f);
+}
+
+/// An account without a password: no password field or reveal button on any
+/// monitor; Enter or the Unlock button starts PAM, which unlocks without a
+/// prompt. If PAM asks for a password after all, the field comes back.
+fn passwordless_account_unlocks_with_enter_or_unlock() {
+    let f = setup_with("passwordless", true);
+    let app = &f.app;
+    for window in app.window_list() {
+        assert!(!window.password_field.get_visible(), "no password field");
+        assert!(!window.show_password.is_drawable(), "no reveal button");
+    }
+    wake(app);
+    let window = first(app);
+    assert_eq!(gtk::prelude::GtkWindowExt::focus(&window.window).as_ref(), Some(window.unlock_button.upcast_ref::<gtk::Widget>()),
+               "Unlock has the focus");
+    // Typing goes nowhere: there is no field to put it in.
+    window.key(None, gdk::Key::a);
+    assert_eq!(window.entry.text(), "");
+    NO_PROMPT.with(|p| p.set(true));
+    assert!(window.key(None, gdk::Key::Return), "Enter is handled");
+    let auth = app.current_auth().expect("Enter starts PAM");
+    assert!(fake(&auth).responses.borrow().is_empty(), "nothing typed, nothing sent");
+    fake(&auth).done(false);
+    assert!(app.is_locked(), "PAM failure keeps the lock");
+    app.ready();
+    window.unlock_button.emit_clicked();
+    let auth = app.current_auth().expect("Unlock starts PAM");
+    // A password was set meanwhile: PAM asks, the field returns.
+    fake(&auth).prompt("Password:", false);
+    for window in app.window_list() {
+        assert!(window.password_field.get_visible(), "password field back");
+    }
+    assert!(!app.passwordless.get());
+    window.entry.set_text("fixture");
+    window.submit();
+    assert_eq!(*fake(&auth).responses.borrow(), ["fixture"]);
+    fake(&auth).done(true);
+    settle(0.1);
+    assert!(!app.is_locked(), "PAM success unlocks");
+    NO_PROMPT.with(|p| p.set(false));
     finish(f);
 }
 
@@ -1079,6 +1127,7 @@ fn main() {
         ("all_monitors_covered_and_escape_cannot_unlock", all_monitors_covered_and_escape_cannot_unlock),
         ("revealed_password_never_reaches_the_clipboard", revealed_password_never_reaches_the_clipboard),
         ("failure_cancellation_stale_success_and_valid_authentication", failure_cancellation_stale_success_and_valid_authentication),
+        ("passwordless_account_unlocks_with_enter_or_unlock", passwordless_account_unlocks_with_enter_or_unlock),
         ("print_screen_does_not_reveal_login_or_type_password", print_screen_does_not_reveal_login_or_type_password),
         ("starts_with_wallpaper_and_native_input_works_on_either_monitor", starts_with_wallpaper_and_native_input_works_on_either_monitor),
         ("touch_keyboard_edits_the_selected_lock_field_without_ipc", touch_keyboard_edits_the_selected_lock_field_without_ipc),

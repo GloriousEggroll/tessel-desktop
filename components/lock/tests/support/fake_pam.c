@@ -19,6 +19,7 @@ struct pam_conv { int (*conv)(int, const struct pam_message **, struct pam_respo
 typedef void pam_handle_t;
 static struct pam_conv conversation;
 static char fixture_user[256];
+static int fixture_fingerprint;
 const char *fake_pam_marker = "fake-libpam-for-tessel-lock-tests";
 int pam_start(const char *service, const char *user, const struct pam_conv *conv, pam_handle_t **p) {
     const char *expected = getenv("FIXTURE_SERVICE") ? getenv("FIXTURE_SERVICE") : "tessel-lock";
@@ -28,6 +29,7 @@ int pam_start(const char *service, const char *user, const struct pam_conv *conv
     if (!strncmp(expected, "tessel-lock", 11)) snprintf(legacy, sizeof legacy, "tessel-lock%s", expected + 11);
     if ((strcmp(service, expected) && strcmp(service, legacy)) || !user || !*user) return PAM_SYSTEM_ERR;
     strncpy(fixture_user, user, sizeof fixture_user - 1);
+    fixture_fingerprint = strstr(service, "fingerprint") != NULL;
     conversation = *conv; *p = (void *)1; return PAM_SUCCESS;
 }
 static int ask(int style, const char *text, const char *expected) {
@@ -41,8 +43,12 @@ static int ask(int style, const char *text, const char *expected) {
 }
 int pam_authenticate(pam_handle_t *p, int flags) {
     (void)p;
-    if (!(flags & PAM_DISALLOW_NULL_AUTHTOK)) return PAM_SYSTEM_ERR;
+    /* Password services leave empty passwords to the PAM configuration
+       (pam_unix nullok); fingerprint unlock never accepts a null token. */
+    if (!!(flags & PAM_DISALLOW_NULL_AUTHTOK) != fixture_fingerprint) return PAM_SYSTEM_ERR;
     const char *mode = getenv("FIXTURE_MODE") ? getenv("FIXTURE_MODE") : "";
+    /* pam_unix with nullok and an account without a password: no prompt. */
+    if (!strcmp(mode, "blank")) return (flags & PAM_DISALLOW_NULL_AUTHTOK) ? PAM_AUTH_ERR : PAM_SUCCESS;
     if (!strcmp(mode, "user")) {   /* report the account the helper chose */
         struct pam_message m = {PAM_TEXT_INFO, fixture_user};
         const struct pam_message *ms[] = {&m};

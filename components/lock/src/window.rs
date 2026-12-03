@@ -397,7 +397,29 @@ impl LockWindow {
         self.root.add_controller(scroll_events);
         app.palette.add(self);
         self.tick();
+        self.apply_passwordless(app.passwordless.get());
         self.login_layer.reveal(app.login_visible.get(), false);
+    }
+
+    /// An account without a password gets no password field and no reveal
+    /// button: Unlock or Enter unlocks.
+    pub fn apply_passwordless(&self, passwordless: bool) {
+        self.password_field.set_visible(!passwordless);
+        if passwordless {
+            self.entry.set_text("");
+            self.show_password.set_active(false);
+            self.caps.set_visible(false);
+        }
+    }
+
+    /// Keyboard focus for the login form: the password field, or the Unlock
+    /// button when there is no password field.
+    pub fn focus_input(&self) {
+        if self.password_field.is_visible() {
+            self.entry.grab_focus();
+        } else {
+            self.unlock_button.grab_focus();
+        }
     }
 
     pub fn keyboard(&self) -> Option<LockKeyboard> { self.touch_keyboard.borrow().clone() }
@@ -546,7 +568,7 @@ impl LockWindow {
             let me = self.me();
             app.activity(&me);
             *app.input_window.borrow_mut() = Some(Rc::downgrade(&me));
-            self.entry.grab_focus();
+            self.focus_input();
         }
     }
 
@@ -675,7 +697,7 @@ impl LockWindow {
             self.date.set_text(&long_date(&now));
         }
         let keyboard = WidgetExt::display(&self.window).default_seat().and_then(|seat| seat.keyboard());
-        self.caps.set_visible(keyboard.is_some_and(|k| k.is_caps_locked()));
+        self.caps.set_visible(self.password_field.is_visible() && keyboard.is_some_and(|k| k.is_caps_locked()));
         self.background.refresh();
         self.sleep.set_visible(app.can_sleep.get());
         self.switch_user.set_visible(app.greeter.borrow().is_some());
@@ -720,7 +742,7 @@ impl LockWindow {
         let target = app.input_window();
         let Some(target) = target else { return false };
         if app.forwarding_input.get() || !app.login_visible.get() || std::ptr::eq(Rc::as_ptr(&target), self)
-            || target.closed.get() || !target.entry.is_sensitive() {
+            || target.closed.get() || !target.entry.is_sensitive() || !target.password_field.is_visible() {
             return false;
         }
         let Some(controller) = controller else { return false };
@@ -747,6 +769,10 @@ impl LockWindow {
         let hidden = !app.login_visible.get();
         app.activity(&self.me());
         if hidden {
+            return true;
+        }
+        if app.passwordless.get() && matches!(key, gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter) {
+            self.submit();
             return true;
         }
         if key == gdk::Key::Escape {

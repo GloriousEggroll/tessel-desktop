@@ -68,12 +68,15 @@ pub struct Options {
     pub has_assistant: Option<bool>,
     pub fingerprint_policy: PathBuf,
     pub password_only_policy: PathBuf,
+    /// Whether the account has no password; None asks AccountsService (tests set it).
+    pub passwordless: Option<bool>,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self { preview: false, auth_factory: Authentication::factory(), store: ConfigStore::default(), has_assistant: None,
-               fingerprint_policy: FINGERPRINT_POLICY.into(), password_only_policy: PASSWORD_ONLY_POLICY.into() }
+               fingerprint_policy: FINGERPRINT_POLICY.into(), password_only_policy: PASSWORD_ONLY_POLICY.into(),
+               passwordless: None }
     }
 }
 
@@ -120,6 +123,10 @@ pub struct App {
     pub fingerprint_restart: RefCell<Option<glib::SourceId>>,
     pub fingerprint_policy: RefCell<PathBuf>,
     pub password_only_policy: RefCell<PathBuf>,
+    /// The account has no password: no password field; Unlock or Enter unlocks
+    /// (PAM still decides: tessel-lock-pam lets pam_unix accept it with nullok).
+    pub passwordless: Cell<bool>,
+    passwordless_known: Option<bool>,
     system_bus: RefCell<Option<gio::DBusConnection>>,
     capture_started: Cell<f64>,
     pub capture_requests: Cell<u32>,
@@ -163,6 +170,7 @@ impl App {
                 fingerprint_failures: 0.into(), fingerprint_started: 0.0.into(), fingerprint_restart: RefCell::new(None),
                 fingerprint_policy: RefCell::new(options.fingerprint_policy),
                 password_only_policy: RefCell::new(options.password_only_policy),
+                passwordless: Cell::new(options.passwordless.unwrap_or(false)), passwordless_known: options.passwordless,
                 system_bus: RefCell::new(None), capture_started: monotonic().into(), capture_requests: 0.into(),
                 next_id: 1.into(), style: RefCell::new(None), shut_down: false.into(), activated: false.into(),
             }
@@ -242,6 +250,43 @@ impl App {
         if !self.preview {
             self.load_actions();
         }
+        if self.passwordless_known.is_none() {
+            self.query_password_mode();
+        }
+    }
+
+    /// AccountsService's PasswordMode for this user: 2 (none) means the account
+    /// has no password. Any failure keeps the password field.
+    fn query_password_mode(self: &Rc<Self>) {
+        let Ok(bus) = tessel_core::bus::shared_sync(gio::BusType::System) else { return };
+        let uid = unsafe { libc::getuid() } as i64;
+        let weak = Rc::downgrade(self);
+        let user_bus = bus.clone();
+        bus.call(Some("org.freedesktop.Accounts"), "/org/freedesktop/Accounts", "org.freedesktop.Accounts", "FindUserById",
+                 Some(&(uid,).to_variant()), None, gio::DBusCallFlags::NO_AUTO_START, 1500, None::<&gio::Cancellable>,
+                 move |result| {
+            let Some(path) = result.ok().and_then(|v| v.try_child_value(0)).and_then(|v| v.str().map(str::to_owned)) else { return };
+            user_bus.call(Some("org.freedesktop.Accounts"), &path, "org.freedesktop.DBus.Properties", "Get",
+                          Some(&("org.freedesktop.Accounts.User", "PasswordMode").to_variant()), None,
+                          gio::DBusCallFlags::NO_AUTO_START, 1500, None::<&gio::Cancellable>, move |result| {
+                let mode = result.ok().and_then(|v| v.try_child_value(0)).map(|v| v.as_variant().unwrap_or(v))
+                    .and_then(|v| v.get::<i32>());
+                if let (Some(app), Some(mode)) = (weak.upgrade(), mode) {
+                    app.set_passwordless(password_mode_is_none(mode));
+                }
+            });
+        });
+    }
+
+    /// Show or hide the password field on every lock surface.
+    pub fn set_passwordless(&self, value: bool) {
+        self.passwordless.set(value);
+        for window in self.window_list() {
+            window.apply_passwordless(value);
+        }
+        if let Some(window) = self.input_window().filter(|_| self.login_visible.get()) {
+            window.focus_input();
+        }
     }
 
     fn start_voice_tick(self: &Rc<Self>) {
@@ -260,7 +305,7 @@ impl App {
         self.windows.borrow_mut().push(window.clone());
         lock.assign_window_to_monitor(&window.window, monitor);
         if self.login_visible.get() {
-            window.entry.grab_focus();
+            window.focus_input();
         }
     }
 
@@ -465,7 +510,7 @@ impl App {
         if enabled {
             if let Some(window) = self.input_window() {
                 if !window.closed.get() {
-                    window.entry.grab_focus();
+                    window.focus_input();
                 }
             }
         }
@@ -495,6 +540,10 @@ impl App {
             self.cancel_authentication();
             return;
         };
+        // PAM asks after all (a password was set since): show the field again.
+        if self.passwordless.get() {
+            self.set_passwordless(false);
+        }
         window.set_prompt(message);
         window.status.set_text("");
         window.entry.set_visibility(echo);
@@ -613,7 +662,7 @@ impl App {
             for item in self.window_list() {
                 item.reveal_login(true);
             }
-            window.entry.grab_focus();
+            window.focus_input();
         }
     }
 
@@ -718,3 +767,6 @@ impl App {
         self.palette.close();
     }
 }
+
+/// AccountsService `PasswordMode`: 0 regular, 1 set at login, 2 none.
+pub fn password_mode_is_none(mode: i32) -> bool { mode == 2 }
