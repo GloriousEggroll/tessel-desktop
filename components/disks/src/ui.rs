@@ -1066,7 +1066,7 @@ impl DisksWindow {
         let path = device.path.clone();
         let w = self.weak();
         self.ask(Prompt { message: tr!("Power off {device}?", device = path.as_str()),
-                          detail: tr!("The drive is stopped so it can be removed safely."), buttons: vec![tr!("Cancel"), tr!("Power Off")] },
+                          detail: tr!("The drive is stopped so it can be removed safely."), buttons: vec![tr!("Cancel"), tr!("Power Off Drive")] },
                  Box::new(move |answer| if answer == Some(1) { Self::with(&w, |m| m.act(Action::PowerOff(path))) }));
     }
 
