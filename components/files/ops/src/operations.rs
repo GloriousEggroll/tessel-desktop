@@ -10,6 +10,7 @@ use crate::{fsx, pyos, Target};
 use gio::prelude::*;
 use std::ffi::OsString;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -124,6 +125,59 @@ fn trash_identity(info: &gio::FileInfo) -> Option<TrashIdentity> {
     let ident = info.attribute_string("id::file")?;
     Some((ident.to_string(), info.file_type().into_glib_value(), info.size(),
           info.attribute_uint64("time::modified"), info.attribute_uint32("time::modified-usec")))
+}
+
+/// Whether `path` is on a local filesystem (not a network share, FUSE or
+/// GVfs mount), from /proc/self/mountinfo: only such items are copied into
+/// the home Trash when GIO has no Trash for them.
+pub fn local_filesystem(path: &Path) -> bool {
+    // The item itself may be a symbolic link: its folder decides.
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return false };
+    let Ok(parent) = std::fs::canonicalize(parent) else { return false };
+    let Ok(table) = std::fs::read_to_string("/proc/self/mountinfo") else { return false };
+    mount_is_local(&table, &parent.join(name))
+}
+
+const REMOTE_TYPES: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "smbfs", "ncpfs", "afs", "9p", "ceph", "glusterfs", "davfs", "lustre",
+                                "gfs2", "ocfs2", "sshfs", "virtiofs"];
+
+/// mountinfo's octal escapes (`\040` for a space) undone.
+fn mount_path(field: &str) -> PathBuf {
+    let bytes = field.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'\\' && index + 3 < bytes.len() && bytes[index + 1..index + 4].iter().all(|b| (b'0'..=b'7').contains(b)) {
+            out.push(((bytes[index + 1] - b'0') << 6) | ((bytes[index + 2] - b'0') << 3) | (bytes[index + 3] - b'0'));
+            index += 4;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    PathBuf::from(OsString::from_vec(out))
+}
+
+/// The mount `path` (absolute, resolved) is on, the last of the deepest
+/// mount points in a mountinfo table, is a local filesystem. Device numbers
+/// are no use here: a btrfs subvolume's files have their own.
+pub fn mount_is_local(table: &str, path: &Path) -> bool {
+    let mut best: Option<(usize, bool)> = None;
+    for line in table.lines() {
+        let fields: Vec<&str> = line.split(' ').collect();
+        let (Some(point), Some(separator)) = (fields.get(4), fields.iter().position(|f| *f == "-")) else { continue };
+        let point = mount_path(point);
+        if !path.starts_with(&point) {
+            continue;
+        }
+        let kind = fields.get(separator + 1).copied().unwrap_or("");
+        let local = !kind.starts_with("fuse") && !REMOTE_TYPES.contains(&kind);
+        let depth = point.components().count();
+        if best.is_none_or(|(known, _)| depth >= known) {
+            best = Some((depth, local));
+        }
+    }
+    best.is_some_and(|(_, local)| local)
 }
 
 /// Mount GVfs Trash on a private context of this worker, without blocking GTK (10 s limit).
@@ -460,6 +514,8 @@ pub(crate) struct TestHooks {
     pub slow: Option<tessel_core::device_copy::Slow>,
     /// Moves copy and remove, as between two filesystems, and never rename.
     pub no_rename: bool,
+    /// The home Trash for the fallback of `trash_file` (else the user's).
+    pub home_trash: Option<PathBuf>,
     /// Replaces the flush of a destination's filesystem.
     pub flush: Option<Arc<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>>,
 }
@@ -1148,13 +1204,88 @@ impl Worker {
         Ok(())
     }
 
-    fn trash_file(&self, source: &gio::File) -> Result<()> {
+    /// Moves `source` to the Trash. `Some(item)`: GIO refused and the item
+    /// went to the home Trash here instead (see [`Job::trash_to_home`]).
+    fn trash_file(&mut self, source: &gio::File) -> Result<Option<gio::File>> {
         #[cfg(test)]
-        if let Some(hook) = self.hooks.trash.clone() {
-            return hook(source);
+        let trashed: Result<()> = match self.hooks.trash.clone() {
+            Some(hook) => hook(source),
+            None => source.trash(Some(&self.cancellable())).map_err(Error::from),
+        };
+        #[cfg(not(test))]
+        let trashed: Result<()> = source.trash(Some(&self.cancellable())).map_err(Error::from);
+        match trashed {
+            Ok(()) => Ok(None),
+            Err(error) if error.matches_io(gio::IOErrorEnum::NotSupported) => match source.path() {
+                Some(path) if local_filesystem(&path) => self.trash_to_home(source, &path).map(Some),
+                _ => Err(error),
+            },
+            Err(error) => Err(error),
         }
-        source.trash(Some(&self.cancellable()))?;
-        Ok(())
+    }
+
+    /// GIO puts no Trash on a system mount such as `/` (a folder under /mnt on
+    /// the root filesystem, while home is its own mount), nor on a local
+    /// filesystem whose top directory the user cannot write. Such an item is
+    /// moved into the home Trash with its `.trashinfo`, as the freedesktop.org
+    /// Trash specification allows (and KDE does): copied and then removed when
+    /// it is on another filesystem. The Trash page, Restore and Undo find it there.
+    fn trash_to_home(&mut self, source: &gio::File, path: &Path) -> Result<gio::File> {
+        #[cfg(test)]
+        let trash = self.hooks.home_trash.clone().unwrap_or_else(|| glib::user_data_dir().join("Trash"));
+        #[cfg(not(test))]
+        let trash = glib::user_data_dir().join("Trash");
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        for directory in [&trash, &files, &info] {
+            match std::fs::DirBuilder::new().recursive(true).mode(0o700).create(directory) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        let name = path.file_name().map(|n| n.as_bytes().to_vec()).filter(|n| !n.is_empty())
+            .ok_or_else(|| Error::value(tr!("The filesystem root cannot be moved to the Trash.")))?;
+        let escaped = glib::Uri::escape_bytes(path.as_os_str().as_bytes(), Some("/"));
+        let date = glib::DateTime::now_local().and_then(|now| now.format("%Y-%m-%dT%H:%M:%S"))
+            .map_err(|_| Error::runtime("The current time is not available."))?;
+        let record = format!("[Trash Info]\nPath={escaped}\nDeletionDate={date}\n");
+        let mut number = 1u32;
+        let (entry, information) = loop {
+            let mut candidate = name.clone();
+            if number > 1 {
+                candidate.extend_from_slice(format!(".{number}").as_bytes());
+            }
+            let entry = files.join(std::ffi::OsStr::from_bytes(&candidate));
+            let mut info_name = candidate.clone();
+            info_name.extend_from_slice(b".trashinfo");
+            let information = info.join(std::ffi::OsStr::from_bytes(&info_name));
+            number += 1;
+            // The info file is created first and exclusively: it reserves the name.
+            match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&information) {
+                Ok(mut file) => {
+                    if std::fs::symlink_metadata(&entry).is_ok() {
+                        drop(file);
+                        let _ = std::fs::remove_file(&information);
+                        continue;
+                    }
+                    use std::io::Write;
+                    if let Err(error) = file.write_all(record.as_bytes()).and_then(|()| file.sync_all()) {
+                        let _ = std::fs::remove_file(&information);
+                        return Err(error.into());
+                    }
+                    break (gio::File::for_path(&entry), information);
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && number < 10_000 => continue,
+                Err(error) => return Err(error.into()),
+            }
+        };
+        if let Err(error) = self.move_item(source, &entry) {
+            if std::fs::symlink_metadata(entry.path().unwrap_or_default()).is_err() {
+                let _ = std::fs::remove_file(&information);
+            }
+            return Err(error);
+        }
+        Ok(entry)
     }
 
     fn perform(&mut self, source: &gio::File) -> Result<bool> {
@@ -1184,8 +1315,11 @@ impl Worker {
             }
             "trash" => {
                 // GIO failure is deliberately reported, never converted to delete.
-                let identity = trash_identity(&source.query_info(INFO, FLAGS, Some(&cancellable))?);
-                self.trash_file(source)?;
+                let mut identity = trash_identity(&source.query_info(INFO, FLAGS, Some(&cancellable))?);
+                if let Some(trashed) = self.trash_file(source)? {
+                    // A copy has its own file id: Undo looks for that one.
+                    identity = trash_identity(&trashed.query_info(INFO, FLAGS, Some(&cancellable))?);
+                }
                 let mut record = UndoRecord::new(UndoKind::Trash, source, Some(source), None);
                 record.identity = identity;
                 self.undo.push(record);

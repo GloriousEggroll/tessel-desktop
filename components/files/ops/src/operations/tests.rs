@@ -424,6 +424,64 @@ fn test_failed_trash_never_calls_delete() {
     });
 }
 
+/// GIO has no Trash for a file on a system mount such as `/` (NOT_SUPPORTED):
+/// it goes to the home Trash with its `.trashinfo` instead, under a free
+/// name, and is never deleted outright.
+#[test]
+fn test_unsupported_trash_moves_local_items_to_the_home_trash() {
+    let f = Fixture::new();
+    in_context(|ctx| {
+        let home_trash = f.root.join("data/Trash");
+        let hooks = TestHooks {
+            trash: Some(Arc::new(|_| Err(glib::Error::new(gio::IOErrorEnum::NotSupported, "Trashing on system internal mounts is not supported").into()))),
+            home_trash: Some(home_trash.clone()),
+            no_rename: true,
+            ..Default::default()
+        };
+        let deleted = hooks.delete_called.clone();
+        f.operations.set_hooks(hooks);
+        let item = f.source.join("a b%.patch");
+        write(&item, "first");
+        assert_success(&run(ctx, &f.operations, "trash", &[&item], None, Callbacks::new()));
+        assert!(!item.exists());
+        assert_eq!(read(&home_trash.join("files/a b%.patch")), "first");
+        let info = read(&home_trash.join("info/a b%.patch.trashinfo"));
+        let escaped = glib::Uri::escape_string(&item.to_string_lossy(), Some("/"), false);
+        assert!(info.starts_with(&format!("[Trash Info]\nPath={escaped}\nDeletionDate=")), "{info}");
+        assert!(escaped.ends_with("/a%20b%25.patch"));
+        // A second item of the same name, and a folder.
+        write(&item, "second");
+        let folder = f.source.join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        write(&folder.join("inside"), "x");
+        assert_success(&run(ctx, &f.operations, "trash", &[&item, &folder], None, Callbacks::new()));
+        assert_eq!(read(&home_trash.join("files/a b%.patch.2")), "second");
+        assert!(home_trash.join("info/a b%.patch.2.trashinfo").exists());
+        assert_eq!(read(&home_trash.join("files/folder/inside")), "x");
+        assert!(!folder.exists());
+        assert!(!deleted.load(Ordering::SeqCst));
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&home_trash).unwrap().permissions().mode() & 0o777, 0o700);
+    });
+}
+
+#[test]
+fn test_only_local_filesystems_fall_back_to_the_home_trash() {
+    let table = "29 1 0:37 /@ / rw,relatime shared:1 - btrfs /dev/mapper/root rw\n\
+                 60 29 0:37 /@home /home rw,relatime shared:30 - btrfs /dev/mapper/root rw\n\
+                 70 29 0:60 / /mnt/my\\040share rw - cifs //nas/share rw\n\
+                 71 29 0:61 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n\
+                 72 70 0:62 / /mnt/my\\040share/usb rw - ext4 /dev/sdb1 rw\n";
+    assert!(mount_is_local(table, Path::new("/mnt/Storage/Projects/a.patch")));
+    assert!(mount_is_local(table, Path::new("/home/user/a")));
+    assert!(!mount_is_local(table, Path::new("/mnt/my share/a")));
+    assert!(!mount_is_local(table, Path::new("/run/user/1000/gvfs/smb-share:server=nas/a")));
+    assert!(mount_is_local(table, Path::new("/mnt/my share/usb/a")));
+    // "/mnt/my sharex" is not under "/mnt/my share".
+    assert!(mount_is_local(table, Path::new("/mnt/my sharex/a")));
+    assert!(!mount_is_local("", Path::new("/a")));
+}
+
 #[test]
 fn test_default_dispatcher_delivers_callbacks_to_main_thread() {
     let f = Fixture::new();
