@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Questo compositor non può spostare le finestre.",
   "This window cannot be moved.": "Questa finestra non può essere spostata.",
   "This window is no longer available.": "Questa finestra non è più disponibile.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Salvato per te, ma il layout di sistema usato dalla schermata di accesso non è stato modificato: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Salvato per te, ma il layout di sistema usato dalla schermata di accesso non è stato modificato: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Non puoi modificare il contenuto di questa unità perché la sua cartella principale appartiene a un altro utente.",
+  "Take Ownership…": "Acquisisci proprietà…",
+  "Take Ownership": "Acquisisci proprietà",
+  "Give your user ownership of the top folder of {name}?": "Dare al tuo utente la proprietà della cartella principale di {name}?",
+  "Also everything inside it": "Anche tutto il suo contenuto",
+  "This changes the owner of every file on the drive.": "Questo cambia il proprietario di ogni file sull'unità.",
+  "Could not take ownership of the drive: {error}": "Impossibile acquisire la proprietà dell'unità: {error}"
 }

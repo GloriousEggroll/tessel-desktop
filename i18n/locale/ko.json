@@ -2559,5 +2559,12 @@
   "This compositor cannot move windows.": "이 컴포지터는 창을 이동할 수 없습니다.",
   "This window cannot be moved.": "이 창은 이동할 수 없습니다.",
   "This window is no longer available.": "이 창은 더 이상 사용할 수 없습니다.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "내 설정은 저장되었지만 로그인 화면에서 쓰는 시스템 자판 배열은 바뀌지 않았습니다: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "내 설정은 저장되었지만 로그인 화면에서 쓰는 시스템 자판 배열은 바뀌지 않았습니다: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "이 드라이브의 최상위 폴더가 다른 사용자 소유이므로 내용을 변경할 수 없습니다.",
+  "Take Ownership…": "소유권 가져오기…",
+  "Take Ownership": "소유권 가져오기",
+  "Give your user ownership of the top folder of {name}?": "{name}의 최상위 폴더 소유권을 내 사용자에게 부여하시겠습니까?",
+  "Also everything inside it": "그 안의 모든 항목도",
+  "This changes the owner of every file on the drive.": "드라이브에 있는 모든 파일의 소유자가 변경됩니다.",
+  "Could not take ownership of the drive: {error}": "드라이브의 소유권을 가져올 수 없습니다: {error}"
 }

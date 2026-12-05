@@ -13,6 +13,7 @@ pub mod columns;
 pub mod completion;
 pub mod goto;
 pub mod keys;
+pub mod ownership;
 pub mod pane;
 pub mod service_menu;
 pub mod thumbnails;

@@ -2559,5 +2559,12 @@
   "This compositor cannot move windows.": "此合成器无法移动窗口。",
   "This window cannot be moved.": "无法移动此窗口。",
   "This window is no longer available.": "此窗口已不可用。",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "已为您保存，但登录屏幕使用的系统键盘布局未更改：{value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "已为您保存，但登录屏幕使用的系统键盘布局未更改：{value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "您无法更改此驱动器的内容，因为它的顶层文件夹属于另一个用户。",
+  "Take Ownership…": "取得所有权…",
+  "Take Ownership": "取得所有权",
+  "Give your user ownership of the top folder of {name}?": "将 {name} 顶层文件夹的所有权授予您的用户？",
+  "Also everything inside it": "同时包括其中的所有内容",
+  "This changes the owner of every file on the drive.": "这会更改驱动器上每个文件的所有者。",
+  "Could not take ownership of the drive: {error}": "无法取得驱动器的所有权：{error}"
 }

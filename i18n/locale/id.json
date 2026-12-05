@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Kompositor ini tidak dapat memindahkan jendela.",
   "This window cannot be moved.": "Jendela ini tidak dapat dipindahkan.",
   "This window is no longer available.": "Jendela ini tidak lagi tersedia.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Disimpan untuk Anda, tetapi tata letak sistem yang dipakai layar masuk tidak diubah: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Disimpan untuk Anda, tetapi tata letak sistem yang dipakai layar masuk tidak diubah: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Anda tidak dapat mengubah isi drive ini karena folder teratasnya milik pengguna lain.",
+  "Take Ownership…": "Ambil Kepemilikan…",
+  "Take Ownership": "Ambil Kepemilikan",
+  "Give your user ownership of the top folder of {name}?": "Berikan pengguna Anda kepemilikan folder teratas {name}?",
+  "Also everything inside it": "Juga semua isinya",
+  "This changes the owner of every file on the drive.": "Ini mengubah pemilik setiap berkas di drive.",
+  "Could not take ownership of the drive: {error}": "Tidak dapat mengambil kepemilikan drive: {error}"
 }

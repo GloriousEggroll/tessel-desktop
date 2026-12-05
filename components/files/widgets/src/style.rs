@@ -26,6 +26,8 @@ pub const CSS: &str = r#"
 .files-window columnview .files-tile, .files-window listview .files-tile { padding: 0; }
 .files-window .files-status { padding: 8px 14px; font-size: 10pt; }
 .files-window .files-error { padding: 8px 14px; }
+.files-window .files-ownership { border-bottom: 1px solid alpha(currentColor, .1); }
+.files-window .files-ownership button { padding: 5px 12px; }
 .files-window .files-info { border-left: 1px solid alpha(currentColor, .12); }
 .files-window .files-info-header { padding: 8px 14px; border-bottom: 1px solid alpha(currentColor, .10); }
 .files-window .files-info-content { padding: 16px; }

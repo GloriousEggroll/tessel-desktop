@@ -2559,5 +2559,12 @@
   "This compositor cannot move windows.": "このコンポジターはウィンドウを移動できません。",
   "This window cannot be moved.": "このウィンドウは移動できません。",
   "This window is no longer available.": "このウィンドウはもう利用できません。",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "あなたの設定は保存されましたが、ログイン画面で使うシステムの配列は変更されませんでした: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "あなたの設定は保存されましたが、ログイン画面で使うシステムの配列は変更されませんでした: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "このドライブの最上位フォルダーは別のユーザーが所有しているため、内容を変更できません。",
+  "Take Ownership…": "所有権を取得…",
+  "Take Ownership": "所有権を取得",
+  "Give your user ownership of the top folder of {name}?": "{name} の最上位フォルダーの所有権をあなたのユーザーに与えますか?",
+  "Also everything inside it": "中のすべての項目も",
+  "This changes the owner of every file on the drive.": "ドライブ上のすべてのファイルの所有者が変更されます。",
+  "Could not take ownership of the drive: {error}": "ドライブの所有権を取得できませんでした: {error}"
 }

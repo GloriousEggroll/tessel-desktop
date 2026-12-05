@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Den här kompositören kan inte flytta fönster.",
   "This window cannot be moved.": "Det här fönstret kan inte flyttas.",
   "This window is no longer available.": "Det här fönstret är inte längre tillgängligt.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Sparat för dig, men systemlayouten som inloggningsskärmen använder ändrades inte: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Sparat för dig, men systemlayouten som inloggningsskärmen använder ändrades inte: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Du kan inte ändra innehållet på den här enheten eftersom dess översta mapp tillhör en annan användare.",
+  "Take Ownership…": "Ta över ägarskap…",
+  "Take Ownership": "Ta över ägarskap",
+  "Give your user ownership of the top folder of {name}?": "Ge din användare ägarskap över den översta mappen på {name}?",
+  "Also everything inside it": "Även allt som finns i den",
+  "This changes the owner of every file on the drive.": "Detta ändrar ägaren till varje fil på enheten.",
+  "Could not take ownership of the drive: {error}": "Kunde inte ta över ägarskapet för enheten: {error}"
 }

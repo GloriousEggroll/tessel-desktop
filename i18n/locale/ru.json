@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Этот композитор не умеет перемещать окна.",
   "This window cannot be moved.": "Это окно нельзя переместить.",
   "This window is no longer available.": "Это окно больше недоступно.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Сохранено для вас, но системная раскладка экрана входа не изменена: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Сохранено для вас, но системная раскладка экрана входа не изменена: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Вы не можете изменять содержимое этого диска, так как его верхняя папка принадлежит другому пользователю.",
+  "Take Ownership…": "Стать владельцем…",
+  "Take Ownership": "Стать владельцем",
+  "Give your user ownership of the top folder of {name}?": "Сделать вашего пользователя владельцем верхней папки {name}?",
+  "Also everything inside it": "А также всего её содержимого",
+  "This changes the owner of every file on the drive.": "Это изменит владельца каждого файла на диске.",
+  "Could not take ownership of the drive: {error}": "Не удалось стать владельцем диска: {error}"
 }

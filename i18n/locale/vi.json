@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Trình tổng hợp này không thể di chuyển cửa sổ.",
   "This window cannot be moved.": "Không thể di chuyển cửa sổ này.",
   "This window is no longer available.": "Cửa sổ này không còn khả dụng.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Đã lưu cho bạn, nhưng bố cục hệ thống mà màn hình đăng nhập dùng chưa được thay đổi: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Đã lưu cho bạn, nhưng bố cục hệ thống mà màn hình đăng nhập dùng chưa được thay đổi: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Bạn không thể thay đổi nội dung của ổ này vì thư mục trên cùng của nó thuộc về người dùng khác.",
+  "Take Ownership…": "Nhận quyền sở hữu…",
+  "Take Ownership": "Nhận quyền sở hữu",
+  "Give your user ownership of the top folder of {name}?": "Cấp cho người dùng của bạn quyền sở hữu thư mục trên cùng của {name}?",
+  "Also everything inside it": "Cả mọi thứ bên trong",
+  "This changes the owner of every file on the drive.": "Thao tác này thay đổi chủ sở hữu của mọi tệp trên ổ.",
+  "Could not take ownership of the drive: {error}": "Không thể nhận quyền sở hữu ổ: {error}"
 }

@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Ten kompozytor nie może przenosić okien.",
   "This window cannot be moved.": "Tego okna nie można przenieść.",
   "This window is no longer available.": "To okno nie jest już dostępne.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Zapisano dla Ciebie, ale układ systemowy używany przez ekran logowania nie został zmieniony: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Zapisano dla Ciebie, ale układ systemowy używany przez ekran logowania nie został zmieniony: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Nie możesz zmieniać zawartości tego dysku, ponieważ jego główny katalog należy do innego użytkownika.",
+  "Take Ownership…": "Przejmij własność…",
+  "Take Ownership": "Przejmij własność",
+  "Give your user ownership of the top folder of {name}?": "Przekazać Twojemu użytkownikowi własność głównego katalogu {name}?",
+  "Also everything inside it": "Także całą jego zawartość",
+  "This changes the owner of every file on the drive.": "To zmienia właściciela każdego pliku na dysku.",
+  "Could not take ownership of the drive: {error}": "Nie można przejąć własności dysku: {error}"
 }

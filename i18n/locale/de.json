@@ -2711,5 +2711,12 @@
   "This compositor cannot move windows.": "Dieser Compositor kann keine Fenster verschieben.",
   "This window cannot be moved.": "Dieses Fenster kann nicht verschoben werden.",
   "This window is no longer available.": "Dieses Fenster ist nicht mehr verfügbar.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Für Sie gespeichert, aber die Systembelegung des Anmeldebildschirms wurde nicht geändert: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Für Sie gespeichert, aber die Systembelegung des Anmeldebildschirms wurde nicht geändert: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Sie können den Inhalt dieses Laufwerks nicht ändern, weil sein oberster Ordner einem anderen Benutzer gehört.",
+  "Take Ownership…": "Besitz übernehmen…",
+  "Take Ownership": "Besitz übernehmen",
+  "Give your user ownership of the top folder of {name}?": "Ihrem Benutzer den Besitz des obersten Ordners von {name} geben?",
+  "Also everything inside it": "Auch alles darin",
+  "This changes the owner of every file on the drive.": "Dadurch ändert sich der Besitzer jeder Datei auf dem Laufwerk.",
+  "Could not take ownership of the drive: {error}": "Der Besitz des Laufwerks konnte nicht übernommen werden: {error}"
 }

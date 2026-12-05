@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Deze compositor kan geen vensters verplaatsen.",
   "This window cannot be moved.": "Dit venster kan niet worden verplaatst.",
   "This window is no longer available.": "Dit venster is niet meer beschikbaar.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Voor u opgeslagen, maar de systeemindeling van het aanmeldscherm is niet gewijzigd: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Voor u opgeslagen, maar de systeemindeling van het aanmeldscherm is niet gewijzigd: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Je kunt de inhoud van dit station niet wijzigen omdat de bovenste map van een andere gebruiker is.",
+  "Take Ownership…": "Eigendom overnemen…",
+  "Take Ownership": "Eigendom overnemen",
+  "Give your user ownership of the top folder of {name}?": "Je gebruiker eigenaar maken van de bovenste map van {name}?",
+  "Also everything inside it": "Ook alles daarin",
+  "This changes the owner of every file on the drive.": "Hiermee verandert de eigenaar van elk bestand op het station.",
+  "Could not take ownership of the drive: {error}": "Kan het eigendom van het station niet overnemen: {error}"
 }

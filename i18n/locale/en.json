@@ -506,5 +506,12 @@
   "This compositor cannot move windows.": "This compositor cannot move windows.",
   "This window cannot be moved.": "This window cannot be moved.",
   "This window is no longer available.": "This window is no longer available.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Saved for you, but the system layout used by the login screen was not changed: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Saved for you, but the system layout used by the login screen was not changed: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "You can't change this drive's contents because its top folder belongs to another user.",
+  "Take Ownership…": "Take Ownership…",
+  "Take Ownership": "Take Ownership",
+  "Give your user ownership of the top folder of {name}?": "Give your user ownership of the top folder of {name}?",
+  "Also everything inside it": "Also everything inside it",
+  "This changes the owner of every file on the drive.": "This changes the owner of every file on the drive.",
+  "Could not take ownership of the drive: {error}": "Could not take ownership of the drive: {error}"
 }

@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "מרכיב זה אינו יכול להזיז חלונות.",
   "This window cannot be moved.": "לא ניתן להזיז חלון זה.",
   "This window is no longer available.": "חלון זה אינו זמין עוד.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "נשמר עבורך, אך פריסת המערכת שבה משתמש מסך הכניסה לא שונתה: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "נשמר עבורך, אך פריסת המערכת שבה משתמש מסך הכניסה לא שונתה: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "אין באפשרותך לשנות את תוכן הכונן הזה כי התיקייה העליונה שלו שייכת למשתמש אחר.",
+  "Take Ownership…": "קבלת בעלות…",
+  "Take Ownership": "קבלת בעלות",
+  "Give your user ownership of the top folder of {name}?": "להעניק למשתמש שלך בעלות על התיקייה העליונה של {name}?",
+  "Also everything inside it": "וגם כל מה שבתוכה",
+  "This changes the owner of every file on the drive.": "פעולה זו משנה את הבעלים של כל קובץ בכונן.",
+  "Could not take ownership of the drive: {error}": "לא ניתן לקבל בעלות על הכונן: {error}"
 }

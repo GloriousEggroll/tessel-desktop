@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "คอมโพสิเตอร์นี้ไม่สามารถย้ายหน้าต่างได้",
   "This window cannot be moved.": "ไม่สามารถย้ายหน้าต่างนี้ได้",
   "This window is no longer available.": "หน้าต่างนี้ไม่มีอยู่แล้ว",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "บันทึกสำหรับคุณแล้ว แต่ผังแป้นพิมพ์ของระบบที่หน้าจอเข้าสู่ระบบใช้ไม่ได้เปลี่ยน: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "บันทึกสำหรับคุณแล้ว แต่ผังแป้นพิมพ์ของระบบที่หน้าจอเข้าสู่ระบบใช้ไม่ได้เปลี่ยน: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "คุณไม่สามารถเปลี่ยนเนื้อหาของไดรฟ์นี้ได้ เพราะโฟลเดอร์บนสุดเป็นของผู้ใช้อื่น",
+  "Take Ownership…": "รับความเป็นเจ้าของ…",
+  "Take Ownership": "รับความเป็นเจ้าของ",
+  "Give your user ownership of the top folder of {name}?": "ให้ผู้ใช้ของคุณเป็นเจ้าของโฟลเดอร์บนสุดของ {name} หรือไม่?",
+  "Also everything inside it": "รวมทุกอย่างที่อยู่ข้างในด้วย",
+  "This changes the owner of every file on the drive.": "การดำเนินการนี้จะเปลี่ยนเจ้าของไฟล์ทุกไฟล์บนไดรฟ์",
+  "Could not take ownership of the drive: {error}": "ไม่สามารถรับความเป็นเจ้าของไดรฟ์ได้: {error}"
 }

@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Αυτός ο συνθέτης δεν μπορεί να μετακινήσει παράθυρα.",
   "This window cannot be moved.": "Αυτό το παράθυρο δεν μπορεί να μετακινηθεί.",
   "This window is no longer available.": "Αυτό το παράθυρο δεν είναι πλέον διαθέσιμο.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Αποθηκεύτηκε για εσάς, αλλά η διάταξη συστήματος που χρησιμοποιεί η οθόνη σύνδεσης δεν άλλαξε: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Αποθηκεύτηκε για εσάς, αλλά η διάταξη συστήματος που χρησιμοποιεί η οθόνη σύνδεσης δεν άλλαξε: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Δεν μπορείτε να αλλάξετε τα περιεχόμενα αυτού του δίσκου επειδή ο ανώτατος φάκελός του ανήκει σε άλλον χρήστη.",
+  "Take Ownership…": "Ανάληψη κυριότητας…",
+  "Take Ownership": "Ανάληψη κυριότητας",
+  "Give your user ownership of the top folder of {name}?": "Να δοθεί στον χρήστη σας η κυριότητα του ανώτατου φακέλου του {name};",
+  "Also everything inside it": "Και όλα όσα περιέχει",
+  "This changes the owner of every file on the drive.": "Αυτό αλλάζει τον κάτοχο κάθε αρχείου στον δίσκο.",
+  "Could not take ownership of the drive: {error}": "Δεν ήταν δυνατή η ανάληψη κυριότητας του δίσκου: {error}"
 }

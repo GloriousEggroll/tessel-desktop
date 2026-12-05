@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "لا يستطيع هذا المُركِّب نقل النوافذ.",
   "This window cannot be moved.": "لا يمكن نقل هذه النافذة.",
   "This window is no longer available.": "هذه النافذة لم تعد متاحة.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "تم الحفظ لك، لكن تخطيط النظام الذي تستخدمه شاشة تسجيل الدخول لم يتغير: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "تم الحفظ لك، لكن تخطيط النظام الذي تستخدمه شاشة تسجيل الدخول لم يتغير: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "لا يمكنك تغيير محتويات هذا القرص لأن مجلده العلوي يخص مستخدمًا آخر.",
+  "Take Ownership…": "تولي الملكية…",
+  "Take Ownership": "تولي الملكية",
+  "Give your user ownership of the top folder of {name}?": "هل تريد منح مستخدمك ملكية المجلد العلوي في {name}؟",
+  "Also everything inside it": "وأيضًا كل ما بداخله",
+  "This changes the owner of every file on the drive.": "هذا يغيّر مالك كل ملف على القرص.",
+  "Could not take ownership of the drive: {error}": "تعذر تولي ملكية القرص: {error}"
 }

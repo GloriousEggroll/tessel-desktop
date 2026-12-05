@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Bu birleştirici pencereleri taşıyamaz.",
   "This window cannot be moved.": "Bu pencere taşınamaz.",
   "This window is no longer available.": "Bu pencere artık kullanılamıyor.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Sizin için kaydedildi, ancak giriş ekranının kullandığı sistem düzeni değiştirilmedi: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Sizin için kaydedildi, ancak giriş ekranının kullandığı sistem düzeni değiştirilmedi: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Bu sürücünün en üst klasörü başka bir kullanıcıya ait olduğundan içeriğini değiştiremezsiniz.",
+  "Take Ownership…": "Sahipliği Al…",
+  "Take Ownership": "Sahipliği Al",
+  "Give your user ownership of the top folder of {name}?": "{name} sürücüsünün en üst klasörünün sahipliği kullanıcınıza verilsin mi?",
+  "Also everything inside it": "İçindeki her şey de",
+  "This changes the owner of every file on the drive.": "Bu, sürücüdeki her dosyanın sahibini değiştirir.",
+  "Could not take ownership of the drive: {error}": "Sürücünün sahipliği alınamadı: {error}"
 }

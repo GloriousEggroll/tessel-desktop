@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Ez a kompozitor nem tud ablakokat áthelyezni.",
   "This window cannot be moved.": "Ez az ablak nem helyezhető át.",
   "This window is no longer available.": "Ez az ablak már nem érhető el.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Mentve az Ön számára, de a bejelentkezési képernyő által használt rendszerkiosztás nem változott: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Mentve az Ön számára, de a bejelentkezési képernyő által használt rendszerkiosztás nem változott: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Nem módosíthatja a meghajtó tartalmát, mert a legfelső mappája egy másik felhasználóé.",
+  "Take Ownership…": "Tulajdonjog átvétele…",
+  "Take Ownership": "Tulajdonjog átvétele",
+  "Give your user ownership of the top folder of {name}?": "Megkapja a felhasználója a(z) {name} legfelső mappájának tulajdonjogát?",
+  "Also everything inside it": "A benne lévő összes elemmel együtt",
+  "This changes the owner of every file on the drive.": "Ez a meghajtó minden fájljának tulajdonosát megváltoztatja.",
+  "Could not take ownership of the drive: {error}": "Nem sikerült átvenni a meghajtó tulajdonjogát: {error}"
 }

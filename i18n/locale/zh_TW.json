@@ -2559,5 +2559,12 @@
   "This compositor cannot move windows.": "此合成器無法移動視窗。",
   "This window cannot be moved.": "無法移動此視窗。",
   "This window is no longer available.": "此視窗已無法使用。",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "已為您儲存，但登入畫面使用的系統鍵盤配置未變更：{value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "已為您儲存，但登入畫面使用的系統鍵盤配置未變更：{value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "您無法變更此磁碟機的內容，因為其最上層資料夾屬於另一位使用者。",
+  "Take Ownership…": "取得擁有權…",
+  "Take Ownership": "取得擁有權",
+  "Give your user ownership of the top folder of {name}?": "要將 {name} 最上層資料夾的擁有權授予您的使用者嗎？",
+  "Also everything inside it": "也包含其中的所有內容",
+  "This changes the owner of every file on the drive.": "這會變更磁碟機上每個檔案的擁有者。",
+  "Could not take ownership of the drive: {error}": "無法取得磁碟機的擁有權：{error}"
 }

@@ -2711,5 +2711,12 @@
   "This compositor cannot move windows.": "Este compositor no puede mover ventanas.",
   "This window cannot be moved.": "Esta ventana no se puede mover.",
   "This window is no longer available.": "Esta ventana ya no está disponible.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Guardado para usted, pero la distribución del sistema que usa la pantalla de inicio de sesión no se cambió: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Guardado para usted, pero la distribución del sistema que usa la pantalla de inicio de sesión no se cambió: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "No puedes cambiar el contenido de esta unidad porque su carpeta superior pertenece a otro usuario.",
+  "Take Ownership…": "Tomar posesión…",
+  "Take Ownership": "Tomar posesión",
+  "Give your user ownership of the top folder of {name}?": "¿Dar a tu usuario la propiedad de la carpeta superior de {name}?",
+  "Also everything inside it": "También todo su contenido",
+  "This changes the owner of every file on the drive.": "Esto cambia el propietario de todos los archivos de la unidad.",
+  "Could not take ownership of the drive: {error}": "No se pudo tomar posesión de la unidad: {error}"
 }

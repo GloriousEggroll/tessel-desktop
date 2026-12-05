@@ -2380,5 +2380,12 @@
   "This compositor cannot move windows.": "Tento kompozitor neumí přesouvat okna.",
   "This window cannot be moved.": "Toto okno nelze přesunout.",
   "This window is no longer available.": "Toto okno již není k dispozici.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Uloženo pro vás, ale systémové rozložení používané přihlašovací obrazovkou nebylo změněno: {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Uloženo pro vás, ale systémové rozložení používané přihlašovací obrazovkou nebylo změněno: {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Obsah tohoto disku nemůžete měnit, protože jeho horní složka patří jinému uživateli.",
+  "Take Ownership…": "Převzít vlastnictví…",
+  "Take Ownership": "Převzít vlastnictví",
+  "Give your user ownership of the top folder of {name}?": "Předat vašemu uživateli vlastnictví horní složky disku {name}?",
+  "Also everything inside it": "Také vše, co obsahuje",
+  "This changes the owner of every file on the drive.": "Tím se změní vlastník každého souboru na disku.",
+  "Could not take ownership of the drive: {error}": "Nelze převzít vlastnictví disku: {error}"
 }

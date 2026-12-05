@@ -2711,5 +2711,12 @@
   "This compositor cannot move windows.": "Ce compositeur ne peut pas déplacer les fenêtres.",
   "This window cannot be moved.": "Cette fenêtre ne peut pas être déplacée.",
   "This window is no longer available.": "Cette fenêtre n’est plus disponible.",
-  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Enregistré pour vous, mais la disposition système utilisée par l’écran de connexion n’a pas été modifiée : {value1}"
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Enregistré pour vous, mais la disposition système utilisée par l’écran de connexion n’a pas été modifiée : {value1}",
+  "You can't change this drive's contents because its top folder belongs to another user.": "Vous ne pouvez pas modifier le contenu de ce disque, car son dossier racine appartient à un autre utilisateur.",
+  "Take Ownership…": "Prendre possession…",
+  "Take Ownership": "Prendre possession",
+  "Give your user ownership of the top folder of {name}?": "Donner à votre utilisateur la propriété du dossier racine de {name} ?",
+  "Also everything inside it": "Ainsi que tout son contenu",
+  "This changes the owner of every file on the drive.": "Cela change le propriétaire de tous les fichiers du disque.",
+  "Could not take ownership of the drive: {error}": "Impossible de prendre possession du disque : {error}"
 }

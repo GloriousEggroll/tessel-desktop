@@ -2765,6 +2765,9 @@ impl PaneHost for WindowInner {
     fn mount_operation(&self) -> Option<gtk::MountOperation> {
         self.me().map(|w| w.mount_operation())
     }
+    fn ownership_backend(&self) -> Rc<dyn crate::ownership::OwnershipBackend> {
+        self.me().and_then(|w| w.app().hooks.ownership.borrow().clone()).unwrap_or_else(|| Rc::new(crate::ownership::SystemOwnership))
+    }
 }
 
 impl WindowInner {

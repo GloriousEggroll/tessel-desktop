@@ -18,7 +18,9 @@ for tool in systemd-run xdg-terminal-exec xdg-open gio; do
 done
 chmod +x "$R/bin/"*
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-BIN=$(cd "$ROOT" && TMPDIR=/run/user/1000/cbt/rust-$AGENT cargo test -p tessel-files --test ui_headless --no-run --message-format=json 2>/dev/null \
+# TESSEL_FILES_UI_BIN: a prebuilt ui_headless binary (e.g. built in a build chroot).
+BIN=${TESSEL_FILES_UI_BIN:-}
+[ -n "$BIN" ] || BIN=$(cd "$ROOT" && TMPDIR=/run/user/1000/cbt/rust-$AGENT cargo test -p tessel-files --test ui_headless --no-run --message-format=json 2>/dev/null \
       | jq -r 'select(.reason == "compiler-artifact" and .target.name == "ui_headless" and .executable) | .executable')
 [ -n "$BIN" ] || { echo "build failed"; exit 1; }
 rm -f "$R/result"
