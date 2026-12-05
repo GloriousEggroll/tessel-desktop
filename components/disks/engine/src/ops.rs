@@ -174,16 +174,13 @@ impl Queue {
         let lo = align_up(lo).min(p.start);
         let hi = align_down(hi).max(p.end());
         if p.role == Role::Extended {
-            // It must keep holding its logicals (and the EBR in front of the first).
-            let min_size = match children_span(p) {
-                Some((first, last)) => {
-                    let front = first.saturating_sub(MIB);
-                    let front = if front % MIB == 0 { front } else { align_down(front) }.min(p.start);
-                    (align_up(last).min(p.end()).saturating_sub(front)).min(p.size)
-                }
-                None => MIB.min(p.size),
-            };
-            return Some((lo, hi, min_size, hi - lo));
+            // It must keep holding its logicals; while it holds any, its start
+            // stays (the EBR chain begins there: the table tools drop every
+            // logical when it moves), so only its end can change.
+            return Some(match children_span(p) {
+                Some((_, last)) => (p.start, hi, (align_up(last).min(p.end()) - p.start).min(p.size), hi - p.start),
+                None => (lo, hi, MIB.min(p.size), hi - lo),
+            });
         }
         let sup = support(&p.fs, tools);
         let busy = p.busy();
@@ -630,8 +627,11 @@ fn apply(devices: &mut [Device], operation: &Operation, tools: &Tools, new_id: u
                 return Err(Refusal::Overlaps);
             }
             if p.role == Role::Extended {
-                if let Some((first, last)) = children_span(p) {
-                    if (moving && start + MIB > first) || end < last {
+                if let Some((_, last)) = children_span(p) {
+                    if moving {
+                        return Err(Refusal::Other("the start of an extended partition cannot move while it holds logical partitions".into()));
+                    }
+                    if end < last {
                         return Err(Refusal::Overlaps);
                     }
                 }
@@ -878,14 +878,18 @@ fn steps_for(before: &[Device], after: &[Device], operation: &Operation, new_id:
             if settings.kind != PartKind::Extended {
                 match &settings.passphrase {
                     Some(passphrase) => steps.push(Step::FormatEncrypted {
-                        part,
+                        part: part.clone(),
                         fs: settings.fs.clone(),
                         label: settings.label.clone(),
                         passphrase: passphrase.clone(),
                     }),
                     None if settings.fs == FsKind::Unformatted => {}
-                    None => steps.push(Step::Format { part, fs: settings.fs.clone(), label: settings.label.clone() }),
+                    None => steps.push(Step::Format { part: part.clone(), fs: settings.fs.clone(), label: settings.label.clone() }),
                 }
+            }
+            // The GPT name given in the New Partition dialog.
+            if !settings.name.is_empty() {
+                steps.push(Step::SetName { part, name: settings.name.clone() });
             }
         }
         Operation::Delete { id } => {

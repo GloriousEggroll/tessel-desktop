@@ -178,8 +178,10 @@ fn golden_resize_every_fs() {
         ("ext3", Value::Null, vec!["e2fsck -f -y -v /dev/sda2".into(), "resize2fs -p /dev/sda2".into()]),
         ("ext2", json!(200 * MIB), vec!["e2fsck -f -y -v /dev/sda2".into(), "resize2fs -p /dev/sda2".into()]),
         ("ntfs", json!(shrink), vec![format!("ntfsresize --force --force --no-action --size {shrink} /dev/sda2"),
-                                     format!("ntfsresize --force --force --size {shrink} /dev/sda2")]),
-        ("ntfs", Value::Null, vec!["ntfsresize --force --force --no-action /dev/sda2".into(), "ntfsresize --force --force /dev/sda2".into()]),
+                                     format!("ntfsresize --force --force --size {shrink} /dev/sda2"),
+                                     "ntfsfix -d /dev/sda2".into()]),
+        ("ntfs", Value::Null, vec!["ntfsresize --force --force --no-action /dev/sda2".into(), "ntfsresize --force --force /dev/sda2".into(),
+                                    "ntfsfix -d /dev/sda2".into()]),
         ("f2fs", Value::Null, vec!["resize.f2fs /dev/sda2".into()]),
         ("lvm-pv", json!(shrink), vec![format!("pvresize --yes --setphysicalvolumesize {shrink}b /dev/sda2")]),
         ("lvm-pv", Value::Null, vec!["pvresize --yes /dev/sda2".into()]),
@@ -254,7 +256,7 @@ fn golden_resize_btrfs_xfs_swap() {
 fn golden_check_label_uuid_every_fs() {
     let checks = [("ext4", "e2fsck -f -y -v /dev/sda2"), ("btrfs", "btrfs check /dev/sda2"), ("xfs", "xfs_repair -v /dev/sda2"),
                   ("fat16", "fsck.fat -a -w -v /dev/sda2"), ("fat32", "fsck.fat -a -w -v /dev/sda2"), ("exfat", "fsck.exfat -y /dev/sda2"),
-                  ("ntfs", "ntfsfix /dev/sda2"), ("f2fs", "fsck.f2fs -a -f /dev/sda2"), ("swap", ""), ("luks", "")];
+                  ("ntfs", "ntfsfix -d /dev/sda2"), ("f2fs", "fsck.f2fs -a -f /dev/sda2"), ("swap", ""), ("luks", "")];
     for (fs, line) in checks {
         let (t, mut r) = fixture("check");
         let (code, _) = apply(&t, &mut r, json!([{"op": "check", "part": part(2), "fs": fs}]));
@@ -326,14 +328,16 @@ fn golden_table_operations() {
     r.reply("sfdisk --json /dev/sda", 0, &listing(&t, &[(1, 2048, 204800)]));
     let (code, _) = apply(&t, &mut r, json!([{"op": "delete-partition", "part": part(2)}]));
     assert_eq!(code, 0);
-    assert_eq!(commands(&r), vec!["sfdisk --no-reread --delete /dev/sda 2", "sfdisk --json /dev/sda"]);
+    // The table is listed before (MS-DOS logical renumbering) and after the delete.
+    assert_eq!(commands(&r), vec!["sfdisk --json /dev/sda", "sfdisk --no-reread --delete /dev/sda 2", "sfdisk --json /dev/sda"]);
 
     // Set bounds.
     let (t, mut r) = fixture("bounds");
     r.reply("sfdisk --json /dev/sda", 0, &listing(&t, &[(1, 2048, 204800), (2, 206848, 819200)]));
     let (code, events) = apply(&t, &mut r, json!([{"op": "set-bounds", "part": part(2), "start": 101 * MIB, "size": 400 * MIB}]));
     assert_eq!(code, 0, "{events:?}");
-    assert_eq!(commands(&r), vec!["sfdisk --no-reread -N 2 /dev/sda", "sfdisk --json /dev/sda"]);
+    // The table is listed before and after writing (other entries must not change) and once more to verify.
+    assert_eq!(commands(&r), vec!["sfdisk --json /dev/sda", "sfdisk --no-reread -N 2 /dev/sda", "sfdisk --json /dev/sda", "sfdisk --json /dev/sda"]);
     assert_eq!(r.calls.iter().find(|c| c.line.contains("-N 2")).unwrap().input, Input::Text("start=206848, size=819200\n".into()));
 
     // Name and flag.
@@ -530,7 +534,8 @@ fn in_use_refusals_at_step_time() {
     ];
     let steps = [json!({"op": "format", "part": part(2), "fs": "ext4", "label": ""}),
                  json!({"op": "delete-partition", "part": part(2)}),
-                 json!({"op": "set-bounds", "part": part(2), "start": 101 * MIB, "size": 300 * MIB}),
+                 json!({"op": "set-bounds", "part": part(2), "start": 101 * MIB, "size": 100 * MIB}),
+                 json!({"op": "set-bounds", "part": part(2), "start": 102 * MIB, "size": 200 * MIB}),
                  json!({"op": "check", "part": part(2), "fs": "ext4"}),
                  json!({"op": "set-label", "part": part(2), "fs": "ext4", "label": "x"}),
                  json!({"op": "resize-fs", "part": part(2), "fs": "ext4", "size": 100 * MIB}),
@@ -572,6 +577,28 @@ fn in_use_refusals_at_step_time() {
     let (code, _) = apply(&t, &mut r, json!([{"op": "resize-fs", "part": part(2), "fs": "xfs", "size": null}]));
     assert_eq!(code, 0);
     assert_eq!(commands(&r), vec!["xfs_growfs /x"]);
+    // The table entry of a mounted partition may grow in place (the first step
+    // of an online grow); a swap or held partition's may not.
+    for (tag, mount) in [("growentry", "40 25 8:2 / /data rw - ext4 /dev/sda2 rw"), ("growentrybtrfs", "40 25 0:77 / /data rw - btrfs /dev/sda2 rw")] {
+        let (t, mut r) = fixture(tag);
+        t.mount(mount);
+        r.reply("sfdisk --json /dev/sda", 0, &json!({"partitiontable": {"label": "gpt", "partitions": [
+            {"node": t.node("sda1"), "start": 2048, "size": 204800}, {"node": t.node("sda2"), "start": 206848, "size": 614400}]}}).to_string());
+        let (code, events) = apply(&t, &mut r, json!([{"op": "set-bounds", "part": part(2), "start": 101 * MIB, "size": 300 * MIB}]));
+        assert_eq!(code, 0, "{tag}: {events:?}");
+        assert_eq!(commands(&r), vec!["sfdisk --json /dev/sda", "sfdisk --no-reread -N 2 /dev/sda", "sfdisk --json /dev/sda", "sfdisk --json /dev/sda"]);
+    }
+    let grow_entry = json!([{"op": "set-bounds", "part": part(2), "start": 101 * MIB, "size": 300 * MIB}]);
+    let (t, mut r) = fixture("growentryswap");
+    t.swap("/dev/sda2");
+    let (code, events) = apply(&t, &mut r, grow_entry.clone());
+    assert_eq!(code, 1);
+    assert!(failed_error(&events).contains("active swap"));
+    let (t, mut r) = fixture("growentryheld");
+    t.holder("sda2", "dm-0");
+    let (code, events) = apply(&t, &mut r, grow_entry);
+    assert_eq!(code, 1);
+    assert!(failed_error(&events).contains("dm-0"));
     // Online grow does not cover swap or holders, nor ntfs.
     let (t, mut r) = fixture("onlinentfs");
     t.mount("40 25 8:2 / /x rw - ntfs3 /dev/sda2 rw");
@@ -837,6 +864,43 @@ fn real_sfdisk_table_operations() {
     let (code, events) = real(&t, json!({"version": 1, "expect": [snap], "steps": [{"op": "delete-partition", "part": dev(5)}]}));
     assert_eq!(code, 0, "{events:?}");
     assert_eq!(listing(&t, "disk0").iter().map(|p| p.0).collect::<Vec<_>>(), vec![1, 2]);
+
+    // Deleting a logical partition that has others after it: MS-DOS renumbers
+    // them (6 → 5, 7 → 6), which the helper checks instead of refusing.
+    sync_sysfs(&t, "disk0", 0);
+    let mut snap = snap_of(&t, "disk0", "msdos", "");
+    snap["partitions"][1]["size"] = json!(40 * MIB);
+    let (code, events) = real(&t, json!({"version": 1, "expect": [snap], "steps": [
+        {"op": "create-partition", "device": "/dev/disk0", "number": 5, "kind": "logical", "start": 10 * MIB, "size": 8 * MIB, "type_fs": "ext4"},
+        {"op": "create-partition", "device": "/dev/disk0", "number": 6, "kind": "logical", "start": 19 * MIB, "size": 8 * MIB, "type_fs": "ntfs"},
+        {"op": "create-partition", "device": "/dev/disk0", "number": 7, "kind": "logical", "start": 28 * MIB, "size": 8 * MIB, "type_fs": "swap"}]}));
+    assert_eq!(code, 0, "{events:?}");
+    sync_sysfs(&t, "disk0", 0);
+    let mut snap = snap_of(&t, "disk0", "msdos", "");
+    snap["partitions"][1]["size"] = json!(40 * MIB);
+    let logicals: Vec<Value> = snap["partitions"].as_array_mut().unwrap().drain(2..).collect();
+    snap["partitions"][1]["children"] = json!(logicals);
+    // Moving the start of an extended partition that holds logicals would make
+    // sfdisk drop them all: refused before anything is written.
+    let before = listing(&t, "disk0");
+    let (code, events) = real(&t, json!({"version": 1, "expect": [snap.clone()], "steps": [
+        {"op": "set-bounds", "part": dev(2), "start": 9 * MIB + 4096, "size": 40 * MIB - 4096}]}));
+    assert_eq!(code, 1, "{events:?}");
+    assert!(failed_error(&events).contains("holds logical partitions"), "{events:?}");
+    assert_eq!(listing(&t, "disk0"), before);
+    // Its end may move (the logicals stay).
+    let (code, events) = real(&t, json!({"version": 1, "expect": [snap.clone()], "steps": [
+        {"op": "set-bounds", "part": dev(2), "start": 9 * MIB, "size": 30 * MIB}]}));
+    assert_eq!(code, 0, "{events:?}");
+    assert_eq!(listing(&t, "disk0").iter().map(|p| (p.0, p.1, p.2)).collect::<Vec<_>>(),
+               vec![(1, 2048, 16384), (2, 18432, 61440), (5, 20480, 16384), (6, 38912, 16384), (7, 57344, 16384)]);
+    sync_sysfs(&t, "disk0", 0);
+    snap["partitions"][1]["size"] = json!(30 * MIB);
+    let (code, events) = real(&t, json!({"version": 1, "expect": [snap], "steps": [{"op": "delete-partition", "part": dev(5)}]}));
+    assert_eq!(code, 0, "{events:?}");
+    let l = listing(&t, "disk0");
+    assert_eq!(l.iter().map(|p| (p.0, p.1, p.2, p.3.as_str())).collect::<Vec<_>>(),
+               vec![(1, 2048, 16384, "82"), (2, 18432, 61440, "5"), (5, 38912, 16384, "7"), (6, 57344, 16384, "82")]);
 }
 
 fn blkid_value(t: &Tree, disk: &str, key: &str) -> String {

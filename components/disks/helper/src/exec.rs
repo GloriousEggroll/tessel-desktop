@@ -303,21 +303,60 @@ impl Exec<'_, '_> {
     fn delete_partition(&mut self, part: &PartRef) -> R<()> {
         let (disk, info, p) = self.table_target(part)?;
         self.ensure_free(&self.involved(&disk, &info, Some(&p))?)?;
+        let before = self.table_entries(&disk)?;
         self.run(&argv::sfdisk_delete(&disk.node_str(), part.number))?;
         self.reread(&disk)?;
-        self.verify(&disk, &info, part.number, None, false)
+        // MS-DOS renumbers the logical partitions after a deleted logical one
+        // (6 becomes 5, 7 becomes 6, …): those keep their bounds under the
+        // number below, and the last number is the one that disappears.
+        let mut shifted: Vec<(u32, u64, u64)> = Vec::new();
+        if self.table(&part.device) == TableKind::Msdos && part.number >= 5 {
+            shifted = before.iter().filter(|e| e.0 > part.number).map(|e| (e.0 - 1, e.1, e.2)).collect();
+            shifted.sort_unstable();
+        }
+        let gone = shifted.last().map_or(part.number, |e| e.0 + 1);
+        for (number, start, size) in shifted {
+            self.verify(&disk, &info, number, Some((start, size)), false)?;
+        }
+        self.verify(&disk, &info, gone, None, false)
     }
 
     fn set_bounds(&mut self, part: &PartRef, start: u64, size: u64) -> R<()> {
         let (disk, info, p) = self.table_target(part)?;
-        self.ensure_free(&self.involved(&disk, &info, Some(&p))?)?;
         let sector = info.logical_sector;
         if start % sector != 0 || size % sector != 0 || start + size > info.size {
             return Err("the new bounds are not inside the device in whole sectors".into());
         }
-        let extended = validate::real_partitions(self.roots, &disk, &info, self.table(&part.device))?
-            .iter().any(|(q, extended)| q.number == part.number && *extended);
+        let real = validate::real_partitions(self.roots, &disk, &info, self.table(&part.device))?;
+        let extended = real.iter().any(|(q, extended)| q.number == part.number && *extended);
+        let current = real.iter().find(|(q, _)| q.number == part.number).map_or(p.size, |(q, _)| q.size);
+        // Growing the entry in place (same start, not smaller) is what an online
+        // grow does first, so a mounted file system on the partition itself is
+        // allowed then; anything else needs every involved device unused.
+        let grow_in_place = !extended && start == p.start && size >= current;
+        for entry in self.involved(&disk, &info, Some(&p))? {
+            match sysfs::usage(self.roots, &entry)? {
+                Use::Free => {}
+                Use::Mounted(_) if grow_in_place && entry == p.entry => {}
+                Use::Mounted(points) => return Err(format!("{} is mounted at {}", entry.dev_path(), points.join(", "))),
+                Use::Busy(reason) => return Err(reason),
+            }
+        }
+        // sfdisk drops every logical partition when an extended partition's
+        // start changes (the EBR chain begins at that start), so moving the
+        // start of an extended partition that holds logicals is refused.
+        if extended && start != p.start && real.iter().any(|(q, _)| q.number >= 5) {
+            return Err(format!("the start of extended partition {} cannot change while it holds logical partitions", part.number));
+        }
+        let others = |entries: &[(u32, u64, u64)]| entries.iter().filter(|e| e.0 != part.number).copied().collect::<Vec<_>>();
+        let before = others(&self.table_entries(&disk)?);
         self.run(&argv::sfdisk_bounds(&disk.node_str(), part.number, start / sector, size / sector))?;
+        let after = others(&self.table_entries(&disk)?);
+        if after != before {
+            return Err(format!("changing partition {} of {} also changed other entries of the table ({} before, {} now); \
+                                check the partition table before making more changes",
+                               part.number, disk.dev_path(), show_entries(&before), show_entries(&after)));
+        }
         self.reread(&disk)?;
         self.verify(&disk, &info, part.number, Some((start / sector, size / sector)), extended)
     }
@@ -512,7 +551,8 @@ impl Exec<'_, '_> {
             }
             FsKind::Ntfs => {
                 self.run(&argv::ntfsresize(&node, amount, true))?;
-                self.run(&argv::ntfsresize(&node, amount, false))
+                self.run(&argv::ntfsresize(&node, amount, false))?;
+                self.run(&argv::ntfsfix_clear(&node))
             }
             FsKind::Btrfs => {
                 let devid = self.btrfs_devid(&node)?;
@@ -542,6 +582,11 @@ impl Exec<'_, '_> {
             _ => Err(format!("{} file systems cannot be resized", fsinfo::id(fs))),
         }
     }
+}
+
+fn show_entries(entries: &[(u32, u64, u64)]) -> String {
+    let list: Vec<String> = entries.iter().map(|(n, start, size)| format!("{n}: {start}+{size}")).collect();
+    if list.is_empty() { "none".into() } else { list.join(", ") }
 }
 
 fn show_bounds(bounds: Option<(u64, u64)>) -> String {

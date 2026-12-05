@@ -264,6 +264,11 @@ pub fn ntfsresize(node: &str, size: Option<u64>, dry_run: bool) -> Cmd {
     Cmd { argv, input: crate::run::Input::Null, ok: OK0 }
 }
 
+/// Repairs what ntfsfix can and clears the volume's dirty flag when the volume
+/// is consistent. ntfsfix and ntfsresize otherwise leave NTFS marked dirty
+/// ("run chkdsk"), and the kernel's ntfs3 driver then refuses to mount it.
+pub fn ntfsfix_clear(node: &str) -> Cmd { Cmd::new(&["ntfsfix", "-d", node]) }
+
 pub fn btrfs_resize(devid: u64, size: Option<u64>, mount_point: &str) -> Cmd {
     let amount = match size {
         Some(size) => format!("{devid}:{size}"),
@@ -314,7 +319,7 @@ pub fn check(fs: &FsKind, node: &str) -> Option<Cmd> {
         FsKind::Xfs => Cmd::new(&["xfs_repair", "-v", node]),
         FsKind::Fat16 | FsKind::Fat32 => Cmd::new(&["fsck.fat", "-a", "-w", "-v", node]).ok(OK01),
         FsKind::Exfat => Cmd::new(&["fsck.exfat", "-y", node]).ok(OK01),
-        FsKind::Ntfs => Cmd::new(&["ntfsfix", node]),
+        FsKind::Ntfs => ntfsfix_clear(node),
         FsKind::F2fs => Cmd::new(&["fsck.f2fs", "-a", "-f", node]),
         _ => return None,
     })
@@ -424,7 +429,7 @@ mod tests {
             (FsKind::Xfs, "xfs_repair -v /dev/sdb1"),
             (FsKind::Fat32, "fsck.fat -a -w -v /dev/sdb1"),
             (FsKind::Exfat, "fsck.exfat -y /dev/sdb1"),
-            (FsKind::Ntfs, "ntfsfix /dev/sdb1"),
+            (FsKind::Ntfs, "ntfsfix -d /dev/sdb1"),
             (FsKind::F2fs, "fsck.f2fs -a -f /dev/sdb1"),
             (FsKind::Swap, ""),
             (FsKind::Udf, ""),

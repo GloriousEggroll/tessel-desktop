@@ -351,3 +351,30 @@ fn request_json() {
     assert_eq!(request["steps"][0]["op"], "resize-fs");
     assert_eq!(request["steps"][1]["op"], "set-bounds");
 }
+
+#[test]
+fn create_with_gpt_name_sets_the_name() {
+    // The New Partition dialog's GPT name used to be dropped from the plan.
+    let mut plain = new_part("/dev/sda", 4609, 1024, PartKind::Primary, FsKind::Ext4, "Data", None);
+    let mut secret = new_part("/dev/sda", 5633, 1024, PartKind::Primary, FsKind::Xfs, "", Some("pw"));
+    let mut bare = new_part("/dev/sda", 6657, 100, PartKind::Primary, FsKind::Unformatted, "", None);
+    for (op, name) in [(&mut plain, "root"), (&mut secret, "vault"), (&mut bare, "spare")] {
+        if let Operation::Create { settings, .. } = op {
+            settings.name = name.into();
+        }
+    }
+    let (_, steps) = plan_of(vec![sda()], vec![plain, secret, bare]);
+    assert_eq!(
+        steps,
+        [
+            Step::CreatePartition { device: "/dev/sda".into(), number: 3, kind: PartKind::Primary, start: m(4609), size: m(1024), type_fs: FsKind::Ext4 },
+            Step::Format { part: r("/dev/sda", 3), fs: FsKind::Ext4, label: "Data".into() },
+            Step::SetName { part: r("/dev/sda", 3), name: "root".into() },
+            Step::CreatePartition { device: "/dev/sda".into(), number: 4, kind: PartKind::Primary, start: m(5633), size: m(1024), type_fs: FsKind::Luks },
+            Step::FormatEncrypted { part: r("/dev/sda", 4), fs: FsKind::Xfs, label: "".into(), passphrase: "pw".into() },
+            Step::SetName { part: r("/dev/sda", 4), name: "vault".into() },
+            Step::CreatePartition { device: "/dev/sda".into(), number: 5, kind: PartKind::Primary, start: m(6657), size: m(100), type_fs: FsKind::Unformatted },
+            Step::SetName { part: r("/dev/sda", 5), name: "spare".into() },
+        ]
+    );
+}

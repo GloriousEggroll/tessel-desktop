@@ -478,7 +478,8 @@ fn extended_resize() {
     let rm = |id, start, size| Operation::ResizeMove { id, start: m(start), size: m(size) };
     let mut q = queue();
     assert_eq!(q.push(rm(11, 1025, 2900), &t), Err(Refusal::Overlaps), "would cut logical #6");
-    assert_eq!(q.push(rm(11, 1025 + 1, 5119), &t), Err(Refusal::Overlaps), "no room for the first EBR");
+    let fixed_start = Err(Refusal::Other("the start of an extended partition cannot move while it holds logical partitions".into()));
+    assert_eq!(q.push(rm(11, 1025 + 1, 5119), &t), fixed_start, "the EBR chain begins at the start");
     assert_eq!(q.push(rm(11, 1000, 5120), &t), Err(Refusal::Overlaps), "into #1");
     q.push(rm(11, 1025, 3975), &t).unwrap();
     q.push(rm(11, 1025, 8000), &t).unwrap();
@@ -490,6 +491,16 @@ fn extended_resize() {
     assert_eq!(q.push(rm(11, 1025, 8100), &t), Err(Refusal::Overlaps));
     let mut q = Queue::new(mount(vec![sdb()], 12));
     assert_eq!(q.push(rm(11, 1025, 6000), &t), Err(Refusal::Busy));
+    // Room in front (after deleting #1) does not let a non-empty extended partition move left,
+    // and its limits keep the start; an empty one may move.
+    let mut q = queue();
+    q.push(Operation::Delete { id: 10 }, &t).unwrap();
+    assert_eq!(q.push(rm(11, 1, 6144), &t), fixed_start);
+    assert_eq!(q.resize_limits(11, &t).map(|l| l.0), Some(m(1025)));
+    q.push(Operation::Delete { id: 12 }, &t).unwrap();
+    q.push(Operation::Delete { id: 13 }, &t).unwrap();
+    assert_eq!(q.resize_limits(11, &t).map(|l| l.0), Some(m(1)));
+    q.push(rm(11, 1, 6144), &t).unwrap();
 }
 
 #[test]
