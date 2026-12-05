@@ -2558,5 +2558,6 @@
   "The window did not become active in time.": "창이 제때 활성화되지 않았습니다.",
   "This compositor cannot move windows.": "이 컴포지터는 창을 이동할 수 없습니다.",
   "This window cannot be moved.": "이 창은 이동할 수 없습니다.",
-  "This window is no longer available.": "이 창은 더 이상 사용할 수 없습니다."
+  "This window is no longer available.": "이 창은 더 이상 사용할 수 없습니다.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "내 설정은 저장되었지만 로그인 화면에서 쓰는 시스템 자판 배열은 바뀌지 않았습니다: {value1}"
 }

@@ -22,7 +22,7 @@ use gs_system::default_apps_page::{App, DefaultApps, DefaultAppsPage, Done, CATE
 use gs_system::input_config::{update, InputConfig, Updates};
 use gs_system::input_devices::{parse_devices, InputDevice};
 use gs_system::input_page::InputControls;
-use gs_system::keyboard_config::{Catalog, KeyboardConfig};
+use gs_system::keyboard_config::{Catalog, KeyboardConfig, SystemLayout, SystemSetter};
 use gs_system::keyboard_page::{KeyboardPage, OskEmbed};
 use gs_system::mouse_polling::{Polling, PollingState};
 use gs_system::night_light::NightLightStore;
@@ -236,6 +236,59 @@ fn keyboard_layout_edits_and_repeat_are_saved_to_private_files(app: &gtk::Applic
     check!(read(&env).contains("OTHER=1"));
     check!(*reloads.borrow() > 0);
     check!(c.status.text().contains("Saved"));
+    base.keep(page);
+    Ok(())
+}
+
+/// Layout changes also go to the system layout, through a fake setter here
+/// (never localed): one request at a time, the latest change last, key
+/// repeat never, and a refusal is shown.
+fn keyboard_layout_changes_also_set_the_system_layout(app: &gtk::Application) -> Result<(), String> {
+    type Pending = Box<dyn FnOnce(std::result::Result<(), String>)>;
+    let base = Base::new(app, "keyboard-system");
+    let (rc, env) = (base.root.join("rc.xml"), base.root.join("environment"));
+    std::fs::write(&rc, RC).unwrap();
+    std::fs::write(&env, "XKB_DEFAULT_LAYOUT=us\n").unwrap();
+    let sent: Rc<RefCell<Vec<SystemLayout>>> = Rc::default();
+    let pending: Rc<RefCell<Option<Pending>>> = Rc::default();
+    let (s, p) = (sent.clone(), pending.clone());
+    let setter: SystemSetter = Rc::new(move |layout, done| {
+        s.borrow_mut().push(layout);
+        *p.borrow_mut() = Some(done);
+    });
+    let config = KeyboardConfig::new(Some(&rc), Some(&env), Some(Rc::new(|done: Option<gs_system::labwc_settings::Done>| {
+        if let Some(done) = done { done(true, String::new()) }
+    }))).with_system(setter);
+    let catalog = Catalog::new(&[("us", "English (US)"), ("de", "German"), ("fr", "French")], &[("de", &[("nodeadkeys", "German (no dead keys)")])],
+                               &[("grp", &[("grp:alt_shift_toggle", "Alt+Shift")])]);
+    let factory: gs_system::keyboard_page::OskFactory = Box::new(|| Err("none".to_owned()));
+    let page = base.show(gs_system::keyboard_page::build_page_with(Some(config), Some(catalog), Some(factory)));
+    let c = page.controller::<KeyboardPage>().unwrap();
+    let layout = |l: &str, v: &str, o: &str| SystemLayout { layout: l.into(), variant: v.into(), options: o.into() };
+    c.add_layout(("de".into(), "nodeadkeys".into()));
+    check!(*sent.borrow() == [layout("us,de", ",nodeadkeys", "")], "{:?}", sent.borrow());
+    // While that one waits, two more changes: only the latest follows it.
+    c.add_layout(("fr".into(), String::new()));
+    c.switch.set_selected(1);
+    check!(sent.borrow().len() == 1);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle"), "{}", read(&env));
+    let done = pending.borrow_mut().take().unwrap();
+    done(Ok(()));
+    check!(*sent.borrow().last().unwrap() == layout("us,de,fr", ",nodeadkeys,", "grp:alt_shift_toggle"), "{:?}", sent.borrow());
+    check!(sent.borrow().len() == 2);
+    let done = pending.borrow_mut().take().unwrap();
+    done(Ok(()));
+    check!(c.status.text().contains("Saved"), "{}", c.status.text());
+    // Key repeat stays the user's own.
+    c.delay.set_value(300.0);
+    check!(wait(|| read(&rc).contains("<repeatDelay>300</repeatDelay>"), 3.0));
+    check!(sent.borrow().len() == 2);
+    // A refusal (a cancelled password prompt) is shown; the user's files keep the change.
+    c.remove_layout(2);
+    let done = pending.borrow_mut().take().unwrap();
+    done(Err("Authentication was cancelled".into()));
+    check!(c.status.text().contains("login screen") && c.status.text().contains("cancelled"), "{}", c.status.text());
+    check!(read(&env).contains("XKB_DEFAULT_LAYOUT=us,de\n"), "{}", read(&env));
     base.keep(page);
     Ok(())
 }
@@ -1762,6 +1815,7 @@ fn main() {
     app.register(gio::Cancellable::NONE).expect("register");
     let cases: &[(&str, Case)] = &[
         ("keyboard_layout_edits_and_repeat_are_saved_to_private_files", keyboard_layout_edits_and_repeat_are_saved_to_private_files),
+        ("keyboard_layout_changes_also_set_the_system_layout", keyboard_layout_changes_also_set_the_system_layout),
         ("keyboard_numlock_switch_reflects_and_writes_rc", keyboard_numlock_switch_reflects_and_writes_rc),
         ("shortcuts_listing_search_conflicts_and_rebinding", shortcuts_listing_search_conflicts_and_rebinding),
         ("shortcuts_reset_one_or_all_to_the_shipped_keys", shortcuts_reset_one_or_all_to_the_shipped_keys),

@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Fereastra nu a devenit activă la timp.",
   "This compositor cannot move windows.": "Acest compozitor nu poate muta ferestre.",
   "This window cannot be moved.": "Această fereastră nu poate fi mutată.",
-  "This window is no longer available.": "Această fereastră nu mai este disponibilă."
+  "This window is no longer available.": "Această fereastră nu mai este disponibilă.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Salvat pentru dvs., dar aspectul de sistem folosit de ecranul de autentificare nu a fost schimbat: {value1}"
 }

@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Το παράθυρο δεν ενεργοποιήθηκε εγκαίρως.",
   "This compositor cannot move windows.": "Αυτός ο συνθέτης δεν μπορεί να μετακινήσει παράθυρα.",
   "This window cannot be moved.": "Αυτό το παράθυρο δεν μπορεί να μετακινηθεί.",
-  "This window is no longer available.": "Αυτό το παράθυρο δεν είναι πλέον διαθέσιμο."
+  "This window is no longer available.": "Αυτό το παράθυρο δεν είναι πλέον διαθέσιμο.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Αποθηκεύτηκε για εσάς, αλλά η διάταξη συστήματος που χρησιμοποιεί η οθόνη σύνδεσης δεν άλλαξε: {value1}"
 }

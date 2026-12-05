@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "החלון לא הפך לפעיל בזמן.",
   "This compositor cannot move windows.": "מרכיב זה אינו יכול להזיז חלונות.",
   "This window cannot be moved.": "לא ניתן להזיז חלון זה.",
-  "This window is no longer available.": "חלון זה אינו זמין עוד."
+  "This window is no longer available.": "חלון זה אינו זמין עוד.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "נשמר עבורך, אך פריסת המערכת שבה משתמש מסך הכניסה לא שונתה: {value1}"
 }

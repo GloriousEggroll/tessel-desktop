@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Jendela tidak menjadi aktif tepat waktu.",
   "This compositor cannot move windows.": "Kompositor ini tidak dapat memindahkan jendela.",
   "This window cannot be moved.": "Jendela ini tidak dapat dipindahkan.",
-  "This window is no longer available.": "Jendela ini tidak lagi tersedia."
+  "This window is no longer available.": "Jendela ini tidak lagi tersedia.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Disimpan untuk Anda, tetapi tata letak sistem yang dipakai layar masuk tidak diubah: {value1}"
 }

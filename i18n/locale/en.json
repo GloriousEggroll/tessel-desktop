@@ -505,5 +505,6 @@
   "The window did not become active in time.": "The window did not become active in time.",
   "This compositor cannot move windows.": "This compositor cannot move windows.",
   "This window cannot be moved.": "This window cannot be moved.",
-  "This window is no longer available.": "This window is no longer available."
+  "This window is no longer available.": "This window is no longer available.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Saved for you, but the system layout used by the login screen was not changed: {value1}"
 }

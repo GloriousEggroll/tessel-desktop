@@ -2558,5 +2558,6 @@
   "The window did not become active in time.": "ウィンドウが時間内にアクティブになりませんでした。",
   "This compositor cannot move windows.": "このコンポジターはウィンドウを移動できません。",
   "This window cannot be moved.": "このウィンドウは移動できません。",
-  "This window is no longer available.": "このウィンドウはもう利用できません。"
+  "This window is no longer available.": "このウィンドウはもう利用できません。",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "あなたの設定は保存されましたが、ログイン画面で使うシステムの配列は変更されませんでした: {value1}"
 }

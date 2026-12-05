@@ -2710,5 +2710,6 @@
   "The window did not become active in time.": "La ventana no se activó a tiempo.",
   "This compositor cannot move windows.": "Este compositor no puede mover ventanas.",
   "This window cannot be moved.": "Esta ventana no se puede mover.",
-  "This window is no longer available.": "Esta ventana ya no está disponible."
+  "This window is no longer available.": "Esta ventana ya no está disponible.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Guardado para usted, pero la distribución del sistema que usa la pantalla de inicio de sesión no se cambió: {value1}"
 }

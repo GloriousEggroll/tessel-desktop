@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Вікно не стало активним вчасно.",
   "This compositor cannot move windows.": "Цей композитор не може переміщувати вікна.",
   "This window cannot be moved.": "Це вікно не можна перемістити.",
-  "This window is no longer available.": "Це вікно більше недоступне."
+  "This window is no longer available.": "Це вікно більше недоступне.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Збережено для вас, але системну розкладку екрана входу не змінено: {value1}"
 }

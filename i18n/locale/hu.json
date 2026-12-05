@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Az ablak nem vált időben aktívvá.",
   "This compositor cannot move windows.": "Ez a kompozitor nem tud ablakokat áthelyezni.",
   "This window cannot be moved.": "Ez az ablak nem helyezhető át.",
-  "This window is no longer available.": "Ez az ablak már nem érhető el."
+  "This window is no longer available.": "Ez az ablak már nem érhető el.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Mentve az Ön számára, de a bejelentkezési képernyő által használt rendszerkiosztás nem változott: {value1}"
 }

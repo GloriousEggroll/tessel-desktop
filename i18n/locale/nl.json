@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Het venster werd niet op tijd actief.",
   "This compositor cannot move windows.": "Deze compositor kan geen vensters verplaatsen.",
   "This window cannot be moved.": "Dit venster kan niet worden verplaatst.",
-  "This window is no longer available.": "Dit venster is niet meer beschikbaar."
+  "This window is no longer available.": "Dit venster is niet meer beschikbaar.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Voor u opgeslagen, maar de systeemindeling van het aanmeldscherm is niet gewijzigd: {value1}"
 }

@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "لم تصبح النافذة نشطة في الوقت المناسب.",
   "This compositor cannot move windows.": "لا يستطيع هذا المُركِّب نقل النوافذ.",
   "This window cannot be moved.": "لا يمكن نقل هذه النافذة.",
-  "This window is no longer available.": "هذه النافذة لم تعد متاحة."
+  "This window is no longer available.": "هذه النافذة لم تعد متاحة.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "تم الحفظ لك، لكن تخطيط النظام الذي تستخدمه شاشة تسجيل الدخول لم يتغير: {value1}"
 }

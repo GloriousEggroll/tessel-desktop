@@ -11,7 +11,7 @@ use gtk::{gdk, glib, pango};
 use tessel_core::tr;
 use tessel_gtk::utils::{image, key_controller};
 
-use crate::keyboard_config::{load_catalog, Catalog, KeyboardConfig, KeyboardState};
+use crate::keyboard_config::{load_catalog, system_layout, Catalog, KeyboardConfig, KeyboardState, SystemLayout};
 
 /// Searchable list of every XKB layout and variant.
 pub struct LayoutChooser {
@@ -157,13 +157,19 @@ pub struct KeyboardPage {
     pub status: gtk::Label,
     pub osk: RefCell<Option<OskEmbed>>,
     pub search_targets: RefCell<Vec<(String, gtk::Widget)>>,
+    /// A system layout change is waiting for its answer (and maybe a password).
+    system_busy: Cell<bool>,
+    /// The layout to send once that answer is in.
+    system_next: RefCell<Option<SystemLayout>>,
+    /// The last system layout change failed; its warning stays on screen.
+    system_failed: Rc<Cell<bool>>,
 }
 
 impl KeyboardPage {
     pub fn new(config: Option<KeyboardConfig>, catalog: Option<Catalog>, osk_factory: Option<OskFactory>) -> Rc<KeyboardPage> {
         let page = Page::new("keyboard-page", &tr!("Keyboard"), &tr!("Choose layouts and typing behavior for physical keyboards."),
                              Some("input-keyboard-symbolic"));
-        let config = config.unwrap_or_else(|| KeyboardConfig::new(None, None, None));
+        let config = config.unwrap_or_else(|| KeyboardConfig::new(None, None, None).with_system(crate::keyboard_config::localed_setter()));
         let provided = catalog.is_some();
         let (state, load_error) = match config.load() {
             Ok(state) => (state, None),
@@ -208,6 +214,7 @@ impl KeyboardPage {
             page, config, catalog: RefCell::new(catalog.unwrap_or_default()), state: RefCell::new(state), loading: Cell::new(true),
             save_source: RefCell::new(None), layout_list, add_button, switch_options: RefCell::new(none.clone()), switch,
             compose_options: RefCell::new(none), compose, delay, rate, test, numlock, status, osk: RefCell::new(None), search_targets: Default::default(),
+            system_busy: Cell::new(false), system_next: RefCell::new(None), system_failed: Rc::new(Cell::new(false)),
         });
         match osk_factory.unwrap_or_else(|| Box::new(default_osk))() {
             Ok(osk) => {
@@ -426,12 +433,15 @@ impl KeyboardPage {
     pub fn save(self: &Rc<Self>, layout: bool) {
         let closed = self.page.closed_flag();
         let status = self.status.clone();
+        let system_failed = self.system_failed.clone();
         let done: crate::labwc_settings::Done = Box::new(move |okay, _message| {
             if closed.get() {
                 return;
             }
             if !okay {
                 status_text(&status, &tr!("Saved, but the desktop could not reload its configuration."), Some("warning"));
+            } else if layout && system_failed.get() {
+                // The system layout warning stays.
             } else if layout {
                 status_text(&status, &tr!("Saved. Layout changes apply after you sign out and back in."), None);
             } else {
@@ -439,9 +449,44 @@ impl KeyboardPage {
             }
         });
         let state = self.state.borrow().clone();
-        if let Err(error) = self.config.save(&state, Some(done)) {
-            status_text(&self.status, &tr!("Keyboard settings could not be saved: {value1}", value1 = error.to_string()), Some("error"));
+        match self.config.save(&state, Some(done)) {
+            Err(error) => {
+                status_text(&self.status, &tr!("Keyboard settings could not be saved: {value1}", value1 = error.to_string()), Some("error"));
+            }
+            Ok((true, _)) if layout => self.set_system_layout(system_layout(&state)),
+            Ok(_) => {}
         }
+    }
+
+    /// Sends the layouts to the system as well, one request at a time: a
+    /// change made while one waits (for a password, say) follows it.
+    fn set_system_layout(self: &Rc<Self>, layout: SystemLayout) {
+        let Some(setter) = self.config.system.clone() else { return };
+        if self.system_busy.get() {
+            *self.system_next.borrow_mut() = Some(layout);
+            return;
+        }
+        self.system_busy.set(true);
+        self.system_failed.set(false);
+        let weak = Rc::downgrade(self);
+        setter(layout, Box::new(move |outcome| {
+            let Some(this) = weak.upgrade() else { return };
+            this.system_busy.set(false);
+            if this.page.closed_flag().get() {
+                this.system_next.borrow_mut().take();
+                return;
+            }
+            if let Err(error) = outcome {
+                this.system_failed.set(true);
+                status_text(&this.status,
+                            &tr!("Saved for you, but the system layout used by the login screen was not changed: {value1}", value1 = error),
+                            Some("warning"));
+            }
+            let next = this.system_next.borrow_mut().take();
+            if let Some(next) = next {
+                this.set_system_layout(next);
+            }
+        }));
     }
 
     pub fn close(self: &Rc<Self>) {

@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Cửa sổ không kịp được kích hoạt.",
   "This compositor cannot move windows.": "Trình tổng hợp này không thể di chuyển cửa sổ.",
   "This window cannot be moved.": "Không thể di chuyển cửa sổ này.",
-  "This window is no longer available.": "Cửa sổ này không còn khả dụng."
+  "This window is no longer available.": "Cửa sổ này không còn khả dụng.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Đã lưu cho bạn, nhưng bố cục hệ thống mà màn hình đăng nhập dùng chưa được thay đổi: {value1}"
 }

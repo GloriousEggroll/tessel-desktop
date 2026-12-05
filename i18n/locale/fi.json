@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Ikkuna ei aktivoitunut ajoissa.",
   "This compositor cannot move windows.": "Tämä kompositori ei voi siirtää ikkunoita.",
   "This window cannot be moved.": "Tätä ikkunaa ei voi siirtää.",
-  "This window is no longer available.": "Tämä ikkuna ei ole enää käytettävissä."
+  "This window is no longer available.": "Tämä ikkuna ei ole enää käytettävissä.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Tallennettu sinulle, mutta kirjautumisnäytön käyttämää järjestelmän näppäimistöasettelua ei muutettu: {value1}"
 }

@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Vinduet ble ikke aktivt i tide.",
   "This compositor cannot move windows.": "Denne kompositoren kan ikke flytte vinduer.",
   "This window cannot be moved.": "Dette vinduet kan ikke flyttes.",
-  "This window is no longer available.": "Dette vinduet er ikke lenger tilgjengelig."
+  "This window is no longer available.": "Dette vinduet er ikke lenger tilgjengelig.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Lagret for deg, men systemoppsettet som påloggingsskjermen bruker, ble ikke endret: {value1}"
 }

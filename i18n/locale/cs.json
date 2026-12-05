@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Okno se včas neaktivovalo.",
   "This compositor cannot move windows.": "Tento kompozitor neumí přesouvat okna.",
   "This window cannot be moved.": "Toto okno nelze přesunout.",
-  "This window is no longer available.": "Toto okno již není k dispozici."
+  "This window is no longer available.": "Toto okno již není k dispozici.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Uloženo pro vás, ale systémové rozložení používané přihlašovací obrazovkou nebylo změněno: {value1}"
 }

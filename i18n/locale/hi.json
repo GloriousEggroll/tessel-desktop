@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "विंडो समय पर सक्रिय नहीं हुई।",
   "This compositor cannot move windows.": "यह कंपोज़िटर विंडो नहीं खिसका सकता।",
   "This window cannot be moved.": "इस विंडो को खिसकाया नहीं जा सकता।",
-  "This window is no longer available.": "यह विंडो अब उपलब्ध नहीं है।"
+  "This window is no longer available.": "यह विंडो अब उपलब्ध नहीं है।",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "आपके लिए सहेजा गया, लेकिन लॉगिन स्क्रीन द्वारा उपयोग किया जाने वाला सिस्टम लेआउट नहीं बदला गया: {value1}"
 }

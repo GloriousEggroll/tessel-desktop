@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "หน้าต่างไม่ถูกเปิดใช้งานทันเวลา",
   "This compositor cannot move windows.": "คอมโพสิเตอร์นี้ไม่สามารถย้ายหน้าต่างได้",
   "This window cannot be moved.": "ไม่สามารถย้ายหน้าต่างนี้ได้",
-  "This window is no longer available.": "หน้าต่างนี้ไม่มีอยู่แล้ว"
+  "This window is no longer available.": "หน้าต่างนี้ไม่มีอยู่แล้ว",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "บันทึกสำหรับคุณแล้ว แต่ผังแป้นพิมพ์ของระบบที่หน้าจอเข้าสู่ระบบใช้ไม่ได้เปลี่ยน: {value1}"
 }

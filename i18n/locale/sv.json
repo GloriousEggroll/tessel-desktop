@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Fönstret blev inte aktivt i tid.",
   "This compositor cannot move windows.": "Den här kompositören kan inte flytta fönster.",
   "This window cannot be moved.": "Det här fönstret kan inte flyttas.",
-  "This window is no longer available.": "Det här fönstret är inte längre tillgängligt."
+  "This window is no longer available.": "Det här fönstret är inte längre tillgängligt.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Sparat för dig, men systemlayouten som inloggningsskärmen använder ändrades inte: {value1}"
 }

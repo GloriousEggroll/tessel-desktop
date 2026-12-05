@@ -2558,5 +2558,6 @@
   "The window did not become active in time.": "窗口未能及时激活。",
   "This compositor cannot move windows.": "此合成器无法移动窗口。",
   "This window cannot be moved.": "无法移动此窗口。",
-  "This window is no longer available.": "此窗口已不可用。"
+  "This window is no longer available.": "此窗口已不可用。",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "已为您保存，但登录屏幕使用的系统键盘布局未更改：{value1}"
 }

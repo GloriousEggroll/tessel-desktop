@@ -214,17 +214,81 @@ pub fn environment_values(state: &KeyboardState) -> labwc_settings::EnvValues {
     ]
 }
 
+/// The system keyboard (localed's X11 layout, variant and options): what the
+/// installer sets, the login screen uses and new users start on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SystemLayout {
+    pub layout: String,
+    pub variant: String,
+    pub options: String,
+}
+
+/// The system layout for these layouts and options, in the shape of the
+/// environment lines.
+pub fn system_layout(state: &KeyboardState) -> SystemLayout {
+    let values = environment_values(state);
+    let get = |name: &str| values.iter().find(|(n, _)| n == name).and_then(|(_, v)| v.clone()).unwrap_or_default();
+    SystemLayout { layout: get("XKB_DEFAULT_LAYOUT"), variant: get("XKB_DEFAULT_VARIANT"), options: get("XKB_DEFAULT_OPTIONS") }
+}
+
+/// Sets the system layout and calls back on the main thread with the outcome
+/// (the error text). It may ask for an administrator password.
+pub type SystemSetter = std::rc::Rc<dyn Fn(SystemLayout, Box<dyn FnOnce(std::result::Result<(), String>)>)>;
+
+const LOCALE1: &str = "org.freedesktop.locale1";
+const LOCALE1_PATH: &str = "/org/freedesktop/locale1";
+
+/// localed's `SetX11Keyboard` on the system bus, keeping its keyboard model
+/// and leaving the console keymap alone; polkit asks for authorization.
+pub fn localed_setter() -> SystemSetter {
+    std::rc::Rc::new(|layout, done| {
+        glib::MainContext::default().spawn_local(async move { done(set_localed_layout(&layout).await) });
+    })
+}
+
+async fn set_localed_layout(layout: &SystemLayout) -> std::result::Result<(), String> {
+    use glib::prelude::*;
+    let text = |mut error: glib::Error| {
+        gio::DBusError::strip_remote_error(&mut error);
+        error.message().to_owned()
+    };
+    let bus = gio::bus_get_future(gio::BusType::System).await.map_err(text)?;
+    let model = bus
+        .call_future(Some(LOCALE1), LOCALE1_PATH, "org.freedesktop.DBus.Properties", "Get", Some(&(LOCALE1, "X11Model").to_variant()),
+                     None, gio::DBusCallFlags::NONE, 5000)
+        .await
+        .ok()
+        .and_then(|reply| reply.child_value(0).as_variant())
+        .and_then(|value| value.str().map(str::to_owned))
+        .unwrap_or_default();
+    let arguments = (layout.layout.as_str(), model.as_str(), layout.variant.as_str(), layout.options.as_str(), false, true).to_variant();
+    bus.call_future(Some(LOCALE1), LOCALE1_PATH, LOCALE1, "SetX11Keyboard", Some(&arguments), None,
+                    gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, 120_000)
+        .await
+        .map(|_| ())
+        .map_err(text)
+}
+
 pub struct KeyboardConfig {
     pub rc: PathBuf,
     pub environment: PathBuf,
     pub reload: Reconfigure,
+    /// Also sets the system layout when the layouts change (`None`: only the
+    /// user's files, as in tests).
+    pub system: Option<SystemSetter>,
 }
 
 impl KeyboardConfig {
     pub fn new(rc: Option<&Path>, environment: Option<&Path>, reload: Option<Reconfigure>) -> KeyboardConfig {
         let rc = rc.map(Path::to_path_buf).unwrap_or_else(labwc_settings::rc_path);
         let environment = environment.map(Path::to_path_buf).unwrap_or_else(|| labwc_settings::environment_path(Some(&rc)));
-        KeyboardConfig { rc, environment, reload: reload.unwrap_or_else(labwc_settings::default_reconfigure) }
+        KeyboardConfig { rc, environment, reload: reload.unwrap_or_else(labwc_settings::default_reconfigure), system: None }
+    }
+
+    /// Also set the system layout through `setter` when the layouts change.
+    pub fn with_system(mut self, setter: SystemSetter) -> KeyboardConfig {
+        self.system = Some(setter);
+        self
     }
 
     pub fn load(&self) -> Result<KeyboardState> {

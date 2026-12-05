@@ -2379,5 +2379,6 @@
   "The window did not become active in time.": "Okno nie zostało aktywowane na czas.",
   "This compositor cannot move windows.": "Ten kompozytor nie może przenosić okien.",
   "This window cannot be moved.": "Tego okna nie można przenieść.",
-  "This window is no longer available.": "To okno nie jest już dostępne."
+  "This window is no longer available.": "To okno nie jest już dostępne.",
+  "Saved for you, but the system layout used by the login screen was not changed: {value1}": "Zapisano dla Ciebie, ale układ systemowy używany przez ekran logowania nie został zmieniony: {value1}"
 }
