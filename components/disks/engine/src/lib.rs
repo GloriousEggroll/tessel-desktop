@@ -6,3 +6,6 @@ pub mod caps;
 pub mod model;
 pub mod ops;
 pub mod steps;
+
+#[cfg(test)]
+mod tests;

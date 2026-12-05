@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Disks
+GenericName=Partition Editor
+Comment=Create, resize, move, copy and format partitions
+Exec=tessel-disks
+TryExec=tessel-disks
+Icon=drive-harddisk
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.tessel.Disks
+Categories=System;Filesystem;
+Keywords=Partition;Partitions;Disk;Disks;GParted;Format;Resize;Drive;Filesystem;LUKS;
