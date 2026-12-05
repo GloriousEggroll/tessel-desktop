@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit f3d821e760e67380e0f74e8ebd7e6aa904c0d271}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit aa997386c436f4b70de199f933f9ffbdd3deeb96}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        11%{?dist}
+Release:        12%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -86,6 +86,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Files.desktop
 %{_datadir}/applications/org.tessel.Files.desktop
 
 %changelog
+* Sat Dec 05 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-12
+- A drive whose top folder belongs to root (ext4, btrfs, xfs, f2fs) offers Take Ownership
+
 * Fri Dec 04 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
 - Move to Trash works for items on system mounts such as folders under /mnt on the root filesystem: they go to the home Trash
 
