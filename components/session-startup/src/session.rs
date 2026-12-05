@@ -1029,8 +1029,79 @@ fn labwc_file(path: &Path, template: &str) -> Result<Option<String>, Error> {
     Ok((std::fs::symlink_metadata(path).is_err()).then(|| default_file(template, DEFAULT_PATHS)))
 }
 
-/// ([(path, bytes, mode)], notes) for every file this installer manages.
-pub fn plan(home: &Path) -> Result<(Vec<FileEntry>, Vec<String>), Error> {
+/// The system keyboard layout: localed's `X11Layout`, `X11Variant` and
+/// `X11Options`, which the installer (Calamares) and `localectl
+/// set-x11-keymap` set.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SystemKeyboard {
+    pub layout: String,
+    pub variant: String,
+    pub options: String,
+}
+
+/// Where [`plan_with`] gets the system keyboard; asked only for a user whose
+/// tessel-wc environment sets no layout.
+pub type KeyboardSource<'a> = &'a dyn Fn() -> Option<SystemKeyboard>;
+
+/// No system keyboard (what [`plan`] uses).
+pub fn no_system_keyboard() -> Option<SystemKeyboard> { None }
+
+/// Asks localed on the system bus (read only; it is D-Bus activated).
+pub fn query_system_keyboard() -> Option<SystemKeyboard> {
+    let bus = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE).ok()?;
+    let reply = bus
+        .call_sync(
+            Some("org.freedesktop.locale1"),
+            "/org/freedesktop/locale1",
+            "org.freedesktop.DBus.Properties",
+            "GetAll",
+            Some(&("org.freedesktop.locale1",).into()),
+            Some(glib::VariantTy::new("(a{sv})").unwrap()),
+            gio::DBusCallFlags::NONE,
+            3000,
+            gio::Cancellable::NONE,
+        )
+        .ok()?;
+    let properties = glib::VariantDict::new(Some(&reply.child_value(0)));
+    let text = |name: &str| -> String { properties.lookup::<String>(name).ok().flatten().unwrap_or_default() };
+    Some(SystemKeyboard { layout: text("X11Layout"), variant: text("X11Variant"), options: text("X11Options") })
+}
+
+/// The environment lines for the system keyboard a user's environment lacks.
+/// `None`: nothing to add, because the environment (or its local file) already
+/// names a layout, the system has none or only plain `us` (what tessel-wc uses
+/// anyway), or a value is not a plain XKB name list.
+pub fn system_keyboard_lines(keyboard: &SystemKeyboard, environment: &str, local: &str) -> Option<String> {
+    let names: HashSet<String> =
+        environment_values(environment).into_iter().chain(environment_values(local)).map(|(name, _)| name).collect();
+    if names.contains("XKB_DEFAULT_LAYOUT") {
+        return None;
+    }
+    let plain = |value: &str| value.chars().all(|c| c.is_ascii_alphanumeric() || "_,:+().-".contains(c));
+    let SystemKeyboard { layout, variant, options } = keyboard;
+    if layout.is_empty() || !plain(layout) || !plain(variant) || !plain(options) {
+        return None;
+    }
+    if layout == "us" && variant.is_empty() && options.is_empty() {
+        return None;
+    }
+    let mut lines = format!("XKB_DEFAULT_LAYOUT={layout}\n");
+    for (name, value) in [("XKB_DEFAULT_VARIANT", variant), ("XKB_DEFAULT_OPTIONS", options)] {
+        if !value.is_empty() && !names.contains(name) {
+            lines.push_str(&format!("{name}={value}\n"));
+        }
+    }
+    Some(lines)
+}
+
+/// ([(path, bytes, mode)], notes) for every file this installer manages,
+/// without asking for the system keyboard (see [`plan_with`]).
+pub fn plan(home: &Path) -> Result<(Vec<FileEntry>, Vec<String>), Error> { plan_with(home, &no_system_keyboard) }
+
+/// [`plan`], and a user whose tessel-wc environment names no keyboard layout
+/// gets the system's (`keyboard`) in the part Global Settings keeps, so the
+/// layout chosen at installation is the session's and Settings shows it.
+pub fn plan_with(home: &Path, keyboard: KeyboardSource) -> Result<(Vec<FileEntry>, Vec<String>), Error> {
     let labwc = home.join(".config/tessel-wc");
     let mut files = Vec::new();
     let mut notes = Vec::new();
@@ -1073,7 +1144,14 @@ pub fn plan(home: &Path) -> Result<(Vec<FileEntry>, Vec<String>), Error> {
     }
     let (environment, environment_local) = (labwc.join("environment"), labwc.join(LOCAL_ENVIRONMENT));
     let local = read_if_exists(&environment_local)?;
-    let (template, additions) = split_environment(&read_if_exists(&environment)?, &local);
+    let mut current = read_if_exists(&environment)?;
+    if let Some(lines) = keyboard().and_then(|system| system_keyboard_lines(&system, &current, &local)) {
+        if !current.is_empty() && !current.ends_with('\n') {
+            current.push('\n');
+        }
+        current.push_str(&lines);
+    }
+    let (template, additions) = split_environment(&current, &local);
     files.push((environment.clone(), template.into_bytes(), fsops::mode_or(&environment, 0o644)?));
     if !additions.is_empty() {
         files.push((environment_local.clone(), (local + &additions).into_bytes(), fsops::mode_or(&environment_local, 0o644)?));
@@ -1088,8 +1166,11 @@ pub struct Change {
     pub original: Snapshot,
 }
 
-pub fn changes_for(home: &Path) -> Result<(Vec<Change>, Vec<String>), Error> {
-    let (files, notes) = plan(home)?;
+pub fn changes_for(home: &Path) -> Result<(Vec<Change>, Vec<String>), Error> { changes_with(home, &no_system_keyboard) }
+
+/// [`changes_for`] with the system keyboard from `keyboard` (see [`plan_with`]).
+pub fn changes_with(home: &Path, keyboard: KeyboardSource) -> Result<(Vec<Change>, Vec<String>), Error> {
+    let (files, notes) = plan_with(home, keyboard)?;
     let mut changes = Vec::new();
     for (path, data, mode) in files {
         let original = fsops::snapshot(&path)?;
@@ -1135,6 +1216,8 @@ pub struct Options {
     pub home: PathBuf,
     pub daemon_reload_timeout: Duration,
     pub reconfigure_timeout: Duration,
+    /// The system keyboard for a user whose environment names no layout.
+    pub keyboard: fn() -> Option<SystemKeyboard>,
 }
 
 impl Options {
@@ -1143,6 +1226,7 @@ impl Options {
             home: fsops::home(),
             daemon_reload_timeout: Duration::from_secs(30),
             reconfigure_timeout: Duration::from_secs(10),
+            keyboard: query_system_keyboard,
         }
     }
 }
@@ -1164,7 +1248,7 @@ pub fn main(args: &[String], prog: &str, options: &Options) -> Result<i32, Error
         Parsed::Flags(flags) => flags.contains("--apply"),
     };
     let home = &options.home;
-    let (changes, notes) = changes_for(home)?;
+    let (changes, notes) = changes_with(home, &options.keyboard)?;
     for change in &changes {
         print!("{}", change_diff(change)?);
     }
@@ -1257,6 +1341,64 @@ mod new_user_tests {
             xml::parse(text).unwrap();
         }
         assert!(menu.contains("id=\"client-menu\"") && menu.contains("id=\"right-click-menu\"") && menu.contains("tessel-dock --menu"));
+    }
+
+    fn german() -> Option<SystemKeyboard> {
+        Some(SystemKeyboard { layout: "de".into(), variant: "nodeadkeys".into(), options: String::new() })
+    }
+
+    #[test]
+    fn a_new_user_starts_on_the_system_keyboard_layout() {
+        let home = home("keyboard");
+        let (files, _) = plan_with(&home, &german).unwrap();
+        let environment = file(&files, "environment");
+        assert!(environment.ends_with("\n# Settings written by Global Settings\nXKB_DEFAULT_LAYOUT=de\nXKB_DEFAULT_VARIANT=nodeadkeys\n"),
+                "{environment}");
+        // Written once, the file stays as it is; the system is not asked again.
+        let path = home.join(".config/tessel-wc/environment");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &environment).unwrap();
+        let asked = std::cell::Cell::new(false);
+        let french = || {
+            asked.set(true);
+            Some(SystemKeyboard { layout: "fr".into(), ..Default::default() })
+        };
+        let (files, _) = plan_with(&home, &french).unwrap();
+        assert_eq!(file(&files, "environment"), environment);
+        assert!(asked.get());
+        // A layout picked in Global Settings, or set in the local file, is the user's.
+        std::fs::write(&path, "XKB_DEFAULT_LAYOUT=us\n").unwrap();
+        let (files, _) = plan_with(&home, &german).unwrap();
+        assert!(file(&files, "environment").ends_with("# Settings written by Global Settings\nXKB_DEFAULT_LAYOUT=us\n"));
+        std::fs::write(&path, "").unwrap();
+        std::fs::create_dir_all(home.join(".config/tessel-wc/environment.d")).unwrap();
+        std::fs::write(home.join(".config/tessel-wc").join(LOCAL_ENVIRONMENT), "XKB_DEFAULT_LAYOUT=fr\n").unwrap();
+        let (files, _) = plan_with(&home, &german).unwrap();
+        assert!(!file(&files, "environment").contains("XKB_"));
+        std::fs::remove_dir_all(&home).unwrap();
+        // Without a system layout (or with plain us) nothing is added.
+        let home = self::home("keyboard-us");
+        for source in [no_system_keyboard as fn() -> Option<SystemKeyboard>, || Some(SystemKeyboard { layout: "us".into(), ..Default::default() })] {
+            let (files, _) = plan_with(&home, &source).unwrap();
+            assert!(!file(&files, "environment").contains("XKB_"));
+        }
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn system_keyboard_lines_fill_only_what_is_missing() {
+        let keyboard = |layout: &str, variant: &str, options: &str| SystemKeyboard { layout: layout.into(), variant: variant.into(), options: options.into() };
+        assert_eq!(system_keyboard_lines(&keyboard("us,de", ",nodeadkeys", "grp:alt_shift_toggle"), "", "").as_deref(),
+                   Some("XKB_DEFAULT_LAYOUT=us,de\nXKB_DEFAULT_VARIANT=,nodeadkeys\nXKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n"));
+        assert_eq!(system_keyboard_lines(&keyboard("us", "intl", ""), "", "").as_deref(), Some("XKB_DEFAULT_LAYOUT=us\nXKB_DEFAULT_VARIANT=intl\n"));
+        // Options of the user's own stay; only the layout and variant come in.
+        assert_eq!(system_keyboard_lines(&keyboard("de", "", "caps:none"), "XKB_DEFAULT_OPTIONS=compose:ralt\n", "").as_deref(),
+                   Some("XKB_DEFAULT_LAYOUT=de\n"));
+        assert_eq!(system_keyboard_lines(&keyboard("de", "", ""), "export XKB_DEFAULT_LAYOUT=us\n", ""), None);
+        assert_eq!(system_keyboard_lines(&keyboard("", "nodeadkeys", ""), "", ""), None);
+        assert_eq!(system_keyboard_lines(&keyboard("us", "", ""), "", ""), None);
+        assert_eq!(system_keyboard_lines(&keyboard("de\nLD_PRELOAD=x", "", ""), "", ""), None);
+        assert_eq!(system_keyboard_lines(&keyboard("de", "no dead", ""), "", ""), None);
     }
 
     #[test]

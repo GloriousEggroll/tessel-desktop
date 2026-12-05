@@ -20,6 +20,26 @@ fi
 # order (GLES2, then Vulkan, then software) instead of the session's Vulkan
 # first. Only the Nobara tessel-wc build reads this; it never forces a renderer.
 export WLR_RENDERER_PREFER_GLES2=1
+# Passwords are typed on the system keyboard layout (the one chosen at
+# installation or with localectl set-x11-keymap), not on tessel-wc's default
+# us: localed's X11 layout, variant and options, read only. Values that are
+# not plain XKB name lists are ignored.
+if command -v busctl >/dev/null 2>&1; then
+    keyboard=$(busctl --system --timeout=3 get-property org.freedesktop.locale1 /org/freedesktop/locale1 \
+        org.freedesktop.locale1 X11Layout X11Variant X11Options 2>/dev/null)
+    keyboard_value() {
+        printf '%s\n' "$keyboard" | sed -n "${1}{s/^s \"\([A-Za-z0-9_,:+().-]*\)\"\$/\1/p}"
+    }
+    layout=$(keyboard_value 1)
+    if [ -n "$layout" ]; then
+        export XKB_DEFAULT_LAYOUT="$layout"
+        variant=$(keyboard_value 2)
+        options=$(keyboard_value 3)
+        if [ -n "$variant" ]; then export XKB_DEFAULT_VARIANT="$variant"; fi
+        if [ -n "$options" ]; then export XKB_DEFAULT_OPTIONS="$options"; fi
+    fi
+    unset keyboard layout variant options
+fi
 umask 077
 # Keep what the compositor and the greeter say in the journal (identifier
 # tessel-login-greeter). greetd gives them the console, where a login screen
