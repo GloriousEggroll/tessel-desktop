@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?commit:%global commit 549e52532e620cf207aead42de7de4cc0a0ece8b}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        16%{?dist}
+Release:        17%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -130,6 +130,9 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Fri Dec 04 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-17
+- A user whose tessel-wc environment sets no keyboard layout gets the system's (localed's X11 layout, variant and options) instead of us
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-16
 - The session runs on tessel-wc, Tessel's own compositor, and xdg-desktop-portal-tessel instead of labwc and xdg-desktop-portal-wlr
 - A user's labwc configuration is copied to ~/.config/tessel-wc once at login; labwc's own files are left alone

@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?commit:%global commit 549e52532e620cf207aead42de7de4cc0a0ece8b}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-login
 Version:        0.1.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        Tessel login screen (greetd greeter)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -139,6 +139,9 @@ fi
 %{_unitdir}/tessel-login.service
 
 %changelog
+* Fri Dec 04 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
+- The login screen starts on the system keyboard layout (localed's X11 layout, variant and options) instead of us
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - The login screen runs on tessel-wc; its compositor files are in /etc/tessel/login/tessel-wc
 
