@@ -5,7 +5,7 @@ use crate::bridge::{self, Prefs};
 use crate::columns::MillerColumns;
 use crate::completion::LocationCompletion;
 use crate::keys::latin_keyval;
-use crate::ownership::{self, DriveFilesystem, MountEntry, OwnershipBackend, OwnershipError};
+use crate::ownership::{self, MountEntry, OwnershipBackend, OwnershipError};
 use crate::thumbnails::Thumbnails;
 use crate::tile::{self, FileTile};
 use tessel_files_model::model::{self as fm, DirectoryLoader, FileItem, SearchLoader};
@@ -42,7 +42,7 @@ pub trait PaneHost {
     fn bind_location_menu(&self, button: &gtk::Button, location: &gio::File, pane: &BrowserPane);
     fn action(&self, name: &str);
     fn mount_operation(&self) -> Option<gtk::MountOperation>;
-    /// The mount table, access(2) and UDisks2 behind "Take Ownership" (a fake in tests).
+    /// The mount table, access(2), stat(2) and UDisks2 behind taking ownership of a drive (a fake in tests).
     fn ownership_backend(&self) -> Rc<dyn OwnershipBackend> {
         Rc::new(crate::ownership::SystemOwnership)
     }
@@ -293,12 +293,8 @@ pub struct PaneState {
     /// Test counters for `patch.object(pane, 'navigate'/'refresh', wraps=...)`.
     pub navigate_calls: u32,
     pub refresh_calls: u32,
-    /// The drive the ownership bar offers to fix, once UDisks2 confirmed it.
-    pub ownership: Option<(MountEntry, DriveFilesystem)>,
-    /// The mount point being looked up in UDisks2, and its lookup generation.
-    pub ownership_lookup: Option<PathBuf>,
-    pub ownership_generation: u64,
-    pub ownership_busy: bool,
+    /// The mount point whose failed take-ownership the bar reports.
+    pub ownership_failed: Option<PathBuf>,
 }
 
 pub struct PaneInner {
@@ -341,10 +337,9 @@ pub struct PaneInner {
     pub spinner: gtk::Spinner,
     pub summary: gtk::Label,
     pub stop_button: RefCell<Option<gtk::Button>>,
-    /// "You can't change this drive's contents…" with "Take Ownership…".
+    /// "Could not take ownership of the drive: …", shown while the pane is on that drive.
     pub ownership_bar: gtk::Box,
     pub ownership_label: gtk::Label,
-    pub ownership_button: gtk::Button,
 }
 
 #[derive(Clone)]
@@ -441,14 +436,12 @@ impl BrowserPane {
             monitor_cancellable: None, monitor_busy: false, monitor_rescan: false, child_loaders: Vec::new(),
             scroll_positions: HashMap::new(), scroll_restore: None, peek_source: None, peek_cancellable: None, peek_popover: None,
             syncing_header_sort: false, connections: Vec::new(), navigate_calls: 0, refresh_calls: 0,
-            ownership: None, ownership_lookup: None, ownership_generation: 0, ownership_busy: false,
+            ownership_failed: None,
         };
         let ownership_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         ownership_bar.add_css_class("files-error");
         ownership_bar.add_css_class("files-ownership");
         let ownership_label = gtk::Label::builder().xalign(0.).wrap(true).hexpand(true).build();
-        let ownership_button = gtk::Button::with_label(&tr!("Take Ownership…"));
-        ownership_button.set_valign(gtk::Align::Center);
         let inner = Rc::new(PaneInner {
             root, host: RefCell::new(Some(host)), preferences, thumbnails, state: RefCell::new(state), loader: DirectoryLoader::default(),
             searcher: SearchLoader::default(), monitor_loader: DirectoryLoader::default(), store, filter, filtered, sorter, sorted,
@@ -456,7 +449,7 @@ impl BrowserPane {
             location_blank, location, location_stack, location_completion: RefCell::new(None), search_box, search_entry,
             contents_check, filter_entry, views, icons, compact, details, sort_columns: RefCell::new(Vec::new()),
             git_column: RefCell::new(None), columns: RefCell::new(None), empty, footer, spinner, summary,
-            stop_button: RefCell::new(None), ownership_bar, ownership_label, ownership_button,
+            stop_button: RefCell::new(None), ownership_bar, ownership_label,
         });
         *slot.borrow_mut() = Rc::downgrade(&inner);
         let pane = BrowserPane(inner);
@@ -597,15 +590,7 @@ impl BrowserPane {
         self.search_box.set_visible(false);
         self.ownership_bar.append(&tessel_gtk::utils::image("dialog-warning-symbolic", 16));
         self.ownership_bar.append(&self.ownership_label);
-        self.ownership_bar.append(&self.ownership_button);
         self.ownership_bar.set_visible(false);
-        let w = weak.clone();
-        let id = self.ownership_button.connect_clicked(move |_| {
-            if let Some(pane) = w.upgrade() {
-                pane.ask_take_ownership();
-            }
-        });
-        self.connect(&self.ownership_button, id);
         self.root.append(&self.ownership_bar);
         self.root.append(&self.search_box);
         let w = weak.clone();
@@ -2420,98 +2405,54 @@ impl BrowserPane {
         }
     }
 
-    /// Show or hide the ownership bar for the current folder: only for an
-    /// unwritable Linux data drive that UDisks2 knows (looked up asynchronously).
+    /// Take ownership of the current folder's drive by itself when it
+    /// qualifies (`ownership::ownership_candidate`) and UDisks2 knows it: the
+    /// top folder only, at most once per mount in this process, whichever pane
+    /// gets there first. The error bar of a failed attempt stays while the pane
+    /// is on that drive.
     pub fn check_ownership(&self) {
-        let Some(host) = self.host() else { return };
+        let path = self.current().path();
+        let failed = self.state.borrow().ownership_failed.clone();
+        if failed.is_some_and(|point| !path.as_ref().is_some_and(|path| path.starts_with(&point))) {
+            self.state.borrow_mut().ownership_failed = None;
+            self.ownership_bar.set_visible(false);
+        }
+        let (Some(host), Some(path)) = (self.host(), path) else { return };
         let backend = host.ownership_backend();
-        let candidate = self.current().path().and_then(|path| {
-            ownership::ownership_candidate(&path, &tessel_core::paths::home(), &backend.mounts(), |p| backend.writable(p))
-        });
-        let generation = {
-            let mut s = self.state.borrow_mut();
-            let shown = s.ownership.as_ref().map(|(mount, _)| mount.mount_point.clone());
-            let point = candidate.as_ref().map(|m| m.mount_point.clone());
-            // Same drive as the bar (or the lookup) already covers: keep it, error text included.
-            if point.is_some() && (point == shown || (shown.is_none() && point == s.ownership_lookup)) {
-                return;
-            }
-            s.ownership_generation += 1;
-            s.ownership = None;
-            s.ownership_lookup = point;
-            s.ownership_generation
+        let Some(mount) = ownership::ownership_candidate(&path, &tessel_core::paths::home(), &backend.mounts(), backend.as_ref()) else {
+            return;
         };
-        self.ownership_bar.set_visible(false);
-        let Some(mount) = candidate else { return };
-        let weak = self.downgrade();
+        if !ownership::claim_attempt(&mount) {
+            return;
+        }
+        let (weak, system) = (self.downgrade(), backend.clone());
         backend.find_filesystem(&mount.mount_point.clone(), Box::new(move |found| {
-            let Some(pane) = weak.upgrade() else { return };
-            if pane.closed() || pane.state.borrow().ownership_generation != generation {
-                return;
-            }
-            pane.state.borrow_mut().ownership_lookup = None;
-            if let Some(filesystem) = found {
-                pane.show_ownership_bar(mount, filesystem);
-            }
+            let Some(filesystem) = found else { return };
+            // Not recursive: only the top folder changes owner.
+            system.take_ownership(&filesystem, false, Box::new(move |result| {
+                if let Some(pane) = weak.upgrade() {
+                    pane.ownership_taken(&mount, result);
+                }
+            }));
         }));
     }
 
-    fn show_ownership_bar(&self, mount: MountEntry, filesystem: DriveFilesystem) {
-        {
-            let mut s = self.state.borrow_mut();
-            s.ownership = Some((mount, filesystem));
-            s.ownership_busy = false;
+    /// The answer to TakeOwnership: reload quietly on success, show the error
+    /// in the bar on failure, nothing for a dismissed authorization; nothing
+    /// at all once the pane has left the drive.
+    fn ownership_taken(&self, mount: &MountEntry, result: Result<(), OwnershipError>) {
+        if self.closed() || !self.current().path().is_some_and(|path| path.starts_with(&mount.mount_point)) {
+            return;
         }
-        self.ownership_label.set_text(&tr!("You can't change this drive's contents because its top folder belongs to another user."));
-        self.ownership_button.set_sensitive(true);
-        self.ownership_bar.set_visible(true);
-    }
-
-    /// "Take Ownership…": confirm, then UDisks2 Filesystem.TakeOwnership.
-    pub fn ask_take_ownership(&self) -> Option<ownership::OwnershipDialog> {
-        let (mount, filesystem) = self.state.borrow().ownership.clone()?;
-        if self.state.borrow().ownership_busy {
-            return None;
+        match result {
+            Ok(()) => self.refresh(),
+            Err(OwnershipError::Cancelled) => {}
+            Err(OwnershipError::Failed(error)) => {
+                self.state.borrow_mut().ownership_failed = Some(mount.mount_point.clone());
+                self.ownership_label.set_text(&tr!("Could not take ownership of the drive: {error}", error = error.as_str()));
+                self.ownership_bar.set_visible(true);
+            }
         }
-        let parent = self.root.root().and_downcast::<gtk::Window>();
-        let weak = self.downgrade();
-        let name = ownership::drive_name(&filesystem, &mount);
-        Some(ownership::ownership_dialog(parent.as_ref(), &name, move |answer| {
-            if let (Some(pane), Some(recursive)) = (weak.upgrade(), answer) {
-                pane.take_ownership(recursive);
-            }
-        }))
-    }
-
-    pub fn take_ownership(&self, recursive: bool) {
-        let Some(host) = self.host() else { return };
-        let Some((mount, filesystem)) = self.state.borrow().ownership.clone() else { return };
-        self.state.borrow_mut().ownership_busy = true;
-        self.ownership_button.set_sensitive(false);
-        let weak = self.downgrade();
-        host.ownership_backend().take_ownership(&filesystem, recursive, Box::new(move |result| {
-            let Some(pane) = weak.upgrade() else { return };
-            if pane.closed() {
-                return;
-            }
-            let same = pane.state.borrow().ownership.as_ref().is_some_and(|(m, _)| m.mount_point == mount.mount_point);
-            pane.state.borrow_mut().ownership_busy = false;
-            pane.ownership_button.set_sensitive(true);
-            if !same {
-                return;
-            }
-            match result {
-                Ok(()) => {
-                    pane.state.borrow_mut().ownership = None;
-                    pane.ownership_bar.set_visible(false);
-                    pane.refresh();
-                }
-                Err(OwnershipError::Cancelled) => {}
-                Err(OwnershipError::Failed(error)) => {
-                    pane.ownership_label.set_text(&tr!("Could not take ownership of the drive: {error}", error = error.as_str()));
-                }
-            }
-        }));
     }
 
     pub fn close(&self) {

@@ -1347,7 +1347,7 @@ fn more_checks() -> Vec<(&'static str, Check)> {
         ("test_places_pane_keeps_its_layout_when_disk_space_arrives_and_on_unchanged_refreshes",
          test_places_pane_keeps_its_layout_when_disk_space_arrives_and_on_unchanged_refreshes),
         ("test_programs_run_appimages_ask_and_scripts_offer_run_or_open", test_programs_run_appimages_ask_and_scripts_offer_run_or_open),
-        ("test_root_owned_linux_drive_offers_take_ownership", test_root_owned_linux_drive_offers_take_ownership),
+        ("test_root_owned_linux_drive_is_taken_automatically", test_root_owned_linux_drive_is_taken_automatically),
     ]
 }
 
@@ -3191,12 +3191,15 @@ fn test_programs_run_appimages_ask_and_scripts_offer_run_or_open(f: &mut Fixture
 
 use tessel_files::ownership::{DriveFilesystem, MountEntry, OwnershipBackend, OwnershipError};
 
-/// Stands in for /proc/self/mountinfo, access(2) and UDisks2: nothing real is
-/// looked up, authorized or chowned.
+/// Stands in for /proc/self/mountinfo, access(2), stat(2) and UDisks2:
+/// nothing real is looked up, authorized or chowned. Folders are real (under
+/// the fixture root); their owners are whatever `owners` says.
 #[derive(Default)]
 struct FakeOwnership {
     mounts: RefCell<Vec<MountEntry>>,
     writable: RefCell<Vec<PathBuf>>,
+    owners: RefCell<Vec<(PathBuf, u32)>>,
+    media: RefCell<Vec<PathBuf>>,
     known: RefCell<Vec<(PathBuf, DriveFilesystem)>>,
     lookups: Cell<u32>,
     calls: RefCell<Vec<(String, bool)>>,
@@ -3210,6 +3213,16 @@ impl OwnershipBackend for FakeOwnership {
     fn writable(&self, path: &Path) -> bool {
         self.writable.borrow().iter().any(|p| p == path)
     }
+    fn owner_uid(&self, path: &Path) -> Option<u32> {
+        self.owners.borrow().iter().find(|(p, _)| p == path).map(|(_, uid)| *uid)
+    }
+    fn is_dir(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
+    fn media_folder(&self, mount_point: &Path) -> bool {
+        // The fixture's drives stand in for /run/media/<user>/<name>; "Fstab" for a /mnt mount.
+        self.media.borrow().iter().any(|p| p == mount_point)
+    }
     fn find_filesystem(&self, mount_point: &Path, done: Box<dyn FnOnce(Option<DriveFilesystem>)>) {
         self.lookups.set(self.lookups.get() + 1);
         let found = self.known.borrow().iter().find(|(p, _)| p == mount_point).map(|(_, fs)| fs.clone());
@@ -3219,121 +3232,128 @@ impl OwnershipBackend for FakeOwnership {
         self.calls.borrow_mut().push((filesystem.object_path.clone(), recursive));
         let result = self.result.borrow().clone().unwrap_or(Ok(()));
         if result.is_ok() {
-            // What the chown achieves: the top folder becomes writable.
+            // What the chown achieves: the top folder becomes the user's and writable.
             let point = self.known.borrow().iter().find(|(_, fs)| fs == filesystem).map(|(p, _)| p.clone());
-            self.writable.borrow_mut().extend(point);
+            if let Some(point) = point {
+                self.owners.borrow_mut().retain(|(p, _)| *p != point);
+                self.owners.borrow_mut().push((point.clone(), 1000));
+                self.writable.borrow_mut().push(point);
+            }
         }
         glib::idle_add_local_once(move || done(result));
     }
 }
 
-fn ownership_dialog_parts(f: &Fixture) -> Result<(gtk::Window, gtk::CheckButton, gtk::Label, gtk::Button, gtk::Button), String> {
-    let dialog = find_window(f, "Take Ownership").ok_or("no Take Ownership dialog")?;
-    let widgets = tile::descendants(dialog.upcast_ref());
-    let check = widgets.iter().find_map(|w| w.clone().downcast::<gtk::CheckButton>().ok()).ok_or("no check box")?;
-    let warning = widgets.iter().filter_map(|w| w.clone().downcast::<gtk::Label>().ok())
-        .find(|l| l.text() == "This changes the owner of every file on the drive.").ok_or("no warning")?;
-    let button = |label: &str| widgets.iter().filter_map(|w| w.clone().downcast::<gtk::Button>().ok())
-        .find(|b| b.label().as_deref() == Some(label));
-    let cancel = button("Cancel").ok_or("no Cancel")?;
-    let accept = button("Take Ownership").ok_or("no Take Ownership button")?;
-    Ok((dialog, check, warning, cancel, accept))
-}
-
-fn test_root_owned_linux_drive_offers_take_ownership(f: &mut Fixture) -> Outcome {
+fn test_root_owned_linux_drive_is_taken_automatically(f: &mut Fixture) -> Outcome {
     let fake = Rc::new(FakeOwnership::default());
-    let mut known = Vec::new();
-    for (name, fs_type, read_only) in [("Data", "ext4", false), ("Stick", "vfat", false), ("Backup", "ext4", true), ("Open", "btrfs", false)] {
+    let drives = [("Data", "ext4", false, 0), ("Mine", "ext4", false, 1000), ("System", "btrfs", false, 0), ("Stick", "vfat", false, 0),
+                  ("Backup", "ext4", true, 0), ("Open", "btrfs", false, 0), ("Unknown", "xfs", false, 0), ("Busy", "ext4", false, 0),
+                  ("Dismissed", "xfs", false, 0), ("Fstab", "ext4", false, 0)];
+    for (id, (name, fs_type, read_only, uid)) in drives.into_iter().enumerate() {
         let point = f.root.join(name);
         std::fs::create_dir_all(point.join("inside")).unwrap();
-        fake.mounts.borrow_mut().push(MountEntry::new(&point, fs_type, &format!("/dev/fake-{name}"), read_only));
-        known.push((point, DriveFilesystem { object_path: format!("/org/freedesktop/UDisks2/block_devices/{name}"),
-                                             label: if name == "Data" { "Data Drive".into() } else { String::new() } }));
+        fake.mounts.borrow_mut().push(MountEntry::new(&point, fs_type, &format!("/dev/fake-{name}"), read_only).with_id(100 + id as u64));
+        fake.owners.borrow_mut().push((point.clone(), uid));
+        if name != "Fstab" {
+            fake.media.borrow_mut().push(point.clone());
+        }
+        if name != "Unknown" {
+            fake.known.borrow_mut().push((point, DriveFilesystem { object_path: format!("/org/freedesktop/UDisks2/block_devices/{name}"),
+                                                                   label: String::new() }));
+        }
+    }
+    // An installed system on a drive: root-owned on purpose.
+    for dir in ["etc", "usr", "home"] {
+        std::fs::create_dir_all(f.root.join("System").join(dir)).unwrap();
     }
     fake.writable.borrow_mut().push(f.root.join("Open"));
-    *fake.known.borrow_mut() = known;
     *f.app.hooks.ownership.borrow_mut() = Some(fake.clone());
     let pane = f.pane();
     let go = |name: &str| {
         pane.navigate(&file(&f.root.join(name)), true, None);
         settle(0.1);
     };
-    // A root-owned ext4 drive (also from a subfolder) shows the bar.
-    go("Data");
-    wait!(|| pane.ownership_bar.is_visible());
-    ensure_eq!(pane.ownership_label.text().as_str(), "You can't change this drive's contents because its top folder belongs to another user.");
-    ensure_eq!(pane.ownership_button.label().as_deref(), Some("Take Ownership…"));
-    ensure!(pane.ownership_bar.is_drawable());
-    go("Data/inside");
-    ensure!(pane.ownership_bar.is_visible());
-    // vfat, a read-only mount, a writable drive and a folder outside any fake mount: no bar.
-    for name in ["Stick", "Backup/inside", "Open", "source"] {
-        go(name);
-        ensure!(!pane.ownership_bar.is_visible(), "bar shown for {name}");
-    }
-    // A drive UDisks2 does not know: no bar.
-    fake.mounts.borrow_mut().push(MountEntry::new(f.root.join("source"), "xfs", "/dev/unknown", false));
-    go("source");
-    ensure!(!pane.ownership_bar.is_visible());
-    go("Data");
-    wait!(|| pane.ownership_bar.is_visible());
-    // The check box shows its warning; Cancel calls nothing.
-    pane.ownership_button.emit_clicked();
-    wait!(|| find_window(f, "Take Ownership").is_some());
-    let (dialog, check, warning, cancel, _) = ownership_dialog_parts(f)?;
-    ensure!(dialog.is_modal());
-    ensure!(!check.is_active());
-    ensure_eq!(check.label().as_deref(), Some("Also everything inside it"));
-    ensure!(!warning.is_drawable());
-    ensure!(dialog.title().is_some());
-    let message = tile::descendants(dialog.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Label>().ok())
-        .any(|l| l.text() == "Give your user ownership of the top folder of Data Drive?");
-    ensure!(message);
-    check.set_active(true);
-    settle(0.05);
-    ensure!(warning.is_drawable());
-    check.set_active(false);
-    settle(0.05);
-    ensure!(!warning.is_drawable());
-    cancel.emit_clicked();
-    wait!(|| find_window(f, "Take Ownership").is_none());
-    ensure!(fake.calls.borrow().is_empty());
-    // Recursive, failing: the error appears in the bar, which stays.
-    *fake.result.borrow_mut() = Some(Err(OwnershipError::Failed("Error changing ownership of /dev/fake-Data: Device is busy".into())));
-    pane.ownership_button.emit_clicked();
-    wait!(|| find_window(f, "Take Ownership").is_some());
-    let (_, check, _, _, accept) = ownership_dialog_parts(f)?;
-    check.set_active(true);
-    accept.emit_clicked();
-    wait!(|| pane.ownership_label.text().contains("Device is busy"));
-    ensure_eq!(fake.calls.borrow().clone(), vec![("/org/freedesktop/UDisks2/block_devices/Data".to_string(), true)]);
-    ensure!(pane.ownership_bar.is_visible());
-    ensure!(pane.ownership_button.is_sensitive());
-    ensure_eq!(pane.ownership_label.text().as_str(),
-               "Could not take ownership of the drive: Error changing ownership of /dev/fake-Data: Device is busy");
-    // A dismissed authorization just leaves the bar.
-    *fake.result.borrow_mut() = Some(Err(OwnershipError::Cancelled));
-    pane.ownership_button.emit_clicked();
-    wait!(|| find_window(f, "Take Ownership").is_some());
-    let (_, _, _, _, accept) = ownership_dialog_parts(f)?;
-    accept.emit_clicked();
-    wait!(|| fake.calls.borrow().len() == 2 && pane.ownership_button.is_sensitive());
-    ensure_eq!(fake.calls.borrow()[1].1, false);
-    ensure!(pane.ownership_bar.is_visible());
-    // Success, not recursive: the bar goes away and the folder reloads.
-    *fake.result.borrow_mut() = Some(Ok(()));
+    let call = |name: &str| (format!("/org/freedesktop/UDisks2/block_devices/{name}"), false);
+    let no_button = |pane: &BrowserPane| tile::descendants(pane.ownership_bar.upcast_ref()).iter().all(|w| !w.is::<gtk::Button>());
+    ensure!(no_button(&pane));
+    // A root-owned ext4 drive: its top folder is taken (not recursively) and the folder reloads, no bar.
     let refreshes = pane.refresh_calls();
-    pane.ownership_button.emit_clicked();
-    wait!(|| find_window(f, "Take Ownership").is_some());
-    let (_, check, _, _, accept) = ownership_dialog_parts(f)?;
-    ensure!(!check.is_active());
-    accept.emit_clicked();
-    wait!(|| !pane.ownership_bar.is_visible() && pane.refresh_calls() > refreshes);
-    ensure_eq!(fake.calls.borrow()[2].1, false);
-    ensure_eq!(fake.calls.borrow().len(), 3);
+    go("Data");
+    wait!(|| fake.calls.borrow().len() == 1 && pane.refresh_calls() > refreshes);
+    ensure_eq!(fake.calls.borrow().clone(), vec![call("Data")]);
+    ensure_eq!(fake.lookups.get(), 1);
     wait!(|| f.loaded());
     settle(0.2);
     ensure!(!pane.ownership_bar.is_visible());
     ensure!(f.names().contains(&"inside".to_string()));
+    // Around the drive, and back, even if it were still root's: never again.
+    let data = f.root.join("Data");
+    fake.writable.borrow_mut().retain(|p| *p != data);
+    fake.owners.borrow_mut().retain(|(p, _)| *p != data);
+    fake.owners.borrow_mut().push((data, 0));
+    for name in ["Data/inside", "Data", "source", "Data/inside", "Data"] {
+        go(name);
+    }
+    pane.back();
+    settle(0.1);
+    pane.up();
+    settle(0.2);
+    ensure_eq!(fake.calls.borrow().len(), 1);
+    ensure_eq!(fake.lookups.get(), 1);
+    ensure!(!pane.ownership_bar.is_visible());
+    // Another user's drive, an installed system, vfat, read-only, writable, outside any mount: not even looked up.
+    for name in ["Mine", "Mine/inside", "System", "System/usr", "Stick", "Backup/inside", "Open", "Fstab", "Fstab/inside", "source"] {
+        go(name);
+        ensure!(!pane.ownership_bar.is_visible(), "bar shown for {name}");
+    }
+    ensure_eq!(fake.lookups.get(), 1);
+    ensure_eq!(fake.calls.borrow().len(), 1);
+    // A drive UDisks2 does not know: looked up once, nothing called.
+    go("Unknown");
+    go("Unknown/inside");
+    go("Unknown");
+    ensure_eq!(fake.lookups.get(), 2);
+    ensure_eq!(fake.calls.borrow().len(), 1);
+    ensure!(!pane.ownership_bar.is_visible());
+    // A failure: the error in the bar, no button; it stays on the drive and goes when the pane leaves it.
+    *fake.result.borrow_mut() = Some(Err(OwnershipError::Failed("Error changing ownership of /dev/fake-Busy: Device is busy".into())));
+    go("Busy");
+    wait!(|| pane.ownership_bar.is_visible());
+    ensure_eq!(fake.calls.borrow().last().cloned(), Some(call("Busy")));
+    ensure_eq!(pane.ownership_label.text().as_str(),
+               "Could not take ownership of the drive: Error changing ownership of /dev/fake-Busy: Device is busy");
+    ensure!(pane.ownership_bar.is_drawable());
+    ensure!(no_button(&pane));
+    go("Busy/inside");
+    ensure!(pane.ownership_bar.is_visible());
+    go("source");
+    ensure!(!pane.ownership_bar.is_visible());
+    go("Busy");
+    ensure!(!pane.ownership_bar.is_visible());
+    ensure_eq!(fake.calls.borrow().len(), 2);
+    // A dismissed authorization: nothing shown, never asked again.
+    *fake.result.borrow_mut() = Some(Err(OwnershipError::Cancelled));
+    go("Dismissed");
+    wait!(|| fake.calls.borrow().len() == 3);
+    settle(0.2);
+    ensure_eq!(fake.calls.borrow().last().cloned(), Some(call("Dismissed")));
+    ensure!(!pane.ownership_bar.is_visible());
+    for name in ["Dismissed/inside", "source", "Dismissed"] {
+        go(name);
+    }
+    ensure_eq!(fake.calls.borrow().len(), 3);
+    ensure!(!pane.ownership_bar.is_visible());
+    // The same drive mounted again (a new mount ID): a new attempt.
+    *fake.result.borrow_mut() = Some(Ok(()));
+    {
+        let mut mounts = fake.mounts.borrow_mut();
+        let data = mounts.iter_mut().find(|m| m.mount_point == f.root.join("Data")).unwrap();
+        data.mount_id = 200;
+    }
+    go("Data");
+    wait!(|| fake.calls.borrow().len() == 4);
+    ensure_eq!(fake.calls.borrow().last().cloned(), Some(call("Data")));
+    settle(0.2);
+    ensure!(!pane.ownership_bar.is_visible());
     Ok(())
 }

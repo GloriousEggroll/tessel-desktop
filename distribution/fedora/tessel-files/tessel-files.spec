@@ -12,7 +12,7 @@
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        12%{?dist}
+Release:        13%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -46,6 +46,8 @@ Requires:       tar
 Requires:       gzip
 Requires:       xdg-utils
 Requires:       poppler-glib
+Requires:       polkit
+Requires:       gawk
 Recommends:     tessel-archive
 Recommends:     zstd
 Recommends:     zip
@@ -79,13 +81,20 @@ ln -s ../lib/tessel/tessel-files %{buildroot}%{_bindir}/tessel-files
 install -d %{buildroot}%{_datadir}/applications
 sed -e 's|@LIBDIR@|%{tessel_libdir}|g' -e 's#^\(Exec\|TryExec\)=tessel-#\1=%{tessel_libdir}/tessel-#' components/files/data/org.tessel.Files.desktop > %{buildroot}%{_datadir}/applications/org.tessel.Files.desktop
 chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Files.desktop
+install -Dm755 packaging/defaults/usr/lib/tessel/tessel-take-ownership-check %{buildroot}%{tessel_libdir}/tessel-take-ownership-check
+install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-ownership.rules %{buildroot}%{tessel_libdir}/tessel-take-ownership-check
+%{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %files
 %{tessel_libdir}/tessel-files
 %{_bindir}/tessel-files
 %{_datadir}/applications/org.tessel.Files.desktop
+%{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %changelog
+* Sat Dec 05 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-13
+- A Linux drive whose top folder belongs to root is made writable when it is opened, without a button: the top folder is given to the user (polkit rule: no password for local administrators, only for drives mounted under /run/media or /media)
+
 * Sat Dec 05 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-12
 - A drive whose top folder belongs to root (ext4, btrfs, xfs, f2fs) offers Take Ownership
 

@@ -40,7 +40,7 @@ pub struct Hooks {
     pub classify_delay: RefCell<Option<Rc<dyn Fn(&gio::File) -> u64>>>,
     /// Replaces the `systemd-run` spawner of program launches (archive service menus).
     pub spawner: RefCell<Option<Rc<dyn tessel_dock::core::spawn::Spawner>>>,
-    /// Replaces the mount table, access(2) and UDisks2 of "Take Ownership".
+    /// Replaces the mount table, access(2), stat(2) and UDisks2 of taking ownership of a drive.
     pub ownership: RefCell<Option<Rc<dyn crate::ownership::OwnershipBackend>>>,
 }
 
