@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 657fa6c78fdad8d95e133bf8df2abe231145b5ae}
+%{!?commit:%global commit 59b285d880f4c97dc997d60dd87a67209ea1fae6}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        43%{?dist}
+Release:        44%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -117,6 +117,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Fri Dec 04 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-44
+- Keyboard: layout changes also set the system layout, which the login screen and new users use
+
 * Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-43
 - New section Startup Apps: see the applications that start when you sign in, turn them on or off, add an application or a command, edit and remove your own
 
