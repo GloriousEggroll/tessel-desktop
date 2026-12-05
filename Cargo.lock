@@ -2472,6 +2472,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "tessel-disks"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "glib",
+ "gtk4",
+ "libc",
+ "serde_json",
+ "tessel-core",
+ "tessel-disks-engine",
+ "tessel-gtk",
+ "tessel-wayland",
+]
+
+[[package]]
+name = "tessel-disks-engine"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "tessel-disks-helper"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
+ "tessel-disks-engine",
+]
+
+[[package]]
 name = "tessel-displays"
 version = "0.1.0"
 dependencies = [

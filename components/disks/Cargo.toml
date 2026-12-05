@@ -1,0 +1,32 @@
+[package]
+name = "tessel-disks"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Tessel Disks: partition editor (GParted's functionality) on UDisks2 and a pkexec helper."
+
+[lib]
+name = "tessel_disks"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tessel-disks"
+path = "src/main.rs"
+
+[dependencies]
+tessel-core.workspace = true
+tessel-gtk.workspace = true
+tessel-disks-engine = { path = "engine" }
+gtk.workspace = true
+glib.workspace = true
+gio.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tessel-wayland = { workspace = true }
+
+[[test]]
+name = "ui_headless"
+path = "tests/ui_headless.rs"
+harness = false

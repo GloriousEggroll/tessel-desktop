@@ -2,7 +2,7 @@
 resolver = "2"
 # "c[or][am]*/*" = crates/* + components/*; a literal "components/*" glob makes
 # cargo fail while components/ is still empty.
-members = ["c[or][am]*/*", "components/keyring/pam", "components/keyring/ui"]
+members = ["c[or][am]*/*", "components/keyring/pam", "components/keyring/ui", "components/disks/engine", "components/disks/helper"]
 # C sources with their own build (meson): the compositor and the portal backend.
 exclude = ["components/wc", "components/portal"]
 

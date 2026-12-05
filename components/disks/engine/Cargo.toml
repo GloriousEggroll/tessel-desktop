@@ -1,0 +1,13 @@
+[package]
+name = "tessel-disks-engine"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Tessel Disks: partition model, file-system support, pending operations and helper steps."
+
+[lib]
+name = "tessel_disks_engine"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json.workspace = true
