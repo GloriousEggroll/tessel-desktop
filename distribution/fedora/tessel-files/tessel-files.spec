@@ -7,7 +7,7 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit aa997386c436f4b70de199f933f9ffbdd3deeb96}
+%{!?commit:%global commit e5cfcbd835cf68f7170dc073a052bb5006870333}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-files
@@ -82,13 +82,13 @@ install -d %{buildroot}%{_datadir}/applications
 sed -e 's|@LIBDIR@|%{tessel_libdir}|g' -e 's#^\(Exec\|TryExec\)=tessel-#\1=%{tessel_libdir}/tessel-#' components/files/data/org.tessel.Files.desktop > %{buildroot}%{_datadir}/applications/org.tessel.Files.desktop
 chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Files.desktop
 install -Dm755 packaging/defaults/usr/lib/tessel/tessel-take-ownership-check %{buildroot}%{tessel_libdir}/tessel-take-ownership-check
-install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-ownership.rules %{buildroot}%{tessel_libdir}/tessel-take-ownership-check
-%{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
+install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-ownership.rules %{buildroot}%{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %files
 %{tessel_libdir}/tessel-files
 %{_bindir}/tessel-files
 %{_datadir}/applications/org.tessel.Files.desktop
+%{tessel_libdir}/tessel-take-ownership-check
 %{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %changelog
