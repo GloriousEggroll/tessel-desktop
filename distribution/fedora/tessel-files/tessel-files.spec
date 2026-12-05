@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 12f52fbcaae50f5bed195af7846536f011eac19e}
+%{!?commit:%global commit f3d821e760e67380e0f74e8ebd7e6aa904c0d271}
 %{!?vendorlock:%global vendorlock 68775739a8e3}
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -86,6 +86,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Files.desktop
 %{_datadir}/applications/org.tessel.Files.desktop
 
 %changelog
+* Fri Dec 04 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
+- Move to Trash works for items on system mounts such as folders under /mnt on the root filesystem: they go to the home Trash
+
 * Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - An archive entry dragged from Archive Manager and dropped on a file's tile is extracted into the open folder (the drop did nothing)
 
