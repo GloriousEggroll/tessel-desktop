@@ -11,6 +11,14 @@
 //! screen's choice (VRR_OFF, VRR_ALWAYS or neither: only while fullscreen) into
 //! a block of tessel-wc's rc.xml, and tests each screen once per mode to tell
 //! whether the compositor accepts adaptive sync there.
+//!
+//! `tessel-displays --login-screen FILE` is the same loop for the login screen's
+//! compositor (run from its autostart as the greeter's user): the layout comes
+//! from FILE only (`/etc/tessel/login/displays.json`, see
+//! `tessel_locking::login_displays`), and it writes nothing: no socket, lock
+//! file, cfg.yaml, rc.xml or environment block, and it never runs a callback.
+//! It applies the layout at start and when a monitor is plugged in or removed,
+//! and exits with the compositor.
 
 pub mod config;
 pub mod layout;
@@ -94,6 +102,8 @@ struct Daemon {
     vrr_sync: bool,
     /// A capability test was cancelled with this serial: wait for a newer one.
     probe_cancelled: Option<u32>,
+    /// `--login-screen`: a fixed layout; no rc.xml, callbacks or capability tests.
+    login_screen: bool,
 }
 
 impl Daemon {
@@ -101,8 +111,13 @@ impl Daemon {
         Self {
             cfg, file_text, heads: Vec::new(), head_proxies: HashMap::new(), mode_proxies: HashMap::new(), mode_owner: HashMap::new(),
             manager: None, serial: None, phase: Phase::Idle, delta: Delta::None, summary: String::new(), retries: 0, blocked: false,
-            lid: None, operation: None, vrr_sync: true, probe_cancelled: None,
+            lid: None, operation: None, vrr_sync: true, probe_cancelled: None, login_screen: false,
         }
+    }
+
+    /// The login screen's daemon: `cfg` as [`login_screen_cfg`] made it.
+    fn for_login_screen(cfg: Cfg) -> Self {
+        Self { login_screen: true, vrr_sync: false, ..Self::new(cfg, String::new()) }
     }
 
     /// Print only: for what is no client's business (rc.xml upkeep).
@@ -127,7 +142,7 @@ impl Daemon {
     }
 
     fn callback(&self, level: Level, message: &str) {
-        if self.cfg.callback.is_empty() || level < self.cfg.threshold {
+        if self.login_screen || self.cfg.callback.is_empty() || level < self.cfg.threshold {
             return;
         }
         let mut command = std::process::Command::new("/bin/sh");
@@ -195,13 +210,15 @@ impl Daemon {
         if self.serial.is_none() {
             return;
         }
-        self.sync_adaptive_sync();
+        if !self.login_screen {
+            self.sync_adaptive_sync();
+        }
         layout::desire(&self.cfg, &mut self.heads, self.lid);
         if !self.blocked {
             self.apply(qh);
         }
         // Tests only while nothing else is in flight; they change nothing.
-        if self.phase == Phase::Idle {
+        if self.phase == Phase::Idle && !self.login_screen {
             self.probe(qh);
         }
     }
@@ -210,7 +227,7 @@ impl Daemon {
 
     /// Make rc.xml's adaptive sync block match every connected screen's choice.
     fn sync_adaptive_sync(&mut self) {
-        if self.heads.is_empty() || !std::mem::take(&mut self.vrr_sync) {
+        if self.login_screen || self.heads.is_empty() || !std::mem::take(&mut self.vrr_sync) {
             return;
         }
         if std::env::var_os("TESSEL_WC_PID").is_none_or(|pid| pid.is_empty()) {
@@ -513,6 +530,9 @@ impl Daemon {
     }
 
     fn write_config(&mut self) {
+        if self.login_screen {
+            return;
+        }
         let text = self.cfg.file_text();
         let path = config::config_path();
         match write_atomic(&path, &text) {
@@ -529,6 +549,9 @@ impl Daemon {
 
     /// cfg.yaml changed on disk. A file that does not parse changes nothing.
     fn reload(&mut self) {
+        if self.login_screen {
+            return;
+        }
         let path = config::config_path();
         let Ok(text) = std::fs::read_to_string(&path) else { return };
         if text == self.file_text {
@@ -834,13 +857,56 @@ impl Loop {
     }
 }
 
+/// The login screen's layout from `text` (`/etc/tessel/login/displays.json`,
+/// JSON being YAML): only what arranges screens is kept. The file is checked
+/// when it is written; this drops a callback, adaptive sync choices and debug
+/// logging again so that nothing but the layout can ever come from it.
+pub fn login_screen_cfg(text: &str) -> Result<Cfg, String> {
+    let mut cfg = Cfg::load(text)?;
+    cfg.callback.clear();
+    cfg.vrr_off.clear();
+    cfg.vrr_always.clear();
+    cfg.threshold = Level::Warning;
+    Ok(cfg)
+}
+
+/// `tessel-displays --login-screen FILE`. Returns the process exit code.
+pub fn run_login_screen(path: &Path) -> i32 {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("tessel-displays: could not read {}: {error}", path.display());
+            return 1;
+        }
+    };
+    match login_screen_cfg(&text) {
+        Ok(cfg) => serve(Daemon::for_login_screen(cfg)),
+        Err(error) => {
+            eprintln!("tessel-displays: {} does not parse: {error}", path.display());
+            1
+        }
+    }
+}
+
 /// `tessel-displays --daemon`. Returns the process exit code.
 pub fn run() -> i32 {
+    let (cfg, file_text) = read_config();
+    serve(Daemon::new(cfg, file_text))
+}
+
+fn serve(mut daemon: Daemon) -> i32 {
     // SAFETY: at startup, before any thread or child exists. Callbacks reset this.
     unsafe { libc::signal(libc::SIGCHLD, libc::SIG_IGN) };
-    let Some(_lock) = take_lock() else {
-        eprintln!("tessel-displays: another daemon is already running");
-        return 1;
+    let login_screen = daemon.login_screen;
+    // The login screen's daemon is a child of the greeter's own compositor: nothing to share.
+    let _lock = if login_screen {
+        None
+    } else {
+        let Some(lock) = take_lock() else {
+            eprintln!("tessel-displays: another daemon is already running");
+            return 1;
+        };
+        Some(lock)
     };
     let conn = match Connection::connect_to_env() {
         Ok(conn) => conn,
@@ -849,9 +915,7 @@ pub fn run() -> i32 {
             return 1;
         }
     };
-    let (cfg, file_text) = read_config();
     let bus = tessel_core::bus::shared_sync(gio::BusType::System).ok();
-    let mut daemon = Daemon::new(cfg, file_text);
     daemon.lid = read_lid(bus.as_ref(), daemon.cfg.lid_monitor);
 
     let mut queue = conn.new_event_queue::<Daemon>();
@@ -869,16 +933,23 @@ pub fn run() -> i32 {
         return 1;
     }
 
-    let socket = socket_path();
-    let _ = std::fs::remove_file(&socket);
-    let listener = match UnixListener::bind(&socket) {
-        Ok(listener) => listener,
-        Err(error) => {
-            eprintln!("tessel-displays: could not listen on {}: {error}", socket.display());
-            return 1;
+    let socket = (!login_screen).then(socket_path);
+    let listener = match &socket {
+        None => None,
+        Some(socket) => {
+            let _ = std::fs::remove_file(socket);
+            match UnixListener::bind(socket) {
+                Ok(listener) => {
+                    let _ = listener.set_nonblocking(true);
+                    Some(listener)
+                }
+                Err(error) => {
+                    eprintln!("tessel-displays: could not listen on {}: {error}", socket.display());
+                    return 1;
+                }
+            }
         }
     };
-    let _ = listener.set_nonblocking(true);
 
     let quit = glib::MainLoop::new(None, false);
     let state = Rc::new(Loop { daemon: RefCell::new(daemon), queue: RefCell::new(queue), conn: conn.clone(), quit: quit.clone() });
@@ -897,14 +968,16 @@ pub fn run() -> i32 {
         ControlFlow::Continue
     });
 
-    let source = state.clone();
-    tessel_core::glib_compat::unix_fd_add_local(listener.as_raw_fd(), glib::IOCondition::IN, move |_, _| {
-        source.daemon.borrow_mut().receive(&listener);
-        source.settle();
-        ControlFlow::Continue
-    });
+    if let Some(listener) = listener {
+        let source = state.clone();
+        tessel_core::glib_compat::unix_fd_add_local(listener.as_raw_fd(), glib::IOCondition::IN, move |_, _| {
+            source.daemon.borrow_mut().receive(&listener);
+            source.settle();
+            ControlFlow::Continue
+        });
+    }
 
-    let inotify = watch_config_directory();
+    let inotify = if login_screen { None } else { watch_config_directory() };
     if let Some(fd) = &inotify {
         let source = state.clone();
         let raw = fd.as_raw_fd();
@@ -949,7 +1022,9 @@ pub fn run() -> i32 {
 
     state.settle();
     quit.run();
-    let _ = std::fs::remove_file(&socket);
+    if let Some(socket) = socket {
+        let _ = std::fs::remove_file(&socket);
+    }
     drop(inotify);
     0
 }
@@ -983,6 +1058,63 @@ mod tests {
         let reply = daemon.reply(true, true, Vec::new(), 0);
         assert_eq!(reply["CFG"]["VRR_ALWAYS"], json!(["DP-2"]));
         assert_eq!(reply["STATE"]["HEADS"][0]["VRR_MODE"], json!("off"));
+    }
+
+    /// What Global Settings → Login Screen saves (tessel-login-helper writes
+    /// `login_displays::file_text`, pretty JSON) for a rotated side screen.
+    const LOGIN_LAYOUT: &str = "{\n  \"PRIMARY\": \"DP-2\",\n  \"ARRANGE\": \"ROW\",\n  \"ALIGN\": \"MIDDLE\",\n  \"ORDER\": [\n    \"UGU UGREEN-UHD 0x01000E00 (HDMI-A-1)\",\n    \"Dell Inc. AW3225QF (DP-2)\"\n  ],\n  \"SCALE\": {\n    \"DP-2\": 1.25\n  },\n  \"MODE\": {\n    \"DP-2\": {\n      \"WIDTH\": 3840,\n      \"HEIGHT\": 2160,\n      \"HZ\": 59.94\n    }\n  },\n  \"TRANSFORM\": {\n    \"HDMI-A-1\": \"90\"\n  },\n  \"DISABLED\": null\n}\n";
+
+    #[test]
+    fn the_login_screen_layout_file_is_read_as_cfg_yaml() {
+        let cfg = login_screen_cfg(LOGIN_LAYOUT).unwrap();
+        assert_eq!((cfg.arrange, cfg.align), (config::Arrange::Row, config::Align::Middle));
+        assert_eq!(cfg.order, ["UGU UGREEN-UHD 0x01000E00 (HDMI-A-1)", "Dell Inc. AW3225QF (DP-2)"]);
+        assert_eq!(cfg.scales, vec![("DP-2".to_owned(), 1.25)]);
+        assert_eq!(cfg.modes, vec![("DP-2".to_owned(), config::ModeChoice::Size { width: 3840, height: 2160, mhz: Some(59_940) })]);
+        assert_eq!(cfg.transforms, vec![("HDMI-A-1".to_owned(), 1)]);
+        assert!(cfg.disabled.is_empty(), "DISABLED: null turns the lid rule off, as in cfg.yaml");
+        assert!(login_screen_cfg("{\"TRANSFORM\": ").is_err());
+        assert!(login_screen_cfg("[1, 2]").is_err());
+    }
+
+    #[test]
+    fn the_login_screen_layout_never_brings_a_callback_or_adaptive_sync() {
+        // The helper refuses these keys; even a hand-edited file cannot use them.
+        let text = "{\"CALLBACK_CMD\": \"touch /tmp/owned\", \"VRR_ALWAYS\": [\"DP-2\"], \"VRR_OFF\": [\"x\"], \"LOG_THRESHOLD\": \"DEBUG\"}";
+        let cfg = login_screen_cfg(text).unwrap();
+        assert_eq!((cfg.callback.as_str(), cfg.vrr_always.len(), cfg.vrr_off.len(), cfg.threshold), ("", 0, 0, Level::Warning));
+        let file = login_screen_cfg("").unwrap();
+        assert_eq!(file.callback, "", "not even the default notification");
+        let mut daemon = Daemon::for_login_screen(cfg);
+        assert!(daemon.login_screen && !daemon.vrr_sync);
+        daemon.cfg.callback = "touch /nonexistent-tessel-test/owned".into();
+        daemon.callback(Level::Error, "x");
+        daemon.vrr_sync = true;
+        daemon.heads.push(Head { id: 1, name: "DP-2".into(), ..Default::default() });
+        daemon.sync_adaptive_sync();
+        assert!(daemon.vrr_sync, "rc.xml is not looked at");
+        daemon.reload();
+        daemon.write_config();
+        assert_eq!(daemon.file_text, "", "cfg.yaml is neither read nor written");
+    }
+
+    #[test]
+    fn the_login_screen_plans_the_rotated_layout() {
+        let mut daemon = Daemon::for_login_screen(login_screen_cfg(LOGIN_LAYOUT).unwrap());
+        let mode = |id, width, height, mhz| Mode { id, width, height, mhz };
+        let head = |id, name: &str, description: &str, modes: Vec<Mode>| Head {
+            id, name: name.into(), description: description.into(), preferred: Some(modes[0].id), width_mm: 600, height_mm: 340,
+            cur: layout::State { enabled: true, mode: Some(modes[0].id), scale: 256, ..Default::default() }, modes, ..Default::default()
+        };
+        daemon.heads = vec![
+            head(1, "DP-2", "Dell Inc. AW3225QF (DP-2)", vec![mode(20, 3840, 2160, 239_990), mode(21, 3840, 2160, 59_940)]),
+            head(2, "HDMI-A-1", "UGU UGREEN-UHD 0x01000E00 (HDMI-A-1)", vec![mode(10, 1920, 1080, 60_000)]),
+        ];
+        layout::desire(&daemon.cfg, &mut daemon.heads, None);
+        let (dell, side) = (&daemon.heads[0], &daemon.heads[1]);
+        assert_eq!((side.des.transform, side.des.x, side.scaled), (1, 0, (1080, 1920)), "the side screen turned, first in ORDER");
+        assert_eq!((dell.des.mode, dell.des.scale, dell.des.x), (Some(21), 320, 1080));
+        assert_eq!(layout::plan(&daemon.heads), layout::Plan::Mode(0), "the mode first, then positions and rotation");
     }
 
     #[test]

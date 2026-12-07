@@ -767,7 +767,8 @@ impl LockWindow {
             return true;
         }
         let hidden = !app.login_visible.get();
-        app.activity(&self.me());
+        // Typing reveals the login on the primary output; later keys are forwarded there.
+        app.activity(&app.wake_window(&self.me()));
         if hidden {
             return true;
         }

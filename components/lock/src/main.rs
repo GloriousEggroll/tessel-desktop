@@ -34,7 +34,9 @@ fn main() {
         println!("{}", cli::check_json(checks.0, checks.1, checks.2));
         std::process::exit(if checks.0 && checks.1 && checks.2 { 0 } else { 1 });
     }
-    let app = app::App::new(app::Options { preview: args.preview, ..Default::default() });
+    // The password field opens on the primary output chosen in Displays.
+    let primary = tessel_locking::login_displays::session_primary_output();
+    let app = app::App::new(app::Options { preview: args.preview, primary, ..Default::default() });
     let application = app.application.clone();
     application.run_with_args(&argv[..1.min(argv.len())]);
     std::process::exit(app.result.get());

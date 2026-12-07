@@ -50,6 +50,8 @@ Requires(post): systemd
 Requires:       tessel-keyboard
 Requires:       tessel-wallpapers
 Recommends:     at-spi2-core
+# Applies the display layout chosen for the login screen (/etc/tessel/login/displays.json).
+Recommends:     tessel-displays
 Recommends:     orca
 
 %description
@@ -134,6 +136,8 @@ fi
 %dir %{_sysconfdir}/tessel/login/tessel-wc
 %config(noreplace) %{_sysconfdir}/greetd/tessel-config.toml
 %config(noreplace) %{_sysconfdir}/tessel/login/appearance.json
+# Written only by tessel-login-helper (Global Settings > Login Screen).
+%ghost %config(noreplace) %{_sysconfdir}/tessel/login/displays.json
 %config(noreplace) %{_sysconfdir}/tessel/login/tessel-wc/rc.xml
 %config(noreplace) %{_sysconfdir}/tessel/login/tessel-wc/autostart
 %{_unitdir}/tessel-login.service

@@ -4,6 +4,8 @@
 //!   the Kasumi screen and Global Settings → Lock Screen).
 //! * [`login_model`] — `tessel-login/login_model.py` (Tessel Login, the root
 //!   appearance helper and Global Settings → Login Screen).
+//! * [`login_displays`] — the login screen's display layout and primary output
+//!   (Tessel Login, the root helper, tessel-lock and Global Settings → Login Screen).
 //! * [`voice_state`] — `tessel-lock/voice_state.py` (plain Rust).
 //! * [`palette`] — `tessel-lock/lock_palette.py` (plain Rust).
 //! * With feature `gtk`: [`visuals`] (lock_visuals.py), [`weather`]
@@ -15,6 +17,7 @@
 //! `config`/`login_model` moved here from `gs-desktop` (which re-exports them)
 //! so the wave-5 components reuse a single implementation.
 pub mod config;
+pub mod login_displays;
 pub mod login_model;
 pub mod palette;
 pub mod voice_state;

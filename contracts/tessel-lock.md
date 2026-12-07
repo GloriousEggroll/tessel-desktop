@@ -155,6 +155,12 @@ Installer refuses while the lock unit is active, never starts the locker, runs `
   [d <lock start monotonic>], {})` NO_AUTO_START 1.5 s; never reveals the login.
 
 ## 7. UI behaviour (README.md, lock_screen.py:106-578)
+- Primary output (Tessel addition): `main` reads the user's primary output from the managed block of
+  `$XDG_CONFIG_HOME/tessel-wc/environment` that Displays writes (`tessel_locking::login_displays::session_primary_output`,
+  legacy `way-displays-gui` markers too, connector names only). A key press that reveals the login uses the lock surface on
+  that output as the input window (the keys are forwarded there from the surface that has the keyboard, the same path as a
+  click on another monitor). Pointer, touch and click wakes keep the surface they happen on. No primary output, or not
+  connected → the focused surface, as before.
 - Window title `Screen Locked`, undecorated, CSS `tessel-lock` + scope `tessel-dock-companion-<id>`.
   Root overlay: Wallpaper; wallpaper content (scrolled dashboard: clock `lock-clock family-clock`,
   date `lock-date family-date`, weather, media row `lock-information`, assistant `lock-name`,

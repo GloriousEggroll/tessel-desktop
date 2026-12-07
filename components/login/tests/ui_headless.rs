@@ -147,7 +147,12 @@ impl Fixture {
     }
 
     fn new() -> Fixture {
+        Fixture::with_primary(None)
+    }
+
+    fn with_primary(primary: Option<String>) -> Fixture {
         Fixture::with(Options {
+            primary,
             appearance: Some(Appearance::default()), sessions: Some(sessions()), users: Some(users()),
             client_factory: Some(Box::new(|_path, changed| {
                 let client = Rc::new(FakeClient { callback: changed, state: RefCell::new("idle".into()), responses: RefCell::default(),
@@ -282,6 +287,40 @@ fn idle_wake_keys_password_and_cancel() {
     assert!(!f.app.0.visible.get());
     assert!(window.idle.is_visible());
     assert_eq!(fake().state(), "idle");
+}
+
+/// /etc/tessel/login/displays.json names a primary output: typing wakes the
+/// greeter there, whichever surface the compositor gave the keyboard to.
+fn typing_starts_on_the_primary_output() {
+    let connectors: Vec<String> = {
+        let f = Fixture::new();
+        assert!(f.app.primary_window().is_none());
+        f.app.windows().iter().map(|w| w.monitor.connector().unwrap().to_string()).collect()
+    };
+    assert_eq!(connectors.len(), 2);
+    for primary in &connectors {
+        let f = Fixture::with_primary(Some(primary.clone()));
+        let windows = f.app.windows();
+        assert_eq!(windows.last().unwrap().monitor.connector().unwrap().as_str(), primary, "the primary output maps last");
+        run("wtype", &["-k", "space"]);
+        settle(0.5);
+        assert!(f.app.0.visible.get());
+        let active = f.app.active().expect("active window");
+        assert_eq!(active.monitor.connector().unwrap().as_str(), primary);
+        run("wtype", &["primary secret"]);
+        settle(0.1);
+        assert_eq!(active.entry.text(), "primary secret");
+        assert!(f.app.windows().iter().filter(|w| !Rc::ptr_eq(w, &active)).all(|w| w.entry.text().is_empty()));
+        run("wtype", &["-k", "Return"]);
+        settle(0.1);
+        assert_eq!(*fake().responses.borrow(), ["primary secret"]);
+    }
+    // A primary output that is not connected changes nothing.
+    let f = Fixture::with_primary(Some("DP-9".into()));
+    assert!(f.app.primary_window().is_none());
+    run("wtype", &["-k", "space"]);
+    settle(0.5);
+    assert!(f.app.active().is_some());
 }
 
 fn pointer_wake_and_typing_on_each_monitor() {
@@ -677,6 +716,7 @@ fn main() {
         ("accessibility_menu_applies_to_every_monitor", accessibility_menu_applies_to_every_monitor),
         ("lock_and_login_share_one_visual_family", lock_and_login_share_one_visual_family),
         ("idle_wake_keys_password_and_cancel", idle_wake_keys_password_and_cancel),
+        ("typing_starts_on_the_primary_output", typing_starts_on_the_primary_output),
         ("pointer_wake_and_typing_on_each_monitor", pointer_wake_and_typing_on_each_monitor),
         ("idle_timeout_clears_secret_and_session_selection", idle_timeout_clears_secret_and_session_selection),
         ("preview_screenshots", preview_screenshots),

@@ -3,6 +3,12 @@
 //! `pkexec /usr/local/lib/tessel/tessel-login-helper`
 //! (JSON request on stdin). The helper argv is injectable; tests only ever
 //! run it against a fake `pkexec`.
+//!
+//! "Use My Display Layout" sends the user's Displays layout (the cfg.yaml keys
+//! that arrange screens) and primary output to the same helper as
+//! `{"displays": …}`; it writes `/etc/tessel/login/displays.json`, which the
+//! login screen's compositor applies (`tessel-displays --login-screen`).
+//! "Reset to Automatic" sends `{"displays": null}`.
 /// Moved to the shared `tessel-locking` crate (wave 5).
 pub use tessel_locking::login_model as model;
 
@@ -19,15 +25,59 @@ use tessel_core::pyfmt::{json_dumps, JsonStyle};
 use tessel_core::tr;
 
 use model::{Appearance, Session, PLACEMENTS};
+use tessel_locking::login_displays;
 
 pub const HELPER_COMMAND: [&str; 2] = ["pkexec", tessel_core::system_program!("tessel-login-helper")];
 
-/// Python keyword seams: appearance file, session roots, helper argv.
+/// The user's Displays settings: cfg.yaml's text and the primary output.
+pub type LayoutSource = Rc<dyn Fn() -> (String, Option<String>)>;
+
+/// Python keyword seams: appearance file, session roots, helper argv; and the
+/// login screen's layout file and the user's layout (tests).
 #[derive(Default, Clone)]
 pub struct LoginOptions {
     pub config_path: Option<PathBuf>,
     pub session_roots: Option<Vec<PathBuf>>,
     pub helper_command: Option<Vec<String>>,
+    pub displays_path: Option<PathBuf>,
+    pub layout_source: Option<LayoutSource>,
+}
+
+/// What Displays saved: the first cfg.yaml the displays daemon would read, and
+/// the primary output it stored (CALLBACK_CMD block, else the tessel-wc
+/// environment block).
+pub fn current_layout() -> (String, Option<String>) {
+    use tessel_displays::daemon::config::{read_candidates, Cfg};
+    use tessel_displays::primary;
+    let text = read_candidates().iter().find_map(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+    let callback = Cfg::load(&text).map(|cfg| cfg.callback).unwrap_or_default();
+    let primary = primary::split_primary_callback(&callback).1
+        .or_else(|| primary::read_labwc_primary_environment(&primary::labwc_environment_path()));
+    (text, primary)
+}
+
+/// The `{"displays": …}` layout for cfg.yaml's text and a primary output: only
+/// the keys that arrange screens (never the callback command or adaptive sync),
+/// checked as the helper checks them.
+pub fn layout_request(cfg_text: &str, primary: Option<&str>) -> Result<Map<String, Value>, String> {
+    let cfg = tessel_displays::daemon::config::Cfg::load(cfg_text)?;
+    let Value::Object(mut layout) = cfg.to_value() else { return Err("Invalid display layout".into()) };
+    layout.retain(|key, _| login_displays::KEYS.contains(&key.as_str()));
+    if let Some(primary) = primary.map(str::trim).filter(|p| login_displays::valid_connector(p)) {
+        layout.insert("PRIMARY".into(), primary.into());
+    }
+    login_displays::validate(&Value::Object(layout))
+}
+
+/// The sentence under "Displays on the login screen" for a saved layout (or none).
+pub fn layout_state_text(layout: Option<&Map<String, Value>>) -> String {
+    match layout {
+        None => tr!("Automatic: the login screen arranges the displays itself."),
+        Some(layout) => match layout.get("PRIMARY").and_then(Value::as_str) {
+            Some(output) => tr!("Using your display layout. Sign-in starts on {output}.", output = output),
+            None => tr!("Using your display layout."),
+        },
+    }
 }
 
 pub struct LoginSettings {
@@ -47,6 +97,11 @@ pub struct LoginSettings {
     pub session: gtk::DropDown,
     pub status: gtk::Label,
     pub apply: gtk::Button,
+    pub use_layout: gtk::Button,
+    pub reset_layout: gtk::Button,
+    pub layout_state: gtk::Label,
+    pub layout_status: gtk::Label,
+    layout_source: LayoutSource,
     helper: Vec<String>,
 }
 
@@ -118,11 +173,48 @@ impl LoginSettings {
         let apply = gtk::Button::builder().label(tr!("Apply")).halign(gtk::Align::End).sensitive(!sessions.is_empty()).build();
         apply.add_css_class("suggested-action");
         root.append(&apply);
+
+        root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let heading = gtk::Label::builder().label(tr!("Displays on the login screen")).xalign(0.0).build();
+        heading.add_css_class("heading");
+        root.append(&heading);
+        root.append(&gtk::Label::builder()
+            .label(tr!("The login screen arranges your displays on its own. Copy your layout from Displays to rotate and place them as on your desktop and to show the sign-in on your primary display."))
+            .xalign(0.0).wrap(true).build());
+        let displays_path = options.displays_path.clone().unwrap_or_else(|| PathBuf::from(login_displays::DISPLAYS));
+        let saved = login_displays::load(&displays_path);
+        let layout_state = gtk::Label::builder().label(layout_state_text(saved.as_ref())).xalign(0.0).wrap(true).build();
+        root.append(&layout_state);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        buttons.set_halign(gtk::Align::End);
+        let reset_layout = gtk::Button::builder().label(tr!("Reset to Automatic")).sensitive(displays_path.exists()).build();
+        let use_layout = gtk::Button::with_label(&tr!("Use My Display Layout"));
+        buttons.append(&reset_layout);
+        buttons.append(&use_layout);
+        root.append(&buttons);
+        let layout_status = gtk::Label::builder().xalign(0.0).wrap(true).build();
+        root.append(&layout_status);
+        targets.insert("login_displays".into(), use_layout.clone().upcast());
+
         let this = Rc::new(Self {
             host: host.clone(), root, busy: Cell::new(false), chooser: RefCell::new(None),
             search_targets: RefCell::new(targets), original: RefCell::new(original), picture, placement, color, scales,
             idle, clock, sessions, session, status, apply: apply.clone(),
+            use_layout: use_layout.clone(), reset_layout: reset_layout.clone(), layout_state, layout_status,
+            layout_source: options.layout_source.unwrap_or_else(|| Rc::new(current_layout)),
             helper: options.helper_command.unwrap_or_else(|| HELPER_COMMAND.iter().map(|s| s.to_string()).collect()),
+        });
+        let weak = Rc::downgrade(&this);
+        use_layout.connect_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.use_display_layout();
+            }
+        });
+        let weak = Rc::downgrade(&this);
+        reset_layout.connect_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.reset_display_layout();
+            }
         });
         let weak = Rc::downgrade(&this);
         browse.connect_clicked(move |_| {
@@ -181,20 +273,28 @@ impl LoginSettings {
                 return;
             }
         };
+        let mut request = Map::new();
+        request.insert("expected".into(), Value::Object(self.original.borrow().clone()));
+        request.insert("appearance".into(), Value::Object(value.clone()));
+        self.run_helper(request, self.status.clone(), Box::new(move |this| {
+            this.original.replace(value);
+            this.status.set_text(&tr!("Login screen settings saved."));
+        }));
+    }
+
+    /// `pkexec tessel-login-helper` with `request` on stdin; errors go to `status`.
+    fn run_helper(self: &Rc<Self>, request: Map<String, Value>, status: gtk::Label, done: Box<dyn FnOnce(&Rc<Self>)>) {
         let args: Vec<&std::ffi::OsStr> = self.helper.iter().map(std::ffi::OsStr::new).collect();
         let process = match gio::Subprocess::newv(&args, gio::SubprocessFlags::STDIN_PIPE
             | gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_PIPE) {
             Ok(process) => process,
             Err(error) => {
-                self.status.set_text(&tessel_core::pyerr::python_error_text(&error));
+                status.set_text(&tessel_core::pyerr::python_error_text(&error));
                 return;
             }
         };
         self.busy.set(true);
         self.root.set_sensitive(false);
-        let mut request = Map::new();
-        request.insert("expected".into(), Value::Object(self.original.borrow().clone()));
-        request.insert("appearance".into(), Value::Object(value.clone()));
         let payload = json_dumps(&Value::Object(request), &JsonStyle::DEFAULT);
         let weak = Rc::downgrade(self);
         let child = process.clone();
@@ -207,15 +307,50 @@ impl LoginSettings {
                     if !child.is_successful() {
                         let error = error.map(|e| e.to_string()).unwrap_or_default();
                         let error = tessel_core::pyjson::py_strip(&error).to_owned();
-                        this.status.set_text(&if error.is_empty() { tr!("Changes were not applied.") } else { error });
+                        status.set_text(&if error.is_empty() { tr!("Changes were not applied.") } else { error });
                         return;
                     }
-                    this.original.replace(value);
-                    this.status.set_text(&tr!("Login screen settings saved."));
+                    done(&this);
                 }
-                Err(error) => this.status.set_text(&tessel_core::pyerr::python_error_text(&error)),
+                Err(error) => status.set_text(&tessel_core::pyerr::python_error_text(&error)),
             }
         });
+    }
+
+    /// "Use My Display Layout": the user's Displays layout and primary output.
+    pub fn use_display_layout(self: &Rc<Self>) {
+        if self.busy.get() {
+            return;
+        }
+        let (text, primary) = (self.layout_source)();
+        let layout = match layout_request(&text, primary.as_deref()) {
+            Ok(layout) => layout,
+            Err(error) => {
+                self.layout_status.set_text(&error);
+                return;
+            }
+        };
+        let mut request = Map::new();
+        request.insert("displays".into(), Value::Object(layout.clone()));
+        self.run_helper(request, self.layout_status.clone(), Box::new(move |this| {
+            this.layout_state.set_text(&layout_state_text(Some(&layout)));
+            this.reset_layout.set_sensitive(true);
+            this.layout_status.set_text(&tr!("Login screen display layout saved. It applies the next time the login screen starts."));
+        }));
+    }
+
+    /// "Reset to Automatic": the login screen arranges the displays itself again.
+    pub fn reset_display_layout(self: &Rc<Self>) {
+        if self.busy.get() {
+            return;
+        }
+        let mut request = Map::new();
+        request.insert("displays".into(), Value::Null);
+        self.run_helper(request, self.layout_status.clone(), Box::new(|this| {
+            this.layout_state.set_text(&layout_state_text(None));
+            this.reset_layout.set_sensitive(false);
+            this.layout_status.set_text(&tr!("The login screen arranges the displays automatically again."));
+        }));
     }
 
     pub fn close(&self) {
@@ -240,4 +375,52 @@ pub fn build_login_page(host: &Host, options: LoginOptions) -> Result<SettingsPa
     }
     page.set_controller(controller);
     Ok(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const CFG: &str = "ARRANGE: ROW\nALIGN: MIDDLE\nORDER:\n- HDMI-A-1\n- Dell Inc. AW3225QF (DP-2)\nSCALE:\n  DP-2: 1.25\nTRANSFORM:\n  HDMI-A-1: 90\n\
+MODE:\n  DP-2:\n    WIDTH: 3840\n    HEIGHT: 2160\n    HZ: 59.94\nVRR_ALWAYS:\n- DP-2\nVRR_OFF:\n- HDMI-A-1\n\
+CALLBACK_CMD: \"# tessel-displays primary output begin\\n# output: DP-2\\nxrandr --output DP-2 --primary\\n# tessel-displays primary output end\\nnotify-send x\"\n\
+LOG_THRESHOLD: DEBUG\n";
+
+    #[test]
+    fn the_request_keeps_only_the_layout_and_the_primary_output() {
+        let layout = layout_request(CFG, Some("DP-2")).unwrap();
+        for key in ["CALLBACK_CMD", "VRR_ALWAYS", "VRR_OFF", "LOG_THRESHOLD"] {
+            assert!(!layout.contains_key(key), "{key}");
+        }
+        assert!(layout.keys().all(|key| login_displays::KEYS.contains(&key.as_str())));
+        assert_eq!(layout["PRIMARY"], json!("DP-2"));
+        assert_eq!(layout["TRANSFORM"], json!({"HDMI-A-1": "90"}));
+        assert_eq!(layout["ORDER"], json!(["HDMI-A-1", "Dell Inc. AW3225QF (DP-2)"]));
+        assert_eq!(layout["MODE"], json!({"DP-2": {"WIDTH": 3840, "HEIGHT": 2160, "HZ": 59.94}}));
+        // What the helper writes is read back by the displays daemon as the same layout.
+        let text = login_displays::file_text(&layout);
+        let cfg = tessel_displays::daemon::login_screen_cfg(&text).unwrap();
+        let user = tessel_displays::daemon::config::Cfg::load(CFG).unwrap();
+        assert_eq!((cfg.order, cfg.scales, cfg.modes, cfg.transforms, cfg.disabled, cfg.arrange, cfg.align),
+                   (user.order, user.scales, user.modes, user.transforms, user.disabled, user.arrange, user.align));
+        assert_eq!((cfg.callback.as_str(), cfg.vrr_always.len()), ("", 0));
+    }
+
+    #[test]
+    fn no_primary_or_an_unusable_one_is_left_out() {
+        assert!(!layout_request(CFG, None).unwrap().contains_key("PRIMARY"));
+        assert!(!layout_request(CFG, Some("DP 2; reboot")).unwrap().contains_key("PRIMARY"));
+        assert_eq!(layout_request("", Some(" eDP-1 ")).unwrap()["PRIMARY"], json!("eDP-1"));
+        assert!(layout_request("[", None).is_err());
+        assert!(layout_request("ORDER:\n- \"a\\nb\"\n", None).unwrap_err().contains("ORDER"));
+    }
+
+    #[test]
+    fn the_state_sentence() {
+        assert_eq!(layout_state_text(None), "Automatic: the login screen arranges the displays itself.");
+        let with = login_displays::validate(&json!({"PRIMARY": "DP-2"})).unwrap();
+        assert_eq!(layout_state_text(Some(&with)), "Using your display layout. Sign-in starts on DP-2.");
+        assert_eq!(layout_state_text(Some(&Map::new())), "Using your display layout.");
+    }
 }

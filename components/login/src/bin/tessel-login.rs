@@ -43,7 +43,10 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let app = App::new(Options { preview, appearance: Some(appearance), ..Options::default() });
+    // The display layout chosen in Global Settings > Login Screen, if any: its
+    // primary output gets the sign-in form. A missing or invalid file changes nothing.
+    let primary = tessel_locking::login_displays::primary(std::path::Path::new(tessel_locking::login_displays::DISPLAYS));
+    let app = App::new(Options { preview, appearance: Some(appearance), primary, ..Options::default() });
     let status = app.application().run_with_args(&[argv0]);
     if let Some(error) = app.0.startup_error.borrow().as_ref() {
         eprintln!("{error}");

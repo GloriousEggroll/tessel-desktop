@@ -1,2 +1,9 @@
 #!/bin/sh
 # The greeter is the compositor's --session child. No desktop autostart here.
+# The display layout chosen in Global Settings > Login Screen ("Use my display
+# layout"): rotation, positions, scale and modes, applied by tessel-displays
+# until the login screen ends. It writes no file. Without displays.json the
+# compositor arranges the screens itself, as before.
+if [ -f /etc/tessel/login/displays.json ] && [ -x /usr/bin/tessel-displays ]; then
+    /usr/bin/tessel-displays --login-screen /etc/tessel/login/displays.json &
+fi

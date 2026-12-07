@@ -70,13 +70,16 @@ pub struct Options {
     pub password_only_policy: PathBuf,
     /// Whether the account has no password; None asks AccountsService (tests set it).
     pub passwordless: Option<bool>,
+    /// The user's primary output (Displays), where typing reveals the password
+    /// field. `main` reads it; None keeps the focused surface.
+    pub primary: Option<String>,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self { preview: false, auth_factory: Authentication::factory(), store: ConfigStore::default(), has_assistant: None,
                fingerprint_policy: FINGERPRINT_POLICY.into(), password_only_policy: PASSWORD_ONLY_POLICY.into(),
-               passwordless: None }
+               passwordless: None, primary: None }
     }
 }
 
@@ -127,6 +130,7 @@ pub struct App {
     /// (PAM still decides: tessel-lock-pam lets pam_unix accept it with nullok).
     pub passwordless: Cell<bool>,
     passwordless_known: Option<bool>,
+    pub primary: Option<String>,
     system_bus: RefCell<Option<gio::DBusConnection>>,
     capture_started: Cell<f64>,
     pub capture_requests: Cell<u32>,
@@ -171,6 +175,7 @@ impl App {
                 fingerprint_policy: RefCell::new(options.fingerprint_policy),
                 password_only_policy: RefCell::new(options.password_only_policy),
                 passwordless: Cell::new(options.passwordless.unwrap_or(false)), passwordless_known: options.passwordless,
+                primary: options.primary,
                 system_bus: RefCell::new(None), capture_started: monotonic().into(), capture_requests: 0.into(),
                 next_id: 1.into(), style: RefCell::new(None), shut_down: false.into(), activated: false.into(),
             }
@@ -652,6 +657,18 @@ impl App {
         for window in self.window_list() {
             window.tick();
         }
+    }
+
+    /// The lock surface on the user's primary output, if that output is connected.
+    pub fn primary_window(&self) -> Option<Rc<LockWindow>> {
+        let primary = self.primary.as_deref()?;
+        self.window_list().into_iter().find(|w| !w.closed.get() && w.monitor.connector().as_deref() == Some(primary))
+    }
+
+    /// Where a key press that reveals the login starts: the primary output's
+    /// surface, else the surface that has the keyboard (as before).
+    pub fn wake_window(&self, focused: &Rc<LockWindow>) -> Rc<LockWindow> {
+        self.primary_window().unwrap_or_else(|| focused.clone())
     }
 
     pub fn activity(&self, window: &Rc<LockWindow>) {

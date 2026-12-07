@@ -1941,7 +1941,7 @@ fn lock_tests(app: &gtk::Application) {
         let (test_host, host) = host(app);
         let page = gs_desktop::login::build_login_page(&host, gs_desktop::login::LoginOptions {
             config_path: Some(dir.join("missing-appearance.json")), session_roots: Some(vec![sessions.clone()]),
-            helper_command: Some(helper),
+            helper_command: Some(helper), ..Default::default()
         }).unwrap();
         show(&test_host, &page);
         let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
@@ -1960,9 +1960,57 @@ fn lock_tests(app: &gtk::Application) {
         c.color.set_text("nope");
         c.apply.emit_clicked();
         assert_eq!(c.status.text(), "Invalid background color");
-        for key in ["picture", "blur_strength", "idle_seconds", "default_session"] {
+        for key in ["picture", "blur_strength", "idle_seconds", "default_session", "login_displays"] {
             assert!(page.search_targets.borrow().contains_key(key), "{key}");
         }
+        finish(&test_host, &page);
+    });
+    run("login_settings_send_the_display_layout_to_the_helper", || {
+        let dir = scratch("login-displays");
+        let fake = dir.join("pkexec");
+        let request = dir.join("request.json");
+        std::fs::write(&fake, format!("#!/bin/sh\necho \"$*\" > '{}/args'\ncat > '{}'\n[ -e '{}/fail' ] && {{ echo 'Not authorized' >&2; exit 1; }}\nexit 0\n",
+                                      dir.display(), request.display(), dir.display())).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut helper: Vec<String> = gs_desktop::login::HELPER_COMMAND.iter().map(|s| s.to_string()).collect();
+        helper[0] = fake.to_string_lossy().into_owned();
+        let cfg = "ORDER:\n- HDMI-A-1\n- DP-2\nTRANSFORM:\n  HDMI-A-1: 90\nVRR_ALWAYS:\n- DP-2\nCALLBACK_CMD: touch /tmp/never\n";
+        let (test_host, host) = host(app);
+        let page = gs_desktop::login::build_login_page(&host, gs_desktop::login::LoginOptions {
+            config_path: Some(dir.join("missing-appearance.json")), session_roots: Some(vec![dir.clone()]),
+            helper_command: Some(helper), displays_path: Some(dir.join("displays.json")),
+            layout_source: Some(Rc::new(move || (cfg.to_owned(), Some("DP-2".to_owned())))),
+        }).unwrap();
+        show(&test_host, &page);
+        let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
+        assert_eq!(c.layout_state.text(), "Automatic: the login screen arranges the displays itself.");
+        assert!(!c.reset_layout.is_sensitive(), "nothing to reset");
+        c.use_layout.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.layout_status.text().is_empty()));
+        assert_eq!(c.layout_status.text(), "Login screen display layout saved. It applies the next time the login screen starts.");
+        assert_eq!(c.layout_state.text(), "Using your display layout. Sign-in starts on DP-2.");
+        assert!(c.reset_layout.is_sensitive());
+        assert_eq!(std::fs::read_to_string(dir.join("args")).unwrap().trim(), "/usr/local/lib/tessel/tessel-login-helper");
+        let sent: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&request).unwrap()).unwrap();
+        let layout = sent["displays"].as_object().unwrap();
+        assert_eq!(sent.as_object().unwrap().len(), 1);
+        assert_eq!((layout["PRIMARY"].as_str(), layout["TRANSFORM"]["HDMI-A-1"].as_str()), (Some("DP-2"), Some("90")));
+        assert!(!layout.contains_key("CALLBACK_CMD") && !layout.contains_key("VRR_ALWAYS"));
+        std::fs::write(dir.join("fail"), "").unwrap();
+        c.layout_status.set_text("");
+        c.reset_layout.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.layout_status.text().is_empty()));
+        assert_eq!(c.layout_status.text(), "Not authorized");
+        assert_eq!(c.layout_state.text(), "Using your display layout. Sign-in starts on DP-2.", "unchanged when refused");
+        std::fs::remove_file(dir.join("fail")).unwrap();
+        c.layout_status.set_text("");
+        c.reset_layout.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.layout_status.text().is_empty()));
+        assert_eq!(std::fs::read_to_string(&request).unwrap(), "{\"displays\": null}");
+        assert_eq!(c.layout_status.text(), "The login screen arranges the displays automatically again.");
+        assert_eq!(c.layout_state.text(), "Automatic: the login screen arranges the displays itself.");
+        assert!(!c.reset_layout.is_sensitive());
         finish(&test_host, &page);
     });
 }

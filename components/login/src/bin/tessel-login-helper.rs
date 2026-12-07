@@ -6,7 +6,15 @@
 //! field is validated, the session must be installed and the wallpaper must be
 //! a system-readable image. The only file written is
 //! `/etc/tessel/login/appearance.json` (atomic replace, 0644, Python `json.dump`
-//! bytes). This binary links only GLib/libc (no GTK) and has no environment or flag
+//! bytes).
+//!
+//! A request of exactly `{"displays": <layout>}` instead sets the login screen's
+//! display layout: the layout is checked key by key (`login_displays::validate`:
+//! only the cfg.yaml keys that arrange screens, never a command), and the checked
+//! value is written to `/etc/tessel/login/displays.json` the same way.
+//! `{"displays": null}` removes that file (automatic layout).
+//!
+//! This binary links only GLib/libc (no GTK) and has no environment or flag
 //! overrides; tests inject paths through `cfg(test)` code only.
 use std::ffi::OsStr;
 use std::io::{Read, Write};
@@ -24,6 +32,10 @@ use tessel_core::pyjson::py_repr_value;
 #[allow(dead_code)]
 mod login_model;
 use login_model::{default_session_roots, sessions, Appearance, CONFIG};
+#[path = "../../../../crates/locking/src/login_displays.rs"]
+#[allow(dead_code)]
+mod login_displays;
+use login_displays::DISPLAYS;
 
 const MAX_REQUEST: u64 = 32768;
 const FIELDS: [&str; 8] = ["picture", "placement", "background_color", "blur_strength", "transparency", "idle_seconds",
@@ -256,13 +268,13 @@ fn random_name() -> String {
     bytes.iter().map(|b| CHARACTERS[*b as usize % CHARACTERS.len()] as char).collect()
 }
 
-/// `tempfile.mkstemp(prefix='.appearance-', dir=directory)`: 0600,
+/// `tempfile.mkstemp(prefix=prefix, dir=directory)`: 0600,
 /// O_EXCL | O_NOFOLLOW | O_CLOEXEC, retried on name collisions.
-fn mkstemp(directory: &Path) -> Result<(std::fs::File, PathBuf), String> {
+fn mkstemp(directory: &Path, prefix: &str) -> Result<(std::fs::File, PathBuf), String> {
     use std::os::unix::fs::OpenOptionsExt;
     let mut last = String::new();
     for _ in 0..10000 {
-        let path = directory.join(format!(".appearance-{}", random_name()));
+        let path = directory.join(format!("{prefix}{}", random_name()));
         match std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600)
             .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(&path) {
             Ok(file) => return Ok((file, path)),
@@ -277,12 +289,17 @@ fn mkstemp(directory: &Path) -> Result<(std::fs::File, PathBuf), String> {
 
 /// Atomic replacement of `config`.
 fn write_config(config: &Path, appearance: &Appearance) -> Result<(), String> {
+    write_atomic(config, config_bytes(appearance).as_bytes(), ".appearance-")
+}
+
+/// Atomic replacement of `destination` with `bytes`, 0644.
+fn write_atomic(config: &Path, bytes: &[u8], prefix: &str) -> Result<(), String> {
     let directory = config.parent().ok_or("Invalid destination")?;
     mkdir_parents(directory, 0o755)?;
-    let (mut file, temporary) = mkstemp(directory)?;
+    let (mut file, temporary) = mkstemp(directory, prefix)?;
     let temporary_bytes = temporary.as_os_str().as_bytes().to_vec();
     let result = (|| {
-        file.write_all(config_bytes(appearance).as_bytes()).map_err(|e| io_error(&e, &temporary_bytes))?;
+        file.write_all(bytes).map_err(|e| io_error(&e, &temporary_bytes))?;
         file.flush().map_err(|e| io_error(&e, &temporary_bytes))?;
         file.sync_all().map_err(|e| io_error(&e, &temporary_bytes))?;
         // fchmod on the open descriptor: the same 0644 without re-resolving the path.
@@ -305,7 +322,7 @@ fn write_config(config: &Path, appearance: &Appearance) -> Result<(), String> {
 /// Python's `main()`, with the destination and session roots as parameters.
 /// Production passes the fixed `/etc/tessel/login/appearance.json`, the system
 /// session roots and the real effective UID; only `cfg(test)` code passes others.
-fn run(config: &Path, roots: &[PathBuf], euid: u32, argc: usize, stdin: &mut dyn Read) -> Result<(), String> {
+fn run(config: &Path, displays: &Path, roots: &[PathBuf], euid: u32, argc: usize, stdin: &mut dyn Read) -> Result<(), String> {
     if euid != 0 || argc != 1 {
         return Err("Administrator authorization is required".into());
     }
@@ -313,6 +330,11 @@ fn run(config: &Path, roots: &[PathBuf], euid: u32, argc: usize, stdin: &mut dyn
     stdin.take(MAX_REQUEST + 1).read_to_end(&mut raw).map_err(|e| e.to_string())?;
     if raw.len() as u64 > MAX_REQUEST {
         return Err("Appearance request is too large".into());
+    }
+    if let Ok(Value::Object(data)) = serde_json::from_slice::<Value>(&raw) {
+        if data.contains_key("displays") {
+            return set_displays(displays, &data);
+        }
     }
     if std::fs::symlink_metadata(config).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err("Refusing to replace a symbolic link".into());
@@ -324,11 +346,42 @@ fn run(config: &Path, roots: &[PathBuf], euid: u32, argc: usize, stdin: &mut dyn
     write_config(config, &appearance)
 }
 
+/// `{"displays": <layout> | null}`: validate and write, or remove, the login
+/// screen's display layout. Nothing of the request but the checked layout is written.
+fn validate_displays_request(data: &Map<String, Value>) -> Result<Option<Map<String, Value>>, String> {
+    if data.len() != 1 {
+        return Err("Invalid display layout request".into());
+    }
+    match &data["displays"] {
+        Value::Null => Ok(None),
+        layout => login_displays::validate(layout).map(Some),
+    }
+}
+
+fn set_displays(destination: &Path, data: &Map<String, Value>) -> Result<(), String> {
+    let layout = validate_displays_request(data)?;
+    let bytes = destination.as_os_str().as_bytes();
+    match std::fs::symlink_metadata(destination) {
+        Ok(info) if info.file_type().is_symlink() => return Err("Refusing to replace a symbolic link".into()),
+        Ok(info) if !info.file_type().is_file() => return Err(os_error(libc::EISDIR, bytes)),
+        _ => {}
+    }
+    match layout {
+        Some(layout) => write_atomic(destination, login_displays::file_text(&layout).as_bytes(), ".displays-"),
+        None => match std::fs::remove_file(destination) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(io_error(&error, bytes)),
+        },
+    }
+}
+
 fn main() {
     // SAFETY: geteuid has no preconditions.
     let euid = unsafe { libc::geteuid() };
     let argc = std::env::args_os().count();
-    if let Err(message) = run(Path::new(CONFIG), &default_session_roots(), euid, argc, &mut std::io::stdin().lock()) {
+    if let Err(message) = run(Path::new(CONFIG), Path::new(DISPLAYS), &default_session_roots(), euid, argc,
+                              &mut std::io::stdin().lock()) {
         let _ = writeln!(std::io::stderr(), "{message}");
         std::process::exit(1);
     }
@@ -342,6 +395,7 @@ mod tests {
     struct Fixture {
         root: PathBuf,
         config: PathBuf,
+        displays: PathBuf,
         roots: Vec<PathBuf>,
     }
 
@@ -352,13 +406,14 @@ mod tests {
             let sessions = root.join("sessions");
             std::fs::create_dir_all(&sessions).unwrap();
             std::fs::write(sessions.join("tessel.desktop"), "[Desktop Entry]\nName=tessel\nExec=sh\n").unwrap();
-            Fixture { config: root.join("etc/tessel/login/appearance.json"), roots: vec![sessions], root }
+            Fixture { config: root.join("etc/tessel/login/appearance.json"), displays: root.join("etc/tessel/login/displays.json"),
+                      roots: vec![sessions], root }
         }
 
         /// The write path with an injected euid of 0 — this test process is
         /// unprivileged and only ever writes inside its own temporary directory.
         fn run(&self, request: &[u8]) -> Result<(), String> {
-            run(&self.config, &self.roots, 0, 1, &mut &request[..])
+            run(&self.config, &self.displays, &self.roots, 0, 1, &mut &request[..])
         }
     }
 
@@ -500,7 +555,12 @@ mod tests {
         let fixture = Fixture::new("refuse");
         let body = serde_json::to_vec(&request(Value::Object(Appearance::default().to_map()))).unwrap();
         for (euid, argc) in [(1000, 1), (0, 2), (1000, 2), (0, 0)] {
-            assert_eq!(run(&fixture.config, &fixture.roots, euid, argc, &mut &body[..]).unwrap_err(),
+            assert_eq!(run(&fixture.config, &fixture.displays, &fixture.roots, euid, argc, &mut &body[..]).unwrap_err(),
+                       "Administrator authorization is required");
+        }
+        let layout = br#"{"displays": {"PRIMARY": "DP-1"}}"#;
+        for (euid, argc) in [(1000, 1), (0, 2)] {
+            assert_eq!(run(&fixture.config, &fixture.displays, &fixture.roots, euid, argc, &mut &layout[..]).unwrap_err(),
                        "Administrator authorization is required");
         }
         assert!(!fixture.config.parent().unwrap().exists());
@@ -559,6 +619,87 @@ mod tests {
         std::fs::remove_file(&fixture.config).unwrap();
         std::fs::create_dir_all(&fixture.config).unwrap();
         assert_eq!(fixture.run(&body).unwrap_err(), format!("[Errno 21] Is a directory: '{}'", fixture.config.display()));
+    }
+
+    fn layout_request() -> Value {
+        json!({"displays": {"PRIMARY": "DP-2", "ARRANGE": "ROW", "ALIGN": "TOP", "ORDER": ["Dell Inc. AW3225QF (DP-2)", "HDMI-A-1"],
+                            "SCALE": {"DP-2": 1.25}, "TRANSFORM": {"HDMI-A-1": "90"}, "MODE": {"DP-2": {"WIDTH": 3840, "HEIGHT": 2160, "HZ": 240.0}},
+                            "DISABLED": null}})
+    }
+
+    #[test]
+    fn displays_layout_is_validated_written_atomically_and_reset() {
+        let fixture = Fixture::new("displays");
+        let request = layout_request();
+        fixture.run(&serde_json::to_vec(&request).unwrap()).unwrap();
+        let written = std::fs::read_to_string(&fixture.displays).unwrap();
+        assert_eq!(written, login_displays::file_text(request["displays"].as_object().unwrap()));
+        let parsed: Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(parsed, request["displays"]);
+        assert_eq!(std::fs::metadata(&fixture.displays).unwrap().mode() & 0o777, 0o644);
+        assert_eq!(login_displays::primary(&fixture.displays).as_deref(), Some("DP-2"));
+        let directory = fixture.displays.parent().unwrap();
+        assert_eq!(std::fs::read_dir(directory).unwrap().count(), 1, "no temporary left behind");
+        assert!(!fixture.config.exists(), "the appearance file is not touched");
+        // Replaced as a whole.
+        fixture.run(br#"{"displays": {"ARRANGE": "COLUMN"}}"#).unwrap();
+        assert_eq!(std::fs::read_to_string(&fixture.displays).unwrap(), "{\n  \"ARRANGE\": \"COLUMN\"\n}\n");
+        // Reset removes it; a second reset is fine.
+        fixture.run(br#"{"displays": null}"#).unwrap();
+        assert!(!fixture.displays.exists());
+        fixture.run(br#"{"displays": null}"#).unwrap();
+        assert_eq!(std::fs::read_dir(directory).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn displays_requests_that_are_refused_write_nothing() {
+        let fixture = Fixture::new("displays-refused");
+        for (body, message) in [
+            (json!({"displays": {"CALLBACK_CMD": "touch /tmp/owned"}}), "Unknown display setting: CALLBACK_CMD"),
+            (json!({"displays": {"VRR_ALWAYS": ["DP-1"]}}), "Unknown display setting: VRR_ALWAYS"),
+            (json!({"displays": {"PRIMARY": "DP-1; reboot"}}), "Invalid PRIMARY"),
+            (json!({"displays": {"TRANSFORM": {"DP-1": "45"}}}), "Invalid TRANSFORM"),
+            (json!({"displays": {"ORDER": ["a\nb"]}}), "Invalid ORDER"),
+            (json!({"displays": []}), "Invalid display layout"),
+            (json!({"displays": "DP-1"}), "Invalid display layout"),
+            (json!({"displays": {}, "appearance": {}}), "Invalid display layout request"),
+            (json!({"displays": null, "expected": {}}), "Invalid display layout request"),
+        ] {
+            assert_eq!(fixture.run(&serde_json::to_vec(&body).unwrap()).unwrap_err(), message, "{body}");
+        }
+        assert!(!fixture.root.join("etc").exists(), "nothing was created");
+        // The same size limit as appearance requests.
+        let mut big = serde_json::to_vec(&layout_request()).unwrap();
+        big.resize(32769, b' ');
+        assert_eq!(fixture.run(&big).unwrap_err(), "Appearance request is too large");
+        // A symbolic link or a directory at the destination is never replaced or removed.
+        std::fs::create_dir_all(fixture.displays.parent().unwrap()).unwrap();
+        let target = fixture.root.join("elsewhere.json");
+        std::fs::write(&target, "keep").unwrap();
+        std::os::unix::fs::symlink(&target, &fixture.displays).unwrap();
+        for body in [serde_json::to_vec(&layout_request()).unwrap(), br#"{"displays": null}"#.to_vec()] {
+            assert_eq!(fixture.run(&body).unwrap_err(), "Refusing to replace a symbolic link");
+        }
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep");
+        std::fs::remove_file(&fixture.displays).unwrap();
+        std::fs::create_dir_all(fixture.displays.join("busy")).unwrap();
+        for body in [serde_json::to_vec(&layout_request()).unwrap(), br#"{"displays": null}"#.to_vec()] {
+            assert_eq!(fixture.run(&body).unwrap_err(), format!("[Errno 21] Is a directory: '{}'", fixture.displays.display()));
+        }
+        assert!(fixture.displays.join("busy").is_dir());
+    }
+
+    #[test]
+    fn appearance_requests_still_go_to_the_appearance_file() {
+        let fixture = Fixture::new("displays-appearance");
+        let mut appearance = Appearance::default().to_map();
+        appearance.insert("picture".into(), "".into());
+        fixture.run(&serde_json::to_vec(&request(Value::Object(appearance))).unwrap()).unwrap();
+        assert!(fixture.config.is_file());
+        assert!(!fixture.displays.exists());
+        // An appearance-shaped request with a stray "displays" key is a displays request, and refused.
+        let body = json!({"expected": {}, "appearance": {}, "displays": null});
+        assert_eq!(fixture.run(&serde_json::to_vec(&body).unwrap()).unwrap_err(), "Invalid display layout request");
     }
 
     #[test]

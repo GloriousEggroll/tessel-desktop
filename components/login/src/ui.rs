@@ -141,6 +141,9 @@ pub struct Options {
     pub watch_devices: Option<bool>,
     /// Tests only: another GApplication id (the greeter always uses `org.tessel.Login`).
     pub application_id: Option<String>,
+    /// The connector the sign-in form starts on (`PRIMARY` of
+    /// `/etc/tessel/login/displays.json`, read by `main`). None: as before.
+    pub primary: Option<String>,
 }
 
 /// One monitor's greeter window (`LoginWindow`).
@@ -753,7 +756,8 @@ impl LoginWindow {
 
     fn key(self: &Rc<Self>, controller: &gtk::EventControllerKey, key: gdk::Key) -> glib::Propagation {
         let Some(app) = self.app() else { return glib::Propagation::Proceed };
-        if app.activity(self) {
+        // Typing wakes the greeter on the primary output; later keys are forwarded there.
+        if app.activity(&app.wake_window(self)) {
             return glib::Propagation::Stop;
         }
         if key == gdk::Key::Escape {
@@ -836,6 +840,7 @@ impl LoginWindow {
 pub struct AppInner {
     pub app: gtk::Application,
     pub preview: Cell<bool>,
+    pub primary: Option<String>,
     pub appearance: Appearance,
     pub sessions: Vec<Session>,
     pub users: Vec<User>,
@@ -874,7 +879,7 @@ impl App {
         let a11y = HashMap::from([("screen_reader", false), ("large_text", false), ("high_contrast", false), ("keyboard", false)]);
         let watch_devices = options.watch_devices.unwrap_or(true);
         let this = App(Rc::new(AppInner {
-            app, preview: Cell::new(options.preview),
+            app, preview: Cell::new(options.preview), primary: options.primary,
             appearance: options.appearance.unwrap_or_else(|| Appearance::load(None).unwrap_or_default()),
             sessions: options.sessions.unwrap_or_else(|| sessions(&tessel_locking::login_model::default_session_roots())),
             users: options.users.unwrap_or_else(users),
@@ -912,6 +917,18 @@ impl App {
 
     pub fn set_active(&self, window: Option<Rc<LoginWindow>>) {
         *self.0.active.borrow_mut() = window;
+    }
+
+    /// The window on the configured primary output, if that output is connected.
+    pub fn primary_window(&self) -> Option<Rc<LoginWindow>> {
+        let primary = self.0.primary.as_deref()?;
+        self.windows().into_iter().find(|w| w.monitor.connector().as_deref() == Some(primary))
+    }
+
+    /// Where a key press that wakes the greeter starts the sign-in: the primary
+    /// output's window, else the window that has the keyboard (as before).
+    pub fn wake_window(&self, focused: &Rc<LoginWindow>) -> Rc<LoginWindow> {
+        self.primary_window().unwrap_or_else(|| focused.clone())
     }
 
     fn is_active(&self, window: &LoginWindow) -> bool {
@@ -970,6 +987,11 @@ impl App {
         let mut monitors: Vec<gdk::Monitor> = (0..model.n_items()).filter_map(|i| model.item(i).and_downcast()).collect();
         if self.0.preview.get() {
             monitors.truncate(1);
+        }
+        // The primary output's window maps last: tessel-wc gives the keyboard to the
+        // newest exclusive overlay surface, so typing starts there.
+        if let Some(primary) = self.0.primary.as_deref() {
+            monitors.sort_by_key(|m| m.connector().as_deref() == Some(primary));
         }
         let removed: Vec<Rc<LoginWindow>> = {
             let mut windows = self.0.windows.borrow_mut();
@@ -1088,7 +1110,7 @@ impl App {
             }
             // The monitor used for authentication may have been unplugged.
             if self.active().is_none() {
-                self.set_active(self.windows().into_iter().next());
+                self.set_active(self.primary_window().or_else(|| self.windows().into_iter().next()));
             }
         }
         let Some(window) = self.active() else { return };

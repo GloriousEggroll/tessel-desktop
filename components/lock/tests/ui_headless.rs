@@ -141,10 +141,14 @@ struct Fixture {
 fn application(dir: &Path, preview: bool) -> (Rc<App>, ConfigStore) { application_with(dir, preview, false) }
 
 fn application_with(dir: &Path, preview: bool, passwordless: bool) -> (Rc<App>, ConfigStore) {
+    application_full(dir, preview, passwordless, None)
+}
+
+fn application_full(dir: &Path, preview: bool, passwordless: bool, primary: Option<String>) -> (Rc<App>, ConfigStore) {
     let store = ConfigStore::new(Some(dir.join("lock.json")));
     let app = App::new(Options { preview, auth_factory: fake_factory(), store: ConfigStore::new(Some(dir.join("lock.json"))),
         has_assistant: Some(false), fingerprint_policy: dir.join("no-fingerprint-policy"),
-        password_only_policy: dir.join("no-password-policy"), passwordless: Some(passwordless) });
+        password_only_policy: dir.join("no-password-policy"), passwordless: Some(passwordless), primary });
     // SAFETY: single-threaded test runner.
     let n = unsafe { SEQ += 1; SEQ };
     app.application.set_application_id(Some(&format!("org.tessel.TestLock{n}x{}", std::process::id())));
@@ -156,9 +160,11 @@ thread_local!(static CURRENT: RefCell<Option<Rc<App>>> = const { RefCell::new(No
 
 fn setup(name: &str) -> Fixture { setup_with(name, false) }
 
-fn setup_with(name: &str, passwordless: bool) -> Fixture {
+fn setup_with(name: &str, passwordless: bool) -> Fixture { setup_full(name, passwordless, None) }
+
+fn setup_full(name: &str, passwordless: bool, primary: Option<String>) -> Fixture {
     let dir = folder(name);
-    let (app, store) = application_with(&dir, false, passwordless);
+    let (app, store) = application_full(&dir, false, passwordless, primary);
     CURRENT.with(|c| *c.borrow_mut() = Some(app.clone()));
     app.application.activate();
     assert!(wait(3.0, || app.is_locked() && app.windows.borrow().len() == 2), "locked with two lock surfaces");
@@ -389,6 +395,49 @@ fn starts_with_wallpaper_and_native_input_works_on_either_monitor() {
         app.cancel_authentication();
         assert!(app.is_locked());
     }
+    finish(f);
+}
+
+/// Typing on the keyboard reveals the password field on the user's primary
+/// output (Displays), even when the compositor gave the keyboard to another
+/// lock surface; the keys are forwarded there and it authenticates there.
+fn typing_opens_the_password_on_the_primary_output() {
+    let connector = |w: &Rc<LockWindow>| w.monitor.connector().map(|c| c.to_string()).unwrap_or_default();
+    // Which surface has the keyboard without a primary output.
+    let f = setup("primary-none");
+    run("wtype", &["-k", "space"]);
+    assert!(wait(1.0, || f.app.login_visible.get()));
+    let focused = connector(&f.app.input_window().expect("input window"));
+    let other = f.app.window_list().iter().map(connector).find(|c| *c != focused).expect("a second output");
+    assert!(f.app.primary_window().is_none());
+    finish(f);
+    settle(0.3);
+
+    let f = setup_full("primary", false, Some(other.clone()));
+    let app = &f.app;
+    assert_eq!(app.primary_window().map(|w| connector(&w)).as_deref(), Some(other.as_str()));
+    run("wtype", &["-k", "space"]);
+    assert!(wait(1.0, || app.login_visible.get()));
+    settle(0.4);
+    let input = app.input_window().expect("input window");
+    assert_eq!(connector(&input), other, "the password opens on the primary output, not on {focused}");
+    run("wtype", &["primaryfixture"]);
+    settle(0.2);
+    assert_eq!(input.entry.text(), "primaryfixture", "keys typed on the focused surface reach the primary one");
+    assert!(app.window_list().iter().filter(|w| !Rc::ptr_eq(w, &input)).all(|w| w.entry.text().is_empty()));
+    run("wtype", &["-k", "Return"]);
+    settle(0.2);
+    assert!(app.auth_window().is_some_and(|w| Rc::ptr_eq(&w, &input)));
+    assert_eq!(*fake(&app.current_auth().unwrap()).responses.borrow(), ["primaryfixture"]);
+    app.cancel_authentication();
+    finish(f);
+    settle(0.3);
+
+    // A primary output that is not connected keeps the focused surface.
+    let f = setup_full("primary-missing", false, Some("DP-9".into()));
+    run("wtype", &["-k", "space"]);
+    assert!(wait(1.0, || f.app.login_visible.get()));
+    assert_eq!(connector(&f.app.input_window().expect("input window")), focused);
     finish(f);
 }
 
@@ -1130,6 +1179,7 @@ fn main() {
         ("passwordless_account_unlocks_with_enter_or_unlock", passwordless_account_unlocks_with_enter_or_unlock),
         ("print_screen_does_not_reveal_login_or_type_password", print_screen_does_not_reveal_login_or_type_password),
         ("starts_with_wallpaper_and_native_input_works_on_either_monitor", starts_with_wallpaper_and_native_input_works_on_either_monitor),
+        ("typing_opens_the_password_on_the_primary_output", typing_opens_the_password_on_the_primary_output),
         ("touch_keyboard_edits_the_selected_lock_field_without_ipc", touch_keyboard_edits_the_selected_lock_field_without_ipc),
         ("touch_keyboard_dead_keys_remain_inside_lock_form", touch_keyboard_dead_keys_remain_inside_lock_form),
         ("fingerprint_is_a_parallel_pam_transaction", fingerprint_is_a_parallel_pam_transaction),
