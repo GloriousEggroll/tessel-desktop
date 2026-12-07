@@ -231,7 +231,8 @@ fn layer_surfaces_and_workareas(env: &Env, app: &gtk::Application) {
     assert!(views[1].item("new.txt").is_some());
     views[1].save_icon_position("new.txt", -500, 99999);
     assert_eq!(positions()["new.txt"], json!([sx + 64 + M, sy + sh - 128 - M]));
-    assert_eq!(views[1].snap_to_grid(-500, 99999), (64 + M, sh - 128 - M));
+    // Snapping past the edge lands on the last whole row, not between rows (#32).
+    assert_eq!(views[1].snap_to_grid(-500, 99999), (64 + M, M + ((sh - 2 * M).div_euclid(128) - 1) * 128));
     desktops.workareas_changed();
     check_icons(&views, &fixture);
     assert!(views[1].item("new.txt").is_some());
@@ -259,6 +260,14 @@ fn write_png(path: &Path) {
     }
     let texture = gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(data), w * 4);
     texture.save_to_png(path).unwrap();
+}
+
+/// RGB of one pixel of the private outputs (grim).
+fn screen_pixel((x, y): (i32, i32)) -> [u8; 3] {
+    let data = std::process::Command::new("grim").args(["-t", "ppm", "-g", &format!("{x},{y} 1x1"), "-"]).output()
+        .map(|o| o.stdout).unwrap_or_default();
+    let n = data.len();
+    if n < 3 { [0, 0, 0] } else { [data[n - 3], data[n - 2], data[n - 1]] }
 }
 
 fn wallpapers_and_mpvpaper(env: &Env, desktops: &Rc<Desktops>, monitors: &[gdk::Monitor]) {
@@ -306,8 +315,37 @@ fn wallpapers_and_mpvpaper(env: &Env, desktops: &Rc<Desktops>, monitors: &[gdk::
     assert!(wait_until(|| std::fs::read_to_string(&log).unwrap().lines().count() == 6, 3.0));
     assert_eq!(std::fs::read_to_string(&log).unwrap(), format!("-l\nbackground\n-o\nno-audio osc=no cursor-autohide=no keep-open=yes loop-file=inf loop-playlist=inf keepaspect=yes\n{conn}\n/videos/loop.webm\n"));
     let pid = desktops.mpv.borrow_mut().running(&conn).expect("player running");
+    // #36: over a video the desktop surface is see-through (no window or
+    // solid colour background), so the player's own background-layer surface
+    // shows under the icons. A green layer window stands in for mpvpaper's.
+    assert!(view.window.has_css_class(view::VIDEO_CLASS), "video class on the desktop window");
+    let geometry = monitors[0].geometry();
+    let probe = (geometry.x() + geometry.width() - 40, geometry.y() + geometry.height() - 40);
+    let player = gtk::Window::new();
+    player.init_layer_shell();
+    player.set_layer(Layer::Background);
+    player.set_monitor(Some(&monitors[0]));
+    player.set_namespace(Some("mpvpaper"));
+    player.set_exclusive_zone(-1);
+    for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+        player.set_anchor(edge, true);
+    }
+    let green = gtk::CssProvider::new();
+    green.load_from_string("window.fake-player { background: rgb(0, 200, 0); }");
+    gtk::style_context_add_provider_for_display(&gdk::Display::default().unwrap(), &green, 900);
+    player.add_css_class("fake-player");
+    player.present();
+    settle(0.3);
+    desktops.raise_grids_over_wallpaper();
+    settle(0.5);
+    assert_eq!(view.window.layer(), Layer::Background);
+    assert_eq!(screen_pixel(probe), [0, 200, 0], "the video shows through the desktop surface");
     // Back to a still image stops the player.
     desktops.apply_wallpaper_to_keys(&[conn.clone()], Some(png.to_str().unwrap()), "Fill", &rgba);
+    assert!(!view.window.has_css_class(view::VIDEO_CLASS), "an image takes the video class away");
+    settle(0.3);
+    assert_ne!(screen_pixel(probe), [0, 200, 0], "the image covers what is below again");
+    player.destroy();
     assert!(desktops.mpv.borrow_mut().running(&conn).is_none());
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
     assert!(stat.is_empty() || stat.contains(") Z "), "player stopped");

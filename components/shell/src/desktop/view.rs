@@ -23,7 +23,14 @@ pub const DOUBLE_CLICK_MS: f64 = 350.0;
 pub const DOUBLE_CLICK_PX: i64 = 8;
 pub const PROTECTED: [&str; 4] = ["computer.desktop", "network.desktop", "trash-can.desktop", "user-home.desktop"];
 
+/// The window class while a video wallpaper plays under the desktop.
+pub const VIDEO_CLASS: &str = "video-wallpaper";
+
 pub const VIEW_CSS: &str = r#"
+        window.tessel-shell-desktop.video-wallpaper {
+            background: none;
+            background-color: transparent;
+        }
         .label-highlight {
             background: transparent;
         }
@@ -685,7 +692,9 @@ impl DesktopView {
     pub fn snap_to_grid(&self, x: i64, y: i64) -> Point {
         let (ax, ay, width, height) = self.icon_workarea();
         let point = (ax + py_round((x - ax) as f64 / CELL_WIDTH as f64) * CELL_WIDTH, ay + py_round((y - ay) as f64 / CELL_HEIGHT as f64) * CELL_HEIGHT);
-        clamp_point(point, (ax, ay, width, height))
+        // A rounded cell past the edge falls back to the last whole cell, not
+        // to a point between rows (#32).
+        icon_layout::clamp_to_cells(point, (ax, ay, width, height))
     }
 
     /// `save_icon_position`: persist global coordinates.
@@ -2291,8 +2300,16 @@ impl DesktopView {
     pub fn set_monitor_wallpaper(&self, monitor: &gdk::Monitor, file_path: Option<&str>, mode: Option<&str>, rgba: &gdk::RGBA) {
         let Some(d) = self.desktops() else { return };
         let mon_key = monitor.connector().map(|c| c.to_string()).filter(|c| !c.is_empty()).unwrap_or_else(|| format!("mon-{:p}", monitor.as_ptr()));
-        // Solid colour via CSS (always applied, even behind videos/images).
-        let css = format!("#overlay-bg-{mon_key} {{ background-color: {}; }}", rgba.to_str());
+        let file_path = file_path.filter(|p| !p.is_empty());
+        // A video plays in mpvpaper's own background surface, under this one
+        // (raise_grids_over_wallpaper keeps the icons on top): the window and
+        // its colour must stay transparent there or they hide the video (#36).
+        let video = file_path.is_some_and(wallpaper::is_video_path) && mode != Some("Color Only");
+        if self.window.has_css_class(VIDEO_CLASS) != video {
+            if video { self.window.add_css_class(VIDEO_CLASS) } else { self.window.remove_css_class(VIDEO_CLASS) }
+        }
+        // Solid colour via CSS behind images; none behind videos.
+        let css = format!("#overlay-bg-{mon_key} {{ background-color: {}; }}", if video { "transparent".to_owned() } else { rgba.to_str().to_string() });
         if self.wallpaper_provider.borrow().is_none() {
             let provider = gtk::CssProvider::new();
             gtk::style_context_add_provider_for_display(&WidgetExt::display(&self.window), &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -2305,7 +2322,6 @@ impl DesktopView {
         }
         self.overlay.set_widget_name(&format!("overlay-bg-{mon_key}"));
         self.wallpaper_rgba.replace(Some(*rgba));
-        let file_path = file_path.filter(|p| !p.is_empty());
         let Some(file_path) = file_path.filter(|_| mode != Some("Color Only")) else {
             self.wallpaper_texture.replace(None);
             d.stop_mpvpaper(&mon_key);

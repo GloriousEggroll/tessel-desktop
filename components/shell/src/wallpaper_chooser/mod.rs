@@ -830,8 +830,10 @@ impl WallpaperChooser {
         let weak = Rc::downgrade(&self.0);
         let filters = vec![
             (tr!("Images & Videos"), media::media_suffixes()),
-            (tr!("Images"), IMAGE_SUFFIXES.to_vec()),
-            (tr!("Videos"), VIDEO_SUFFIXES.to_vec()),
+            // The names list the extensions, so a file the filter hides is
+            // clearly not one Tessel can show (#36).
+            (tr!("Images ({value1})", value1 = IMAGE_SUFFIXES.join(", ")), IMAGE_SUFFIXES.to_vec()),
+            (tr!("Videos ({value1})", value1 = VIDEO_SUFFIXES.join(", ")), VIDEO_SUFFIXES.to_vec()),
         ];
         let dialog = MediaChooser::new(
             &self.0.window,
