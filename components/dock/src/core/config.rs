@@ -106,6 +106,17 @@ pub const UTILITY_ITEMS: &[(&str, &str)] = &[("home", "Home folder"), ("settings
 pub const WORKSPACE_INDICATORS: &[(&str, &str)] = &[("dots", "Dots"), ("names", "Names")];
 /// New users, and configs saved before the setting existed, get dots.
 pub const DEFAULT_WORKSPACE_INDICATOR: &str = "dots";
+/// How a hovered panel button shows (`hover_style`): the faint background it
+/// always had, a stronger one, an outline ring, or the application icon
+/// popping up a little (see `ui::surface`).
+pub const HOVER_STYLES: &[(&str, &str)] = &[("subtle", "Subtle"), ("strong", "Strong"), ("outline", "Outline"), ("pop", "Icon pop")];
+/// New users, and configs saved before the setting existed, get the faint one.
+pub const DEFAULT_HOVER_STYLE: &str = "subtle";
+/// How far magnification reaches from the pointer (`magnification_spread`):
+/// several neighbours, the nearest ones, or only the icon under the pointer.
+pub const MAGNIFICATION_SPREADS: &[(&str, &str)] = &[("wide", "Wide"), ("narrow", "Narrow"), ("single", "Hovered icon only")];
+/// New users, and configs saved before the setting existed, keep the wide spread.
+pub const DEFAULT_MAGNIFICATION_SPREAD: &str = "wide";
 const EDGES: &[&str] = &["top", "bottom", "left", "right"];
 const ALIGNMENTS: &[&str] = &["start", "center", "end"];
 
@@ -208,6 +219,16 @@ pub struct DockConfig {
     pub auto_hide: bool,
     pub reveal_delay_ms: i64,
     pub hide_delay_ms: i64,
+    /// A hidden (auto-hidden or behind-windows) dock reveals only when the
+    /// pointer touches the screen edge, not anywhere over its area.
+    pub reveal_at_edge: bool,
+    /// The dock keeps maximized windows and desktop icons clear of it while it
+    /// stays on screen. An auto-hiding dock never reserves space.
+    pub reserve_space: bool,
+    /// One of [`HOVER_STYLES`].
+    pub hover_style: String,
+    /// One of [`MAGNIFICATION_SPREADS`].
+    pub magnification_spread: String,
 }
 
 const FIELD_NAMES: &[&str] = &[
@@ -221,7 +242,8 @@ const FIELD_NAMES: &[&str] = &[
     "window_buttons_left", "colored_window_buttons", "window_shadows", "match_wallpaper", "background_color",
     "accent_color", "apps_background_color", "rounded_corners", "float_mode", "bar_rounded_corners", "bar_float_mode", "bar_border_enabled", "bar_border_sides",
     "bar_border_color", "hide_on_fullscreen", "menu_hotkey_fullscreen", "app_menu_session", "group_visibility", "hot_corners",
-    "hot_corner_delay_ms", "auto_hide", "reveal_delay_ms", "hide_delay_ms",
+    "hot_corner_delay_ms", "auto_hide", "reveal_delay_ms", "hide_delay_ms", "reveal_at_edge", "reserve_space", "hover_style",
+    "magnification_spread",
 ];
 
 /// `DockConfig.__dataclass_fields__` in declaration order.
@@ -306,6 +328,10 @@ impl Default for DockConfig {
             auto_hide: false,
             reveal_delay_ms: 120,
             hide_delay_ms: 500,
+            reveal_at_edge: false,
+            reserve_space: true,
+            hover_style: DEFAULT_HOVER_STYLE.into(),
+            magnification_spread: DEFAULT_MAGNIFICATION_SPREAD.into(),
         }
     }
 }
@@ -542,6 +568,10 @@ impl DockConfig {
         put("auto_hide", Value::from(self.auto_hide));
         put("reveal_delay_ms", Value::from(self.reveal_delay_ms));
         put("hide_delay_ms", Value::from(self.hide_delay_ms));
+        put("reveal_at_edge", Value::from(self.reveal_at_edge));
+        put("reserve_space", Value::from(self.reserve_space));
+        put("hover_style", Value::from(self.hover_style.clone()));
+        put("magnification_spread", Value::from(self.magnification_spread.clone()));
         Value::Object(map)
     }
 
@@ -799,6 +829,19 @@ impl DockConfig {
         if !str_in(&c["notch_avoidance"], &notch_choices) {
             return Err("Choose Automatic, Always or Never for avoiding the camera notch.".into());
         }
+        for name in ["reveal_at_edge", "reserve_space"] {
+            if !c[name].is_boolean() {
+                return Err(format!("Invalid dock setting: {name}."));
+            }
+        }
+        let hover_styles: Vec<&str> = HOVER_STYLES.iter().map(|(name, _)| *name).collect();
+        if !str_in(&c["hover_style"], &hover_styles) {
+            return Err("Choose Subtle, Strong, Outline or Icon pop for the hover style.".into());
+        }
+        let spreads: Vec<&str> = MAGNIFICATION_SPREADS.iter().map(|(name, _)| *name).collect();
+        if !str_in(&c["magnification_spread"], &spreads) {
+            return Err("Choose Wide, Narrow or Hovered icon only for the magnification spread.".into());
+        }
         let flag = |name: &str| c[name].as_bool().unwrap_or_default();
         let int = |name: &str| c[name].as_i64().unwrap_or_default();
         Ok(DockConfig {
@@ -876,6 +919,10 @@ impl DockConfig {
             auto_hide: flag("auto_hide"),
             reveal_delay_ms: int("reveal_delay_ms"),
             hide_delay_ms: int("hide_delay_ms"),
+            reveal_at_edge: flag("reveal_at_edge"),
+            reserve_space: flag("reserve_space"),
+            hover_style: text(&c["hover_style"]),
+            magnification_spread: text(&c["magnification_spread"]),
         })
     }
 }

@@ -25,7 +25,7 @@ use tessel_dock::core::spawn::FakeSpawner;
 use tessel_dock::ui::app_audio::AudioControl;
 use tessel_dock::ui::app_menu::drag::{self, DropHost};
 use tessel_dock::ui::app_menu::logic::{DropValue, MenuMetrics, PopupPlacement};
-use tessel_dock::ui::app_menu::popup::{children, translate, PopupAnchor, PopupHost};
+use tessel_dock::ui::app_menu::popup::{children, translate, MenuItem, PopupAnchor, PopupHost};
 use tessel_dock::ui::app_menu::{self, desktop_id, AppMenu, MenuHost};
 use tessel_dock::ui::preview::{PreviewHost, WindowActions, WindowPreview};
 use tessel_dock::ui::window_move::{Done, MoveTiming, WindowMover};
@@ -203,6 +203,8 @@ struct Fake {
     mover: RefCell<Option<Rc<FakeMover>>>,
     /// Whether `activate` also gives the window the focus (for Move).
     activation_focuses: Cell<bool>,
+    /// Workspace names Move to Workspace offers (empty: no such entry).
+    workspaces: RefCell<Vec<String>>,
 }
 
 /// A scripted compositor control socket: replies are answered on the next
@@ -306,6 +308,7 @@ impl Fake {
             menu: RefCell::new(None),
             preview: RefCell::new(None),
             mover: RefCell::new(None),
+            workspaces: RefCell::new(Vec::new()),
             activation_focuses: Cell::new(false),
         });
         let host: Rc<dyn MenuHost> = fake.clone();
@@ -557,6 +560,18 @@ impl PreviewHost<WindowData> for Fake {
     }
     fn set_menu_blur(&self, _menu: &gtk::Popover) {
         self.holds.borrow_mut().push("menu-blur".into());
+    }
+    fn workspace_menu(&self, window_id: &str) -> Option<MenuItem> {
+        let names = self.workspaces.borrow().clone();
+        if names.is_empty() {
+            return None;
+        }
+        let rows = names.into_iter().map(|name| {
+            let (title, id, weak) = (format!("Workspace {name}"), window_id.to_owned(), SELF.with(|s| s.borrow().clone()));
+            let action: Rc<dyn Fn()> = Rc::new(move || if let Some(fake) = weak.upgrade() { fake.record("workspace", &format!("{id}:{name}")) });
+            MenuItem::Row((title, Some(action)))
+        });
+        Some(MenuItem::Sub("Move to Workspace".into(), rows.collect()))
     }
 }
 
@@ -1409,6 +1424,57 @@ fn preview_tile_menu_entries_and_hold(monitor: &gdk::Monitor) -> Result<(), Stri
     Ok(())
 }
 
+/// Move to Workspace ▸ in a tile menu: a row with an arrow after Move that
+/// slides in the workspaces (and a back row); choosing one closes the menu
+/// and the preview and runs it for that window.
+fn preview_tile_menu_move_to_workspace(monitor: &gdk::Monitor) -> Result<(), String> {
+    let fake = fake(monitor, base_catalog());
+    with_mover(&fake, true);
+    *fake.workspaces.borrow_mut() = vec!["1".into(), "2".into(), "3".into()];
+    let preview = fake.preview();
+    preview.show(&fake.item("browser.desktop"));
+    settle(0.15);
+    ensure!(preview.open_window_menu("browser-second"), "menu");
+    let menu = preview.window_menu().ok_or("no menu")?;
+    let stack = menu.child().and_downcast::<gtk::Stack>().ok_or("a menu with a submenu is a stack of pages")?;
+    ensure!(stack.visible_child_name().as_deref() == Some("main"), "opens on the main page");
+    let main = stack.child_by_name("main").ok_or("no main page")?;
+    let rows = buttons(&main);
+    let titles: Vec<String> = rows.iter().map(|b| b.label().map(|l| l.to_string()).unwrap_or_else(|| {
+        find::<gtk::Label>(b).first().map(|l| l.text().to_string()).unwrap_or_default()
+    })).collect();
+    ensure!(titles == ["Move", "Move to Workspace", "Minimize", "Close"], "{titles:?}");
+    let submenu = rows[1].clone();
+    ensure!(submenu.has_css_class("tessel-dock-submenu") && submenu.is_sensitive(), "a submenu row");
+    submenu.emit_clicked();
+    settle(0.3);
+    ensure!(stack.visible_child_name().as_deref() == Some("main/1"), "the workspaces slide in: {:?}", stack.visible_child_name());
+    ensure!(preview.window_menu().is_some(), "opening the submenu keeps the menu");
+    let page = stack.child_by_name("main/1").ok_or("no workspace page")?;
+    let page_rows = buttons(&page);
+    ensure!(page_rows.first().is_some_and(|b| b.has_css_class("tessel-dock-submenu-back")), "a back row first");
+    let labels: Vec<String> = page_rows.iter().skip(1).map(|b| b.label().unwrap_or_default().to_string()).collect();
+    ensure!(labels == ["Workspace 1", "Workspace 2", "Workspace 3"], "{labels:?}");
+    page_rows[0].emit_clicked();
+    settle(0.3);
+    ensure!(stack.visible_child_name().as_deref() == Some("main"), "back to the main page");
+    submenu.emit_clicked();
+    settle(0.3);
+    page_rows[2].emit_clicked();
+    settle(0.2);
+    ensure!(fake.last() == Some(("workspace".into(), "browser-second:2".into())), "{:?}", fake.history.borrow());
+    ensure!(preview.window_menu().is_none(), "a choice closes the menu");
+    // Without workspaces the menu is the plain list again.
+    fake.workspaces.borrow_mut().clear();
+    preview.show(&fake.item("browser.desktop"));
+    settle(0.15);
+    ensure!(preview.open_window_menu("browser-second"), "menu");
+    ensure!(preview.window_menu().and_then(|m| m.child()).and_downcast::<gtk::Box>().is_some(), "a plain list without submenus");
+    ensure!(menu_rows(&preview) == [("Move".to_owned(), true), ("Minimize".to_owned(), true), ("Close".to_owned(), true)], "{:?}", menu_rows(&preview));
+    preview.close();
+    Ok(())
+}
+
 /// Minimize, Restore and Close act on that window and close menu and
 /// preview; the left click keeps its rule; a window that goes away takes its
 /// menu along.
@@ -1763,6 +1829,7 @@ fn main() {
         ("preview_close_requests", Box::new({ let m = m.clone(); move || preview_close_requests(&m) })),
         ("native_preview_close_targets_one_window", Box::new({ let m = m.clone(); move || native_preview_close_targets_one_window(&m) })),
         ("preview_tile_menu_entries_and_hold", Box::new({ let m = m.clone(); move || preview_tile_menu_entries_and_hold(&m) })),
+        ("preview_tile_menu_move_to_workspace", Box::new({ let m = m.clone(); move || preview_tile_menu_move_to_workspace(&m) })),
         ("preview_tile_menu_actions", Box::new({ let m = m.clone(); move || preview_tile_menu_actions(&m) })),
         ("preview_tile_menu_move", Box::new({ let m = m.clone(); move || preview_tile_menu_move(&m) })),
     ];

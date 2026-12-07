@@ -19,7 +19,8 @@
 //! - The tile menu (secondary click on a tile): `open_window_menu(id)`,
 //!   `window_menu()`, `window_menu_id()`, `close_window_menu()`. Entries:
 //!   Move (only when [`PreviewHost::mover`] reports support; insensitive for
-//!   a fullscreen window), Minimize or Restore, Close. While it is open the
+//!   a fullscreen window), Move to Workspace ▸ (when
+//!   [`PreviewHost::workspace_menu`] gives one), Minimize or Restore, Close. While it is open the
 //!   dock holds the `preview-menu` hover zone (no hover-leave close, no
 //!   auto-hide) and no other preview opens; a choice closes menu and preview.
 //!
@@ -41,8 +42,8 @@ use crate::core::model::{DockItem, WindowRecord};
 use crate::ui::app_audio::{update_mute_button, ApplicationAudio, AudioControl};
 use crate::ui::app_menu::logic::scroll_value;
 use crate::ui::app_menu::popup::{
-    accessible_name, children, close_blur, context_popover, crossing, icon_image, named_image, pack, position_popup, remove, surface, toggle_class,
-    unparent_later, MenuRow, PopupAnchor, PopupHost,
+    accessible_name, children, close_blur, context_popover_items, crossing, icon_image, named_image, pack, position_popup, remove, surface,
+    toggle_class, unparent_later, MenuItem, MenuRow, PopupAnchor, PopupHost,
 };
 use crate::ui::window_move::{error_text, start_move, WindowMover};
 use crate::wl::{Window, WindowBackend};
@@ -107,6 +108,10 @@ pub trait PreviewHost<W: WindowRecord>: PopupHost {
     }
     /// The blur of the dock's context menus, for the tile menu.
     fn set_menu_blur(&self, _menu: &gtk::Popover) {}
+    /// "Move to Workspace ▸" rows for a window (`None`: no such entry).
+    fn workspace_menu(&self, _window_id: &str) -> Option<MenuItem> {
+        None
+    }
 }
 
 /// One window tile (`preview_buttons[id]` and its attributes).
@@ -592,7 +597,14 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
         let Some(window) = host.actions().window(window_id) else { return false };
         self.close_window_menu();
         self.cancel_timer();
-        let menu = context_popover(&row.tile, &host.popup_class(), &host.edge(), self.window_menu_entries(window_id, &window));
+        // Move, then Move to Workspace ▸ (when the dock offers it), then the rest.
+        let entries = self.window_menu_entries(window_id, &window);
+        let at = usize::from(entries.first().is_some_and(|(title, _)| *title == tr!("Move")));
+        let mut items: Vec<MenuItem> = entries.into_iter().map(MenuItem::Row).collect();
+        if let Some(workspaces) = host.workspace_menu(window_id) {
+            items.insert(at, workspaces);
+        }
+        let menu = context_popover_items(&row.tile, &host.popup_class(), &host.edge(), items);
         host.set_menu_blur(&menu);
         host.enter(MENU_ZONE);
         *self.menu.borrow_mut() = Some((window_id.to_owned(), menu.clone()));

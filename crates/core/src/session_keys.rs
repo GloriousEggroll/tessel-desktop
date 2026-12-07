@@ -49,6 +49,10 @@ pub fn keybindings() -> Vec<(String, &'static str, &'static str, String)> {
     for number in 1..=10 {
         rows.push(desktop(&format!("W-S-{}", number % 10), "SendToDesktop", number.to_string()));
     }
+    // The window menu (move to a workspace, always on top, …) for any window,
+    // also one that draws its own title bar (Steam, games): Alt+Space is
+    // left to games.
+    rows.push(("W-m".to_owned(), "ShowMenu", "menu", "client-menu".to_owned()));
     rows
 }
 

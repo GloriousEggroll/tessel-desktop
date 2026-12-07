@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use tessel_dock::core::config::{ConfigStore, DockConfig, ALWAYS_VISIBLE_APPS, CORNERS, GROUPS};
+use tessel_dock::core::config::{ConfigStore, DockConfig, ALWAYS_VISIBLE_APPS, CORNERS, GROUPS, GROUPS_OFF_BY_DEFAULT};
 use tessel_dock::core::group_layout::{default_app_dock_layout, default_layout, Layout, APP_DOCK_GROUPS, LAYOUT_GROUPS};
 use tessel_dock::core::ordered::OrderedMap;
 use tessel_dock::core::tray_prefs::TrayEntry;
@@ -495,8 +495,8 @@ fn cancel_keeps_visibility_and_hotkey_unchanged(app: &Rc<FakeApp>) -> R {
     ensure!(GROUPS.iter().any(|(n, title)| *n == "service_apps" && *title == "System tray") && !GROUPS.iter().any(|(_, t)| *t == "Applets"), "group titles");
     ensure!(!c.menu_hotkey_fullscreen.is_active(), "hotkey");
     for (name, toggle) in c.group_switches.iter() {
-        // Media is the only group that starts off.
-        ensure!(toggle.is_active() == (name != "media"), "group default {name}");
+        // Media, Search and Notifications start off (GROUPS_OFF_BY_DEFAULT).
+        ensure!(toggle.is_active() == !GROUPS_OFF_BY_DEFAULT.contains(&name.as_str()), "group default {name}");
         toggle.set_active(!toggle.is_active());
     }
     // The Media switch explains that it also stops following media players.

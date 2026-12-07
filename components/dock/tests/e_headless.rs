@@ -324,10 +324,10 @@ fn launcher_options_never_start_a_dock_and_singleton_health_shutdown() -> Result
     Ok(())
 }
 
-fn every_edge_reserves_bar_plus_gap_even_while_hidden() -> Result<(), String> {
+fn every_edge_reserves_bar_plus_gap_unless_it_hides() -> Result<(), String> {
     for edge in ["top", "bottom", "left", "right"] {
         let dock = Dock::start(&format!("edge-{edge}"), serde_json::json!({
-            "mode": "bar", "edge": edge, "auto_hide": true, "bar_float_mode": true, "gap": 8, "hide_delay_ms": 0}))?;
+            "mode": "bar", "edge": edge, "auto_hide": false, "bar_float_mode": true, "gap": 8, "hide_delay_ms": 0}))?;
         pointer(640, 360);
         settle(1.0);
         let snapshot = workareas()?;
@@ -336,6 +336,23 @@ fn every_edge_reserves_bar_plus_gap_even_while_hidden() -> Result<(), String> {
             let index = ["top", "bottom", "left", "right"].iter().position(|e| *e == edge).unwrap();
             ensure!(inset[index] > 8 && inset.iter().enumerate().all(|(i, v)| i == index || *v == 0),
                     "{edge} {monitor} insets {inset:?}");
+        }
+        dock.stop()?;
+    }
+    // An auto-hiding bar gives its strip back to windows and desktop icons (#31),
+    // and so does any dock with Reserve space for the dock off.
+    for (name, config) in [
+        ("hidden-bar", serde_json::json!({"mode": "bar", "edge": "bottom", "auto_hide": true, "bar_float_mode": true, "gap": 8, "hide_delay_ms": 0})),
+        ("unreserved-bar", serde_json::json!({"mode": "bar", "edge": "top", "reserve_space": false})),
+        ("unreserved-dock", serde_json::json!({"mode": "dock", "edge": "bottom", "reserve_space": false, "float_mode": true, "gap": 8})),
+    ] {
+        let dock = Dock::start(name, config)?;
+        pointer(640, 360);
+        settle(1.0);
+        let snapshot = workareas()?;
+        for monitor in ["HEADLESS-1", "HEADLESS-2"] {
+            let inset = insets(&snapshot, monitor).ok_or("missing monitor")?;
+            ensure!(inset == [0, 0, 0, 0], "{name} {monitor} reserved {inset:?}");
         }
         dock.stop()?;
     }
@@ -1379,7 +1396,7 @@ fn main() {
     let tests: Vec<(&str, fn() -> Result<(), String>)> = vec![
         ("output_layout", output_layout),
         ("launcher_options_never_start_a_dock_and_singleton_health_shutdown", launcher_options_never_start_a_dock_and_singleton_health_shutdown),
-        ("every_edge_reserves_bar_plus_gap_even_while_hidden", every_edge_reserves_bar_plus_gap_even_while_hidden),
+        ("every_edge_reserves_bar_plus_gap_unless_it_hides", every_edge_reserves_bar_plus_gap_unless_it_hides),
         ("mac_layout_maximized_window_stops_at_the_app_dock", mac_layout_maximized_window_stops_at_the_app_dock),
         ("bar_clones_reserve_only_their_own_output", bar_clones_reserve_only_their_own_output),
         ("primary_dock_follows_the_primary_chosen_in_displays", primary_dock_follows_the_primary_chosen_in_displays),

@@ -322,12 +322,28 @@ pub fn crossing(widget: &impl IsA<gtk::Widget>, enter: impl Fn() + 'static, leav
 /// One context-menu row: title and action (`None` = insensitive).
 pub type MenuRow = (String, Option<std::rc::Rc<dyn Fn()>>);
 
+/// One context-menu entry: a row, or a submenu (title and its entries) that
+/// slides in with a back row.
+pub enum MenuItem {
+    Row(MenuRow),
+    Sub(String, Vec<MenuItem>),
+}
+
 /// The dock's right-click menu (`popup_menu`): an autohiding popover without
 /// an arrow on `anchor`, opening away from the dock `edge`, classes
 /// `popup_class` and `tessel-dock-context-menu`, one button per row. A row
 /// pops the menu down before running its action. The caller adds blur, the
 /// `closed` handling and calls `popup()`.
 pub fn context_popover(anchor: &impl IsA<gtk::Widget>, popup_class: &str, edge: &str, entries: Vec<MenuRow>) -> gtk::Popover {
+    context_popover_items(anchor, popup_class, edge, entries.into_iter().map(MenuItem::Row).collect())
+}
+
+/// [`context_popover`] with submenus. Without any the popover's child is the
+/// vertical `gtk::Box` of rows; with them it is a `gtk::Stack` whose first
+/// page ("main") is that box and each submenu a further page, opened by a row
+/// with an arrow (class `tessel-dock-submenu`) and left by its first row
+/// (class `tessel-dock-submenu-back`). The menu opens on "main" again.
+pub fn context_popover_items(anchor: &impl IsA<gtk::Widget>, popup_class: &str, edge: &str, items: Vec<MenuItem>) -> gtk::Popover {
     let menu = gtk::Popover::new();
     menu.set_autohide(true);
     menu.set_has_arrow(false);
@@ -340,24 +356,106 @@ pub fn context_popover(anchor: &impl IsA<gtk::Widget>, popup_class: &str, edge: 
         "left" => gtk::PositionType::Right,
         _ => gtk::PositionType::Left,
     });
-    let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    menu.set_child(Some(&rows));
-    for (title, callback) in entries {
-        let row = gtk::Button::with_label(&title);
-        row.set_halign(gtk::Align::Fill);
-        row.set_sensitive(callback.is_some());
-        if let Some(action) = callback {
-            let menu = menu.downgrade();
-            row.connect_clicked(move |_| {
-                if let Some(menu) = menu.upgrade() {
-                    menu.popdown();
-                }
-                action();
-            });
+    if !items.iter().any(|item| matches!(item, MenuItem::Sub(..))) {
+        let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        menu.set_child(Some(&rows));
+        for item in items {
+            if let MenuItem::Row(row) = item {
+                rows.append(&menu_row(&menu, row));
+            }
         }
-        rows.append(&row);
+        return menu;
     }
+    let stack = gtk::Stack::new();
+    stack.set_hhomogeneous(false);
+    stack.set_vhomogeneous(false);
+    stack.set_interpolate_size(true);
+    stack.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
+    menu.set_child(Some(&stack));
+    menu_page(&menu, &stack, "main", None, items);
+    let pages = stack.downgrade();
+    menu.connect_show(move |_| {
+        if let Some(stack) = pages.upgrade() {
+            stack.set_visible_child_full("main", gtk::StackTransitionType::None);
+        }
+    });
     menu
+}
+
+fn menu_row(menu: &gtk::Popover, (title, callback): MenuRow) -> gtk::Button {
+    let row = gtk::Button::with_label(&title);
+    row.set_halign(gtk::Align::Fill);
+    row.set_sensitive(callback.is_some());
+    if let Some(action) = callback {
+        let menu = menu.downgrade();
+        row.connect_clicked(move |_| {
+            if let Some(menu) = menu.upgrade() {
+                menu.popdown();
+            }
+            action();
+        });
+    }
+    row
+}
+
+/// A row of a label and an icon (`go-previous`/`go-next`), the label first
+/// unless `icon_first`.
+fn arrow_row(title: &str, icon: &str, icon_first: bool) -> gtk::Button {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let text = gtk::Label::new(Some(title));
+    text.set_xalign(0.0);
+    text.set_hexpand(true);
+    let arrow = gtk::Image::from_icon_name(icon);
+    if icon_first {
+        content.append(&arrow);
+        content.append(&text);
+    } else {
+        content.append(&text);
+        content.append(&arrow);
+    }
+    let row = gtk::Button::new();
+    row.set_child(Some(&content));
+    row.set_halign(gtk::Align::Fill);
+    accessible_name(&row, title);
+    row
+}
+
+/// Adds page `name` to `stack`: a back row to `back` (title, parent page) if
+/// given, then the entries; submenus become pages `name/<index>`.
+fn menu_page(menu: &gtk::Popover, stack: &gtk::Stack, name: &str, back: Option<(&str, &str)>, items: Vec<MenuItem>) {
+    let rows = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    stack.add_named(&rows, Some(name));
+    if let Some((title, parent)) = back {
+        let row = arrow_row(title, "go-previous-symbolic", true);
+        row.add_css_class("tessel-dock-submenu-back");
+        let (pages, parent) = (stack.downgrade(), parent.to_owned());
+        row.connect_clicked(move |_| {
+            if let Some(stack) = pages.upgrade() {
+                stack.set_visible_child_name(&parent);
+            }
+        });
+        rows.append(&row);
+        rows.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    }
+    for (index, item) in items.into_iter().enumerate() {
+        match item {
+            MenuItem::Row(row) => rows.append(&menu_row(menu, row)),
+            MenuItem::Sub(title, children) => {
+                let page = format!("{name}/{index}");
+                let row = arrow_row(&title, "go-next-symbolic", false);
+                row.add_css_class("tessel-dock-submenu");
+                row.set_sensitive(!children.is_empty());
+                let (pages, target) = (stack.downgrade(), page.clone());
+                row.connect_clicked(move |_| {
+                    if let Some(stack) = pages.upgrade() {
+                        stack.set_visible_child_name(&target);
+                    }
+                });
+                rows.append(&row);
+                menu_page(menu, stack, &page, Some((title.as_str(), name)), children);
+            }
+        }
+    }
 }
 
 /// Unparents a closed popover once GTK is done with it (after `closed`).

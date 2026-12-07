@@ -19,6 +19,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tessel_dock::wl::fullscreen_guard::{self, FullscreenCache, FullscreenGuard};
 use tessel_dock::wl::show_desktop::ShowDesktop;
+use tessel_dock::ui::window_move::{start_request, MoveError, SocketMover, WindowRequest};
+use tessel_dock::wl::compositor_ctl;
 use tessel_dock::wl::{WindowBackend, WorkspaceBackend};
 
 const APP_ID: &str = "org.tessel.WlTest";
@@ -185,6 +187,79 @@ fn check_workspaces(w: &World) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the mover window (painted rgb(200, 30, 30)) is on screen: at least
+/// a 100×100 area of its colour in a screenshot of the private outputs.
+fn mover_on_screen() -> bool {
+    let Ok(output) = Command::new("grim").args(["-t", "ppm", "-"]).output() else { return false };
+    let data = output.stdout;
+    // "P6\n<w> <h>\n255\n" then RGB triples.
+    let mut fields = 0;
+    let mut start = 0;
+    let mut in_field = false;
+    for (index, byte) in data.iter().enumerate() {
+        if byte.is_ascii_whitespace() {
+            if in_field {
+                fields += 1;
+                in_field = false;
+                if fields == 4 {
+                    start = index + 1;
+                    break;
+                }
+            }
+        } else {
+            in_field = true;
+        }
+    }
+    start > 0 && data[start..].chunks_exact(3).filter(|p| p == &[200, 30, 30]).count() >= 10_000
+}
+
+fn run_request(w: &World, id: &str, workspace: &str) -> Option<Result<(), MoveError>> {
+    let outcome = Rc::new(RefCell::new(None));
+    let sink = outcome.clone();
+    start_request(id, WindowRequest::ToWorkspace(workspace.into()), Rc::new(w.windows.clone()), SocketMover::new(),
+                  Box::new(move |result| *sink.borrow_mut() = Some(result)));
+    wait_for(8.0, || outcome.borrow().is_some());
+    outcome.take()
+}
+
+/// The dock's Move to Workspace (application menu) through the private
+/// compositor's control socket: the window lands on workspace 3 and the
+/// desktop follows it. A compositor without `send-window` does it through
+/// tiling's `send` action, which needs tiling on.
+fn move_to_workspace(w: &World) -> Result<(), String> {
+    let (window, id) = w.gtk_window("Workspace mover")?;
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string("window.mover, window.mover label { background: rgb(200, 30, 30); }");
+    gtk::style_context_add_provider_for_display(&WidgetExt::display(&window), &provider, 900);
+    window.add_css_class("mover");
+    let workspace = |name: &str| w.workspaces.sorted_workspaces(None).into_iter().find(|x| x.name == name);
+    let first = workspace("1").ok_or("no workspace 1")?;
+    ensure!(w.workspaces.activate(&first.id) && wait_for(5.0, || workspace("1").is_some_and(|x| x.active)), "workspace 1");
+    ensure!(wait_for(5.0, mover_on_screen), "not shown on workspace 1");
+    let mut tiling = false;
+    match run_request(w, &id, "3") {
+        Some(Ok(())) => println!("note: the compositor offers send-window"),
+        Some(Err(MoveError::NoWorkspaceMove)) => {
+            println!("note: no send-window; moving with tiling's send action");
+            compositor_ctl::request("enable").map_err(|e| format!("enable tiling: {e:?}"))?;
+            tiling = true;
+            let result = run_request(w, &id, "3");
+            ensure!(result == Some(Ok(())), "move with tiling on: {result:?}");
+        }
+        other => return Err(format!("move: {other:?}")),
+    }
+    ensure!(wait_for(5.0, || workspace("3").is_some_and(|x| x.active)), "the desktop did not follow to workspace 3");
+    ensure!(wait_for(5.0, mover_on_screen), "not shown on workspace 3");
+    ensure!(w.workspaces.activate(&first.id) && wait_for(5.0, || workspace("1").is_some_and(|x| x.active)), "back to 1");
+    ensure!(wait_for(5.0, || !mover_on_screen()), "still shown on workspace 1: it did not move");
+    if tiling {
+        compositor_ctl::request("disable").map_err(|e| format!("disable tiling: {e:?}"))?;
+    }
+    window.destroy();
+    ensure!(wait_for(5.0, || w.id("Workspace mover").is_none()), "mover not closed");
+    Ok(())
+}
+
 fn native_fullscreen(w: &World) -> Result<(), String> {
     let (window, id) = w.gtk_window("Native fullscreen")?;
     let source = w.windows.clone();
@@ -345,6 +420,7 @@ fn main() {
         ("workspaces: list / activate / restore", check_workspaces),
         ("fullscreen guard: native", native_fullscreen),
         ("fullscreen guard: Xwayland borderless", xwayland),
+        ("move to workspace (dock application menu)", move_to_workspace),
         ("close", close),
     ];
     let mut failed = 0;

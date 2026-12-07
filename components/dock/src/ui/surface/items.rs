@@ -10,12 +10,40 @@ use std::rc::Rc;
 use super::{DockSurface, Item, ItemButton, SIDES};
 use crate::core::model::{utility_id, utility_partition, UtilityOptions, WindowRecord, UTILITY_IDS};
 use crate::ui::host::{accessible_description, accessible_name, click, pack, remove};
+use crate::ui::app_menu::popup::MenuItem;
 use crate::ui::magnifier::Magnifier;
 use crate::wl::Window;
 use tessel_core::tr;
 
 /// One context-menu row: title and action (`None` = insensitive).
 pub type Entry = crate::ui::app_menu::popup::MenuRow;
+
+/// A workspace's menu row: "Workspace 2" for a plain number, else its name.
+pub fn workspace_title(name: &str) -> String {
+    if !name.is_empty() && name.chars().all(|c| c.is_ascii_digit()) {
+        tr!("Workspace {value1}", value1 = name)
+    } else {
+        name.to_owned()
+    }
+}
+
+/// How much Icon pop enlarges the hovered icon.
+pub const POP_SCALE: f64 = 1.15;
+
+/// The magnification of an icon whose centre is `distance` from the pointer
+/// along the dock: `spread` "wide" (2.5 icons, the original), "narrow" (1.25
+/// icons) or "single" (only the icon whose button, `half` long each way, is
+/// under the pointer).
+pub fn magnified_scale(distance: f64, icon_size: f64, half: f64, hover_scale: f64, spread: &str) -> f64 {
+    let closeness = match spread {
+        "single" => if distance <= half { 1.0 } else { 0.0 },
+        _ => {
+            let radius = icon_size * if spread == "narrow" { 1.25 } else { 2.5 };
+            ((distance / radius).min(1.0) * std::f64::consts::PI / 2.0).cos()
+        }
+    };
+    1.0 + (hover_scale - 1.0) * closeness
+}
 
 fn reorder(container: &gtk::Box, widget: &impl IsA<gtk::Widget>, index: usize) {
     let widget = widget.upcast_ref::<gtk::Widget>();
@@ -262,6 +290,14 @@ impl DockSurface {
             magnifier, count_badge: badge, indicator, dock_item: std::cell::RefCell::new(None),
         });
         self.update_item_button(&entry, item);
+        if self.config.hover_style == "pop" && !self.magnify {
+            let pointer = gtk::EventControllerMotion::new();
+            let (dock, weak) = (self.this.clone(), Rc::downgrade(&entry));
+            pointer.connect_enter(move |_, _, _| if let (Some(dock), Some(entry)) = (dock.upgrade(), weak.upgrade()) { dock.pop_icon(&entry, true) });
+            let (dock, weak) = (self.this.clone(), Rc::downgrade(&entry));
+            pointer.connect_leave(move |_| if let (Some(dock), Some(entry)) = (dock.upgrade(), weak.upgrade()) { dock.pop_icon(&entry, false) });
+            button.add_controller(pointer);
+        }
         let (dock, weak) = (self.this.clone(), Rc::downgrade(&entry));
         button.connect_clicked(move |_| {
             let (Some(dock), Some(entry)) = (dock.upgrade(), weak.upgrade()) else { return };
@@ -350,7 +386,7 @@ impl DockSurface {
 
     /// `_magnify_at(x, y)`: scale icons by distance from the pointer.
     pub(super) fn magnify_at(&self, point: Option<(f64, f64)>) {
-        let radius = self.item_icon_size() as f64 * 2.5;
+        let icon_size = self.item_icon_size() as f64;
         let buttons: Vec<Rc<ItemButton>> = self.buttons.borrow().values().cloned().collect();
         for button in buttons {
             let magnifier = &button.magnifier;
@@ -361,21 +397,38 @@ impl DockSurface {
                 magnifier.set_target(1.0);
                 continue;
             };
-            // Magnified icons draw past the clipping scroller into the headroom.
-            let mut widget = magnifier.parent();
-            while let Some(current) = widget.filter(|w| *w != self.panel) {
-                if current.overflow() != gtk::Overflow::Visible {
-                    current.set_overflow(gtk::Overflow::Visible);
-                }
-                widget = current.parent();
-            }
+            self.unclip(magnifier);
             let center = gtk::graphene::Point::new(magnifier.width() as f32 / 2.0, magnifier.height() as f32 / 2.0);
             if let Some(p) = magnifier.compute_point(&self.panel, &center) {
                 let distance = if self.horizontal { (p.x() as f64 - x).abs() } else { (p.y() as f64 - y).abs() };
-                let closeness = ((distance / radius).min(1.0) * std::f64::consts::PI / 2.0).cos();
-                magnifier.set_target(1.0 + (self.config.hover_scale - 1.0) * closeness);
+                // The button's own half length: "Hovered icon only" means the
+                // pointer is over that button.
+                let half = if self.horizontal { button.button.width() } else { button.button.height() } as f64 / 2.0;
+                magnifier.set_target(magnified_scale(distance, icon_size, half, self.config.hover_scale, &self.config.magnification_spread));
             }
         }
+    }
+
+    /// Magnified or popped icons draw past the clipping scroller into the
+    /// headroom (or the panel's padding).
+    fn unclip(&self, magnifier: &Magnifier) {
+        let mut widget = magnifier.parent();
+        while let Some(current) = widget.filter(|w| *w != self.panel) {
+            if current.overflow() != gtk::Overflow::Visible {
+                current.set_overflow(gtk::Overflow::Visible);
+            }
+            widget = current.parent();
+        }
+    }
+
+    /// Hover style Icon pop: the hovered application icon grows a little
+    /// (when magnification does not already scale it).
+    pub(super) fn pop_icon(&self, button: &ItemButton, hovered: bool) {
+        if self.magnify || self.config.hover_style != "pop" || !button.magnifier.is_mapped() {
+            return;
+        }
+        self.unclip(&button.magnifier);
+        button.magnifier.set_target(if hovered { POP_SCALE } else { 1.0 });
     }
 
     pub(super) fn sync_input_region(&self) {
@@ -470,6 +523,11 @@ impl DockSurface {
 
     /// `popup_menu(widget, event, entries)`.
     pub fn popup_menu(&self, widget: &gtk::Widget, entries: Vec<Entry>) {
+        self.popup_menu_items(widget, entries.into_iter().map(MenuItem::Row).collect());
+    }
+
+    /// [`Self::popup_menu`] with submenus.
+    pub fn popup_menu_items(&self, widget: &gtk::Widget, entries: Vec<MenuItem>) {
         // A menu inside the system tray keeps it open; any other closes it.
         if let Some(indicators) = self.indicators() {
             indicators.tray_menu_opening(widget);
@@ -480,7 +538,7 @@ impl DockSurface {
         self.close_preview();
         self.close_app_menu();
         self.enter("menu");
-        let menu = crate::ui::app_menu::popup::context_popover(widget, &self.popup_class, &self.config.edge, entries);
+        let menu = crate::ui::app_menu::popup::context_popover_items(widget, &self.popup_class, &self.config.edge, entries);
         self.set_popover_blur(&menu);
         self.context_menu.replace(Some(menu.clone()));
         let weak = self.this.clone();
@@ -554,6 +612,9 @@ impl DockSurface {
             let key = item.id.clone();
             entries.push((tr!("Close All"), self.action(move |dock| dock.close_all_windows(&key))));
         }
+        // Rows up to here, then Move to Workspace, then the rest.
+        let mut workspace_menu = self.workspace_menu(item);
+        let head = entries.len();
         if item.pinned {
             let pins = app.config().pins.clone();
             let desktop_id = item.desktop_id();
@@ -575,8 +636,63 @@ impl DockSurface {
             }));
         }
         entries.extend(self.common_menu_entries());
-        self.popup_menu(button, entries);
+        let mut items: Vec<MenuItem> = Vec::new();
+        for (index, entry) in entries.into_iter().enumerate() {
+            if index == head {
+                items.extend(workspace_menu.take());
+            }
+            items.push(MenuItem::Row(entry));
+        }
+        items.extend(workspace_menu);
+        self.popup_menu_items(button, items);
         true
+    }
+
+    /// "Move to Workspace ▸" for a running application: the workspaces of
+    /// this dock's monitor, or with several windows one submenu per window.
+    /// `None` without the compositor's window control or a second workspace.
+    pub fn workspace_menu(&self, item: &Item) -> Option<MenuItem> {
+        if !item.running() {
+            return None;
+        }
+        let title = tr!("Move to Workspace");
+        Some(match item.windows.as_slice() {
+            [window] => MenuItem::Sub(title, self.workspace_rows(&window.id)?),
+            windows => MenuItem::Sub(title, windows.iter().map(|window| {
+                let name = if window.title.trim().is_empty() { item.name.clone() } else { window.title.clone() };
+                self.workspace_rows(&window.id).map(|rows| MenuItem::Sub(name, rows))
+            }).collect::<Option<Vec<_>>>()?),
+        })
+    }
+
+    /// One row per workspace of this dock's monitor, moving `window_id` there.
+    pub(crate) fn workspace_rows(&self, window_id: &str) -> Option<Vec<MenuItem>> {
+        let app = self.app()?;
+        if !crate::ui::window_move::WindowMover::supported(&*app.window_mover()) {
+            return None;
+        }
+        let workspaces = app.workspace_backend()?.sorted_workspaces(Some(&self.monitor_name));
+        if workspaces.len() < 2 {
+            return None;
+        }
+        Some(workspaces.iter().map(|workspace| {
+            let (id, name) = (window_id.to_owned(), workspace.name.clone());
+            MenuItem::Row((workspace_title(&workspace.name), self.action(move |dock| dock.move_window_to_workspace(&id, &name))))
+        }).collect())
+    }
+
+    /// Moves a window to the named workspace (and the desktop with it).
+    pub fn move_window_to_workspace(&self, window_id: &str, workspace: &str) {
+        let Some(app) = self.app() else { return };
+        self.close_preview();
+        let actions = <Self as crate::ui::preview::PreviewHost<crate::wl::Window>>::actions(self);
+        let weak = self.app.clone();
+        crate::ui::window_move::start_request(window_id, crate::ui::window_move::WindowRequest::ToWorkspace(workspace.to_owned()),
+            actions, app.window_mover(), Box::new(move |result| {
+                if let (Err(error), Some(app)) = (result, weak.upgrade()) {
+                    app.show_error(&crate::ui::window_move::error_text(&error));
+                }
+            }));
     }
 
     /// The item a pointer at (`x`, `y`) on the window belongs to when it is in
@@ -746,4 +862,33 @@ impl WindowRecord for Window {
     fn activated(&self) -> bool { self.activated }
     fn minimized(&self) -> bool { self.minimized }
     fn parent_id(&self) -> String { self.parent_id.clone() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn magnification_spread_reaches_wide_narrow_or_only_the_hovered_icon() {
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        // Under the pointer: full size whatever the spread.
+        for spread in ["wide", "narrow", "single"] {
+            assert!(close(magnified_scale(0.0, 40.0, 25.0, 1.6, spread), 1.6), "{spread}");
+        }
+        // The next icon (50 px away) grows with wide and narrow, not single.
+        assert!(close(magnified_scale(50.0, 40.0, 25.0, 1.6, "wide"), 1.0 + 0.6 * (0.5f64 * std::f64::consts::PI / 2.0).cos()));
+        assert!(magnified_scale(50.0, 40.0, 25.0, 1.6, "narrow") == 1.0, "narrow stops within 1.25 icons");
+        assert!(magnified_scale(30.0, 40.0, 25.0, 1.6, "narrow") > 1.0);
+        assert_eq!(magnified_scale(26.0, 40.0, 25.0, 1.6, "single"), 1.0);
+        assert_eq!(magnified_scale(25.0, 40.0, 25.0, 1.6, "single"), 1.6);
+        // Far away nothing grows.
+        assert_eq!(magnified_scale(500.0, 40.0, 25.0, 1.6, "wide"), 1.0);
+    }
+
+    #[test]
+    fn numbered_workspaces_get_a_word_and_named_ones_keep_their_name() {
+        assert_eq!(workspace_title("2"), "Workspace 2");
+        assert_eq!(workspace_title("Mail"), "Mail");
+        assert_eq!(workspace_title(""), "");
+    }
 }

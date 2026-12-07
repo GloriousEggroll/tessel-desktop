@@ -7,6 +7,13 @@
 //! `windows`, take the single `"active": true` entry, check its `app_id`, and
 //! send `move-window <id>`.
 //!
+//! "Move to Workspace" in a running application's menu uses the same bridge
+//! ([`start_request`] with [`WindowRequest::ToWorkspace`]) and then sends
+//! [`workspace_command`]: `send-window <id> <workspace>` when the compositor
+//! offers it (`"send_window_supported": true`), otherwise tiling's
+//! `action send <workspace>`, which moves the (just verified) active window
+//! while window tiling is on. Either way the desktop follows the window.
+//!
 //! Everything that talks to the socket or waits goes through [`WindowMover`]
 //! ([`SocketMover`] in the dock, fakes in tests), so no test opens a real
 //! control socket and nothing blocks the GTK main loop: the socket exchange
@@ -60,6 +67,34 @@ pub enum MoveError {
     WrongWindow,
     /// The control socket failed or refused.
     Ctl(CtlError),
+    /// The compositor offers no way to move a window to another workspace.
+    NoWorkspaceMove,
+}
+
+/// What to do with the window once the compositor's id for it is known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WindowRequest {
+    /// Pick it up to follow the pointer (`move-window`).
+    Move,
+    /// Move it to the workspace of that name, and follow it there.
+    ToWorkspace(String),
+}
+
+/// The request that moves compositor window `id` to workspace `name`, given a
+/// control-socket reply (its capability flags and tiling state); `None` when
+/// this compositor cannot do it.
+pub fn workspace_command(reply: &Reply, id: i64, name: &str) -> Option<String> {
+    use serde_json::Value;
+    if name.is_empty() || name.chars().any(char::is_control) {
+        return None;
+    }
+    if reply.get("send_window_supported") == Some(&Value::Bool(true)) {
+        return Some(format!("send-window {id} {name}")).filter(|command| command.len() <= 255);
+    }
+    // Tiling's action reads one word of at most 31 bytes, and only while
+    // tiling is on.
+    let one_word = name.len() <= 31 && !name.chars().any(char::is_whitespace);
+    (reply.get("enabled") == Some(&Value::Bool(true)) && one_word).then(|| format!("action send {name}"))
 }
 
 /// A compositor refusal, translated when it is one of tessel-wc's own texts.
@@ -83,11 +118,13 @@ pub fn error_text(error: &MoveError) -> String {
         MoveError::Ctl(CtlError::NoReply) => tr!("The compositor did not respond."),
         MoveError::Ctl(CtlError::Unsupported) => tr!("This compositor cannot move windows."),
         MoveError::Ctl(CtlError::Refused(text)) => refusal_text(text),
+        MoveError::NoWorkspaceMove => tr!("This compositor cannot move windows to another workspace."),
     }
 }
 
 struct Sequence {
     window_id: String,
+    request: WindowRequest,
     app_id: String,
     actions: Rc<dyn WindowActions>,
     mover: Rc<dyn WindowMover>,
@@ -107,6 +144,13 @@ impl Sequence {
 /// The caller has already closed the menu and the preview.
 pub fn start_move(window_id: &str, actions: Rc<dyn WindowActions>, mover: Rc<dyn WindowMover>,
                   done: Box<dyn FnOnce(Result<(), MoveError>)>) {
+    start_request(window_id, WindowRequest::Move, actions, mover, done)
+}
+
+/// Runs `request` for `window_id` through the same activate-and-identify
+/// sequence as [`start_move`]; `done` gets the outcome once.
+pub fn start_request(window_id: &str, request: WindowRequest, actions: Rc<dyn WindowActions>, mover: Rc<dyn WindowMover>,
+                     done: Box<dyn FnOnce(Result<(), MoveError>)>) {
     let Some(window) = actions.window(window_id) else { return done(Err(MoveError::Gone)) };
     // Activation also unminimizes.
     if !actions.activate(window_id) {
@@ -114,7 +158,7 @@ pub fn start_move(window_id: &str, actions: Rc<dyn WindowActions>, mover: Rc<dyn
     }
     let timing = mover.timing();
     let sequence = Rc::new(Sequence {
-        window_id: window_id.to_owned(), app_id: window.app_id, actions, mover, timing, done: RefCell::new(Some(done)),
+        window_id: window_id.to_owned(), request, app_id: window.app_id, actions, mover, timing, done: RefCell::new(Some(done)),
     });
     poll(sequence, 0);
 }
@@ -140,8 +184,15 @@ fn query(sequence: Rc<Sequence>) {
         };
         match compositor_ctl::active_window(&reply) {
             Some((id, app_id)) if app_id == sequence.app_id => {
+                let command = match &sequence.request {
+                    WindowRequest::Move => format!("move-window {id}"),
+                    WindowRequest::ToWorkspace(name) => match workspace_command(&reply, id, name) {
+                        Some(command) => command,
+                        None => return sequence.finish(Err(MoveError::NoWorkspaceMove)),
+                    },
+                };
                 let mover = sequence.mover.clone();
-                mover.request(format!("move-window {id}"), Box::new(move |reply| {
+                mover.request(command, Box::new(move |reply| {
                     sequence.finish(reply.map(|_| ()).map_err(MoveError::Ctl));
                 }));
             }
@@ -436,6 +487,62 @@ mod tests {
         assert_eq!(error_text(&MoveError::Ctl(CtlError::Unavailable)), "Moving windows is unavailable in this session.");
         assert_eq!(error_text(&MoveError::NotActivated), "The window did not become active in time.");
         assert_eq!(error_text(&MoveError::WrongWindow), "Another window became active before the move could start.");
+    }
+
+    fn run_request(window: &str, request: WindowRequest, actions: &Rc<FakeWindows>, mover: &Rc<FakeMover>) -> Option<Result<(), MoveError>> {
+        let outcome = Rc::new(RefCell::new(None));
+        let sink = outcome.clone();
+        start_request(window, request, actions.clone(), mover.clone(), Box::new(move |result| *sink.borrow_mut() = Some(result)));
+        mover.run();
+        outcome.take()
+    }
+
+    fn windows_reply_with(flags: &str, active_id: i64, app_id: &str) -> Result<Reply, CtlError> {
+        reply(&format!(r#"{{"version":1,"ready":true,"error":"",{flags}"move_supported":true,"windows":[
+            {{"id":{active_id},"active":true,"app_id":"{app_id}","title":"Library","minimized":false,"fullscreen":false,"output_name":"DP-1"}}]}}"#))
+    }
+
+    #[test]
+    fn move_to_workspace_uses_send_window_when_the_compositor_offers_it() {
+        let actions = FakeWindows::with(&[("1:a", "steam", false), ("1:b", "files", true)]);
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().extend([windows_reply_with(r#""send_window_supported":true,"enabled":false,"#, 12, "steam"), ok()]);
+        assert_eq!(run_request("1:a", WindowRequest::ToWorkspace("3".into()), &actions, &mover), Some(Ok(())));
+        assert_eq!(*actions.calls.borrow(), ["activate 1:a"]);
+        assert_eq!(*mover.commands.borrow(), ["windows", "send-window 12 3"]);
+    }
+
+    #[test]
+    fn move_to_workspace_falls_back_to_the_tiling_action_while_tiling_is_on() {
+        let actions = FakeWindows::with(&[("1:a", "steam", false)]);
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().extend([windows_reply_with(r#""enabled":true,"#, 12, "steam"), ok()]);
+        assert_eq!(run_request("1:a", WindowRequest::ToWorkspace("2".into()), &actions, &mover), Some(Ok(())));
+        assert_eq!(*mover.commands.borrow(), ["windows", "action send 2"]);
+        // Tiling off and no send-window: nothing is sent, the user is told.
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().push_back(windows_reply_with(r#""enabled":false,"#, 12, "steam"));
+        assert_eq!(run_request("1:a", WindowRequest::ToWorkspace("2".into()), &actions, &mover), Some(Err(MoveError::NoWorkspaceMove)));
+        assert_eq!(*mover.commands.borrow(), ["windows"]);
+        assert_eq!(error_text(&MoveError::NoWorkspaceMove), "This compositor cannot move windows to another workspace.");
+        // Another app became active: never moved.
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().push_back(windows_reply_with(r#""send_window_supported":true,"#, 4, "terminal"));
+        assert_eq!(run_request("1:a", WindowRequest::ToWorkspace("2".into()), &actions, &mover), Some(Err(MoveError::WrongWindow)));
+    }
+
+    #[test]
+    fn workspace_commands_quote_nothing_and_respect_the_action_limits() {
+        let send = reply(r#"{"version":1,"ready":true,"error":"","send_window_supported":true}"#).unwrap();
+        assert_eq!(workspace_command(&send, 5, "Work stuff").as_deref(), Some("send-window 5 Work stuff"));
+        assert_eq!(workspace_command(&send, 5, ""), None);
+        assert_eq!(workspace_command(&send, 5, "a\nb"), None);
+        let tiling = reply(r#"{"version":1,"ready":true,"error":"","enabled":true}"#).unwrap();
+        assert_eq!(workspace_command(&tiling, 5, "4").as_deref(), Some("action send 4"));
+        assert_eq!(workspace_command(&tiling, 5, "Work stuff"), None, "the action reads one word");
+        assert_eq!(workspace_command(&tiling, 5, &"x".repeat(32)), None);
+        let neither = reply(r#"{"version":1,"ready":true,"error":"","enabled":false}"#).unwrap();
+        assert_eq!(workspace_command(&neither, 5, "4"), None);
     }
 
     #[test]

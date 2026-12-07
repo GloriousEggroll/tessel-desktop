@@ -703,7 +703,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 69);
+    assert_eq!(field_names().len(), 73);
 }
 
 #[test]
@@ -824,4 +824,39 @@ fn tray_icon_size_round_trips_and_rejects_bad_values() {
     assert_eq!(saved.tray_icon_size, "large");
     assert_eq!(store.load(None, None).tray_icon_size, "large");
     assert!(store.save(&DockConfig { tray_icon_size: "xl".into(), ..Default::default() }).is_err());
+}
+
+#[test]
+fn reveal_reservation_and_hover_choices_default_to_the_old_behaviour() {
+    let config = DockConfig::default();
+    assert!(!config.reveal_at_edge);
+    assert!(config.reserve_space);
+    assert_eq!(config.hover_style, "subtle");
+    assert_eq!(config.magnification_spread, "wide");
+    // A config saved before the settings existed gets the same.
+    let old = from(json!({"mode": "dock", "icon_size": 40, "magnification": true}));
+    assert!(!old.reveal_at_edge && old.reserve_space);
+    assert_eq!((old.hover_style.as_str(), old.magnification_spread.as_str()), ("subtle", "wide"));
+    assert_eq!(HOVER_STYLES.iter().map(|(n, _)| *n).collect::<Vec<_>>(), ["subtle", "strong", "outline", "pop"]);
+    assert_eq!(MAGNIFICATION_SPREADS.iter().map(|(n, _)| *n).collect::<Vec<_>>(), ["wide", "narrow", "single"]);
+}
+
+#[test]
+fn reveal_reservation_and_hover_choices_round_trip_and_reject_bad_values() {
+    let config = from(json!({"reveal_at_edge": true, "reserve_space": false, "hover_style": "outline", "magnification_spread": "single"}));
+    assert!(config.reveal_at_edge && !config.reserve_space);
+    assert_eq!((config.hover_style.as_str(), config.magnification_spread.as_str()), ("outline", "single"));
+    assert_eq!(from(config.to_saved_value()), config);
+    for style in ["subtle", "strong", "outline", "pop"] {
+        assert_eq!(from(json!({"hover_style": style})).hover_style, style);
+    }
+    for bad in [json!("Strong"), json!(""), json!(1), json!(null)] {
+        assert_eq!(DockConfig::from_value(&json!({"hover_style": bad})).unwrap_err(),
+                   "Choose Subtle, Strong, Outline or Icon pop for the hover style.");
+        assert_eq!(DockConfig::from_value(&json!({"magnification_spread": bad})).unwrap_err(),
+                   "Choose Wide, Narrow or Hovered icon only for the magnification spread.");
+    }
+    for name in ["reveal_at_edge", "reserve_space"] {
+        assert_eq!(DockConfig::from_value(&json!({name: "yes"})).unwrap_err(), format!("Invalid dock setting: {name}."));
+    }
 }

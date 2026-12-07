@@ -132,6 +132,9 @@ pub struct DockSurface {
     requested_float_mode: Cell<bool>,
     float_mode: Cell<bool>,
     has_maximized: Cell<bool>,
+    /// The reveal sensor is the thin strip at the screen edge
+    /// ([`reveals_at_edge_only`]).
+    sensor_strip: Cell<bool>,
     hover: RefCell<HoverState>,
     preview: OnceCell<Rc<WindowPreview<Window>>>,
     menu: OnceCell<Rc<AppMenu>>,
@@ -212,9 +215,11 @@ impl DockSurface {
         let catcher = transparent_area();
         sensor.set_child(Some(&catcher));
         let window = surface(Some(&application), monitor, "tessel-dock", Layer::Bottom, false);
+        // The hover style of the panel's buttons (css/dock.css).
+        window.add_css_class(&format!("tessel-dock-hover-{}", config.hover_style));
         // A compact dock that stays on screen keeps windows clear of it (maximized
         // and tiled windows stop at its top edge, as on a Mac); one that hides doesn't.
-        let compact_reserves = !bar_mode && !config.auto_hide;
+        let compact_reserves = !bar_mode && reserves_space(&config);
         let reservation = if (app_dock && bar_mode) || compact_reserves {
             // Reserve after the top bar in layer order, without allowing the
             // sidebar to shorten that bar. Spanning the whole edge makes the
@@ -274,7 +279,7 @@ impl DockSurface {
                 app: Rc::downgrade(app), this: this.clone(), monitor: monitor.clone(), monitor_name: monitor_name.to_owned(),
                 config: config.clone(), is_app_dock: app_dock, top_bar: top_bar.map(Rc::downgrade), bar_mode, avoids_notch,
                 positioned_layout, horizontal, orientation, edge, requested_float_mode: Cell::new(float),
-                float_mode: Cell::new(float), has_maximized: Cell::new(false), hover: RefCell::new(hover),
+                float_mode: Cell::new(float), has_maximized: Cell::new(false), sensor_strip: Cell::new(false), hover: RefCell::new(hover),
                 preview: OnceCell::new(), menu: OnceCell::new(), search: OnceCell::new(), context_menu: RefCell::new(None),
                 buttons: RefCell::default(), utility_buttons: RefCell::default(), utility_items: RefCell::default(),
                 render_items: RefCell::default(), source_items: RefCell::new(Rc::new(Vec::new())),
@@ -558,7 +563,20 @@ impl DockSurface {
 
     fn top_bar(&self) -> Option<Rc<DockSurface>> { self.top_bar.as_ref().and_then(Weak::upgrade).filter(|bar| !bar.destroyed.get()) }
 
-    fn top_bar_span(&self) -> i32 { self.top_bar().map(|bar| bar.sensor.exclusive_zone().max(0)).unwrap_or(0) }
+    /// The strip of the screen edge a separate top bar spans (its reservation,
+    /// or its thickness plus gap when it reserves nothing).
+    fn top_bar_span(&self) -> i32 {
+        self.top_bar().map(|bar| {
+            let zone = bar.sensor.exclusive_zone();
+            if zone > 0 { zone } else { bar.edge_span() }
+        }).unwrap_or(0)
+    }
+
+    /// Thickness plus edge gap: what the dock reserves when it reserves.
+    fn edge_span(&self) -> i32 {
+        let (width, height) = self.dock_dimensions();
+        (if self.horizontal { height } else { width }) + self.edge_gap()
+    }
 
     fn sync_app_dock_placement(&self) {
         if !self.is_app_dock || self.horizontal {
@@ -719,6 +737,11 @@ impl DockSurface {
     }
 
     pub fn sync_layer(&self) {
+        // An edge-only reveal sensor grows to the dock's area while the dock is
+        // shown and shrinks back to the edge strip once it hides again.
+        if reveals_at_edge_only(&self.config, self.hover.borrow().active()) != self.sensor_strip.get() {
+            self.resize_sensor();
+        }
         let layer = if self.hover.borrow().layer() == "top" { Layer::Top } else { Layer::Bottom };
         if self.window.layer() == layer {
             return;
@@ -791,6 +814,12 @@ impl DockSurface {
         } else {
             width += self.edge_gap();
         }
+        let span = if self.horizontal { height } else { width };
+        let strip = reveals_at_edge_only(&self.config, self.hover.borrow().active());
+        self.sensor_strip.set(strip);
+        if strip {
+            if self.horizontal { height = REVEAL_STRIP } else { width = REVEAL_STRIP }
+        }
         self.sensor_catcher.set_content_width(if self.bar_mode && self.horizontal { 1 } else { width });
         self.sensor_catcher.set_content_height(if self.horizontal || !self.bar_mode { height } else { 1 });
         if self.bar_mode {
@@ -805,9 +834,9 @@ impl DockSurface {
         // A bar owns a strip of the monitor's usable workspace, reserved on
         // the always-mapped reveal surface (it reaches the edge, so this size
         // includes the floating gap). A compact dock reserves its unmagnified
-        // size plus the gap unless it auto-hides.
-        let reserves = self.bar_mode || !self.config.auto_hide;
-        let zone = if reserves { if self.horizontal { height } else { width } } else { -1 };
+        // size plus the gap. Nothing reserves while it auto-hides or when
+        // Reserve space is off.
+        let zone = if reserves_space(&self.config) { span } else { -1 };
         let reservation = self.reservation();
         if self.reservation.is_some() {
             reservation.set_size_request(1, 1);
@@ -1165,6 +1194,24 @@ impl PreviewHost<Window> for DockSurface {
         self.app().map(|app| app.window_mover() as Rc<dyn super::window_move::WindowMover>)
     }
     fn set_menu_blur(&self, menu: &gtk::Popover) { self.set_popover_blur(menu) }
+    fn workspace_menu(&self, window_id: &str) -> Option<super::app_menu::popup::MenuItem> {
+        self.workspace_rows(window_id).map(|rows| super::app_menu::popup::MenuItem::Sub(tessel_core::tr!("Move to Workspace"), rows))
+    }
+}
+
+/// How thick the reveal sensor is at the screen edge with Reveal only at the
+/// screen edge.
+pub const REVEAL_STRIP: i32 = 2;
+
+/// Whether the dock keeps windows (and desktop icons) clear of its strip of
+/// the screen: never while it auto-hides or with Reserve space off.
+pub fn reserves_space(config: &DockConfig) -> bool { config.reserve_space && !config.auto_hide }
+
+/// Whether the reveal sensor is only the [`REVEAL_STRIP`] at the screen edge:
+/// Reveal only at the screen edge is on, the dock hides (auto-hide) or waits
+/// behind windows, and it is not shown right now (`active`).
+pub fn reveals_at_edge_only(config: &DockConfig, active: bool) -> bool {
+    config.reveal_at_edge && (config.auto_hide || config.hide_on_fullscreen) && !active
 }
 
 struct NoWindows;
@@ -1178,3 +1225,30 @@ impl WindowActions for NoWindows {
 
 /// Every GDK monitor (re-exported for the app).
 pub fn display_monitors() -> Vec<gdk::Monitor> { monitors(None) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_dock_that_stays_on_screen_reserves_space() {
+        let config = DockConfig::default();
+        assert!(reserves_space(&config), "the default dock keeps windows clear of it");
+        assert!(!reserves_space(&DockConfig { auto_hide: true, ..config.clone() }), "auto-hide never reserves");
+        assert!(!reserves_space(&DockConfig { mode: "bar".into(), auto_hide: true, ..config.clone() }), "nor does an auto-hiding bar");
+        assert!(!reserves_space(&DockConfig { reserve_space: false, ..config.clone() }));
+        assert!(reserves_space(&DockConfig { mode: "bar".into(), ..config }));
+    }
+
+    #[test]
+    fn the_edge_strip_applies_only_to_a_hidden_dock_with_the_option_on() {
+        let config = DockConfig::default();
+        assert!(!reveals_at_edge_only(&config, false), "off by default");
+        let edge = DockConfig { reveal_at_edge: true, ..config };
+        assert!(reveals_at_edge_only(&edge, false), "behind windows (the default)");
+        assert!(!reveals_at_edge_only(&edge, true), "a shown dock keeps its whole area");
+        assert!(reveals_at_edge_only(&DockConfig { hide_on_fullscreen: false, auto_hide: true, ..edge.clone() }, false));
+        assert!(!reveals_at_edge_only(&DockConfig { hide_on_fullscreen: false, auto_hide: false, ..edge }, false),
+                "a dock that is always on top never hides");
+    }
+}

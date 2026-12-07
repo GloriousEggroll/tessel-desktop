@@ -46,7 +46,10 @@ use indexmap::IndexMap;
 use tessel_core::tr;
 
 use super::group_layout_settings::GroupLayoutControls;
-use crate::core::config::{DockConfig, IntHint, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, TRAY_ICON_SIZES, UTILITY_ITEMS, WORKSPACE_INDICATORS};
+use crate::core::config::{
+    DockConfig, IntHint, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, HOVER_STYLES, MAGNIFICATION_SPREADS, TRAY_ICON_SIZES, UTILITY_ITEMS,
+    WORKSPACE_INDICATORS,
+};
 use crate::core::group_layout::APP_DOCK_GROUPS;
 use crate::core::ordered::OrderedMap;
 use crate::core::tray_prefs::TrayEntry;
@@ -352,8 +355,14 @@ pub struct SettingsControls {
     pub tray_refresh: gtk::Button,
     pub fullscreen: gtk::Switch,
     pub auto_hide: gtk::Switch,
+    /// Reveal only at the screen edge.
+    pub reveal_at_edge: gtk::Switch,
+    /// Reserve space for the dock.
+    pub reserve_space: gtk::Switch,
+    pub hover_style: gtk::ComboBoxText,
     pub magnification: gtk::Switch,
     pub magnification_size: gtk::Scale,
+    pub magnification_spread: gtk::ComboBoxText,
     pub menu_hotkey_fullscreen: gtk::Switch,
     /// monitor name → corner → switch
     pub hot_corner_switches: IndexMap<String, IndexMap<String, gtk::Switch>>,
@@ -864,6 +873,27 @@ impl SettingsWindow {
         let auto_hide = switch(config.auto_hide);
         accessible_name(&auto_hide, &tr!("Auto-hide when inactive"));
         b.row(&tr!("Auto-hide when inactive"), &auto_hide, Some(&tr!("Move the pointer over the dock’s area to reveal it.")));
+        let reveal_at_edge = switch(config.reveal_at_edge);
+        accessible_name(&reveal_at_edge, &tr!("Reveal only at the screen edge"));
+        b.row(
+            &tr!("Reveal only at the screen edge"),
+            &reveal_at_edge,
+            Some(&tr!("A hidden dock comes back only when the pointer touches the screen edge, not anywhere over its area.")),
+        );
+        let reserve_space = switch(config.reserve_space);
+        accessible_name(&reserve_space, &tr!("Reserve space for the dock"));
+        b.row(
+            &tr!("Reserve space for the dock"),
+            &reserve_space,
+            Some(&tr!("Keep maximized windows and desktop icons clear of the dock. An auto-hiding dock never reserves space.")),
+        );
+        let reserve_target = reserve_space.clone();
+        reserve_space.set_sensitive(!config.auto_hide);
+        auto_hide.connect_active_notify(move |switch| reserve_target.set_sensitive(!switch.is_active()));
+        let hover_choices: Vec<(String, String)> = HOVER_STYLES.iter().map(|(name, title)| (name.to_string(), tr!(title))).collect();
+        let hover_style = combo(&hover_choices, &config.hover_style);
+        accessible_name(&hover_style, &tr!("Hover style"));
+        b.row(&tr!("Hover style"), &hover_style, Some(&tr!("How the button under the pointer stands out: a stronger highlight, an outline, or a slightly larger icon.")));
         let magnification = switch(config.magnification);
         accessible_name(&magnification, &tr!("Magnify icons"));
         b.row(&tr!("Magnify icons"), &magnification, Some(&tr!("Enlarge application icons near the pointer. Applies to docks, not bars.")));
@@ -880,6 +910,20 @@ impl SettingsWindow {
         }
         accessible_name(&magnification_size, &tr!("Magnified size"));
         b.row(&tr!("Magnified size"), &magnification_size, Some(&tr!("The largest size of the icon under the pointer.")));
+        let spread_choices: Vec<(String, String)> =
+            MAGNIFICATION_SPREADS.iter().map(|(name, title)| (name.to_string(), tr!(title))).collect();
+        let magnification_spread = combo(&spread_choices, &config.magnification_spread);
+        magnification_spread.set_sensitive(config.magnification);
+        {
+            let target = magnification_spread.clone();
+            magnification.connect_active_notify(move |switch| target.set_sensitive(switch.is_active()));
+        }
+        accessible_name(&magnification_spread, &tr!("Magnification spread"));
+        b.row(
+            &tr!("Magnification spread"),
+            &magnification_spread,
+            Some(&tr!("How many icons beside the pointer grow too. Hovered icon only makes it clear which one a click opens.")),
+        );
         if let Some(extra) = &options.extra_controls {
             content.append(&extra.widget());
         }
@@ -1002,8 +1046,12 @@ impl SettingsWindow {
             tray_refresh,
             fullscreen,
             auto_hide,
+            reveal_at_edge,
+            reserve_space,
+            hover_style,
             magnification,
             magnification_size,
+            magnification_spread,
             menu_hotkey_fullscreen,
             hot_corner_switches,
             hot_corner_delay,
@@ -1293,8 +1341,17 @@ impl Inner {
         config.group_layouts = c.layout_controls.layouts();
         config.app_dock_group_layout = c.app_dock_layout_controls.layouts().get("dock").cloned().unwrap_or_default();
         config.always_show_tray = self.state.borrow().tray_choices.iter().cloned().collect();
-        config.always_visible_apps =
-            c.default_app_switches.iter().filter(|(_, t)| t.is_active()).map(|(name, _)| name.clone()).collect();
+        // Membership is what counts (the panel orders applets itself): keep the
+        // saved order and append newly chosen ones, so Apply leaves an
+        // untouched list exactly as it was.
+        let chosen = |name: &str| c.default_app_switches.get(name).is_some_and(|t| t.is_active());
+        let mut always: Vec<String> = config.always_visible_apps.iter().filter(|name| chosen(name)).cloned().collect();
+        for (name, toggle) in c.default_app_switches.iter() {
+            if toggle.is_active() && !always.contains(name) {
+                always.push(name.clone());
+            }
+        }
+        config.always_visible_apps = always;
         config.application_display = active_id(&c.application_display);
         config.tray_icon_size = active_id(&c.tray_icon_size);
         config.workspace_indicator = active_id(&c.workspace_indicator);
@@ -1319,6 +1376,10 @@ impl Inner {
         config.hot_corner_delay_ms = c.hot_corner_delay.value_as_int() as i64;
         config.hide_on_fullscreen = c.fullscreen.is_active();
         config.auto_hide = c.auto_hide.is_active();
+        config.reveal_at_edge = c.reveal_at_edge.is_active();
+        config.reserve_space = c.reserve_space.is_active();
+        config.hover_style = active_id(&c.hover_style);
+        config.magnification_spread = active_id(&c.magnification_spread);
         config.magnification = c.magnification.is_active();
         config.compact_bar = c.compact_bar.is_active();
         config.bar_islands = c.bar_islands.is_active();

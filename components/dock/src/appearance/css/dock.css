@@ -326,3 +326,7 @@ button.tessel-dock-workspace.dots.urgent .tessel-dock-workspace-mark { backgroun
   min-width: 34px; min-height: 34px; padding: 4px; border-radius: 8px;
 }
 .tessel-dock-menu-heading { font-size: 9pt; font-weight: 600; opacity: 0.7; margin: 6px 8px 2px 8px; }
+/* Hover styles (`hover_style`): stronger highlight, an outline ring, or a pop (ui::surface). */
+window.tessel-dock-hover-strong .tessel-dock-panel button:hover { background-color: alpha(currentColor, 0.26); }
+window.tessel-dock-hover-outline .tessel-dock-panel button:hover { background-color: alpha(currentColor, 0.10); box-shadow: inset 0 0 0 2px alpha(currentColor, 0.75); }
+window.tessel-dock-hover-pop .tessel-dock-panel button:hover { background-color: alpha(currentColor, 0.14); }

@@ -1608,7 +1608,7 @@ mod keybinding_table_tests {
     #[test]
     fn keybinding_rows_are_rendered_unchanged() {
         let rows = keybindings();
-        assert_eq!(rows.len(), 41);
+        assert_eq!(rows.len(), 42);
         let row = |i: usize| (rows[i].0.as_str(), rows[i].1.as_str());
         assert_eq!(row(0), ("W-l", format!(r#"<action name="Execute" command="{LOCK}"/>"#).as_str()));
         assert_eq!(row(1), ("C-A-Delete", format!(r#"<action name="Execute" command="{ACTION} session-menu"/>"#).as_str()));
