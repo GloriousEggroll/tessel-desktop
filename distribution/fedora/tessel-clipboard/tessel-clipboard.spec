@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit 2c46a437f1a07166e1463864cbda8ec12c3f7771}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-clipboard
 Version:        0.1.0
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        Tessel clipboard: keeps copied content after its application closes
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -74,6 +74,9 @@ install -Dm644 packaging/defaults/usr/lib/systemd/user-preset/90-tessel.preset %
 %{_userpresetdir}/90-tessel.preset
 
 %changelog
+* Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
+- Starts only while tessel-wc runs, not in GNOME or Plasma after a Tessel login
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-4
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
 

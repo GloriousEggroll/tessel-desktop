@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 2070c8c9a03d200d4fd39566a63f44105e75defd}
+%{!?commit:%global commit 2c46a437f1a07166e1463864cbda8ec12c3f7771}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-displays
 Version:        0.1.0
-Release:        14%{?dist}
+Release:        15%{?dist}
 Summary:        Tessel display settings and layout daemon
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -86,6 +86,9 @@ install -Dm644 packaging/defaults/etc/tessel/displays/cfg.yaml %{buildroot}%{_sy
 %{_datadir}/applications/org.tessel.Displays.desktop
 
 %changelog
+* Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-15
+- A turned-off laptop panel stays off after reboot; the Displays window keeps its size
+
 * Sun Dec 06 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-14
 - New --login-screen mode applies a saved layout at the login screen without writing anything
 

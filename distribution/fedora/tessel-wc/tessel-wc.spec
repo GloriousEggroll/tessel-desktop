@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 2070c8c9a03d200d4fd39566a63f44105e75defd}
+%{!?commit:%global commit 2c46a437f1a07166e1463864cbda8ec12c3f7771}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -136,6 +136,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-7
+- X11 apps and games see scaled displays at full resolution and draw sharp (xwaylandNativeScaling, on by default); Num Lock set at start works; new send-window request
+
 * Sun Dec 06 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-6
 - Alt+Space no longer opens the window menu, so games get it
 

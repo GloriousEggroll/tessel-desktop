@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 657fa6c78fdad8d95e133bf8df2abe231145b5ae}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit 2c46a437f1a07166e1463864cbda8ec12c3f7771}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        34%{?dist}
+Release:        35%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-35
+- Move to Workspace for running apps; reveal only at the screen edge; no reserved space while auto-hiding; hover style and magnification spread options
+
 * Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-34
 - Window previews have a right-click menu: Move, Minimize or Restore, and Close
 - Move lets the window follow the pointer with no button held, to carry it to another screen; a click drops it and Escape puts it back (needs tessel-wc 0.20.2-5)
