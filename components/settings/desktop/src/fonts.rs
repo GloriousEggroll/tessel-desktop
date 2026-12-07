@@ -29,6 +29,8 @@ const WEIGHTS: [(&str, i32); 12] = [("thin", 100), ("ultralight", 200), ("light"
     ("normal", 400), ("medium", 500), ("semibold", 600), ("bold", 700), ("ultrabold", 800), ("heavy", 900), ("ultraheavy", 1000)];
 /// The monospace sample: characters that look alike in other fonts.
 pub const MONOSPACE_SAMPLE: &str = "0O 1lI {} [] () => 0123456789";
+/// Search target of the Manage Fonts… button.
+pub const MANAGER_TARGET: &str = "font_manager";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FontRole {
@@ -845,7 +847,11 @@ pub struct FontChooser {
     pub sample: gtk::Label,
     pub monospace_sample: gtk::Label,
     pub status: gtk::Label,
+    /// Opens the Manage Fonts window.
+    pub manage: gtk::Button,
     settings: Rc<dyn FontSettings>,
+    manager: RefCell<Option<Rc<crate::font_manager::FontManager>>>,
+    manager_options: RefCell<Option<crate::font_manager::ManagerOptions>>,
     handler: Cell<u64>,
     updating: Cell<bool>,
     closed: Cell<bool>,
@@ -924,6 +930,17 @@ impl FontChooser {
             samples.append(widget);
         }
         card.append(&samples);
+        // Installing and removing fonts, on the same card as the choices.
+        let manage_row = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(16).margin_top(4).build();
+        let manage_text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
+        manage_text.append(&label(&tr!("Installed fonts"), None));
+        manage_text.append(&label(&tr!("Add fonts from files, folders or archives, or remove fonts you added."), Some("subtitle")));
+        manage_row.append(&manage_text);
+        let manage = gtk::Button::with_label(&tr!("Manage Fonts…"));
+        manage.set_valign(gtk::Align::Center);
+        manage.set_widget_name(MANAGER_TARGET);
+        manage_row.append(&manage);
+        card.append(&manage_row);
         let footer = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         let hint = label(&tr!("Some applications use the new fonts only after they are restarted. Text size is set on the Accessibility page."),
                          Some("subtitle"));
@@ -937,7 +954,8 @@ impl FontChooser {
         status.set_visible(false);
         card.append(&status);
         let chooser = Rc::new(Self {
-            card, buttons, reset, sample, monospace_sample, status, settings, handler: Cell::new(0),
+            card, buttons, reset, sample, monospace_sample, status, manage, settings, manager: RefCell::new(None),
+            manager_options: RefCell::new(None), handler: Cell::new(0),
             updating: Cell::new(false), closed: Cell::new(false),
         });
         chooser.sync();
@@ -951,6 +969,12 @@ impl FontChooser {
                 }
             });
         }
+        let weak = Rc::downgrade(&chooser);
+        chooser.manage.connect_clicked(move |_| {
+            if let Some(chooser) = weak.upgrade() {
+                chooser.open_manager();
+            }
+        });
         let weak = Rc::downgrade(&chooser);
         chooser.reset.connect_clicked(move |_| {
             if let Some(chooser) = weak.upgrade() {
@@ -1035,11 +1059,48 @@ impl FontChooser {
         for (role, button) in &self.buttons {
             page.add_target(role.target(), button);
         }
+        page.add_target(MANAGER_TARGET, &self.manage);
+    }
+
+    /// The font folder, tools and limits the Manage Fonts window uses
+    /// (default: the session's, see [`ManagerOptions::from_session`]).
+    ///
+    /// [`ManagerOptions::from_session`]: crate::font_manager::ManagerOptions::from_session
+    pub fn set_manager_options(&self, options: crate::font_manager::ManagerOptions) {
+        self.manager_options.replace(Some(options));
+    }
+
+    /// The open Manage Fonts window.
+    pub fn manager(&self) -> Option<Rc<crate::font_manager::FontManager>> {
+        self.manager.borrow().clone().filter(|m| !m.is_closed())
+    }
+
+    /// Open (or raise) the Manage Fonts window. After fonts are added or
+    /// removed the pickers and samples are shown again with the new fonts.
+    pub fn open_manager(self: &Rc<Self>) -> Rc<crate::font_manager::FontManager> {
+        if let Some(manager) = self.manager() {
+            manager.present();
+            return manager;
+        }
+        let options = self.manager_options.borrow().clone().unwrap_or_else(crate::font_manager::ManagerOptions::from_session);
+        let parent = self.card.root().and_downcast::<gtk::Window>();
+        let weak = Rc::downgrade(self);
+        let manager = crate::font_manager::FontManager::new(parent.as_ref(), options, Rc::new(move || {
+            if let Some(chooser) = weak.upgrade() {
+                chooser.sync();
+            }
+        }));
+        manager.present();
+        self.manager.replace(Some(manager.clone()));
+        manager
     }
 
     pub fn close(&self) {
         if self.closed.replace(true) {
             return;
+        }
+        if let Some(manager) = self.manager.take() {
+            manager.close();
         }
         let id = self.handler.replace(0);
         if id != 0 {
