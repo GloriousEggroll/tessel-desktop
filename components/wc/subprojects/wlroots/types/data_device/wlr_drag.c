@@ -103,7 +103,8 @@ static void drag_set_focus(struct wlr_drag *drag,
 
 			wl_data_device_send_enter(device_resource, serial,
 				surface->resource,
-				wl_fixed_from_double(sx), wl_fixed_from_double(sy),
+				wl_fixed_from_double(sx * surface->content_scale),
+				wl_fixed_from_double(sy * surface->content_scale),
 				offer->resource);
 		}
 	}
@@ -194,6 +195,9 @@ static void drag_handle_pointer_motion(struct wlr_seat_pointer_grab *grab,
 		uint32_t time, double sx, double sy) {
 	struct wlr_drag *drag = grab->data;
 	if (drag->focus != NULL && drag->focus_client != NULL) {
+		// Tessel: surface-local units for the client and the motion event.
+		sx *= drag->focus->content_scale;
+		sy *= drag->focus->content_scale;
 		struct wl_resource *resource;
 		wl_resource_for_each(resource, &drag->focus_client->data_devices) {
 			wl_data_device_send_motion(resource, time, wl_fixed_from_double(sx),
@@ -307,18 +311,20 @@ static void drag_handle_touch_motion(struct wlr_seat_touch_grab *grab,
 		uint32_t time, struct wlr_touch_point *point) {
 	struct wlr_drag *drag = grab->data;
 	if (drag->focus && drag->focus_client) {
+		double sx = point->sx * drag->focus->content_scale;
+		double sy = point->sy * drag->focus->content_scale;
 		struct wl_resource *resource;
 		wl_resource_for_each(resource, &drag->focus_client->data_devices) {
 			wl_data_device_send_motion(resource, time,
-				wl_fixed_from_double(point->sx),
-				wl_fixed_from_double(point->sy));
+				wl_fixed_from_double(sx),
+				wl_fixed_from_double(sy));
 		}
 
 		struct wlr_drag_motion_event event = {
 			.drag = drag,
 			.time = time,
-			.sx = point->sx,
-			.sy = point->sy,
+			.sx = sx,
+			.sy = sy,
 		};
 		wl_signal_emit_mutable(&drag->events.motion, &event);
 	}

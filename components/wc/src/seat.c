@@ -449,6 +449,12 @@ new_keyboard(struct seat *seat, struct wlr_input_device *device, bool is_virtual
 		wlr_keyboard_set_repeat_info(kb, rc.repeat_rate, rc.repeat_delay);
 	} else {
 		wlr_keyboard_group_add_keyboard(seat->keyboard_group, kb);
+		/*
+		 * wlroots syncs only the layout of a keyboard joining a group,
+		 * not its locked modifiers: the group keyboard (what clients
+		 * see) would keep Num Lock off while the device has it on.
+		 */
+		keyboard_set_numlock(&seat->keyboard_group->keyboard);
 	}
 
 	keyboard_setup_handlers(keyboard);

@@ -851,7 +851,34 @@ set_layout(struct wlr_keyboard *kb)
 	bool layout_empty = layout && !*layout;
 	if (keymap && !layout_empty) {
 		if (!wlr_keyboard_keymaps_match(kb->keymap, keymap)) {
+			/*
+			 * wlr_keyboard_set_keymap() starts a new xkb state without
+			 * locks: carry Caps Lock and Num Lock over (by name, the new
+			 * keymap may number its modifiers differently).
+			 */
+			bool caps = false, num = false;
+			if (kb->keymap) {
+				xkb_mod_index_t c = kb->mod_indexes[1] /* Lock */;
+				xkb_mod_index_t n = kb->mod_indexes[4] /* Mod2 */;
+				caps = c != XKB_MOD_INVALID
+					&& (kb->modifiers.locked & ((xkb_mod_mask_t)1 << c));
+				num = n != XKB_MOD_INVALID
+					&& (kb->modifiers.locked & ((xkb_mod_mask_t)1 << n));
+			}
 			wlr_keyboard_set_keymap(kb, keymap);
+			xkb_mod_mask_t locked = kb->modifiers.locked;
+			xkb_mod_index_t c = kb->mod_indexes[1] /* Lock */;
+			xkb_mod_index_t n = kb->mod_indexes[4] /* Mod2 */;
+			if (caps && c != XKB_MOD_INVALID) {
+				locked |= (xkb_mod_mask_t)1 << c;
+			}
+			if (num && n != XKB_MOD_INVALID) {
+				locked |= (xkb_mod_mask_t)1 << n;
+			}
+			if (locked != kb->modifiers.locked) {
+				wlr_keyboard_notify_modifiers(kb, kb->modifiers.depressed,
+					kb->modifiers.latched, locked, kb->modifiers.group);
+			}
 			reset_window_keyboard_layout_groups();
 		}
 		xkb_keymap_unref(keymap);

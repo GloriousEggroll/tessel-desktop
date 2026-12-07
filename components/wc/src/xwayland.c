@@ -2,12 +2,17 @@
 #define _POSIX_C_SOURCE 200809L
 #include "xwayland.h"
 #include <assert.h>
+#include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wlr/types/wlr_compositor.h>
+#include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_xcursor_manager.h>
+#include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/xwayland.h>
 #include "buffer.h"
 #include "common/array.h"
@@ -17,6 +22,7 @@
 #include "config/rcxml.h"
 #include "config/session.h"
 #include "foreign-toplevel/foreign.h"
+#include "input/cursor.h"
 #include "labwc.h"
 #include "node.h"
 #include "output.h"
@@ -29,6 +35,35 @@
 static void set_surface(struct view *view, struct wlr_surface *surface);
 static void handle_map(struct wl_listener *listener, void *data);
 static void handle_unmap(struct wl_listener *listener, void *data);
+
+/* X11 coordinates per layout unit; see xwayland_update_scale() */
+static double xwl_scale = 1.0;
+
+double
+xwayland_scale(void)
+{
+	return xwl_scale;
+}
+
+int
+xwayland_to_x(int layout_value)
+{
+	return xwl_scale == 1.0 ? layout_value : (int)lround(layout_value * xwl_scale);
+}
+
+int
+xwayland_from_x(int x_value)
+{
+	return xwl_scale == 1.0 ? x_value : (int)lround(x_value / xwl_scale);
+}
+
+/* A positive size hint stays positive */
+static int
+hint_from_x(int x_value)
+{
+	int value = xwayland_from_x(x_value);
+	return (x_value > 0 && value < 1) ? 1 : value;
+}
 
 static struct xwayland_view *
 xwayland_view_from_view(struct view *view)
@@ -96,12 +131,12 @@ xwayland_view_get_size_hints(struct view *view)
 		return (struct view_size_hints){0};
 	}
 	return (struct view_size_hints){
-		.min_width = hints->min_width,
-		.min_height = hints->min_height,
-		.width_inc = hints->width_inc,
-		.height_inc = hints->height_inc,
-		.base_width = hints->base_width,
-		.base_height = hints->base_height,
+		.min_width = hint_from_x(hints->min_width),
+		.min_height = hint_from_x(hints->min_height),
+		.width_inc = hint_from_x(hints->width_inc),
+		.height_inc = hint_from_x(hints->height_inc),
+		.base_width = hint_from_x(hints->base_width),
+		.base_height = hint_from_x(hints->base_height),
 	};
 }
 
@@ -251,10 +286,10 @@ ensure_initial_geometry_and_output(struct view *view)
 	 */
 	struct wlr_xwayland_surface *xsurface = xwayland_surface_from_view(view);
 	if (wlr_box_empty(&view->pending)) {
-		view->pending.x = xsurface->x;
-		view->pending.y = xsurface->y;
-		view->pending.width = xsurface->width;
-		view->pending.height = xsurface->height;
+		view->pending.x = xwayland_from_x(xsurface->x);
+		view->pending.y = xwayland_from_x(xsurface->y);
+		view->pending.width = xwayland_from_x(xsurface->width);
+		view->pending.height = xwayland_from_x(xsurface->height);
 	}
 
 	/*
@@ -301,8 +336,16 @@ handle_commit(struct wl_listener *listener, void *data)
 	 * the position and the size of the view at the same time,
 	 * reducing visual glitches.
 	 */
-	if (current->width != state->width || current->height != state->height) {
-		view_impl_apply_geometry(view, state->width, state->height);
+	/* The surface is in X11 pixels; the view in layout units */
+	int width = state->width;
+	int height = state->height;
+	double content_scale = view->surface->content_scale;
+	if (content_scale != 1.0) {
+		width = (int)lround(width / content_scale);
+		height = (int)lround(height / content_scale);
+	}
+	if (current->width != width || current->height != height) {
+		view_impl_apply_geometry(view, width, height);
 		view_moved(view);
 	}
 }
@@ -351,6 +394,7 @@ handle_associate(struct wl_listener *listener, void *data)
 	struct wlr_xwayland_surface *xsurface = xwayland_view->xwayland_surface;
 	assert(xsurface && xsurface->surface);
 
+	wlr_surface_set_content_scale(xsurface->surface, xwl_scale);
 	set_surface(view, xsurface->surface);
 
 	/*
@@ -443,12 +487,38 @@ handle_destroy(struct wl_listener *listener, void *data)
 	view_destroy(view);
 }
 
+/*
+ * A layout value in X11 units. Rounding loses a fraction, so an X11 value the
+ * client asked for, or has, that gives the same layout value is kept: a
+ * window that asks for 400 px gets 400, not 401.
+ */
+static int
+to_x_keeping(int layout_value, int requested, int current)
+{
+	if (xwl_scale == 1.0) {
+		return layout_value;
+	}
+	if (xwayland_from_x(requested) == layout_value) {
+		return requested;
+	}
+	if (xwayland_from_x(current) == layout_value) {
+		return current;
+	}
+	return xwayland_to_x(layout_value);
+}
+
 static void
 xwayland_view_configure(struct view *view, struct wlr_box geo)
 {
 	view->pending = geo;
-	wlr_xwayland_surface_configure(xwayland_surface_from_view(view),
-		geo.x, geo.y, geo.width, geo.height);
+	struct xwayland_view *xwayland_view = xwayland_view_from_view(view);
+	struct wlr_xwayland_surface *xsurface = xwayland_surface_from_view(view);
+	struct wlr_box *req = &xwayland_view->x_requested;
+	wlr_xwayland_surface_configure(xsurface,
+		to_x_keeping(geo.x, req->x, xsurface->x),
+		to_x_keeping(geo.y, req->y, xsurface->y),
+		to_x_keeping(geo.width, req->width, xsurface->width),
+		to_x_keeping(geo.height, req->height, xsurface->height));
 
 	/*
 	 * For unknown reasons, XWayland surfaces that are completely
@@ -487,7 +557,18 @@ handle_request_configure(struct wl_listener *listener, void *data)
 	struct xwayland_view *xwayland_view =
 		wl_container_of(listener, xwayland_view, request_configure);
 	struct view *view = &xwayland_view->base;
-	struct wlr_xwayland_surface_configure_event *event = data;
+	/* The request in layout units */
+	struct wlr_xwayland_surface_configure_event *x_event = data;
+	xwayland_view->x_requested = (struct wlr_box){
+		.x = x_event->x, .y = x_event->y,
+		.width = x_event->width, .height = x_event->height,
+	};
+	struct wlr_xwayland_surface_configure_event scaled = *x_event;
+	scaled.x = xwayland_from_x(x_event->x);
+	scaled.y = xwayland_from_x(x_event->y);
+	scaled.width = xwayland_from_x(x_event->width);
+	scaled.height = xwayland_from_x(x_event->height);
+	struct wlr_xwayland_surface_configure_event *event = &scaled;
 	bool ignore_configure_requests = window_rules_get_property(
 		view, "ignoreConfigureRequest") == LAB_PROP_TRUE;
 
@@ -1128,9 +1209,23 @@ handle_server_ready(struct wl_listener *listener, void *data)
 }
 
 static void
+handle_server_start(struct wl_listener *listener, void *data)
+{
+	/*
+	 * The Xwayland client exists now and binds the outputs next: give it
+	 * the scaled output sizes from the start.
+	 */
+	xwayland_update_scale();
+}
+
+static void set_xft_dpi(bool new_server);
+
+static void
 handle_xwm_ready(struct wl_listener *listener, void *data)
 {
 	wlr_xwayland_set_seat(server.xwayland, server.seat.wlr_seat);
+	/* A new X server has no Xft.dpi of ours yet */
+	set_xft_dpi(/* new_server */ true);
 	xwayland_update_workarea();
 }
 
@@ -1153,6 +1248,10 @@ xwayland_server_init(struct wlr_compositor *compositor)
 	server.xwayland_server_ready.notify = handle_server_ready;
 	wl_signal_add(&server.xwayland->server->events.ready,
 		&server.xwayland_server_ready);
+
+	server.xwayland_server_start.notify = handle_server_start;
+	wl_signal_add(&server.xwayland->server->events.start,
+		&server.xwayland_server_start);
 
 	server.xwayland_xwm_ready.notify = handle_xwm_ready;
 	wl_signal_add(&server.xwayland->events.ready,
@@ -1201,7 +1300,12 @@ xwayland_server_finish(void)
 
 	wl_list_remove(&server.xwayland_new_surface.link);
 	wl_list_remove(&server.xwayland_server_ready.link);
+	wl_list_remove(&server.xwayland_server_start.link);
 	wl_list_remove(&server.xwayland_xwm_ready.link);
+	if (server.xdg_output_manager) {
+		wlr_xdg_output_manager_v1_set_client_scale(
+			server.xdg_output_manager, NULL, 1.0);
+	}
 
 	/*
 	 * Reset server.xwayland to NULL first to prevent callbacks (like
@@ -1241,11 +1345,27 @@ xwayland_adjust_usable_area(struct view *view, struct wlr_output_layout *layout,
 		return;
 	}
 
-	xcb_ewmh_wm_strut_partial_t *strut =
+	xcb_ewmh_wm_strut_partial_t *x_strut =
 		xwayland_surface_from_view(view)->strut_partial;
-	if (!strut) {
+	if (!x_strut) {
 		return;
 	}
+	/* In layout units */
+	xcb_ewmh_wm_strut_partial_t layout_strut = {
+		.left = xwayland_from_x(x_strut->left),
+		.right = xwayland_from_x(x_strut->right),
+		.top = xwayland_from_x(x_strut->top),
+		.bottom = xwayland_from_x(x_strut->bottom),
+		.left_start_y = xwayland_from_x(x_strut->left_start_y),
+		.left_end_y = xwayland_from_x(x_strut->left_end_y),
+		.right_start_y = xwayland_from_x(x_strut->right_start_y),
+		.right_end_y = xwayland_from_x(x_strut->right_end_y),
+		.top_start_x = xwayland_from_x(x_strut->top_start_x),
+		.top_end_x = xwayland_from_x(x_strut->top_end_x),
+		.bottom_start_x = xwayland_from_x(x_strut->bottom_start_x),
+		.bottom_end_x = xwayland_from_x(x_strut->bottom_end_x),
+	};
+	xcb_ewmh_wm_strut_partial_t *strut = &layout_strut;
 
 	/* these are layout coordinates */
 	struct wlr_box lb = { 0 };
@@ -1299,8 +1419,144 @@ xwayland_adjust_usable_area(struct view *view, struct wlr_output_layout *layout,
 	usable->height = usable_bottom - usable->y;
 }
 
+/*
+ * Xft.dpi in the X server's resource database (the RESOURCE_MANAGER property
+ * of the root window, as `xrdb -merge` writes it): 96 times the scale, so
+ * that X11 toolkits (GTK, Qt, Electron, Firefox) draw their text and widgets
+ * at the size the scale asks for, as KDE Plasma does. Written only once the
+ * scale has been other than 1.
+ */
+static void
+set_xft_dpi(bool new_server)
+{
+	static bool written;
+	if (new_server) {
+		written = false;
+	}
+	if (!server.xwayland || !server.xwayland->xwm) {
+		return;
+	}
+	if (xwl_scale == 1.0 && !written) {
+		return;
+	}
+	xcb_connection_t *conn = wlr_xwayland_get_xwm_connection(server.xwayland);
+	xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(conn)).data;
+	if (!screen) {
+		return;
+	}
+
+	xcb_get_property_cookie_t cookie = xcb_get_property(conn, 0,
+		screen->root, XCB_ATOM_RESOURCE_MANAGER, XCB_ATOM_STRING,
+		0, 1 << 20);
+	xcb_get_property_reply_t *reply =
+		xcb_get_property_reply(conn, cookie, NULL);
+	const char *old = "";
+	int old_len = 0;
+	if (reply && reply->format == 8) {
+		old = xcb_get_property_value(reply);
+		old_len = xcb_get_property_value_length(reply);
+	}
+
+	/* Keep every other line; replace Xft.dpi */
+	char *text = xzalloc((size_t)old_len + 64);
+	size_t len = 0;
+	int start = 0;
+	while (start < old_len) {
+		int end = start;
+		while (end < old_len && old[end] != '\n') {
+			end++;
+		}
+		int line_len = end - start;
+		const char *line = old + start;
+		bool is_dpi = line_len >= 8 && !strncmp(line, "Xft.dpi:", 8);
+		if (!is_dpi && line_len > 0) {
+			memcpy(text + len, line, (size_t)line_len);
+			len += (size_t)line_len;
+			text[len++] = '\n';
+		}
+		start = end + 1;
+	}
+	len += (size_t)snprintf(text + len, 64, "Xft.dpi:\t%ld\n",
+		lround(96.0 * xwl_scale));
+	free(reply);
+
+	xcb_change_property(conn, XCB_PROP_MODE_REPLACE, screen->root,
+		XCB_ATOM_RESOURCE_MANAGER, XCB_ATOM_STRING, 8, (uint32_t)len, text);
+	xcb_flush(conn);
+	free(text);
+	written = true;
+	wlr_log(WLR_INFO, "Xft.dpi set to %ld for XWayland scale %.3f",
+		lround(96.0 * xwl_scale), xwl_scale);
+}
+
+static void set_workarea(void);
+
+void
+xwayland_update_scale(void)
+{
+	double scale = 1.0;
+	if (rc.xwayland_native_scaling) {
+		struct output *output;
+		wl_list_for_each(output, &server.outputs, link) {
+			if (output_is_usable(output)
+					&& output->wlr_output->scale > scale) {
+				scale = output->wlr_output->scale;
+			}
+		}
+	}
+
+	struct wl_client *client = (server.xwayland && server.xwayland->server)
+		? server.xwayland->server->client : NULL;
+	if (server.xdg_output_manager) {
+		wlr_xdg_output_manager_v1_set_client_scale(
+			server.xdg_output_manager, client, scale);
+	}
+
+	if (scale == xwl_scale) {
+		return;
+	}
+	wlr_log(WLR_INFO, "XWayland scale %.3f -> %.3f", xwl_scale, scale);
+	xwl_scale = scale;
+
+	/* Windows keep their layout geometry and get it in the new X11 units */
+	struct view *view;
+	wl_list_for_each(view, &server.views, link) {
+		if (view->type != LAB_XWAYLAND_VIEW) {
+			continue;
+		}
+		if (view->surface) {
+			wlr_surface_set_content_scale(view->surface, scale);
+		}
+		if (!wlr_box_empty(&view->pending)) {
+			xwayland_view_configure(view, view->pending);
+		}
+	}
+	struct xwayland_unmanaged *unmanaged;
+	wl_list_for_each(unmanaged, &server.unmanaged_surfaces, link) {
+		struct wlr_xwayland_surface *xsurface = unmanaged->xwayland_surface;
+		if (xsurface->surface) {
+			wlr_surface_set_content_scale(xsurface->surface, scale);
+		}
+		if (unmanaged->node) {
+			wlr_scene_node_set_position(unmanaged->node,
+				xwayland_from_x(xsurface->x), xwayland_from_x(xsurface->y));
+		}
+	}
+
+	set_xft_dpi(/* new_server */ false);
+	set_workarea();
+	cursor_update_focus();
+}
+
 void
 xwayland_update_workarea(void)
+{
+	xwayland_update_scale();
+	set_workarea();
+}
+
+static void
+set_workarea(void)
 {
 	/*
 	 * Do nothing if called during destroy or before xwayland is ready.
@@ -1370,10 +1626,10 @@ xwayland_update_workarea(void)
 	 * to XWayland, so we set only one workarea.
 	 */
 	struct wlr_box workarea = {
-		.x = workarea_left,
-		.y = workarea_top,
-		.width = workarea_right - workarea_left,
-		.height = workarea_bottom - workarea_top,
+		.x = xwayland_to_x(workarea_left),
+		.y = xwayland_to_x(workarea_top),
+		.width = xwayland_to_x(workarea_right) - xwayland_to_x(workarea_left),
+		.height = xwayland_to_x(workarea_bottom) - xwayland_to_x(workarea_top),
 	};
 	wlr_xwayland_set_workareas(server.xwayland, &workarea, 1);
 }

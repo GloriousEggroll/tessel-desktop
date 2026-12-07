@@ -183,7 +183,7 @@ _osd_update(void)
 	}
 }
 
-static struct workspace *
+struct workspace *
 workspace_find_by_name(const char *name)
 {
 	struct workspace *workspace;

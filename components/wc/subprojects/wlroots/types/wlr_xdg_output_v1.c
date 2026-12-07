@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <wlr/types/wlr_output_layout.h>
@@ -26,10 +27,21 @@ static void output_handle_resource_destroy(struct wl_resource *resource) {
 
 static void output_send_details(struct wlr_xdg_output_v1 *xdg_output,
 		struct wl_resource *resource) {
-	zxdg_output_v1_send_logical_position(resource,
-		xdg_output->x, xdg_output->y);
-	zxdg_output_v1_send_logical_size(resource,
-		xdg_output->width, xdg_output->height);
+	struct wlr_xdg_output_manager_v1 *manager = xdg_output->manager;
+	if (manager->scaled_client != NULL && manager->client_scale != 1.0 &&
+			wl_resource_get_client(resource) == manager->scaled_client) {
+		double s = manager->client_scale;
+		zxdg_output_v1_send_logical_position(resource,
+			(int32_t)lround(xdg_output->x * s), (int32_t)lround(xdg_output->y * s));
+		zxdg_output_v1_send_logical_size(resource,
+			(int32_t)lround(xdg_output->width * s),
+			(int32_t)lround(xdg_output->height * s));
+	} else {
+		zxdg_output_v1_send_logical_position(resource,
+			xdg_output->x, xdg_output->y);
+		zxdg_output_v1_send_logical_size(resource,
+			xdg_output->width, xdg_output->height);
+	}
 	if (wl_resource_get_version(resource) < OUTPUT_DONE_DEPRECATED_SINCE_VERSION) {
 		zxdg_output_v1_send_done(resource);
 	}
@@ -213,6 +225,34 @@ static void output_manager_send_details(
 	struct wlr_xdg_output_v1 *output;
 	wl_list_for_each(output, &manager->outputs, link) {
 		output_update(output);
+	}
+}
+
+void wlr_xdg_output_manager_v1_set_client_scale(
+		struct wlr_xdg_output_manager_v1 *manager, struct wl_client *client,
+		double scale) {
+	assert(scale > 0);
+	if (manager->scaled_client == client && manager->client_scale == scale) {
+		return;
+	}
+	struct wl_client *old = manager->scaled_client;
+	manager->scaled_client = client;
+	manager->client_scale = scale;
+
+	struct wlr_xdg_output_v1 *output;
+	wl_list_for_each(output, &manager->outputs, link) {
+		bool sent = false;
+		struct wl_resource *resource;
+		wl_resource_for_each(resource, &output->resources) {
+			struct wl_client *c = wl_resource_get_client(resource);
+			if (c == client || (old != NULL && c == old)) {
+				output_send_details(output, resource);
+				sent = true;
+			}
+		}
+		if (sent) {
+			wlr_output_schedule_done(output->layout_output->output);
+		}
 	}
 }
 

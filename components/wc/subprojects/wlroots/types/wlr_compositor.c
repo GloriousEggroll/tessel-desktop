@@ -750,6 +750,7 @@ static void surface_handle_resource_destroy(struct wl_resource *resource) {
 	assert(wl_list_empty(&surface->events.unmap.listener_list));
 	assert(wl_list_empty(&surface->events.destroy.listener_list));
 	assert(wl_list_empty(&surface->events.new_subsurface.listener_list));
+	assert(wl_list_empty(&surface->events.content_scale.listener_list));
 
 	assert(wl_list_empty(&surface->synced));
 
@@ -811,6 +812,8 @@ static struct wlr_surface *surface_create(struct wl_client *client,
 	wl_signal_init(&surface->events.unmap);
 	wl_signal_init(&surface->events.destroy);
 	wl_signal_init(&surface->events.new_subsurface);
+	wl_signal_init(&surface->events.content_scale);
+	surface->content_scale = 1.0;
 
 	wl_list_init(&surface->current_outputs);
 	wl_list_init(&surface->cached);
@@ -1316,6 +1319,15 @@ void wlr_surface_set_preferred_buffer_scale(struct wlr_surface *surface,
 
 	wl_surface_send_preferred_buffer_scale(surface->resource, scale);
 	surface->preferred_buffer_scale = scale;
+}
+
+void wlr_surface_set_content_scale(struct wlr_surface *surface, double scale) {
+	assert(scale > 0);
+	if (surface->content_scale == scale) {
+		return;
+	}
+	surface->content_scale = scale;
+	wl_signal_emit_mutable(&surface->events.content_scale, surface);
 }
 
 void wlr_surface_set_preferred_buffer_transform(struct wlr_surface *surface,

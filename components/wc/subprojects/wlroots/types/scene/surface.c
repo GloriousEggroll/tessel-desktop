@@ -14,6 +14,7 @@
 #include <wlr/types/wlr_single_pixel_buffer_v1.h>
 #include <wlr/util/transform.h>
 #include "types/wlr_scene.h"
+#include <wlr/util/region.h>
 
 static double get_surface_preferred_buffer_scale(struct wlr_surface *surface) {
 	double scale = 1;
@@ -314,6 +315,22 @@ static void surface_reconfigure(struct wlr_scene_surface *scene_surface) {
 		}
 	}
 
+	// Tessel: a surface with a content scale is shown smaller (XWayland
+	// windows in native pixels on a scaled output).
+	double content_scale = surface->content_scale;
+	if (content_scale != 1.0) {
+		width = (int)lround(width / content_scale);
+		height = (int)lround(height / content_scale);
+		if (width <= 0) {
+			width = 1;
+		}
+		if (height <= 0) {
+			height = 1;
+		}
+		wlr_region_scale(&opaque, &opaque, 1.0 / content_scale);
+		pixman_region32_intersect_rect(&opaque, &opaque, 0, 0, width, height);
+	}
+
 	wlr_scene_buffer_set_opaque_region(scene_buffer, &opaque);
 	wlr_scene_buffer_set_source_box(scene_buffer, &src_box);
 	wlr_scene_buffer_set_dest_size(scene_buffer, width, height);
@@ -392,7 +409,18 @@ static bool scene_buffer_point_accepts_input(struct wlr_scene_buffer *scene_buff
 	*sx += scene_surface->clip.x;
 	*sy += scene_surface->clip.y;
 
-	return wlr_surface_point_accepts_input(scene_surface->surface, *sx, *sy);
+	// Tessel: *sx, *sy stay in layout units; the compositor passes them to
+	// the seat, which scales them for the client (wlr_surface.content_scale).
+	double content_scale = scene_surface->surface->content_scale;
+	return wlr_surface_point_accepts_input(scene_surface->surface,
+		*sx * content_scale, *sy * content_scale);
+}
+
+static void handle_scene_surface_content_scale(
+		struct wl_listener *listener, void *data) {
+	struct wlr_scene_surface *surface =
+		wl_container_of(listener, surface, surface_content_scale);
+	surface_reconfigure(surface);
 }
 
 static void surface_addon_destroy(struct wlr_addon *addon) {
@@ -407,6 +435,7 @@ static void surface_addon_destroy(struct wlr_addon *addon) {
 	wl_list_remove(&surface->frame_done.link);
 	wl_list_remove(&surface->surface_destroy.link);
 	wl_list_remove(&surface->surface_commit.link);
+	wl_list_remove(&surface->surface_content_scale.link);
 
 	free(surface);
 }
@@ -459,6 +488,9 @@ struct wlr_scene_surface *wlr_scene_surface_create(struct wlr_scene_tree *parent
 
 	surface->surface_commit.notify = handle_scene_surface_surface_commit;
 	wl_signal_add(&wlr_surface->events.commit, &surface->surface_commit);
+
+	surface->surface_content_scale.notify = handle_scene_surface_content_scale;
+	wl_signal_add(&wlr_surface->events.content_scale, &surface->surface_content_scale);
 
 	wlr_addon_init(&surface->addon, &scene_buffer->node.addons,
 		scene_buffer, &surface_addon_impl);

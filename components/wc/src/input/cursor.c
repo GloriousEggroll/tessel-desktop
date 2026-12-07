@@ -787,8 +787,11 @@ warp_cursor_to_constraint_hint(struct seat *seat,
 
 	if (constraint->current.committed
 			& WLR_POINTER_CONSTRAINT_V1_STATE_CURSOR_HINT) {
-		double sx = constraint->current.cursor_hint.x;
-		double sy = constraint->current.cursor_hint.y;
+		/* The hint is in surface-local units (X11 pixels for XWayland) */
+		double sx = constraint->current.cursor_hint.x
+			/ constraint->surface->content_scale;
+		double sy = constraint->current.cursor_hint.y
+			/ constraint->surface->content_scale;
 		wlr_cursor_warp(seat->cursor, NULL,
 			server.active_view->current.x + sx,
 			server.active_view->current.y + sy);
@@ -897,14 +900,19 @@ apply_constraint(struct seat *seat, struct wlr_pointer *pointer, double *x, doub
 	sx -= server.active_view->current.x;
 	sy -= server.active_view->current.y;
 
+	/* The region is in surface-local units (X11 pixels for XWayland) */
+	double scale = seat->current_constraint->surface->content_scale;
+	sx *= scale;
+	sy *= scale;
+
 	double sx_confined, sy_confined;
 	if (!wlr_region_confine(&seat->current_constraint->region, sx, sy,
-			sx + *x, sy + *y, &sx_confined, &sy_confined)) {
+			sx + *x * scale, sy + *y * scale, &sx_confined, &sy_confined)) {
 		return;
 	}
 
-	*x = sx_confined - sx;
-	*y = sy_confined - sy;
+	*x = (sx_confined - sx) / scale;
+	*y = (sy_confined - sy) / scale;
 }
 
 static bool

@@ -44,6 +44,14 @@ changes still apply.
   `XdndPosition` at a time and waits for its `XdndStatus`, as XDND asks. Chromium-based X11
   programs (Discord) lost the drag's data otherwise.
 
+## Fixes made here (candidates for upstream labwc)
+
+- `src/seat.c`: a keyboard joining the keyboard group no longer leaves the group keyboard (the
+  one clients see) without the Num Lock that `<keyboard><numlock>` turned on: wlroots syncs only
+  the layout of a joining keyboard, not its locked modifiers (issue #30).
+- `src/input/keyboard.c` `set_layout()`: a reconfigure that changes the keymap keeps Caps Lock
+  and Num Lock; `wlr_keyboard_set_keymap()` starts a new xkb state without locks.
+
 ## Frame timing (not in upstream wlroots)
 
 tessel-wc implements the three protocols a Vulkan program needs to present frames at chosen times
@@ -76,6 +84,43 @@ a GPU or a display. `WLR_HEADLESS_VSYNC=fixed|variable` makes a headless output 
 display (present events with a refresh interval), for trying real Vulkan clients in a nested
 session; unset, a headless output behaves as upstream.
 
+## XWayland native scaling (not in upstream labwc or wlroots)
+
+`<core><xwaylandNativeScaling>yes|no</xwaylandNativeScaling>` (default yes) makes X11 programs
+draw in native pixels on scaled outputs, as KDE Plasma's "Apply scaling themselves" (the Plasma
+default) and Hyprland's `xwayland:force_zero_scaling` do. Without it, a 3840x2160 output at
+scale 2 is a 1920x1080 X11 screen: games offered 1080p only (issue #38) and X11 programs were
+drawn at the scaled size and enlarged, blurry at scale 1.5 (issue #32).
+
+- One factor for all of X11: the largest scale of the usable outputs (KWin does the same). X11
+  coordinates are layout coordinates times it, so outputs keep their arrangement; an output at a
+  lower scale is a larger X11 screen than its mode and X11 programs on it are drawn larger and
+  shrunk. `xwayland_update_scale()` (`src/xwayland.c`) recomputes it on every output layout
+  change, Xwayland start and reconfigure, and moves every open X11 window to the new units.
+- `types/wlr_xdg_output_v1.c`: `wlr_xdg_output_manager_v1_set_client_scale()` sends one client
+  (Xwayland) logical positions and sizes multiplied by the factor. Xwayland's RandR outputs come
+  from them.
+- `wlr_surface.content_scale` (`wlr_surface_set_content_scale()`): surface-local units per layout
+  unit. `types/scene/surface.c` shows such a surface at its size divided by it (opaque region
+  scaled too); input tests use surface-local units. The pointer, touch, tablet and
+  drag-and-drop events wlroots sends to the client carry the layout-unit coordinates the
+  compositor passes in, multiplied by it (`types/seat/wlr_seat_pointer.c`, `wlr_seat_touch.c`,
+  `types/data_device/wlr_drag.c`, `types/tablet_v2/wlr_tablet_v2_tool.c`), so the compositor
+  itself works in layout units only. Relative pointer motion is not scaled. Pointer constraint
+  regions and cursor hints are converted in `src/input/cursor.c`.
+- `src/xwayland.c`, `src/xwayland-unmanaged.c`: X11 geometry (window positions and sizes,
+  configure requests, size hints, `_NET_WM_STRUT_PARTIAL`, `_NET_WORKAREA`) is converted at the
+  boundary; a size or position the client asked for that maps to the same layout value is kept,
+  so rounding does not change it by a pixel.
+- `Xft.dpi` in the root window's `RESOURCE_MANAGER` (as `xrdb -merge` writes it) is 96 times the
+  factor, written once the factor has been other than 1; other resources are kept.
+- X11 cursors are unchanged (drawn at their size in layout units).
+
+Tests: `target/gest/fork/xwscale/run.sh` (outside the source tree, through `pt.sh`) runs a
+nested headless session with a 3840x2160 output at scale 1.5, checks `xrandr`, `xdpyinfo`,
+`xrdb -query`, an X11 GTK window's X11 and layout geometry and the X11 coordinates of a virtual
+pointer click, then changes the scale to 2 and 1 with the window open.
+
 ## Moving a window without holding a button
 
 The tiling socket request `move-window <id>` (`id` from the `windows` reply; every reply has
@@ -100,6 +145,17 @@ keys reach no client and do not repeat. Moves made by holding a button behave as
 Tests: `target/gest/fork/move/run-all.sh` (outside the source tree) drives nested headless
 sessions with two outputs, a virtual pointer and keyboard, and checks with `WAYLAND_DEBUG`
 logs that the clients (vkcube, a GTK app; glxgears through Xwayland) see no event of a drop.
+
+## Sending a window to a workspace
+
+The tiling socket request `send-window <id> <workspace>` (`id` from the `windows` reply; the
+workspace is the rest of the line, a name that may contain spaces, or else a 1-based number) is
+the "Move to Workspace" of a task bar menu, for any window, Steam with its own title bar
+included, and with Tessel tiling on or off: the window moves to that workspace, the workspace
+becomes the current one, and the window is focused and raised (a minimized one is restored).
+Every reply has `"send_window_supported":true`; each entry of the `windows` reply has
+`"workspace"`, the name of the window's workspace. Refusals, in `error`: `No such window.`,
+`No such workspace.`, `The session is locked.`.
 
 ## Taking a new upstream release
 

@@ -175,6 +175,7 @@ this is for compatibility with Openbox.
   <adaptiveSync>no</adaptiveSync>
   <allowTearing>no</allowTearing>
   <presentTiming>yes</presentTiming>
+  <xwaylandNativeScaling>yes</xwaylandNativeScaling>
   <autoEnableOutputs>yes</autoEnableOutputs>
   <hdr>no</hdr>
   <reuseOutputMode>no</reuseOutputMode>
@@ -247,6 +248,20 @@ this is for compatibility with Openbox.
 
 	A change applies to programs that are started after it. Set this to no
 	if a program misbehaves with V-Sync on.
+
+*<core><xwaylandNativeScaling>* [yes|no]
+	X11 programs (XWayland) scale themselves, as with KDE Plasma's "Apply
+	scaling themselves". They see every output in pixels, multiplied by the
+	largest scale of the outputs (a 3840x2160 output at scale 1.5 is
+	3840x2160, not 2560x1440), so games offer the full resolution and text is
+	drawn sharp instead of being enlarged. Xft.dpi in the X server's
+	resource database is set to 96 times that scale, so that toolkits that
+	read it (GTK, Qt, Electron, Firefox) draw at the expected size; X11
+	programs that do not read it appear smaller. With no, X11 programs see
+	outputs at their scaled size and are enlarged by the compositor (blurry
+	on a fractional scale). Default is yes. Applies at once, also to open
+	X11 windows (a program that has read Xft.dpi keeps its old text size
+	until it is restarted).
 
 *<core><autoEnableOutputs>* [yes|no]
 	Automatically enable outputs at startup and when new outputs are

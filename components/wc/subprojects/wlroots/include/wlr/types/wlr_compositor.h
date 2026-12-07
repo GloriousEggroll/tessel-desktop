@@ -235,12 +235,27 @@ struct wlr_surface {
 		 * Signals that the surface is being destroyed.
 		 */
 		struct wl_signal destroy;
+
+		/**
+		 * Tessel: signals that content_scale changed.
+		 */
+		struct wl_signal content_scale;
 	} events;
 
 	struct wl_list current_outputs; // wlr_surface_output.link
 
 	struct wlr_addon_set addons;
 	void *data;
+
+	/**
+	 * Tessel: surface-local units per layout unit, 1 unless set with
+	 * wlr_surface_set_content_scale(). wlr_scene shows a surface with 1.5 at
+	 * its surface size divided by 1.5, and the pointer, touch, tablet and
+	 * drag-and-drop events sent to the client carry the layout-unit
+	 * coordinates the compositor passes in multiplied by 1.5. Used for
+	 * XWayland windows that draw in native pixels on a scaled output.
+	 */
+	double content_scale;
 
 	struct {
 		struct wl_listener role_resource_destroy;
@@ -490,6 +505,11 @@ void wlr_surface_unlock_cached(struct wlr_surface *surface, uint32_t seq);
  */
 void wlr_surface_set_preferred_buffer_scale(struct wlr_surface *surface,
 	int32_t scale);
+
+/**
+ * Tessel: set wlr_surface.content_scale (> 0) and emit events.content_scale.
+ */
+void wlr_surface_set_content_scale(struct wlr_surface *surface, double scale);
 
 /**
  * Set the preferred buffer transform for the surface.

@@ -914,6 +914,9 @@ static struct wlr_box natural_place(struct view *v, struct record *r) {
     box.x -= full.x; box.y -= full.y;
     return box;
 }
+static const char *workspace_of(struct view *v) {
+    return v->workspace && v->workspace->name ? v->workspace->name : "";
+}
 static void put_windows(FILE *stream, bool titles) {
     struct view *v; bool first = true;
     wl_list_for_each(v, &server.views, link) {
@@ -933,8 +936,10 @@ static void put_windows(FILE *stream, bool titles) {
         fputs(",\"title\":", stream); put_string(stream, titles ? v->title : "", 96);
         fprintf(stream, ",\"type_normal\":%s,\"output_name\":", v->impl->contains_window_type && v->impl->contains_window_type(v, LAB_WINDOW_TYPE_NORMAL) ? "true" : "false");
         put_string(stream, output_is_usable(v->output) ? v->output->wlr_output->name : "", 128);
-        fprintf(stream, ",\"maximized\":%s,\"place\":{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}}",
+        fprintf(stream, ",\"maximized\":%s,\"place\":{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d},\"workspace\":",
             v->maximized == VIEW_AXIS_BOTH ? "true" : "false", place.x, place.y, place.width, place.height);
+        put_string(stream, workspace_of(v), 128);
+        fputc('}', stream);
     }
 }
 /* "move-window <id>": start a sticky move of the window with that "id" (creation_id). */
@@ -950,6 +955,35 @@ static const char *move_window(const char *argument) {
         return refusal ? refusal : "";
     }
     return "No such window.";
+}
+/*
+ * "send-window <id> <workspace>": move the window with that "id" (creation_id)
+ * to the workspace (its name, the rest of the line; or its 1-based number),
+ * switch to that workspace and focus the window. Works with tiling off.
+ */
+static const char *send_window(const char *argument) {
+    if (*argument < '0' || *argument > '9') return "No such window.";
+    char *end; errno = 0;
+    unsigned long long id = strtoull(argument, &end, 10);
+    if (errno || *end != ' ') return *end ? "No such window." : "No such workspace.";
+    const char *name = end + 1;
+    if (!*name) return "No such workspace.";
+    struct view *v, *found = NULL;
+    wl_list_for_each(v, &server.views, link) {
+        if (v->creation_id == id && (v->mapped || v->minimized)) { found = v; break; }
+    }
+    if (!found) return "No such window.";
+    /* An exact name first: a workspace named "3" need not be the third. */
+    struct workspace *target = NULL, *w;
+    wl_list_for_each(w, &server.workspaces.all, link) {
+        if (!strcmp(w->name, name)) { target = w; break; }
+    }
+    if (!target) target = workspace_find_by_name(name);
+    if (!target) return "No such workspace.";
+    view_move_to_workspace(found, target);
+    workspaces_switch_to(target, /*update_focus*/ false);
+    desktop_focus_view(found, /*raise*/ true);
+    return "";
 }
 static int control(int fd, uint32_t mask, void *data) {
     (void)mask; (void)data;
@@ -972,6 +1006,7 @@ static int control(int fd, uint32_t mask, void *data) {
     else if (locked) error = "The session is locked.";
     else if (!strncmp(request, "capture-output ", 15)) { /* Read-only lookup below. */ }
     else if (!strncmp(request, "move-window ", 12)) error = move_window(request + 12);
+    else if (!strncmp(request, "send-window ", 12)) error = send_window(request + 12);
     else if (!strcmp(request, "enable")) set_enabled(true);
     else if (!strcmp(request, "disable")) set_enabled(false);
     else if (!strcmp(request, "outline on") || !strcmp(request, "outline off")) {
@@ -1018,7 +1053,7 @@ static int control(int fd, uint32_t mask, void *data) {
             fprintf(stream, "{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
                 capture_box.x, capture_box.y, capture_box.width, capture_box.height);
         } else fputs("null", stream);
-        fputs(",\"move_supported\":true,\"positions_supported\":true}", stream); fclose(stream);
+        fputs(",\"move_supported\":true,\"positions_supported\":true,\"send_window_supported\":true}", stream); fclose(stream);
         if (length < 60000 || strcmp(request, "windows")) break;
     }
     if (length < 60000) sendto(fd, text, length, MSG_DONTWAIT | MSG_NOSIGNAL, (struct sockaddr *)&peer, msg.msg_namelen);

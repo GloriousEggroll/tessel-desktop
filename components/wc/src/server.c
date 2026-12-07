@@ -130,6 +130,9 @@ reload_config_and_theme(void)
 	output_color_reconfigure();
 	output_reconfigure_hdr();
 	output_reconfigure_adaptive_sync();
+#if HAVE_XWAYLAND
+	xwayland_update_scale();
+#endif
 
 	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
 }

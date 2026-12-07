@@ -27,5 +27,7 @@ void workspaces_osd_hide(struct seat *seat);
 struct workspace *workspaces_find(struct workspace *anchor, const char *name,
 	bool wrap);
 void workspaces_reconfigure(void);
+/* By 1-based index ("2") or by name; NULL when there is none. */
+struct workspace *workspace_find_by_name(const char *name);
 
 #endif /* LABWC_WORKSPACES_H */

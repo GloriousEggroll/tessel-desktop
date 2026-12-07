@@ -352,7 +352,8 @@ uint32_t wlr_seat_touch_send_down(struct wlr_seat *seat,
 			continue;
 		}
 		wl_touch_send_down(resource, serial, time, surface->resource,
-			touch_id, wl_fixed_from_double(sx), wl_fixed_from_double(sy));
+			touch_id, wl_fixed_from_double(sx * surface->content_scale),
+			wl_fixed_from_double(sy * surface->content_scale));
 	}
 
 	point->client->needs_touch_frame = true;
@@ -393,8 +394,9 @@ void wlr_seat_touch_send_motion(struct wlr_seat *seat, uint32_t time, int32_t to
 		if (seat_client_from_touch_resource(resource) == NULL) {
 			continue;
 		}
-		wl_touch_send_motion(resource, time, touch_id, wl_fixed_from_double(sx),
-			wl_fixed_from_double(sy));
+		double scale = point->surface ? point->surface->content_scale : 1.0;
+		wl_touch_send_motion(resource, time, touch_id, wl_fixed_from_double(sx * scale),
+			wl_fixed_from_double(sy * scale));
 	}
 
 	point->client->needs_touch_frame = true;

@@ -152,6 +152,7 @@ struct wlr_scene_surface {
 		struct wl_listener frame_done;
 		struct wl_listener surface_destroy;
 		struct wl_listener surface_commit;
+		struct wl_listener surface_content_scale;
 	} WLR_PRIVATE;
 };
 

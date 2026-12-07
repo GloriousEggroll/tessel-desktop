@@ -48,6 +48,9 @@ struct xwayland_view {
 	struct wlr_box fullscreen_request_geometry;
 	uint64_t fullscreen_request_from_output;
 
+	/* The last configure request, in X11 units (XWayland native scaling) */
+	struct wlr_box x_requested;
+
 	/* Events unique to XWayland views */
 	struct wl_listener associate;
 	struct wl_listener dissociate;
@@ -86,6 +89,19 @@ void xwayland_adjust_usable_area(struct view *view,
 	struct wlr_box *usable);
 
 void xwayland_update_workarea(void);
+
+/*
+ * XWayland native scaling (rc.xml <core><xwaylandNativeScaling>): X11
+ * coordinates are layout coordinates times xwayland_scale(), the largest
+ * scale of the usable outputs (1 when the option is off). X11 programs see
+ * outputs in their pixel sizes and draw in native pixels; their surfaces are
+ * shown at 1/scale (wlr_surface.content_scale).
+ */
+double xwayland_scale(void);
+int xwayland_to_x(int layout_value);
+int xwayland_from_x(int x_value);
+/* Recompute the scale; applies a change to Xwayland, its windows and Xft.dpi. */
+void xwayland_update_scale(void);
 
 void xwayland_flush(void);
 

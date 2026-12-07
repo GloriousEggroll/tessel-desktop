@@ -1308,6 +1308,8 @@ entry(xmlNode *node, char *nodename, char *content)
 		set_tearing_mode(content, &rc.allow_tearing);
 	} else if (!strcasecmp(nodename, "presentTiming.core")) {
 		set_bool(content, &rc.present_timing);
+	} else if (!strcasecmp(nodename, "xwaylandNativeScaling.core")) {
+		set_bool(content, &rc.xwayland_native_scaling);
 	} else if (!strcasecmp(nodename, "Hdr.core")) {
 		set_hdr_mode(content, &rc.target_render_depth);
 	} else if (!strcasecmp(nodename, "autoEnableOutputs.core")) {
@@ -1693,6 +1695,7 @@ rcxml_init(void)
 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
 	rc.allow_tearing = LAB_TEARING_DISABLED;
 	rc.present_timing = true;
+	rc.xwayland_native_scaling = true;
 	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
 	rc.auto_enable_outputs = true;
 	rc.reuse_output_mode = false;

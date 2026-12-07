@@ -13,6 +13,7 @@
     <adaptiveSync>no</adaptiveSync>
     <allowTearing>no</allowTearing>
     <presentTiming>yes</presentTiming>
+    <xwaylandNativeScaling>yes</xwaylandNativeScaling>
     <autoEnableOutputs>yes</autoEnableOutputs>
     <hdr>no</hdr>
     <reuseOutputMode>no</reuseOutputMode>

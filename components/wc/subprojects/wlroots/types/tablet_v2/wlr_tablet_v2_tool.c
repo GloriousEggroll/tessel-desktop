@@ -387,6 +387,11 @@ void wlr_send_tablet_v2_tablet_tool_motion(
 		return;
 	}
 
+	// Tessel: surface-local units for the client.
+	if (tool->focused_surface != NULL) {
+		x *= tool->focused_surface->content_scale;
+		y *= tool->focused_surface->content_scale;
+	}
 	zwp_tablet_tool_v2_send_motion(tool->current_client->resource,
 		wl_fixed_from_double(x), wl_fixed_from_double(y));
 

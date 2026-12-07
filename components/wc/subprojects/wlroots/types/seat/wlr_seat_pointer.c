@@ -189,7 +189,8 @@ void wlr_seat_pointer_enter(struct wlr_seat *wlr_seat,
 			}
 
 			wl_pointer_send_enter(resource, serial, surface->resource,
-				wl_fixed_from_double(sx), wl_fixed_from_double(sy));
+				wl_fixed_from_double(sx * surface->content_scale),
+				wl_fixed_from_double(sy * surface->content_scale));
 			pointer_send_frame(resource);
 		}
 	}
@@ -245,6 +246,12 @@ void wlr_seat_pointer_send_motion(struct wlr_seat *wlr_seat, uint32_t time,
 	wl_fixed_t sy_fixed = wl_fixed_from_double(sy);
 	if (wl_fixed_from_double(wlr_seat->pointer_state.sx) != sx_fixed ||
 			wl_fixed_from_double(wlr_seat->pointer_state.sy) != sy_fixed) {
+		// Tessel: the client gets surface-local units.
+		struct wlr_surface *focused = wlr_seat->pointer_state.focused_surface;
+		if (focused != NULL && focused->content_scale != 1.0) {
+			sx_fixed = wl_fixed_from_double(sx * focused->content_scale);
+			sy_fixed = wl_fixed_from_double(sy * focused->content_scale);
+		}
 		struct wl_resource *resource;
 		wl_resource_for_each(resource, &client->pointers) {
 			if (wlr_seat_client_from_pointer_resource(resource) == NULL) {
@@ -576,7 +583,8 @@ void seat_client_create_pointer(struct wlr_seat_client *seat_client,
 				}
 
 				wl_pointer_send_enter(resource, serial, focused_surface->resource,
-					wl_fixed_from_double(sx), wl_fixed_from_double(sy));
+					wl_fixed_from_double(sx * focused_surface->content_scale),
+					wl_fixed_from_double(sy * focused_surface->content_scale));
 				pointer_send_frame(resource);
 			}
 		}

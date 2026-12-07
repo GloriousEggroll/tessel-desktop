@@ -190,10 +190,12 @@ struct server {
 	struct wl_listener new_layer_surface;
 
 	struct wl_listener kde_server_decoration;
+	struct wlr_xdg_output_manager_v1 *xdg_output_manager;
 	struct wl_listener xdg_toplevel_decoration;
 #if HAVE_XWAYLAND
 	struct wlr_xwayland *xwayland;
 	struct wl_listener xwayland_server_ready;
+	struct wl_listener xwayland_server_start;
 	struct wl_listener xwayland_xwm_ready;
 	struct wl_listener xwayland_new_surface;
 #endif

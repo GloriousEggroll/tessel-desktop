@@ -33,6 +33,14 @@ struct wlr_xdg_output_manager_v1 {
 
 	struct wl_list outputs;
 
+	/*
+	 * Tessel: one client (XWayland) can get logical positions and sizes
+	 * multiplied by a scale. Set with
+	 * wlr_xdg_output_manager_v1_set_client_scale().
+	 */
+	struct wl_client *scaled_client;
+	double client_scale;
+
 	struct {
 		struct wl_signal destroy;
 	} events;
@@ -47,5 +55,14 @@ struct wlr_xdg_output_manager_v1 {
 
 struct wlr_xdg_output_manager_v1 *wlr_xdg_output_manager_v1_create(
 	struct wl_display *display, struct wlr_output_layout *layout);
+
+/**
+ * Tessel: send `client` (NULL for none) logical positions and sizes multiplied
+ * by `scale`, every other client the layout's. Details already sent to the
+ * client are sent again when anything changes.
+ */
+void wlr_xdg_output_manager_v1_set_client_scale(
+	struct wlr_xdg_output_manager_v1 *manager, struct wl_client *client,
+	double scale);
 
 #endif
