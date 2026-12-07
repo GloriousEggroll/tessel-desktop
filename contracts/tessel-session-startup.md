@@ -86,7 +86,7 @@ Verbatim template: sources `/etc/profile`, `~/.profile`; ENV_BLOCK; `systemd-run
 - Unknown statements move once to `autostart.local` (header 393-395), with their preceding comment lines; statement parser handles `\` continuations, `case/if/for/while/until` nesting, and `# Begin X`…`# End X` blocks (399-447). Identity key for services = `systemctl --user (start|restart) U.service` (446-447).
 
 ### 3.4 `~/.config/tessel-wc/environment` (477-490, 521-573)
-Template: `XDG_CURRENT_DESKTOP=Tessel:wlroots`, `MOZ_ENABLE_WAYLAND=1`, `_JAVA_AWT_WM_NONREPARENTING=1`. Kept in-file: variables `XDG_CURRENT_DESKTOP XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS` (under `# Settings written by Global Settings`) and blocks
+Template: `XDG_CURRENT_DESKTOP=Tessel:wlroots`, `MOZ_ENABLE_WAYLAND=1`, `_JAVA_AWT_WM_NONREPARENTING=1`, `QT_QPA_PLATFORMTHEME=xdgdesktopportal` (Qt applications take the light/dark style from the settings portal's `org.freedesktop.appearance color-scheme` when they start; only in this file, never imported into systemd, so Plasma sessions keep their own platform theme; see packaging/defaults/README.md "Qt applications follow the style"; a different user value moves to `90-local.env` and still wins). Kept in-file: variables `XDG_CURRENT_DESKTOP XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_OPTIONS` (under `# Settings written by Global Settings`) and blocks
 `# tessel-displays primary output environment begin/end` (tessel-displays) and
 `# Tessel language — managed by Language Settings` … `# End Tessel language` (tessel-language) (495-497). Other vars (last value only) move to `~/.config/tessel-wc/environment.d/90-local.env`. **tessel-displays & tessel-language ports must keep writing exactly these marker lines.**
 

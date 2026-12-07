@@ -106,7 +106,9 @@ fn environment_effective_values_are_unchanged() {
     assert_eq!(labwc_environment(&t.labwc), before);
     let generic = t.read(&t.labwc.join("environment"));
     let local = t.read(&t.labwc.join(session::LOCAL_ENVIRONMENT));
-    for personal in ["WLR_NO_HARDWARE_CURSORS=1", "WLR_RENDERER=vulkan", "XDPW_FORCE_XFER=pq", "TERMINAL=ghostty", "XCURSOR_THEME=Adwaita:dark", "OBS_VKCAPTURE=1"] {
+    // The user's own Qt platform theme stays in effect over the template's portal theme.
+    assert!(generic.contains("\nQT_QPA_PLATFORMTHEME=xdgdesktopportal\n"));
+    for personal in ["WLR_NO_HARDWARE_CURSORS=1", "WLR_RENDERER=vulkan", "XDPW_FORCE_XFER=pq", "TERMINAL=ghostty", "XCURSOR_THEME=Adwaita:dark", "OBS_VKCAPTURE=1", "QT_QPA_PLATFORMTHEME=qt5ct"] {
         assert!(!generic.contains(personal), "{personal}");
         assert!(local.contains(&format!("{personal}\n")), "{personal}");
     }

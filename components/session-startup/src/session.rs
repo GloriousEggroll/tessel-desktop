@@ -894,6 +894,11 @@ MOZ_ENABLE_WAYLAND=1
 
 # Java applications such as JetBrains IDEs need this for correct menus.
 _JAVA_AWT_WM_NONREPARENTING=1
+
+# Qt 6 applications (KDE ones included) take the light or dark style from the
+# settings portal, as GTK 4 applications do, when they start. Only this session
+# sets it: the same applications in Plasma keep Plasma's colors.
+QT_QPA_PLATFORMTHEME=xdgdesktopportal
 "
     )
 });
@@ -1358,6 +1363,27 @@ mod new_user_tests {
     fn file(files: &[FileEntry], name: &str) -> String {
         let (_, data, _) = files.iter().find(|(path, _, _)| path.file_name().is_some_and(|n| n == name)).unwrap();
         String::from_utf8(data.clone()).unwrap()
+    }
+
+    #[test]
+    fn qt_applications_follow_the_style_unless_the_user_chose_a_platform_theme() {
+        let (generic, local) = split_environment("", "");
+        assert!(generic.contains("\nQT_QPA_PLATFORMTHEME=xdgdesktopportal\n"), "{generic}");
+        assert_eq!(local, "");
+        // An older file gets the line; it is not moved to the personal file.
+        let old = "XDG_CURRENT_DESKTOP=Tessel:wlroots\nMOZ_ENABLE_WAYLAND=1\n_JAVA_AWT_WM_NONREPARENTING=1\n";
+        let (generic, local) = split_environment(old, "");
+        assert!(generic.contains("\nQT_QPA_PLATFORMTHEME=xdgdesktopportal\n") && local.is_empty(), "{generic}{local}");
+        assert_eq!(split_environment(&generic, ""), (generic.clone(), String::new()));
+        // The user's own choice moves to the personal file, which tessel-wc reads last: it still wins.
+        let (generic, local) = split_environment(&format!("{old}QT_QPA_PLATFORMTHEME=qt6ct\n"), "");
+        assert!(generic.contains("\nQT_QPA_PLATFORMTHEME=xdgdesktopportal\n"), "{generic}");
+        assert!(local.ends_with("\nQT_QPA_PLATFORMTHEME=qt6ct\n"), "{local}");
+        let effective = environment_values(&format!("{generic}{local}"));
+        assert_eq!(lookup(&effective, "QT_QPA_PLATFORMTHEME"), Some("qt6ct"));
+        // Already personal: left there, not repeated.
+        let (_, again) = split_environment(&format!("{old}QT_QPA_PLATFORMTHEME=qt6ct\n"), "QT_QPA_PLATFORMTHEME=qt6ct\n");
+        assert_eq!(again, "");
     }
 
     #[test]
