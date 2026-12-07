@@ -154,7 +154,7 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
     let bin = root.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let log = root.join("commands.log");
-    for name in ["dbus-update-activation-environment", "systemctl"] {
+    for name in ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"] {
         stub(&bin, name, &format!("#!/bin/sh\necho \"{name}|$*|$XDG_CURRENT_DESKTOP\" >> \"{}\"\n", log.display()));
     }
     for optional in [false, true] {
@@ -172,13 +172,32 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
         let output = command.output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         let calls: Vec<Vec<String>> = fs::read_to_string(&log).unwrap().lines().map(|l| l.split('|').map(str::to_owned).collect()).collect();
-        assert_eq!(calls.iter().map(|c| c[0].as_str()).collect::<Vec<_>>(), ["dbus-update-activation-environment", "systemctl"]);
+        assert_eq!(calls.iter().map(|c| c[0].as_str()).collect::<Vec<_>>(),
+                   ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"]);
         assert_eq!(calls[0][2], "Tessel:wlroots");
         assert_eq!(calls[1][1], "--user daemon-reload");
+        // The user folders are made in the session itself, with no arguments (issue #35).
+        assert_eq!(calls[2][1], "");
         for name in ["XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"].into_iter().chain(session) {
             assert_eq!(calls[0][1].split(' ').any(|w| w == name), optional, "{name}");
         }
     }
+}
+
+/// Without xdg-user-dirs installed the block still succeeds and runs nothing else.
+#[test]
+fn shell_runs_without_xdg_user_dirs() {
+    let root = scratch("tessel-wc-xdg-no-user-dirs");
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let log = root.join("commands.log");
+    for name in ["dbus-update-activation-environment", "systemctl"] {
+        stub(&bin, name, &format!("#!/bin/sh\necho \"{name}\" >> \"{}\"\n", log.display()));
+    }
+    // Only the stubs on PATH: the real xdg-user-dirs-update (if any) is out of reach.
+    let output = Command::new("/bin/sh").arg("-c").arg(xdg::ENV_BLOCK).env_clear().env("PATH", &bin).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(fs::read_to_string(&log).unwrap(), "dbus-update-activation-environment\nsystemctl\n");
 }
 
 /// A desktop name left by another desktop would choose that desktop's portal
@@ -189,7 +208,7 @@ fn shell_replaces_another_desktops_name() {
     let bin = root.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let log = root.join("commands.log");
-    for name in ["dbus-update-activation-environment", "systemctl"] {
+    for name in ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"] {
         stub(&bin, name, &format!("#!/bin/sh\necho \"{name}|$XDG_CURRENT_DESKTOP|${{IFS+set}}\" >> \"{}\"\n", log.display()));
     }
     for (before, after) in [(Some("KDE"), "Tessel:wlroots"), (Some("KDE:Tessel"), "Tessel:wlroots"), (Some("Tessel:GNOME"), "Tessel:wlroots"),

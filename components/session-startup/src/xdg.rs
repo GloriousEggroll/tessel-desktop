@@ -41,6 +41,15 @@ dbus-update-activation-environment --systemd \
     ${XDG_SESSION_CLASS+XDG_SESSION_CLASS} ${XDG_SESSION_DESKTOP+XDG_SESSION_DESKTOP} \
     ${XDG_SEAT+XDG_SEAT} ${XDG_VTNR+XDG_VTNR} ${DESKTOP_SESSION+DESKTOP_SESSION}
 systemctl --user daemon-reload
+# The user folders (Desktop, Documents, Downloads, Music, Pictures, ...), in the
+# session's language, as GNOME and Plasma make them at sign-in. Their
+# xdg-user-dirs.service is wanted by graphical-session-pre.target, which only
+# those desktops start, and its autostart entry says X-systemd-skip, so
+# tessel-xdg-autostart.target skips it too. Existing folders are kept, and
+# enabled=False in ~/.config/user-dirs.conf turns this off.
+if command -v xdg-user-dirs-update >/dev/null 2>&1; then
+    xdg-user-dirs-update >/dev/null 2>&1
+fi
 # End tessel-wc XDG session environment"#;
 pub const START_BLOCK: &str = "# Begin tessel-wc XDG application autostart
 # Wait for Tessel Dock's tray host before starting applications which only try

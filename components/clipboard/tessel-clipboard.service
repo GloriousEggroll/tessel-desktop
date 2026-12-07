@@ -12,7 +12,11 @@ Type=simple
 # desktops reach too. They have a clipboard manager of their own, and two of
 # them fight over each copy (Spectacle crashed copying a screenshot in
 # Plasma): run in the tessel-wc session only. A failed condition is a skip, not a failure.
-ExecCondition=/bin/sh -c 'case ":$$XDG_CURRENT_DESKTOP:" in *:Tessel:*) exit 0 ;; esac; exit 1'
+# The test is the compositor itself: TESSEL_WC_PID, which tessel-wc exports to
+# this manager and removes when it exits, names a running tessel-wc.
+# XDG_CURRENT_DESKTOP cannot tell: the EnvironmentFile below sets it to
+# Tessel:wlroots in every session, GNOME's and Plasma's too (issue #39).
+ExecCondition=/bin/sh -c 'case "$${TESSEL_WC_PID:-}" in ""|*[!0-9]*) exit 1 ;; esac; read -r name 2>/dev/null < "/proc/$$TESSEL_WC_PID/comm" && [ "$$name" = tessel-wc ]'
 EnvironmentFile=-%h/.config/tessel-wc/environment
 ExecStart=%h/.local/lib/tessel/tessel-clipboard
 Restart=on-failure

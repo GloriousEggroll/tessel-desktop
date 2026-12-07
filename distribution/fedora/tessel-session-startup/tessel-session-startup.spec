@@ -49,6 +49,8 @@ Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
 Requires:       ptyxis
 Requires:       glib2
 Requires:       systemd
+# The session makes the user folders (Documents, Pictures, ...) at sign-in.
+Requires:       xdg-user-dirs
 Recommends:     playerctl
 Recommends:     brightnessctl
 Recommends:     tessel-meta

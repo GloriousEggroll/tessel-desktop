@@ -6,6 +6,10 @@ PartOf=graphical-session.target
 
 [Service]
 Type=exec
+# Once turned on it is wanted by graphical-session.target, which other desktops
+# reach too, and wlsunset fails there: run in the tessel-wc session only, the
+# same test as tessel-clipboard.service. A failed condition is a skip, not a failure.
+ExecCondition=/bin/sh -c 'case "$${TESSEL_WC_PID:-}" in ""|*[!0-9]*) exit 1 ;; esac; read -r name 2>/dev/null < "/proc/$$TESSEL_WC_PID/comm" && [ "$$name" = tessel-wc ]'
 EnvironmentFile=-%h/.config/tessel-wc/environment
 EnvironmentFile=-%h/.config/tessel-wc/environment.d/90-local.env
 ExecStart=%h/.local/lib/tessel/tessel-night-light
