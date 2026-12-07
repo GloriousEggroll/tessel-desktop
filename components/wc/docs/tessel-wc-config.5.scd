@@ -997,7 +997,6 @@ overrideInhibition="">*
   W-a - toggle maximize
   W-d - toggle show-desktop
   W-<arrow> - resize window to fill half or quarter of the output
-  A-Space - show window menu
 ```
 
 	Audio and MonBrightness keys are also bound to pactl and

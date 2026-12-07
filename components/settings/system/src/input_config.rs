@@ -259,7 +259,7 @@ impl InputConfig {
     pub fn load(&self) -> Result<InputState> { read_state(&self.0.read()?) }
 
     pub fn save(&self, updates: &Updates, expected: &InputState) -> Result<InputState> {
-        self.save_all(updates, expected, &Vec::new(), &GestureState::default(), None, "both")
+        self.save_all(updates, expected, &Vec::new(), &GestureState::default(), None, tessel_core::session_keys::WINDOW_DRAG_DEFAULT)
     }
 
     pub fn load_gestures(&self) -> Result<GestureState> { gesture_config::read_state(&self.0.read()?) }
@@ -492,16 +492,16 @@ Tap-to-click:            n/a
         let (state, gestures) = (config.load().unwrap(), config.load_gestures().unwrap());
         assert!(!gestures.present);
         config.save_all(&vec![update("touchpad", "touchpad", &[("tap", Some("no"))])], &state,
-                        &vec![("gesture-swipe-3-up".into(), "overview".into())], &gestures, None, "both").unwrap();
+                        &vec![("gesture-swipe-3-up".into(), "overview".into())], &gestures, None, "super").unwrap();
         assert_eq!(*calls.lock().unwrap(), 1);
         assert_eq!(config.load().unwrap().match_profile("touchpad", "touchpad").get("tap"), Some("no"));
         let saved = config.load_gestures().unwrap();
         assert_eq!(saved.get("gesture-swipe-3-up"), crate::gesture_config::Binding::Choice("overview".into()));
         // Gestures alone, with a conflict check of their own.
-        config.save_all(&vec![], &config.load().unwrap(), &vec![("gesture-swipe-3-up".into(), "none".into())], &saved, None, "both").unwrap();
+        config.save_all(&vec![], &config.load().unwrap(), &vec![("gesture-swipe-3-up".into(), "none".into())], &saved, None, "super").unwrap();
         assert_eq!(*calls.lock().unwrap(), 2);
         assert!(config.load_gestures().unwrap().present);
-        let error = config.save_all(&vec![], &config.load().unwrap(), &vec![("gesture-swipe-3-up".into(), "close".into())], &saved, None, "both").unwrap_err();
+        let error = config.save_all(&vec![], &config.load().unwrap(), &vec![("gesture-swipe-3-up".into(), "close".into())], &saved, None, "super").unwrap_err();
         assert!(error.is_runtime() && error.message().contains("changed elsewhere"));
         assert_eq!(*calls.lock().unwrap(), 2);
     }
@@ -517,17 +517,17 @@ Tap-to-click:            n/a
             *counter.lock().unwrap() += 1;
             Ok(())
         }));
-        assert_eq!(config.load_window_drag().unwrap(), "both");
-        config.save_all(&vec![update("touchpad", "touchpad", &[("tap", Some("no"))])], &config.load().unwrap(),
-                        &vec![], &GestureState::default(), Some("super"), "both").unwrap();
-        assert_eq!(*calls.lock().unwrap(), 1);
         assert_eq!(config.load_window_drag().unwrap(), "super");
-        assert_eq!(config.load().unwrap().match_profile("touchpad", "touchpad").get("tap"), Some("no"));
-        let error = config.save_all(&vec![], &config.load().unwrap(), &vec![], &GestureState::default(), Some("alt"), "both").unwrap_err();
-        assert!(error.is_runtime() && error.message().contains("changed elsewhere"));
-        config.save_all(&vec![], &config.load().unwrap(), &vec![], &GestureState::default(), Some("both"), "super").unwrap();
-        assert_eq!(*calls.lock().unwrap(), 2);
+        config.save_all(&vec![update("touchpad", "touchpad", &[("tap", Some("no"))])], &config.load().unwrap(),
+                        &vec![], &GestureState::default(), Some("both"), "super").unwrap();
+        assert_eq!(*calls.lock().unwrap(), 1);
         assert_eq!(config.load_window_drag().unwrap(), "both");
+        assert_eq!(config.load().unwrap().match_profile("touchpad", "touchpad").get("tap"), Some("no"));
+        let error = config.save_all(&vec![], &config.load().unwrap(), &vec![], &GestureState::default(), Some("alt"), "super").unwrap_err();
+        assert!(error.is_runtime() && error.message().contains("changed elsewhere"));
+        config.save_all(&vec![], &config.load().unwrap(), &vec![], &GestureState::default(), Some("super"), "both").unwrap();
+        assert_eq!(*calls.lock().unwrap(), 2);
+        assert_eq!(config.load_window_drag().unwrap(), "super");
         assert!(!std::fs::read_to_string(&path).unwrap().contains("window drag"));
     }
 

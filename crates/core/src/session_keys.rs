@@ -21,6 +21,8 @@ pub fn keybindings() -> Vec<(String, &'static str, &'static str, String)> {
         action("C-A-Delete", "session-menu"),
         action("W-Return", "terminal"),
         action("W-slash", "shortcuts"),
+        action("W-e", "files"),
+        action("W-i", "settings"),
         action("XF86PowerOff", "power-button"),
         action("XF86AudioPlay", "play-pause"),
         action("XF86AudioPause", "pause"),
@@ -113,43 +115,60 @@ pub fn gesture_xml(kind: &str, fingers: u32, direction: &str, id: &str) -> Optio
 }
 
 /// Which modifier moves (left drag) and resizes (right drag) windows, as Global
-/// Settings offers it: "both" is tessel-wc's Super plus the rc.xml template's Alt.
-pub const WINDOW_DRAG_MODES: [&str; 3] = ["both", "super", "alt"];
+/// Settings offers it. "super" is tessel-wc's built-in default and needs no
+/// block; "both" adds Alt to it and "alt" replaces it. Alt is not the default
+/// because games use Alt+click.
+pub const WINDOW_DRAG_MODES: [&str; 3] = ["super", "both", "alt"];
+/// The mode of an rc.xml without a window drag block.
+pub const WINDOW_DRAG_DEFAULT: &str = "super";
 /// The managed block's markers in rc.xml's `<mouse>`; the begin marker carries
-/// the mode: `<!-- Tessel window drag begin: super -->`.
+/// the mode: `<!-- Tessel window drag begin: alt -->`.
 pub const WINDOW_DRAG_BEGIN: &str = "<!-- Tessel window drag begin";
 pub const WINDOW_DRAG_END: &str = "<!-- Tessel window drag end -->";
 const WINDOW_DRAG_BROKEN: &str = "The window drag block in rc.xml was edited; repair its markers first.";
 
-/// The managed block for `mode` (None for "both", which has no block, and for
-/// an unknown mode). tessel-wc lets a later mousebind with the same context, button
-/// and event replace an earlier one, and one without actions remove it, so the
-/// block clears the other modifier and binds the chosen one; it must stay the
-/// last thing in `<mouse>`. Rows are indented for a `<mouse>` at two spaces.
+/// The managed block for `mode` (None for "super", the default, which has no
+/// block, and for an unknown mode). tessel-wc lets a later mousebind with the
+/// same context, button and event replace an earlier one, and one without
+/// actions remove it, so "alt" clears Super before binding Alt, and "both"
+/// binds both. The block must stay the last thing in `<mouse>`. Rows are
+/// indented for a `<mouse>` at two spaces. A "super" block written by older
+/// versions (clear Alt, bind Super) is still read as "super".
 pub fn window_drag_xml(mode: &str) -> Option<String> {
-    let (keep, clear) = match mode {
-        "super" => ("W", "A"),
-        "alt" => ("A", "W"),
+    let (keep, clear): (&[&str], &[&str]) = match mode {
+        "both" => (&["W", "A"], &[]),
+        "alt" => (&["A"], &["W"]),
         _ => return None,
     };
     let mut rows = vec![format!("{WINDOW_DRAG_BEGIN}: {mode} -->"), "    <context name=\"Frame\">".to_owned()];
-    for button in ["Left", "Right"] {
-        for event in ["Press", "Drag"] {
-            rows.push(format!("      <mousebind button=\"{clear}-{button}\" action=\"{event}\"/>"));
+    for modifier in clear {
+        for button in ["Left", "Right"] {
+            for event in ["Press", "Drag"] {
+                rows.push(format!("      <mousebind button=\"{modifier}-{button}\" action=\"{event}\"/>"));
+            }
         }
     }
-    for (button, drag) in [("Left", "Move"), ("Right", "Resize")] {
-        rows.push(format!("      <mousebind button=\"{keep}-{button}\" action=\"Press\"><action name=\"Focus\"/><action name=\"Raise\"/></mousebind>"));
-        rows.push(format!("      <mousebind button=\"{keep}-{button}\" action=\"Drag\"><action name=\"{drag}\"/></mousebind>"));
+    for modifier in keep {
+        for (button, drag) in [("Left", "Move"), ("Right", "Resize")] {
+            rows.push(format!("      <mousebind button=\"{modifier}-{button}\" action=\"Press\"><action name=\"Focus\"/><action name=\"Raise\"/></mousebind>"));
+            rows.push(format!("      <mousebind button=\"{modifier}-{button}\" action=\"Drag\"><action name=\"{drag}\"/></mousebind>"));
+        }
     }
     rows.push("    </context>".to_owned());
     rows.push(format!("    {WINDOW_DRAG_END}"));
     Some(rows.join("\n"))
 }
 
+/// Global Settings' block of shortcuts the user added (Keyboard Shortcuts →
+/// Add Shortcut), the last thing in rc.xml's `<keyboard>`. Each keybind carries
+/// its name in a `tesselName` attribute, which tessel-wc ignores.
+pub const CUSTOM_BEGIN: &str = "<!-- Tessel custom shortcuts begin -->";
+pub const CUSTOM_END: &str = "<!-- Tessel custom shortcuts end -->";
+pub const CUSTOM_NAME: &str = "tesselName";
+
 /// The window drag block in `text` (rc.xml's `<mouse>` section, or the whole
 /// file): `(start, end, mode)` with `end` just past the end marker, or None when
-/// there is none (mode "both"). Unpaired, repeated or unknown markers are an error.
+/// there is none (the default mode, "super"). Unpaired, repeated or unknown markers are an error.
 pub fn window_drag_block(text: &str) -> Result<Option<(usize, usize, &'static str)>, &'static str> {
     let begins: Vec<usize> = text.match_indices(WINDOW_DRAG_BEGIN).map(|(at, _)| at).collect();
     let ends: Vec<usize> = text.match_indices(WINDOW_DRAG_END).map(|(at, _)| at).collect();
@@ -171,21 +190,28 @@ mod window_drag_tests {
 
     #[test]
     fn blocks_clear_the_other_modifier_then_bind_the_chosen_one() {
-        assert!(window_drag_xml("both").is_none() && window_drag_xml("ctrl").is_none());
-        let block = window_drag_xml("super").unwrap();
-        assert_eq!(block, r#"<!-- Tessel window drag begin: super -->
+        assert_eq!(WINDOW_DRAG_MODES[0], WINDOW_DRAG_DEFAULT);
+        assert!(window_drag_xml(WINDOW_DRAG_DEFAULT).is_none() && window_drag_xml("ctrl").is_none());
+        let alt = window_drag_xml("alt").unwrap();
+        assert_eq!(alt, r#"<!-- Tessel window drag begin: alt -->
     <context name="Frame">
-      <mousebind button="A-Left" action="Press"/>
-      <mousebind button="A-Left" action="Drag"/>
-      <mousebind button="A-Right" action="Press"/>
-      <mousebind button="A-Right" action="Drag"/>
-      <mousebind button="W-Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
-      <mousebind button="W-Left" action="Drag"><action name="Move"/></mousebind>
-      <mousebind button="W-Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
-      <mousebind button="W-Right" action="Drag"><action name="Resize"/></mousebind>
+      <mousebind button="W-Left" action="Press"/>
+      <mousebind button="W-Left" action="Drag"/>
+      <mousebind button="W-Right" action="Press"/>
+      <mousebind button="W-Right" action="Drag"/>
+      <mousebind button="A-Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="A-Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="A-Right" action="Drag"><action name="Resize"/></mousebind>
     </context>
     <!-- Tessel window drag end -->"#);
-        let alt = window_drag_xml("alt").unwrap();
+        // Both: nothing is cleared, Super and Alt are bound.
+        let both = window_drag_xml("both").unwrap();
+        assert!(both.starts_with("<!-- Tessel window drag begin: both -->") && !both.contains("action=\"Press\"/>"), "{both}");
+        for modifier in ["W", "A"] {
+            assert!(both.contains(&format!(r#"<mousebind button="{modifier}-Left" action="Drag"><action name="Move"/></mousebind>"#)));
+            assert!(both.contains(&format!(r#"<mousebind button="{modifier}-Right" action="Drag"><action name="Resize"/></mousebind>"#)));
+        }
         assert!(alt.contains(r#"<mousebind button="W-Right" action="Drag"/>"#));
         assert!(alt.contains(r#"<mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>"#));
         assert!(alt.find(r#"button="W-Left" action="Press"/>"#).unwrap() < alt.find(r#"button="A-Left" action="Press">"#).unwrap());
@@ -193,7 +219,7 @@ mod window_drag_tests {
 
     #[test]
     fn blocks_are_found_with_their_mode() {
-        for mode in ["super", "alt"] {
+        for mode in ["both", "alt"] {
             let block = window_drag_xml(mode).unwrap();
             let text = format!("<mouse><default/>\n    {block}\n  </mouse>");
             let (start, end, found) = window_drag_block(&text).unwrap().unwrap();
@@ -201,11 +227,13 @@ mod window_drag_tests {
         }
         assert_eq!(window_drag_block("<mouse><default/></mouse>").unwrap(), None);
         assert_eq!(window_drag_block("<!-- Tessel window drag begin: both --><!-- Tessel window drag end -->").unwrap().unwrap().2, "both");
+        // A Super block of older versions is still read.
+        assert_eq!(window_drag_block("<!-- Tessel window drag begin: super --><!-- Tessel window drag end -->").unwrap().unwrap().2, "super");
         assert_eq!(window_drag_block("<!-- Tessel window drag begin:alt--><!-- Tessel window drag end -->").unwrap().unwrap().2, "alt");
-        let block = window_drag_xml("super").unwrap();
-        for broken in [block.replace(WINDOW_DRAG_END, ""), block.replace("begin: super", "begin: ctrl"),
-                       format!("{block}{block}"), format!("{WINDOW_DRAG_END}{WINDOW_DRAG_BEGIN}: super -->"),
-                       block.replace("begin: super -->", "begin -->")] {
+        let block = window_drag_xml("alt").unwrap();
+        for broken in [block.replace(WINDOW_DRAG_END, ""), block.replace("begin: alt", "begin: ctrl"),
+                       format!("{block}{block}"), format!("{WINDOW_DRAG_END}{WINDOW_DRAG_BEGIN}: alt -->"),
+                       block.replace("begin: alt -->", "begin -->")] {
             assert!(window_drag_block(&broken).is_err(), "{broken}");
         }
     }

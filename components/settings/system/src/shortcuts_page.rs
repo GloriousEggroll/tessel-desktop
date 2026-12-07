@@ -9,10 +9,12 @@ use gtk::{gdk, glib, pango};
 use tessel_core::tr;
 use tessel_gtk::utils::{add_css, headerbar, key_controller, PRIORITY_APPLICATION};
 
-use crate::shortcuts_model::{conflicts, display_key, display_key_with, key_from_event, normalize, reset_blocker, ResetSummary, Shortcut,
-                             ShortcutStore, Shortcuts, GROUPS};
+use crate::autostart_page::{AppChoice, AppChooser, AppSource};
+use crate::shortcuts_model::{conflicts, display_key, display_key_with, key_from_event, launch_command, normalize, reset_blocker, ResetSummary,
+                             Shortcut, ShortcutStore, Shortcuts, GROUPS};
 
 pub const SOURCE_NOTES: &[(&str, &str)] = &[("default", "Default"), ("tiling", "Tiling")];
+
 
 pub fn describe(shortcut: &Shortcut) -> String { shortcut.translated() }
 
@@ -146,28 +148,7 @@ impl RebindDialog {
         self.save.set_sensitive(allowed);
     }
 
-    pub fn check(&self, key: &str) -> (bool, String, Option<&'static str>) {
-        if key.is_empty() {
-            return (false, tr!("Press a key combination."), None);
-        }
-        if key.contains(['<', '>', '&', '"', '\'']) || (key.ends_with('-') && !key.ends_with("--")) {
-            return (false, tr!("This is not a valid shortcut."), Some("error"));
-        }
-        if normalize(key) == normalize(&self.shortcut.key) {
-            return (false, tr!("This is the current shortcut."), None);
-        }
-        let found = conflicts(&self.shortcuts, key, Some(&self.shortcut));
-        if let Some(blocking) = found.iter().find(|i| i.active && i.source != "default") {
-            return (false, tr!("Already used by “{value1}”.", value1 = describe(blocking)), Some("error"));
-        }
-        if let Some(default) = found.iter().find(|i| i.source == "default") {
-            return (true, tr!("Replaces the default shortcut “{value1}”.", value1 = describe(default)), Some("warning"));
-        }
-        if let Some(first) = found.first() {
-            return (true, tr!("Conflicts with “{value1}” when tiling is turned on.", value1 = describe(first)), Some("warning"));
-        }
-        (true, tr!("This shortcut is available."), None)
-    }
+    pub fn check(&self, key: &str) -> (bool, String, Option<&'static str>) { check_key(&self.shortcuts, &self.shortcut, key) }
 
     pub fn apply_key(&self) {
         let key = self.key.borrow().clone();
@@ -175,6 +156,195 @@ impl RebindDialog {
             (self.apply)(&self.shortcut, &key);
             self.window.close();
         }
+    }
+}
+
+/// Whether `key` may be given to `shortcut`, and the line that explains it.
+pub fn check_key(shortcuts: &[Shortcut], shortcut: &Shortcut, key: &str) -> (bool, String, Option<&'static str>) {
+    if key.is_empty() {
+        return (false, tr!("Press a key combination."), None);
+    }
+    if key.contains(['<', '>', '&', '"', '\'']) || (key.ends_with('-') && !key.ends_with("--")) {
+        return (false, tr!("This is not a valid shortcut."), Some("error"));
+    }
+    if normalize(key) == normalize(&shortcut.key) {
+        return (false, tr!("This is the current shortcut."), None);
+    }
+    let found = conflicts(shortcuts, key, Some(shortcut));
+    if let Some(blocking) = found.iter().find(|i| i.active && i.source != "default") {
+        return (false, tr!("Already used by “{value1}”.", value1 = describe(blocking)), Some("error"));
+    }
+    if let Some(default) = found.iter().find(|i| i.source == "default") {
+        return (true, tr!("Replaces the default shortcut “{value1}”.", value1 = describe(default)), Some("warning"));
+    }
+    if let Some(first) = found.first() {
+        return (true, tr!("Conflicts with “{value1}” when tiling is turned on.", value1 = describe(first)), Some("warning"));
+    }
+    (true, tr!("This shortcut is available."), None)
+}
+
+/// Every application in the menus, for a shortcut to open.
+pub fn shortcut_apps() -> Vec<AppChoice> {
+    let mut apps: Vec<AppChoice> = gtk::gio::AppInfo::all().into_iter().filter(|info| info.should_show())
+        .filter_map(|info| Some(AppChoice { id: info.id()?.to_string(), name: info.display_name().to_string(), icon: info.icon(), path: Default::default() }))
+        .collect();
+    apps.sort_by_key(|a| crate::compat::casefold(&a.name));
+    apps
+}
+
+/// `added(name, command, key)` of the add dialog.
+pub type Added = Rc<dyn Fn(&str, &str, &str)>;
+
+/// Name, command (typed or an application's) and key of a new shortcut.
+pub struct AddShortcutDialog {
+    pub window: gtk::Window,
+    pub name: gtk::Entry,
+    pub command: gtk::Entry,
+    pub choose: gtk::Button,
+    pub set_key: gtk::Button,
+    pub preview: gtk::Box,
+    pub key: RefCell<String>,
+    pub message: gtk::Label,
+    pub save: gtk::Button,
+    pub shortcuts: Vec<Shortcut>,
+    applications: AppSource,
+    pub chooser: RefCell<Option<Rc<AppChooser>>>,
+    pub rebind: RefCell<Option<Rc<RebindDialog>>>,
+    added: Added,
+}
+
+impl AddShortcutDialog {
+    pub fn new(parent: Option<&gtk::Window>, shortcuts: &[Shortcut], applications: AppSource, added: Added) -> Rc<AddShortcutDialog> {
+        let window = gtk::Window::builder().title(tr!("Add Shortcut")).modal(true).build();
+        window.set_transient_for(parent);
+        window.add_css_class("system-page");
+        window.set_default_size(460, -1);
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10)
+            .margin_top(18).margin_bottom(18).margin_start(18).margin_end(18).build();
+        window.set_child(Some(&content));
+        let name = gtk::Entry::builder().hexpand(true).build();
+        let command = gtk::Entry::builder().hexpand(true).placeholder_text(tr!("For example: firefox --private-window")).build();
+        let choose = gtk::Button::with_label(&tr!("Choose an application…"));
+        choose.set_halign(gtk::Align::Start);
+        for (text, entry) in [(tr!("Name"), &name), (tr!("Command"), &command)] {
+            content.append(&label(&text, Some("group-title")));
+            entry.update_property(&[gtk::accessible::Property::Label(&text)]);
+            content.append(entry);
+        }
+        content.append(&choose);
+        content.append(&label(&tr!("The command runs without a terminal or shell. Choose an application, or enter a program and its arguments."),
+                              Some("detail")));
+        content.append(&label(&tr!("Shortcut"), Some("group-title")));
+        let line = gtk::Box::builder().spacing(10).build();
+        let preview = gtk::Box::builder().hexpand(true).valign(gtk::Align::Center).build();
+        let set_key = gtk::Button::with_label(&tr!("Set Shortcut"));
+        line.append(&preview);
+        line.append(&set_key);
+        content.append(&line);
+        let message = label("", Some("detail"));
+        content.append(&message);
+        let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::End).build();
+        let cancel = gtk::Button::with_label(&tr!("Cancel"));
+        let save = gtk::Button::with_label(&tr!("Add"));
+        save.add_css_class("suggested-action");
+        buttons.append(&cancel);
+        buttons.append(&save);
+        content.append(&buttons);
+        let this = Rc::new(AddShortcutDialog { window, name, command, choose, set_key, preview, key: RefCell::new(String::new()), message, save,
+                                               shortcuts: shortcuts.to_vec(), applications, chooser: RefCell::new(None),
+                                               rebind: RefCell::new(None), added });
+        let weak = Rc::downgrade(&this);
+        this.choose.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.open_chooser() });
+        let weak = Rc::downgrade(&this);
+        this.set_key.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.open_rebind() });
+        let weak = Rc::downgrade(&this);
+        this.save.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.submit(); });
+        let w = this.window.clone();
+        cancel.connect_clicked(move |_| w.close());
+        let w = this.window.clone();
+        key_controller(&this.window, false, move |_, key, _, _| {
+            if key == gdk::Key::Escape {
+                w.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        let keep = RefCell::new(Some(this.clone()));
+        this.window.connect_destroy(move |_| { keep.borrow_mut().take(); });
+        this
+    }
+
+    pub fn present(&self) { self.window.present() }
+
+    /// The shortcut being made, as the key dialog and the conflict check see it
+    /// (without a key yet, so any key is new to it).
+    fn draft(&self) -> Shortcut {
+        let name = crate::compat::strip(&self.name.text()).to_owned();
+        Shortcut { key: String::new(), description: String::new(), values: Vec::new(), group: "Custom".into(), source: "custom".into(),
+                   name: if name.is_empty() { tr!("Custom") } else { name }, active: true, start: -1, overrides: String::new(),
+                   default_key: String::new() }
+    }
+
+    pub fn open_chooser(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        let chooser = AppChooser::new(Some(&self.window), (self.applications)(), move |app| {
+            if let Some(t) = weak.upgrade() { t.use_app(&app) }
+        });
+        chooser.add_button.set_label(&tr!("Choose"));
+        chooser.present();
+        *self.chooser.borrow_mut() = Some(chooser);
+    }
+
+    /// Fill in an application: its launch command, and its name when none is set.
+    pub fn use_app(&self, app: &AppChoice) {
+        self.command.set_text(&launch_command(&app.id));
+        if crate::compat::strip(&self.name.text()).is_empty() {
+            self.name.set_text(&app.name);
+        }
+        status_text(&self.message, "", None);
+    }
+
+    pub fn open_rebind(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        let apply: Apply = Rc::new(move |_, key| if let Some(t) = weak.upgrade() { t.set(key) });
+        let dialog = RebindDialog::new(Some(&self.window), &self.draft(), &self.shortcuts, apply);
+        dialog.present();
+        *self.rebind.borrow_mut() = Some(dialog);
+    }
+
+    /// Show `key` and whether it can be used.
+    pub fn set(&self, key: &str) {
+        *self.key.borrow_mut() = key.to_owned();
+        if let Some(child) = self.preview.first_child() {
+            self.preview.remove(&child);
+        }
+        if !key.is_empty() {
+            self.preview.append(&keycaps(key));
+        }
+        let (_, text, css) = check_key(&self.shortcuts, &self.draft(), key);
+        status_text(&self.message, &text, css);
+    }
+
+    /// Check everything; add the shortcut and close, or say what is missing.
+    pub fn submit(&self) -> bool {
+        let name = crate::compat::strip(&self.name.text()).to_owned();
+        let command = crate::compat::strip(&self.command.text()).to_owned();
+        let key = self.key.borrow().clone();
+        let problem = if name.is_empty() {
+            Some(tr!("Enter a name."))
+        } else if command.is_empty() {
+            Some(tr!("Enter a command."))
+        } else {
+            let (allowed, text, _) = check_key(&self.shortcuts, &self.draft(), &key);
+            (!allowed).then_some(text)
+        };
+        if let Some(problem) = problem {
+            status_text(&self.message, &problem, Some("error"));
+            return false;
+        }
+        (self.added)(&name, &command, &key);
+        self.window.close();
+        true
     }
 }
 
@@ -202,18 +372,27 @@ pub struct ShortcutList {
     pub parent: gtk::Box,
     edit: Option<Rc<dyn Fn(&Shortcut)>>,
     reset: Option<Rc<dyn Fn(&Shortcut)>>,
+    remove: Option<Rc<dyn Fn(&Shortcut)>>,
     include_inactive: bool,
     /// `(row, shortcut, terms)`.
     pub rows: RefCell<Vec<(gtk::ListBoxRow, Shortcut, String)>>,
     pub groups: RefCell<Vec<(&'static str, gtk::Label, gtk::ListBox)>>,
     /// The reset buttons of changed suite shortcuts.
     pub resets: RefCell<Vec<(gtk::Button, Shortcut)>>,
+    /// The remove buttons of shortcuts added on the page.
+    pub removes: RefCell<Vec<(gtk::Button, Shortcut)>>,
 }
 
 impl ShortcutList {
     pub fn new(parent: &gtk::Box, edit: Option<Rc<dyn Fn(&Shortcut)>>, include_inactive: bool) -> ShortcutList {
-        ShortcutList { parent: parent.clone(), edit, reset: None, include_inactive, rows: Default::default(), groups: Default::default(),
-                       resets: Default::default() }
+        ShortcutList { parent: parent.clone(), edit, reset: None, remove: None, include_inactive, rows: Default::default(),
+                       groups: Default::default(), resets: Default::default(), removes: Default::default() }
+    }
+
+    /// Show a remove button on shortcuts added on the page.
+    pub fn with_remove(mut self, remove: Rc<dyn Fn(&Shortcut)>) -> ShortcutList {
+        self.remove = Some(remove);
+        self
     }
 
     /// Show a reset button on shortcuts whose key differs from the shipped one.
@@ -227,6 +406,7 @@ impl ShortcutList {
         self.rows.borrow_mut().clear();
         self.groups.borrow_mut().clear();
         self.resets.borrow_mut().clear();
+        self.removes.borrow_mut().clear();
         for group in GROUPS {
             let items: Vec<&Shortcut> = shortcuts.iter().filter(|i| i.group == *group && (self.include_inactive || i.active)).collect();
             if items.is_empty() {
@@ -292,6 +472,16 @@ impl ShortcutList {
             button.connect_clicked(move |_| edit(&item));
             line.append(&button);
         }
+        if let Some(remove) = self.remove.as_ref().filter(|_| item.custom() && item.editable()) {
+            let tip = tr!("Remove Shortcut");
+            let button = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(&tip).build();
+            button.add_css_class("flat");
+            button.update_property(&[gtk::accessible::Property::Label(&format!("{tip} · {text}"))]);
+            let (remove, shortcut) = (remove.clone(), item.clone());
+            button.connect_clicked(move |_| remove(&shortcut));
+            line.append(&button);
+            self.removes.borrow_mut().push((button, item.clone()));
+        }
         row.set_child(Some(&line));
         self.rows.borrow_mut().push((row.clone(), item.clone(), terms));
         row
@@ -325,11 +515,15 @@ pub struct ShortcutsPage {
     pub store: Rc<dyn Shortcuts>,
     pub shortcuts: RefCell<Vec<Shortcut>>,
     pub search: gtk::SearchEntry,
+    pub add: gtk::Button,
     pub reset_all: gtk::Button,
     pub status: gtk::Label,
     pub empty: gtk::Label,
     pub container: gtk::Box,
     pub list: RefCell<Option<ShortcutList>>,
+    /// The applications the add dialog offers (tests replace it).
+    pub applications: RefCell<AppSource>,
+    pub add_dialog: RefCell<Option<Rc<AddShortcutDialog>>>,
 }
 
 impl ShortcutsPage {
@@ -342,6 +536,8 @@ impl ShortcutsPage {
         search.set_hexpand(true);
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         bar.append(&search);
+        let add = gtk::Button::builder().label(tr!("Add Shortcut…")).build();
+        bar.append(&add);
         let reset_all = gtk::Button::builder().label(tr!("Reset All Shortcuts…")).sensitive(false).build();
         bar.append(&reset_all);
         page.content.append(&bar);
@@ -353,12 +549,17 @@ impl ShortcutsPage {
         let container = gtk::Box::new(gtk::Orientation::Vertical, 10);
         page.content.append(&container);
         let this = Rc::new(ShortcutsPage { page, store: store.unwrap_or_else(|| Rc::new(ShortcutStore::new(None, None))),
-                                           shortcuts: Default::default(), search, reset_all, status, empty, container, list: RefCell::new(None) });
+                                           shortcuts: Default::default(), search, add, reset_all, status, empty, container, list: RefCell::new(None),
+                                           applications: RefCell::new(Rc::new(shortcut_apps)), add_dialog: RefCell::new(None) });
         let weak = Rc::downgrade(&this);
         let edit: Rc<dyn Fn(&Shortcut)> = Rc::new(move |shortcut| if let Some(t) = weak.upgrade() { t.edit(shortcut) });
         let weak = Rc::downgrade(&this);
         let reset: Rc<dyn Fn(&Shortcut)> = Rc::new(move |shortcut| if let Some(t) = weak.upgrade() { t.reset(shortcut) });
-        *this.list.borrow_mut() = Some(ShortcutList::new(&this.container, Some(edit), true).with_reset(reset));
+        let weak = Rc::downgrade(&this);
+        let remove: Rc<dyn Fn(&Shortcut)> = Rc::new(move |shortcut| if let Some(t) = weak.upgrade() { t.confirm_remove(shortcut) });
+        *this.list.borrow_mut() = Some(ShortcutList::new(&this.container, Some(edit), true).with_reset(reset).with_remove(remove));
+        let weak = Rc::downgrade(&this);
+        this.add.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.open_add(); });
         let weak = Rc::downgrade(&this);
         this.reset_all.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.confirm_reset_all() });
         let weak = Rc::downgrade(&this);
@@ -415,6 +616,66 @@ impl ShortcutsPage {
         });
         if let Err(error) = self.store.rebind(shortcut, key, Some(done)) {
             status_text(&self.status, &tr!("The shortcut could not be changed: {value1}", value1 = error.to_string()), Some("error"));
+        }
+        self.reload();
+    }
+
+    /// Open the dialog that adds a shortcut of the user's own.
+    pub fn open_add(self: &Rc<Self>) -> Rc<AddShortcutDialog> {
+        let weak = Rc::downgrade(self);
+        let added: Added = Rc::new(move |name, command, key| if let Some(t) = weak.upgrade() { t.add_custom(name, command, key) });
+        let root = self.page.widget.root().and_downcast::<gtk::Window>();
+        let dialog = AddShortcutDialog::new(root.as_ref(), &self.shortcuts.borrow(), self.applications.borrow().clone(), added);
+        dialog.present();
+        *self.add_dialog.borrow_mut() = Some(dialog.clone());
+        dialog
+    }
+
+    pub fn add_custom(&self, name: &str, command: &str, key: &str) {
+        let (closed, status, shown) = (self.page.closed_flag(), self.status.clone(), name.to_owned());
+        let done: crate::labwc_settings::Done = Box::new(move |okay, _| {
+            if closed.get() {
+                return;
+            }
+            if okay {
+                status_text(&status, &tr!("Shortcut “{value1}” added.", value1 = shown), None);
+            } else {
+                status_text(&status, &tr!("Saved, but the desktop could not reload its configuration."), Some("warning"));
+            }
+        });
+        if let Err(error) = self.store.add(name, command, key, Some(done)) {
+            status_text(&self.status, &tr!("The shortcut could not be added: {value1}", value1 = error.to_string()), Some("error"));
+        }
+        self.reload();
+    }
+
+    /// Ask, then remove a shortcut added on the page.
+    pub fn confirm_remove(self: &Rc<Self>, shortcut: &Shortcut) {
+        let weak = Rc::downgrade(self);
+        let shortcut = shortcut.clone();
+        gs_base::style::choose(&self.page.widget, &tr!("Remove the shortcut “{value1}”?", value1 = describe(&shortcut)),
+                               &tr!("The key combination becomes free. Nothing is uninstalled."),
+                               &[tr!("Cancel"), tr!("Remove")], move |answer| {
+                                   if answer == Some(1) {
+                                       if let Some(t) = weak.upgrade() { t.remove(&shortcut) }
+                                   }
+                               }, 0, Some(0));
+    }
+
+    pub fn remove(&self, shortcut: &Shortcut) {
+        let (closed, status, shown) = (self.page.closed_flag(), self.status.clone(), describe(shortcut));
+        let done: crate::labwc_settings::Done = Box::new(move |okay, _| {
+            if closed.get() {
+                return;
+            }
+            if okay {
+                status_text(&status, &tr!("Shortcut “{value1}” removed.", value1 = shown), None);
+            } else {
+                status_text(&status, &tr!("Saved, but the desktop could not reload its configuration."), Some("warning"));
+            }
+        });
+        if let Err(error) = self.store.remove(shortcut, Some(done)) {
+            status_text(&self.status, &tr!("The shortcut could not be removed: {value1}", value1 = error.to_string()), Some("error"));
         }
         self.reload();
     }
@@ -634,6 +895,7 @@ pub fn build_page_with(store: Option<Rc<dyn Shortcuts>>) -> SettingsPage {
     page.add_target("shortcuts-search", &controller.search);
     page.add_target("shortcuts-list", &controller.container);
     page.add_target("shortcuts-reset", &controller.reset_all);
+    page.add_target("shortcuts-custom", &controller.add);
     // Python: getattr(controller, 'search') for "shortcuts-overview".
     page.add_target("search", &controller.search);
     page.set_controller(controller);

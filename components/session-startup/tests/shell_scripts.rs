@@ -93,6 +93,38 @@ fn actions_run_the_installed_tessel_program() {
 }
 
 #[test]
+fn files_opens_home_in_the_default_file_manager_else_tessel_files() {
+    let Some(t) = action() else { return };
+    t.tool("gio");
+    t.run(&["files"], &[]);
+    assert_eq!(t.log(), format!("gio open {}\n", t.home.display()));
+    // No default app for folders (gio fails): Tessel Files.
+    let _ = fs::remove_file(&t.log);
+    write(&t.bin.join("gio"), &format!("#!/bin/sh\necho \"gio $*\" >> \"{}\"\nexit 1\n", t.log.display()));
+    let lib = t.home.join(".local/lib/tessel");
+    write(&lib.join("tessel-files"), &format!("#!/bin/sh\necho \"tessel-files $*\" >> \"{}\"\n", t.log.display()));
+    chmod(&lib.join("tessel-files"), 0o755);
+    let output = t.run(&["files"], &[]);
+    assert_eq!(t.log(), format!("gio open {}\ntessel-files \n", t.home.display()), "{output:?}");
+}
+
+#[test]
+fn settings_opens_global_settings() {
+    let Some(t) = action() else { return };
+    let lib = t.home.join(".local/lib/tessel");
+    write(&lib.join("tessel-settings"), &format!("#!/bin/sh\necho \"tessel-settings $*\" >> \"{}\"\n", t.log.display()));
+    chmod(&lib.join("tessel-settings"), 0o755);
+    t.run(&["settings"], &[]);
+    assert_eq!(t.log(), "tessel-settings \n");
+    // Not installed in a Tessel folder: the one on PATH.
+    fs::remove_file(lib.join("tessel-settings")).unwrap();
+    let _ = fs::remove_file(&t.log);
+    t.tool("tessel-settings");
+    t.run(&["settings"], &[]);
+    assert_eq!(t.log(), "tessel-settings \n");
+}
+
+#[test]
 fn lock_starts_the_lock_unit() {
     let Some(t) = action() else { return };
     let output = t.run(&["lock"], &[]);

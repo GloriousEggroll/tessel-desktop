@@ -472,3 +472,42 @@ fn an_autostart_from_before_the_portal_check_has_nothing_personal() {
     // The check stops a portal from another session before the start statement starts it again.
     assert!(template[start..end].contains("systemctl --user stop \"$portal_unit\""));
 }
+
+// ---- window dragging ------------------------------------------------------------
+
+#[test]
+fn the_old_templates_alt_drag_leaves_a_live_config_and_nothing_else_changes() {
+    let live = data("live-rc.xml").replace("@HOME@", HOME);
+    let template = "    <!-- Move any window, including fullscreen windows, with Alt+left-drag. -->\n    <context name=\"Frame\">\n      \
+                    <mousebind button=\"A-Left\" action=\"Press\">\n        <action name=\"Focus\"/>\n        <action name=\"Raise\"/>\n      \
+                    </mousebind>\n      <mousebind button=\"A-Left\" action=\"Drag\">\n        <action name=\"Move\"/>\n      </mousebind>\n    \
+                    </context>\n";
+    assert_eq!(live.matches(template).count(), 1);
+    let (result, _) = edit(&live);
+    assert!(!result.contains("button=\"A-Left\"") && !result.contains("Alt+left-drag"), "{result}");
+    assert!(result.contains("    <default/>\n    <!-- Show a custom menu on desktop right click -->\n    <context name=\"Root\">"), "{result}");
+    // The same as if the user had never had it.
+    assert_eq!(edit(&live.replace(template, "")).0, result);
+    assert_eq!(edit(&result).0, result);
+    // A mode chosen in Global Settings keeps the file as it is.
+    let block = tessel_core::session_keys::window_drag_xml("both").unwrap();
+    let chosen = live.replace("  </mouse>", &format!("    {block}\n  </mouse>"));
+    assert!(edit(&chosen).0.contains(template));
+}
+
+#[test]
+fn files_and_settings_shortcuts_reach_existing_users() {
+    // A block written before the rows existed gets them; keys the user rebound stay.
+    let (text, _) = edit(&rc(""));
+    let old = text.lines().filter(|line| !line.contains("tessel-action files") && !line.contains("tessel-action settings"))
+        .collect::<Vec<_>>().join("\n") + "\n";
+    let old = old.replace("<keybind key=\"W-l\">", "<keybind key=\"W-x\">");
+    let (again, skipped) = edit(&old);
+    assert!(skipped.is_empty());
+    assert_eq!(again, text.replace("<keybind key=\"W-l\">", "<keybind key=\"W-x\">"));
+    // The user's own Super+E outside the block wins.
+    let (own, skipped) = edit(&rc("    <keybind key=\"W-e\"><action name=\"Execute\" command=\"thunar\"/></keybind>\n"));
+    assert_eq!(skipped, ["W-e"]);
+    assert_eq!(own.matches("key=\"W-e\"").count(), 1);
+    assert!(own.contains("key=\"W-i\""));
+}

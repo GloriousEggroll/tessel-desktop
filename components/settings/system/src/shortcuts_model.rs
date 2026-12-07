@@ -12,7 +12,7 @@ use crate::compat::{casefold, Result};
 use crate::labwc_settings::{self, Action, Done, KeyboardSection, Reconfigure};
 
 pub const DEFAULTS_FILE: &str = "/usr/share/doc/tessel-wc/rc.xml.all";
-pub const GROUPS: &[&str] = &["Windows", "Workspaces", "Tiling", "Launchers", "Media", "System"];
+pub const GROUPS: &[&str] = &["Windows", "Workspaces", "Tiling", "Launchers", "Media", "System", "Custom"];
 pub const MODIFIERS: &[(&str, &str)] = &[("W", "Super"), ("A", "Alt"), ("C", "Ctrl"), ("S", "Shift"), ("H", "Hyper"), ("M", "Meta")];
 pub const MODIFIER_ORDER: &str = "WCAS HM";
 /// tessel-wc 0.20 built-in defaults (rc.xml.all), used when the documentation is not installed.
@@ -22,7 +22,6 @@ pub const FALLBACK_DEFAULTS: &[(&str, &str, &str)] = &[
     ("W-a", "ToggleMaximize", ""), ("W-d", "ToggleShowDesktop", ""),
     ("W-Left", "SnapToEdge", "left"), ("W-Right", "SnapToEdge", "right"),
     ("W-Up", "SnapToEdge", "up"), ("W-Down", "SnapToEdge", "down"),
-    ("A-Space", "ShowMenu", "client-menu"),
     ("XF86AudioLowerVolume", "Execute", "pactl set-sink-volume @DEFAULT_SINK@ -5%"),
     ("XF86AudioRaiseVolume", "Execute", "pactl set-sink-volume @DEFAULT_SINK@ +5%"),
     ("XF86AudioMute", "Execute", "pactl set-sink-mute @DEFAULT_SINK@ toggle"),
@@ -50,6 +49,7 @@ pub const SYSTEM_ACTIONS: &[(&str, &str)] = &[
 /// Suite helpers that rc.xml runs, matched on the command text.
 pub const SUITE_ACTIONS: &[(&str, &str, &str)] = &[
     ("session-menu", "System", "Open the session menu"), ("terminal", "Launchers", "Open a terminal"),
+    ("files", "Launchers", "Open the file manager"), ("settings", "Launchers", "Open Settings"),
     ("shortcuts", "System", "Show keyboard shortcuts"), ("power-button", "System", "Power button"),
     ("lock", "System", "Lock screen"),
     ("play-pause", "Media", "Play or pause media"), ("pause", "Media", "Pause media"),
@@ -92,8 +92,10 @@ pub struct Shortcut {
     /// Format values for description, e.g. `[("value1", "3")]`.
     pub values: Vec<(String, String)>,
     pub group: String,
-    /// "default", "user" or "tiling".
+    /// "default", "user", "tiling" or "custom" (added on this page).
     pub source: String,
+    /// The name a custom shortcut was given (shown as it is, untranslated).
+    pub name: String,
     pub active: bool,
     /// Byte offset of a user keybind in rc.xml (-1 otherwise).
     pub start: i64,
@@ -104,7 +106,10 @@ pub struct Shortcut {
 }
 
 impl Shortcut {
-    pub fn editable(&self) -> bool { self.source == "user" && self.start >= 0 }
+    pub fn editable(&self) -> bool { (self.source == "user" || self.custom()) && self.start >= 0 }
+
+    /// Added on this page: it can also be removed.
+    pub fn custom(&self) -> bool { self.source == "custom" }
 
     /// A suite binding whose key is no longer the shipped one.
     pub fn changed(&self) -> bool {
@@ -113,6 +118,9 @@ impl Shortcut {
 
     /// `description.format(**values)` (English).
     pub fn formatted(&self) -> String {
+        if !self.name.is_empty() {
+            return self.name.clone();
+        }
         let values: Vec<(&str, tessel_core::pyfmt::Arg)> = self.values.iter()
             .map(|(k, v)| (k.as_str(), tessel_core::pyfmt::Arg::from(v.as_str()))).collect();
         tessel_core::pyfmt::format(&self.description, &values).unwrap_or_else(|_| self.description.clone())
@@ -120,6 +128,9 @@ impl Shortcut {
 
     /// `tr(description, **values)`.
     pub fn translated(&self) -> String {
+        if !self.name.is_empty() {
+            return self.name.clone();
+        }
         let values: Vec<(&str, tessel_core::pyfmt::Arg)> = self.values.iter()
             .map(|(k, v)| (k.as_str(), tessel_core::pyfmt::Arg::from(v.as_str()))).collect();
         tessel_core::i18n::translate_with(&self.description, &values)
@@ -380,20 +391,23 @@ pub fn collect(rc_data: &[u8], tiling: &[TilingBinding], defaults: Option<&Keybi
     let suite = suite_defaults(&section, suite_keybinds());
     let mut result: Vec<(String, Shortcut)> = Vec::new();
     let add = |result: &mut Vec<(String, Shortcut)>, key: &str, actions: &[Action], source: &str, start: i64, overrides: String,
-               default_key: String| {
+               default_key: String, name: &str| {
         let normal = normalize(key);
         let Some(first) = actions.first() else {
             result.retain(|(k, _)| *k != normal); // an empty keybind removes an earlier one
             return;
         };
-        let (group, description, values) = describe(&first.name, &first.attributes, tiling);
-        let item = Shortcut { key: key.into(), description, values, group, source: source.into(), active: first.name != "None", start, overrides,
-                               default_key };
+        let (mut group, description, values) = describe(&first.name, &first.attributes, tiling);
+        if source == "custom" {
+            group = "Custom".into();
+        }
+        let item = Shortcut { key: key.into(), description, values, group, source: source.into(), name: name.into(), active: first.name != "None",
+                               start, overrides, default_key };
         if let Some(slot) = result.iter_mut().find(|(k, _)| *k == normal) { slot.1 = item } else { result.push((normal, item)) }
     };
     if load_defaults {
         for (key, actions) in default_binds {
-            add(&mut result, key, actions, "default", -1, String::new(), String::new());
+            add(&mut result, key, actions, "default", -1, String::new(), String::new(), "");
         }
     }
     for bind in &section.keybinds {
@@ -401,7 +415,9 @@ pub fn collect(rc_data: &[u8], tiling: &[TilingBinding], defaults: Option<&Keybi
         let overrides = result.iter().find(|(k, _)| *k == normal).filter(|(_, p)| p.source == "default")
             .map(|(_, p)| p.description.clone()).unwrap_or_default();
         let default_key = suite.get(&bind.start).cloned().unwrap_or_default();
-        add(&mut result, &bind.key, &bind.actions, if bind.tiling { "tiling" } else { "user" }, bind.start as i64, overrides, default_key);
+        let source = if bind.tiling { "tiling" } else if bind.custom { "custom" } else { "user" };
+        let name = if bind.custom { bind.name.as_str() } else { "" };
+        add(&mut result, &bind.key, &bind.actions, source, bind.start as i64, overrides, default_key, crate::compat::strip(name));
     }
     if !section.keybinds.iter().any(|b| b.tiling) {
         // Tiling is off: list its shortcuts as available when it is turned on.
@@ -409,7 +425,7 @@ pub fn collect(rc_data: &[u8], tiling: &[TilingBinding], defaults: Option<&Keybi
             let normal = normalize(key);
             if !result.iter().any(|(k, _)| *k == normal) {
                 result.push((normal, Shortcut { key: key.clone(), description: description.clone(), values: Vec::new(),
-                    group: group_for(command).into(), source: "tiling".into(), active: false, start: -1, overrides: String::new(),
+                    group: group_for(command).into(), source: "tiling".into(), name: String::new(), active: false, start: -1, overrides: String::new(),
                     default_key: String::new() }));
             }
         }
@@ -436,7 +452,7 @@ pub fn reset_blocker<'a>(shortcuts: &'a [Shortcut], shortcut: &Shortcut) -> Opti
     if shortcut.default_key.is_empty() {
         return None;
     }
-    conflicts(shortcuts, &shortcut.default_key, Some(shortcut)).into_iter().find(|i| i.active && i.source == "user")
+    conflicts(shortcuts, &shortcut.default_key, Some(shortcut)).into_iter().find(|i| i.active && (i.source == "user" || i.custom()))
 }
 
 /// tessel-wc key string for a GTK key press, or "" for a lone modifier.
@@ -489,6 +505,10 @@ pub trait Shortcuts {
     fn reset(&self, shortcut: &Shortcut, done: Option<Done>) -> Result<Option<Shortcut>>;
     /// Put every changed suite key back in one write and one reload.
     fn reset_all(&self, done: Option<ResetDone>) -> Result<()>;
+    /// Add a shortcut of the user's own that runs `command`.
+    fn add(&self, name: &str, command: &str, key: &str, done: Option<Done>) -> Result<()>;
+    /// Remove a shortcut added with [`Shortcuts::add`].
+    fn remove(&self, shortcut: &Shortcut, done: Option<Done>) -> Result<()>;
 }
 
 pub struct ShortcutStore {
@@ -552,6 +572,37 @@ impl Shortcuts for ShortcutStore {
         }
         Ok(())
     }
+
+    fn add(&self, name: &str, command: &str, key: &str, done: Option<Done>) -> Result<()> {
+        let shortcuts = self.load()?;
+        if conflicts(&shortcuts, key, None).iter().any(|i| i.active && i.source != "default") {
+            return crate::compat::value("This key combination is already used.");
+        }
+        labwc_settings::update_rc(|data| labwc_settings::add_custom(data, key, name, command), Some(&self.path))?;
+        (self.reload)(done);
+        Ok(())
+    }
+
+    fn remove(&self, shortcut: &Shortcut, done: Option<Done>) -> Result<()> {
+        if !shortcut.custom() || shortcut.start < 0 {
+            return crate::compat::value("Only shortcuts you added can be removed.");
+        }
+        let changed = labwc_settings::update_rc(|data| labwc_settings::remove_custom(data, shortcut.start as usize, &shortcut.key),
+                                                Some(&self.path))?;
+        if changed {
+            (self.reload)(done);
+        } else if let Some(done) = done {
+            done(true, String::new());
+        }
+        Ok(())
+    }
+}
+
+/// The command a custom shortcut runs to open an installed application:
+/// `gtk4-launch` with its desktop file id, quoted for tessel-wc (which splits
+/// commands like a shell, without running one).
+pub fn launch_command(desktop_id: &str) -> String {
+    format!("gtk4-launch {}", tessel_core::shell::shell_quote(desktop_id))
 }
 
 #[cfg(test)]
@@ -681,7 +732,7 @@ pub(crate) mod tests {
   <keyboard>
     <default/>
     {}
-    <keybind key="W-e"><action name="Execute" command="foo"/></keybind>
+    <keybind key="W-x"><action name="Execute" command="foo"/></keybind>
     <!-- Tessel Tiling keyboard begin -->
     <keybind key="W-t"><action name="Tiling" command="float"/></keybind>
     <keybind key="W-C-Left"><action name="Tiling" command="group prev"/></keybind>
@@ -746,7 +797,7 @@ pub(crate) mod tests {
         // Block order is now C-A-Left (first left row), then W-C-Left; tiling's W-C-Left has none.
         let left: Vec<_> = rows.iter().filter(|(_, _, to)| to == "left").map(|(k, d, _)| (k.as_str(), d.as_str())).collect();
         assert_eq!(left, [("C-A-Left", "W-C-Left"), ("W-C-Left", "C-A-Left")]);
-        assert_eq!(find("W-e"), [""]);
+        assert_eq!(find("W-x"), [""]);
         assert_eq!(find("W-t"), [""]);
         let items = collect(changed.as_bytes(), &tiling(), Some(&defaults())).unwrap();
         let get = |key: &str| items.iter().find(|i| i.key == key).unwrap().clone();
@@ -754,7 +805,7 @@ pub(crate) mod tests {
         assert_eq!(get("C-A-t").default_key, "W-Return");
         assert_eq!(get("W-slash").default_key, "W-slash");
         assert!(!get("W-slash").changed());
-        assert_eq!((get("W-e").default_key.as_str(), get("W-a").default_key.as_str(), get("W-t").default_key.as_str()), ("", "", ""));
+        assert_eq!((get("W-x").default_key.as_str(), get("W-a").default_key.as_str(), get("W-t").default_key.as_str()), ("", "", ""));
         assert_eq!((get("W-a").source.as_str(), get("W-t").source.as_str()), ("default", "tiling"));
         // Tiling's W-C-Left overrides the block row there.
         assert_eq!(get("W-C-Left").source, "tiling");
@@ -780,7 +831,7 @@ pub(crate) mod tests {
         assert_eq!(store.reset(&left, None).unwrap(), None);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), suite_rc());
         assert_eq!(*reloads.borrow(), 2);
-        let own = store.load().unwrap().into_iter().find(|i| i.key == "W-e").unwrap();
+        let own = store.load().unwrap().into_iter().find(|i| i.key == "W-x").unwrap();
         assert!(store.reset(&own, None).unwrap_err().is_value());
     }
 
@@ -797,7 +848,7 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         assert_eq!(*reloads.borrow(), 0);
         // A keybind of the user's own outside the block blocks too.
-        let own = rekey(&suite_rc(), "W-Return", "C-A-t").replace("<keybind key=\"W-e\">", "<keybind key=\"W-Return\">");
+        let own = rekey(&suite_rc(), "W-Return", "C-A-t").replace("<keybind key=\"W-x\">", "<keybind key=\"W-Return\">");
         std::fs::write(&path, &own).unwrap();
         let terminal = store.load().unwrap().into_iter().find(|i| i.key == "C-A-t").unwrap();
         assert_eq!(store.reset(&terminal, None).unwrap().unwrap().description, "Run {value1}");
@@ -812,14 +863,14 @@ pub(crate) mod tests {
             text = rekey(&text, key, new_key);
         }
         // The user's own keybind on W-2 keeps that row where it is.
-        text = text.replace("<keybind key=\"W-e\">", "<keybind key=\"W-2\">");
+        text = text.replace("<keybind key=\"W-x\">", "<keybind key=\"W-2\">");
         let (path, store, reloads, _env) = store_on(&text, "shortcut-reset-all");
         let summary = Rc::new(RefCell::new(None));
         let s = summary.clone();
         store.reset_all(Some(Box::new(move |okay, result| *s.borrow_mut() = Some((okay, result))))).unwrap();
         assert_eq!(*summary.borrow(), Some((true, ResetSummary { reset: 6, kept: 1 })));
         assert_eq!(*reloads.borrow(), 1);
-        let expected = rekey(&suite_rc(), "W-2", "W-F2").replace("<keybind key=\"W-e\">", "<keybind key=\"W-2\">");
+        let expected = rekey(&suite_rc(), "W-2", "W-F2").replace("<keybind key=\"W-x\">", "<keybind key=\"W-2\">");
         let written = std::fs::read_to_string(&path).unwrap();
         assert_eq!(written, expected);
         labwc_settings::read_keyboard(written.as_bytes()).unwrap();
@@ -843,5 +894,53 @@ pub(crate) mod tests {
         assert_eq!(*reloads.borrow(), 0);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), suite_rc());
         assert!(!path.parent().unwrap().join("state/tessel/backups/tessel-wc-rc/rc.xml.orig").exists());
+    }
+
+    #[test]
+    fn custom_shortcuts_are_listed_by_name_and_can_be_added_rebound_and_removed() {
+        let (path, store, reloads, _env) = store_on(&suite_rc(), "shortcut-custom");
+        // A key in use is refused, before anything is written.
+        assert!(store.add("Terminal", "foot", "W-Return", None).unwrap_err().is_value());
+        assert!(store.add("Mine", "foo", "w-X", None).unwrap_err().is_value());
+        assert_eq!((std::fs::read_to_string(&path).unwrap(), *reloads.borrow()), (suite_rc(), 0));
+        let message = Rc::new(RefCell::new(None));
+        let m = message.clone();
+        store.add("Web <browser> & \"more\"", "gtk4-launch org.mozilla.firefox.desktop", "W-b",
+                  Some(Box::new(move |okay, _| *m.borrow_mut() = Some(okay)))).unwrap();
+        assert_eq!((*reloads.borrow(), *message.borrow()), (1, Some(true)));
+        // A tessel-wc default key may be taken over, as when rebinding.
+        store.add("Maximize differently", "foo --max", "W-a", None).unwrap();
+        let items = store.load().unwrap();
+        let browser = items.iter().find(|i| i.key == "W-b").unwrap().clone();
+        assert_eq!((browser.group.as_str(), browser.source.as_str(), browser.name.as_str()), ("Custom", "custom", "Web <browser> & \"more\""));
+        assert!(browser.editable() && browser.custom() && !browser.changed());
+        assert_eq!((browser.translated(), browser.formatted()), (browser.name.clone(), browser.name.clone()));
+        let maximize = items.iter().find(|i| i.key == "W-a").unwrap();
+        assert_eq!((maximize.source.as_str(), maximize.overrides.as_str()), ("custom", "Maximize or restore window"));
+        // Custom comes last.
+        assert_eq!(items.last().unwrap().group, "Custom");
+        // It blocks a reset onto its key like any shortcut of the user's.
+        let text = rekey(&std::fs::read_to_string(&path).unwrap(), "W-slash", "W-S-slash");
+        std::fs::write(&path, &text).unwrap();
+        store.rebind(&store.load().unwrap().into_iter().find(|i| i.key == "W-b").unwrap(), "W-slash", None).unwrap();
+        let sheet = store.load().unwrap().into_iter().find(|i| i.key == "W-S-slash").unwrap();
+        assert_eq!(store.reset(&sheet, None).unwrap().map(|b| b.name), Some("Web <browser> & \"more\"".into()));
+        // Removed: the suite block and everything else as before.
+        for key in ["W-slash", "W-a"] {
+            let item = store.load().unwrap().into_iter().find(|i| i.key == key && i.custom()).unwrap();
+            store.remove(&item, None).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), rekey(&suite_rc(), "W-slash", "W-S-slash"));
+        let own = store.load().unwrap().into_iter().find(|i| i.key == "W-x").unwrap();
+        assert!(store.remove(&own, None).unwrap_err().is_value());
+        assert_eq!(*reloads.borrow(), 5);
+    }
+
+    #[test]
+    fn applications_launch_by_their_desktop_id() {
+        assert_eq!(launch_command("org.mozilla.firefox.desktop"), "gtk4-launch org.mozilla.firefox.desktop");
+        assert_eq!(launch_command("kde-org.kde.dolphin.desktop"), "gtk4-launch kde-org.kde.dolphin.desktop");
+        assert_eq!(launch_command("my app;$HOME.desktop"), "gtk4-launch 'my app;$HOME.desktop'");
+        assert_eq!(launch_command("a'b.desktop"), "gtk4-launch 'a'\"'\"'b.desktop'");
     }
 }

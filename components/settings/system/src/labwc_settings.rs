@@ -22,6 +22,11 @@ pub const TESSEL_TILING_END: &str = "Tessel Tiling keyboard end";
 /// tessel-configure-session's block; the begin comment goes on with more text.
 pub const TESSEL_KEYBINDINGS_BEGIN: &str = "Tessel keybindings begin";
 pub const TESSEL_KEYBINDINGS_END: &str = "Tessel keybindings end";
+/// The block of shortcuts added on the Keyboard Shortcuts page
+/// (`tessel_core::session_keys::CUSTOM_BEGIN`).
+pub const TESSEL_CUSTOM_BEGIN: &str = "Tessel custom shortcuts begin";
+pub const TESSEL_CUSTOM_END: &str = "Tessel custom shortcuts end";
+const CUSTOM_BROKEN: &str = "The custom shortcut block in rc.xml was edited; repair its markers first.";
 const DOCTYPE: &str = "XML document types are not supported.";
 
 static ENV_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").unwrap());
@@ -280,6 +285,10 @@ pub struct Keybind {
     pub tiling: bool,
     /// Inside tessel-configure-session's keybinding block.
     pub suite: bool,
+    /// Inside the block of shortcuts added in Global Settings.
+    pub custom: bool,
+    /// Its `tesselName` attribute (the name a custom shortcut was given).
+    pub name: String,
     pub on_release: bool,
 }
 
@@ -302,6 +311,7 @@ struct Walk<'a> {
     section: &'a mut KeyboardSection,
     tiling: bool,
     suite: bool,
+    custom: bool,
 }
 
 impl Walk<'_> {
@@ -310,6 +320,8 @@ impl Walk<'_> {
             TESSEL_TILING_BEGIN => self.tiling = true,
             TESSEL_TILING_END => self.tiling = false,
             TESSEL_KEYBINDINGS_END => self.suite = false,
+            TESSEL_CUSTOM_BEGIN => self.custom = true,
+            TESSEL_CUSTOM_END => self.custom = false,
             text if text.starts_with(TESSEL_KEYBINDINGS_BEGIN) => self.suite = true,
             _ => {}
         }
@@ -329,7 +341,8 @@ impl Walk<'_> {
     fn keybind(&mut self, element: &Element, data: &[u8]) -> Result<()> {
         let key = element.attribute("key").unwrap_or("").to_owned();
         let release = element.attribute("onRelease").unwrap_or("").to_lowercase() == "yes";
-        let (tiling, suite) = (self.tiling, self.suite);
+        let (tiling, suite, custom) = (self.tiling, self.suite, self.custom);
+        let name = element.attribute(tessel_core::session_keys::CUSTOM_NAME).unwrap_or("").to_owned();
         let mut actions = Vec::new();
         for node in &element.children {
             match node {
@@ -365,7 +378,7 @@ impl Walk<'_> {
         // empty keybind directly before a closing tag, that tag's end.
         let position = compat::end_event(element);
         let end = if data[position..].starts_with(b"</") { tag_end(data, position)? } else { tag_end(data, element.start)? };
-        self.section.keybinds.push(Keybind { key, actions, start: element.start, end, tiling, suite, on_release: release });
+        self.section.keybinds.push(Keybind { key, actions, start: element.start, end, tiling, suite, custom, name, on_release: release });
         Ok(())
     }
 }
@@ -384,7 +397,7 @@ pub fn read_keyboard(data: &[u8]) -> Result<KeyboardSection> {
         return value("Expected a labwc_config document.");
     }
     section.root_end = compat::end_event(root);
-    let mut walk = Walk { section: &mut section, tiling: false, suite: false };
+    let mut walk = Walk { section: &mut section, tiling: false, suite: false, custom: false };
     for comment in compat::prolog_comments(data, root.start) {
         walk.comment(&comment);
     }
@@ -554,7 +567,7 @@ pub fn rebind(data: &[u8], start: usize, old_key: &str, new_key: &str) -> Result
 /// `rebind` for several keybinds in one pass: `(start, old key, new key)`.
 pub fn rebind_many(data: &[u8], changes: &[(usize, String, String)]) -> Result<Vec<u8>> {
     for (_, _, new_key) in changes {
-        if new_key.is_empty() || new_key.contains(['<', '>', '&', '"', '\'', '\n']) || new_key.chars().count() > 128 {
+        if !valid_key(new_key) {
             return value("Invalid key combination.");
         }
     }
@@ -585,6 +598,129 @@ pub fn rebind_many(data: &[u8], changes: &[(usize, String, String)]) -> Result<V
     }
     read_keyboard(&data)?;
     Ok(data)
+}
+
+fn valid_key(key: &str) -> bool {
+    !key.is_empty() && !key.contains(['<', '>', '&', '"', '\'', '\n']) && key.chars().count() <= 128
+}
+
+/// `(start, end)` of the custom shortcut block, markers included, when rc.xml
+/// has one inside `<keyboard>`.
+fn custom_block(data: &[u8], section: &KeyboardSection) -> Result<Option<(usize, usize)>> {
+    let (begin, end) = (tessel_core::session_keys::CUSTOM_BEGIN.as_bytes(), tessel_core::session_keys::CUSTOM_END.as_bytes());
+    let find = |needle: &[u8]| -> Vec<usize> { data.windows(needle.len()).enumerate().filter(|(_, w)| *w == needle).map(|(i, _)| i).collect() };
+    match (find(begin).as_slice(), find(end).as_slice()) {
+        ([], []) => Ok(None),
+        ([start], [finish]) if start < finish => {
+            let finish = finish + end.len();
+            match section.span {
+                Some((open, close)) if !section.self_closing && section.open_end <= *start && finish <= close && open < *start => Ok(Some((*start, finish))),
+                _ => value(CUSTOM_BROKEN),
+            }
+        }
+        _ => value(CUSTOM_BROKEN),
+    }
+}
+
+fn is_space(byte: u8) -> bool { matches!(byte, b' ' | b'\t' | b'\r' | b'\n') }
+
+/// After the last non-space byte before `at`.
+fn content_end(data: &[u8], at: usize) -> usize { data[..at].iter().rposition(|b| !is_space(*b)).map_or(0, |i| i + 1) }
+
+/// `<keybind key="…" tesselName="…"><action name="Execute" command="…"/></keybind>`.
+pub fn custom_keybind(key: &str, name: &str, command: &str) -> String {
+    format!("<keybind key={} {}={}><action name=\"Execute\" command={}/></keybind>", quoteattr(key), tessel_core::session_keys::CUSTOM_NAME,
+            quoteattr(name), quoteattr(command))
+}
+
+/// Add a shortcut of the user's own that runs `command` when `key` is pressed,
+/// as the last row of the custom shortcut block (made at the end of
+/// `<keyboard>` when there is none). Everything else stays byte for byte.
+pub fn add_custom(data: &[u8], key: &str, name: &str, command: &str) -> Result<Vec<u8>> {
+    if !valid_key(key) {
+        return value("Invalid key combination.");
+    }
+    let name = strip(name);
+    if name.is_empty() || name.chars().any(char::is_control) || name.chars().count() > 200 {
+        return value("Enter a name.");
+    }
+    let command = strip(command);
+    if command.is_empty() || command.contains(['\n', '\r', '\0']) {
+        return value("Enter a command.");
+    }
+    let data = if bytes_strip(data).is_empty() { b"<?xml version=\"1.0\"?>\n<labwc_config>\n</labwc_config>\n".to_vec() } else { data.to_vec() };
+    let section = read_keyboard(&data)?;
+    let row = custom_keybind(key, name, command);
+    let block = format!("{}\n    {row}\n    {}", tessel_core::session_keys::CUSTOM_BEGIN, tessel_core::session_keys::CUSTOM_END);
+    let result = match section.span {
+        // tessel-wc loads its default shortcuts only while rc.xml binds none,
+        // so a new section keeps them with <default/>.
+        None => {
+            let keyboard = format!("  <keyboard>\n    <default/>\n    {block}\n  </keyboard>\n");
+            let end = section.root_end;
+            if data[..end].ends_with(b"/>") {
+                // <labwc_config/>: the root gets a closing tag.
+                let open = data[..end].iter().rposition(|b| *b == b'<').unwrap_or(0);
+                let name: Vec<u8> = data[open + 1..end].iter().copied().take_while(|b| !is_space(*b) && *b != b'/').collect();
+                let tag = bytes_rstrip(&data[..end - 2]);
+                [tag, b">\n", keyboard.as_bytes(), b"</", &name[..], b">", &data[end..]].concat()
+            } else {
+                [&data[..end], keyboard.as_bytes(), &data[end..]].concat()
+            }
+        }
+        Some((begin, finish)) if section.self_closing => {
+            let tag = bytes_rstrip(&data[begin..finish]);
+            let tag = bytes_rstrip(&tag[..tag.len().saturating_sub(2)]).to_vec();
+            let inner = format!(">\n    <default/>\n    {block}\n  </keyboard>");
+            [&data[..begin], &tag[..], inner.as_bytes(), &data[finish..]].concat()
+        }
+        Some((_, finish)) => match custom_block(&data, &section)? {
+            Some((_, end)) => {
+                let marker = end - tessel_core::session_keys::CUSTOM_END.len();
+                let at = content_end(&data, marker);
+                [&data[..at], format!("\n    {row}").as_bytes(), &data[at..]].concat()
+            }
+            None => {
+                let close = data[..finish].iter().rposition(|b| *b == b'<').unwrap_or(finish);
+                let at = content_end(&data, close);
+                [&data[..at], format!("\n    {block}").as_bytes(), &data[at..]].concat()
+            }
+        },
+    };
+    read_keyboard(&result)?;
+    Ok(result)
+}
+
+/// The whole lines of `data[start..end]` when nothing else shares them.
+fn line_span(data: &[u8], mut start: usize, mut end: usize) -> (usize, usize) {
+    let line_start = data[..start].iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    if data[line_start..start].iter().all(|b| is_space(*b)) {
+        if let Some(offset) = data[end..].iter().position(|b| *b == b'\n') {
+            if data[end..end + offset].iter().all(|b| is_space(*b)) {
+                start = line_start;
+                end += offset + 1;
+            }
+        }
+    }
+    (start, end)
+}
+
+/// Remove the custom shortcut whose start tag is at `start`; the block goes
+/// with its last shortcut.
+pub fn remove_custom(data: &[u8], start: usize, key: &str) -> Result<Vec<u8>> {
+    let section = read_keyboard(data)?;
+    let Some(bind) = section.keybinds.iter().find(|b| b.start == start && b.key == key) else {
+        return compat::runtime("The shortcut changed while it was being edited. Try again.");
+    };
+    if !bind.custom {
+        return value("Only shortcuts you added can be removed.");
+    }
+    let (block_start, block_end) = custom_block(data, &section)?.ok_or(Error::Value(CUSTOM_BROKEN.into()))?;
+    let others = section.keybinds.iter().filter(|b| b.custom && b.start != start).count();
+    let (from, to) = if others == 0 { line_span(data, block_start, block_end) } else { line_span(data, bind.start, bind.end) };
+    let result = [&data[..from], &data[to..]].concat();
+    read_keyboard(&result)?;
+    Ok(result)
 }
 
 pub fn update_rc(transform: impl FnOnce(&[u8]) -> Result<Vec<u8>>, path: Option<&Path>) -> Result<bool> {
@@ -751,5 +887,78 @@ pub(crate) mod tests {
         assert_eq!(quoteattr("a\"b"), "'a\"b'");
         assert_eq!(quoteattr("a\"b'c"), "\"a&quot;b'c\"");
         assert_eq!(quoteattr("a\tb"), "\"a&#9;b\"");
+    }
+
+    fn custom_rows(data: &[u8]) -> Vec<(String, String, String)> {
+        read_keyboard(data).unwrap().keybinds.into_iter().filter(|b| b.custom)
+            .map(|b| (b.key, b.name, b.actions[0].get("command", ""))).collect()
+    }
+
+    #[test]
+    fn custom_shortcuts_are_added_in_their_block_and_the_rest_is_kept() {
+        let one = add_custom(RC, "W-b", "Browser", "gtk4-launch org.mozilla.firefox.desktop").unwrap();
+        let block = "\n    <!-- Tessel custom shortcuts begin -->\n    <keybind key=\"W-b\" tesselName=\"Browser\"><action name=\"Execute\" \
+                     command=\"gtk4-launch org.mozilla.firefox.desktop\"/></keybind>\n    <!-- Tessel custom shortcuts end -->";
+        // Last in <keyboard>, after the tiling block; nothing else changes.
+        assert_eq!(one, replace(RC, b"<!-- Tessel Tiling keyboard end -->", format!("<!-- Tessel Tiling keyboard end -->{block}").as_bytes()));
+        let two = add_custom(&one, "C-A-n", "Notes & <ideas> \"quoted\" 'single'", "sh -c 'echo \"a&b\" > /tmp/x'").unwrap();
+        assert_eq!(custom_rows(&two), [("W-b".into(), "Browser".into(), "gtk4-launch org.mozilla.firefox.desktop".into()),
+                                       ("C-A-n".into(), "Notes & <ideas> \"quoted\" 'single'".into(), "sh -c 'echo \"a&b\" > /tmp/x'".into())]);
+        let text = String::from_utf8(two.clone()).unwrap();
+        assert!(text.contains("tesselName=\"Notes &amp; &lt;ideas&gt; &quot;quoted&quot; 'single'\"><action"), "{text}");
+        assert!(text.contains("command=\"sh -c 'echo &quot;a&amp;b&quot; &gt; /tmp/x'\"/>"), "{text}");
+        assert_eq!(text.matches("Tessel custom shortcuts begin").count(), 1);
+        assert!(text.find("C-A-n").unwrap() < text.find("Tessel custom shortcuts end").unwrap());
+        // Neither tiling nor the suite: rebinding works as for any keybind of the user's.
+        let section = read_keyboard(&two).unwrap();
+        let notes = section.keybinds.iter().find(|b| b.key == "C-A-n").unwrap();
+        assert!(!notes.tiling && !notes.suite && notes.custom);
+        let rebound = rebind(&two, notes.start, "C-A-n", "W-n").unwrap();
+        assert_eq!(rebound, replace(&two, b"key=\"C-A-n\"", b"key=\"W-n\""));
+        // Removing the rows, one by one, gives back the original file.
+        let section = read_keyboard(&rebound).unwrap();
+        let browser = section.keybinds.iter().find(|b| b.key == "W-b").unwrap();
+        let without = remove_custom(&rebound, browser.start, "W-b").unwrap();
+        assert_eq!(custom_rows(&without).len(), 1);
+        assert!(String::from_utf8_lossy(&without).contains("Tessel custom shortcuts begin -->\n    <keybind key=\"W-n\""));
+        let notes = read_keyboard(&without).unwrap().keybinds.into_iter().find(|b| b.key == "W-n").unwrap();
+        assert_eq!(remove_custom(&without, notes.start, "W-n").unwrap(), RC);
+        // Stale or not custom.
+        assert!(remove_custom(&rebound, browser.start, "W-x").unwrap_err().is_runtime());
+        let lock = read_keyboard(&rebound).unwrap().keybinds.into_iter().find(|b| b.key == "W-l").unwrap();
+        assert!(remove_custom(&rebound, lock.start, "W-l").unwrap_err().is_value());
+    }
+
+    #[test]
+    fn custom_shortcuts_refuse_bad_input_and_broken_blocks() {
+        assert!(add_custom(RC, "W-\"", "A", "b").unwrap_err().is_value());
+        assert!(add_custom(RC, "", "A", "b").unwrap_err().is_value());
+        assert!(add_custom(RC, "W-b", "  ", "b").unwrap_err().is_value());
+        assert!(add_custom(RC, "W-b", "A\nB", "b").unwrap_err().is_value());
+        assert!(add_custom(RC, "W-b", "A", " ").unwrap_err().is_value());
+        assert!(add_custom(RC, "W-b", "A", "b\nc").unwrap_err().is_value());
+        let one = add_custom(RC, "W-b", "A", "b").unwrap();
+        for broken in [replace(&one, b"<!-- Tessel custom shortcuts end -->", b""), replace(&one, b"<!-- Tessel custom shortcuts begin -->", b""),
+                       replace(&one, b"<!-- Tessel custom shortcuts end -->", b"<!-- Tessel custom shortcuts end --><!-- Tessel custom shortcuts end -->")] {
+            assert!(add_custom(&broken, "W-c", "C", "c").unwrap_err().is_value(), "{}", String::from_utf8_lossy(&broken));
+        }
+        let outside = replace(RC, b"<mouse><default/></mouse>", b"<!-- Tessel custom shortcuts begin --><!-- Tessel custom shortcuts end --><mouse><default/></mouse>");
+        assert!(add_custom(&outside, "W-c", "C", "c").unwrap_err().is_value());
+    }
+
+    #[test]
+    fn custom_shortcuts_make_a_keyboard_section_that_keeps_the_defaults() {
+        let row = "<keybind key=\"W-b\" tesselName=\"B\"><action name=\"Execute\" command=\"b\"/></keybind>";
+        let keyboard = format!("<keyboard>\n    <default/>\n    <!-- Tessel custom shortcuts begin -->\n    {row}\n    \
+                                <!-- Tessel custom shortcuts end -->\n  </keyboard>");
+        assert_eq!(String::from_utf8(add_custom(b"<labwc_config>\n</labwc_config>\n", "W-b", "B", "b").unwrap()).unwrap(),
+                   format!("<labwc_config>\n  {keyboard}\n</labwc_config>\n"));
+        assert_eq!(String::from_utf8(add_custom(b"<labwc_config/>", "W-b", "B", "b").unwrap()).unwrap(),
+                   format!("<labwc_config>\n  {keyboard}\n</labwc_config>"));
+        assert_eq!(String::from_utf8(add_custom(b"<labwc_config><keyboard repeatRate=\"9\" /></labwc_config>", "W-b", "B", "b").unwrap()).unwrap(),
+                   format!("<labwc_config><keyboard repeatRate=\"9\"{}</labwc_config>", &keyboard["<keyboard".len()..]));
+        let created = add_custom(b"", "W-b", "B", "b").unwrap();
+        assert!(read_keyboard(&created).unwrap().has_default);
+        assert_eq!(custom_rows(&created), [("W-b".into(), "B".into(), "b".into())]);
     }
 }

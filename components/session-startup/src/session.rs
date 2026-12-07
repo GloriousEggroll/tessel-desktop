@@ -15,7 +15,7 @@ use crate::pystr::{casefold, html_escape, html_unescape, py_strip, split_whitesp
 use crate::xdg::{ENV_BEGIN, ENV_BLOCK, ENV_END, START_BEGIN, START_BLOCK, START_END};
 use crate::xml;
 
-pub use tessel_core::session_keys::{ACTION, BLOCK_BEGIN, BLOCK_END, LOCK};
+pub use tessel_core::session_keys::{ACTION, BLOCK_BEGIN, BLOCK_END, CUSTOM_BEGIN, CUSTOM_END, LOCK};
 /// The autostart's tiling command (the shell expands `$HOME`).
 const TILING: &str = if tessel_core::paths::PACKAGED { "/usr/bin/tessel-tiling" } else { "\"$HOME/.local/bin/tessel-tiling\"" };
 pub const TESSEL_TILING_BEGIN: &str = "<!-- Tessel Tiling keyboard begin -->";
@@ -52,6 +52,12 @@ regex!(ACTIVE_CLOSE, r"</active\s*>");
 regex!(INACTIVE_CLOSE, r"</inactive\s*>");
 regex!(RADIUS, r"<cornerRadius\b[^>]*>[^<]*</cornerRadius\s*>");
 regex!(FONT, r#"(?s)<font\s+place="(ActiveWindow|InactiveWindow)"\s*>.*?</font\s*>"#);
+// The Alt+left-drag mousebinds the rc.xml template had before Super became the
+// only default window drag modifier (games use Alt+click), exactly as shipped.
+regex!(TEMPLATE_ALT_DRAG, concat!(
+    r#"<!-- Move any window, including fullscreen windows, with Alt\+left-drag\. -->\s*<context name="Frame">\s*"#,
+    r#"<mousebind button="A-Left" action="Press">\s*<action name="Focus"/>\s*<action name="Raise"/>\s*</mousebind>\s*"#,
+    r#"<mousebind button="A-Left" action="Drag">\s*<action name="Move"/>\s*</mousebind>\s*</context>"#));
 regex!(QUOTED, r#"'[^']*'|"(?:[^"\\]|\\.)*""#);
 regex!(SHELL_COMMENT, r"(?:^|\s)#.*");
 regex!(SERVICE, r"\Asystemctl --user (?:start|restart) ([\w@.:-]+\.service)(?: .*)?\z");
@@ -257,6 +263,27 @@ fn apply_edits(mut text: String, mut edits: Vec<(usize, usize, String)>) -> Stri
     text
 }
 
+/// Drop the Alt+left-drag context older rc.xml templates shipped, so Alt+click
+/// reaches applications. Only the unchanged template text goes, and only while
+/// Global Settings' window drag block is absent: with a block, the user chose
+/// a mode there (and "alt" or "both" binds Alt itself). Everything else stays
+/// byte for byte.
+pub fn drop_template_alt_drag(text: &str) -> String {
+    if text.contains(tessel_core::session_keys::WINDOW_DRAG_BEGIN) {
+        return text.to_owned();
+    }
+    let found: Vec<_> = TEMPLATE_ALT_DRAG.find_iter(text).collect();
+    let [found] = found.as_slice() else { return text.to_owned() };
+    // Not when the context sits inside a comment of the user's.
+    if !mask_comments(text)[found.range()].contains("<context name=\"Frame\">") {
+        return text.to_owned();
+    }
+    let (start, finish) = line_span(text, found.start(), found.end());
+    let mut result = text.to_owned();
+    result.replace_range(start..finish, "");
+    result
+}
+
 /// Return (rc.xml text, skipped keys) with the suite block current and portable commands.
 pub fn edit_rc(text: &str, home: &Path) -> Result<(String, Vec<String>), Error> {
     if text.contains("<!DOCTYPE") || text.contains("<!ENTITY") {
@@ -268,7 +295,7 @@ pub fn edit_rc(text: &str, home: &Path) -> Result<(String, Vec<String>), Error> 
             return Err("Expected a labwc_config document.".into());
         }
     }
-    let mut text = text.to_owned();
+    let mut text = drop_template_alt_drag(text);
     for (old, new) in LEGACY_MARKERS {
         text = text.replace(old, new);
     }
@@ -289,7 +316,8 @@ pub fn edit_rc(text: &str, home: &Path) -> Result<(String, Vec<String>), Error> 
     let close = rindex(&masked, "</keyboard", section.start(), section.end())?;
     let block = span(&text, BLOCK_BEGIN, BLOCK_END)?;
     let tiling = span(&text, TESSEL_TILING_BEGIN, TESSEL_TILING_END)?;
-    for span in [block, tiling].into_iter().flatten() {
+    let added = span(&text, CUSTOM_BEGIN, CUSTOM_END)?;
+    for span in [block, tiling, added].into_iter().flatten() {
         if !(open_end <= span.0 && span.1 <= close) {
             return Err("A managed keybinding block is outside the keyboard section.".into());
         }
@@ -313,6 +341,14 @@ pub fn edit_rc(text: &str, home: &Path) -> Result<(String, Vec<String>), Error> 
     let mut custom: HashSet<String> = HashSet::new();
     let row_keys: HashSet<String> = rows.iter().map(|(key, _)| casefold(key)).collect();
     for keybind in keybinds(&text, open_end, close)? {
+        // Shortcuts added in Global Settings are the user's own: never
+        // removed, and the suite row on their key is left out.
+        if added.is_some_and(|(a, b)| a <= keybind.start && keybind.start < b) {
+            if row_keys.contains(&casefold(&keybind.key)) {
+                custom.insert(casefold(&keybind.key));
+            }
+            continue;
+        }
         let inside = [block, tiling].into_iter().flatten().any(|(a, b)| a <= keybind.start && keybind.start < b);
         if inside || keybind.start < insertion {
             continue;
@@ -1332,10 +1368,15 @@ mod new_user_tests {
         let menu = file(&files, "menu.xml");
         std::fs::remove_dir_all(&home).unwrap();
         for wanted in ["key=\"A-Tab\"", "tessel-shell-cli switch-window --reverse", "key=\"Super_L\" onRelease=\"yes\"", "tessel-dock --menu-hotkey",
-                       "key=\"Print\"", "tessel-capture --toggle-recording", "tessel-prompt --message-stdin", "tessel-prompt --error", "button=\"A-Left\"",
-                       "menu=\"right-click-menu\"", "<cornerRadius>8</cornerRadius>", "tessel-action terminal", "key=\"W-l\"", "<name>4</name>"] {
-            assert!(rc.contains(wanted), "{wanted} missing:\n{rc}");
+                       "key=\"Print\"", "tessel-capture --toggle-recording", "tessel-prompt --message-stdin", "tessel-prompt --error",
+                       "menu=\"right-click-menu\"", "<cornerRadius>8</cornerRadius>", "tessel-action terminal", "key=\"W-l\"", "<name>4</name>",
+                       "<keybind key=\"W-e\"><action name=\"Execute\" command=\"/usr/bin/tessel-action files\"/></keybind>",
+                       "<keybind key=\"W-i\"><action name=\"Execute\" command=\"/usr/bin/tessel-action settings\"/></keybind>"] {
+            let wanted = if tessel_core::paths::PACKAGED { wanted.to_owned() } else { wanted.replace("/usr/bin/", "~/.local/bin/") };
+            assert!(rc.contains(&wanted), "{wanted} missing:\n{rc}");
         }
+        // Alt+click goes to applications: tessel-wc's Super drag is the only default.
+        assert!(!rc.contains("button=\"A-Left\"") && !rc.contains("\"A-Space\"") && !rc.contains("window drag"), "{rc}");
         for text in [&rc, &menu] {
             assert!(!text.contains('@'), "an unfilled path:\n{text}");
             xml::parse(text).unwrap();
@@ -1567,22 +1608,129 @@ mod keybinding_table_tests {
     #[test]
     fn keybinding_rows_are_rendered_unchanged() {
         let rows = keybindings();
-        assert_eq!(rows.len(), 39);
+        assert_eq!(rows.len(), 41);
         let row = |i: usize| (rows[i].0.as_str(), rows[i].1.as_str());
         assert_eq!(row(0), ("W-l", format!(r#"<action name="Execute" command="{LOCK}"/>"#).as_str()));
         assert_eq!(row(1), ("C-A-Delete", format!(r#"<action name="Execute" command="{ACTION} session-menu"/>"#).as_str()));
         assert_eq!(row(2), ("W-Return", format!(r#"<action name="Execute" command="{ACTION} terminal"/>"#).as_str()));
-        assert_eq!(row(14), ("XF86MonBrightnessDown", format!(r#"<action name="Execute" command="{ACTION} brightness-down"/>"#).as_str()));
-        assert_eq!(row(15), ("W-C-Left", r#"<action name="GoToDesktop" to="left"/>"#));
-        assert_eq!(row(18), ("C-A-Right", r#"<action name="GoToDesktop" to="right"/>"#));
-        assert_eq!(row(19), ("W-1", r#"<action name="GoToDesktop" to="1"/>"#));
-        assert_eq!(row(28), ("W-0", r#"<action name="GoToDesktop" to="10"/>"#));
-        assert_eq!(row(29), ("W-S-1", r#"<action name="SendToDesktop" to="1"/>"#));
-        assert_eq!(row(38), ("W-S-0", r#"<action name="SendToDesktop" to="10"/>"#));
+        assert_eq!(row(4), ("W-e", format!(r#"<action name="Execute" command="{ACTION} files"/>"#).as_str()));
+        assert_eq!(row(5), ("W-i", format!(r#"<action name="Execute" command="{ACTION} settings"/>"#).as_str()));
+        assert_eq!(row(16), ("XF86MonBrightnessDown", format!(r#"<action name="Execute" command="{ACTION} brightness-down"/>"#).as_str()));
+        assert_eq!(row(17), ("W-C-Left", r#"<action name="GoToDesktop" to="left"/>"#));
+        assert_eq!(row(20), ("C-A-Right", r#"<action name="GoToDesktop" to="right"/>"#));
+        assert_eq!(row(21), ("W-1", r#"<action name="GoToDesktop" to="1"/>"#));
+        assert_eq!(row(30), ("W-0", r#"<action name="GoToDesktop" to="10"/>"#));
+        assert_eq!(row(31), ("W-S-1", r#"<action name="SendToDesktop" to="1"/>"#));
+        assert_eq!(row(40), ("W-S-0", r#"<action name="SendToDesktop" to="10"/>"#));
         let keys: Vec<&str> = rows.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys[..15], ["W-l", "C-A-Delete", "W-Return", "W-slash", "XF86PowerOff", "XF86AudioPlay", "XF86AudioPause",
+        assert_eq!(keys[..17], ["W-l", "C-A-Delete", "W-Return", "W-slash", "W-e", "W-i", "XF86PowerOff", "XF86AudioPlay", "XF86AudioPause",
                                 "XF86AudioNext", "XF86AudioPrev", "XF86AudioStop", "XF86AudioLowerVolume", "XF86AudioRaiseVolume",
                                 "XF86AudioMute", "XF86MonBrightnessUp", "XF86MonBrightnessDown"]);
         assert_eq!((BLOCK_BEGIN, BLOCK_END), ("<!-- Tessel keybindings begin", "<!-- Tessel keybindings end -->"));
+    }
+}
+
+#[cfg(test)]
+mod window_drag_migration_tests {
+    use super::*;
+
+    /// The `<mouse>` section of the rc.xml template before Super became the only default.
+    const OLD_MOUSE: &str = r#"  <mouse>
+    <default />
+    <!-- Move any window, including fullscreen windows, with Alt+left-drag. -->
+    <context name="Frame">
+      <mousebind button="A-Left" action="Press">
+        <action name="Focus"/>
+        <action name="Raise"/>
+      </mousebind>
+      <mousebind button="A-Left" action="Drag">
+        <action name="Move"/>
+      </mousebind>
+    </context>
+    <!-- A desktop right click outside Tessel's desktop surface. -->
+    <context name="Root">
+      <mousebind button="Right" action="Press">
+        <action name="ShowMenu" menu="right-click-menu"/>
+      </mousebind>
+    </context>
+  </mouse>
+"#;
+
+    const NEW_MOUSE: &str = r#"  <mouse>
+    <default />
+    <!-- A desktop right click outside Tessel's desktop surface. -->
+    <context name="Root">
+      <mousebind button="Right" action="Press">
+        <action name="ShowMenu" menu="right-click-menu"/>
+      </mousebind>
+    </context>
+  </mouse>
+"#;
+
+    fn rc(mouse: &str) -> String {
+        format!("<?xml version=\"1.0\"?>\n<!-- mine -->\n<labwc_config>\n  <core><gap>4</gap></core>\n{mouse}  <libinput/>\n</labwc_config>\n")
+    }
+
+    #[test]
+    fn the_old_template_alt_drag_is_removed_and_nothing_else() {
+        assert_eq!(drop_template_alt_drag(&rc(OLD_MOUSE)), rc(NEW_MOUSE));
+        assert_eq!(drop_template_alt_drag(&rc(NEW_MOUSE)), rc(NEW_MOUSE));
+        // The shipped template no longer has it.
+        assert!(!DEFAULT_RC.contains("A-Left") && DEFAULT_RC.contains(NEW_MOUSE), "{DEFAULT_RC}");
+        // Other indentation and line breaks of the same elements.
+        let compact = OLD_MOUSE.replace("\n      ", "").replace("\n        ", "");
+        assert!(compact.contains("<context name=\"Frame\"><mousebind"), "{compact}");
+        assert_eq!(drop_template_alt_drag(&rc(&compact)), rc(&NEW_MOUSE.replace("\n      ", "").replace("\n        ", "")));
+    }
+
+    #[test]
+    fn anything_the_user_changed_or_chose_stays() {
+        // A window drag block: the mode was chosen in Global Settings.
+        let block = tessel_core::session_keys::window_drag_xml("alt").unwrap();
+        let chosen = rc(&OLD_MOUSE.replace("  </mouse>", &format!("    {block}\n  </mouse>")));
+        assert_eq!(drop_template_alt_drag(&chosen), chosen);
+        // Edited: another action, another button, an extra binding, commented out.
+        for edited in [OLD_MOUSE.replace("<action name=\"Raise\"/>", "<action name=\"Lower\"/>"),
+                       OLD_MOUSE.replacen("A-Left", "W-A-Left", 1),
+                       OLD_MOUSE.replace("        <action name=\"Move\"/>\n", "        <action name=\"Move\"/>\n        <action name=\"Raise\"/>\n"),
+                       OLD_MOUSE.replace("    <context name=\"Frame\">", "    <!-- <context name=\"Frame\">").replacen("    </context>", "    </context> -->", 1)
+                           .replace("<!-- Move any window, including fullscreen windows, with Alt+left-drag. -->", "")] {
+            assert_eq!(drop_template_alt_drag(&rc(&edited)), rc(&edited), "{edited}");
+        }
+        // Twice (copied by hand): which one is the template's is unknown.
+        let twice = OLD_MOUSE.replace("  </mouse>", &OLD_MOUSE[OLD_MOUSE.find("    <!-- Move").unwrap()..OLD_MOUSE.find("    <!-- A desktop").unwrap()]) + "  </mouse>\n";
+        assert_eq!(drop_template_alt_drag(&rc(&twice)), rc(&twice));
+    }
+
+    #[test]
+    fn configure_session_removes_it_from_an_existing_rc() {
+        let home = Path::new("/home/example");
+        let old = rc(&format!("  <keyboard>\n    <default/>\n  </keyboard>\n{OLD_MOUSE}"));
+        let (text, _) = edit_rc(&old, home).unwrap();
+        assert!(!text.contains("button=\"A-Left\"") && text.contains("<context name=\"Root\">"), "{text}");
+        let (again, _) = edit_rc(&text, home).unwrap();
+        assert_eq!(again, text);
+        let (fresh, _) = edit_rc(&rc(&format!("  <keyboard>\n    <default/>\n  </keyboard>\n{NEW_MOUSE}")), home).unwrap();
+        assert_eq!(text, fresh);
+    }
+
+    fn keyboard(custom: &str) -> String {
+        format!("<labwc_config>\n  <keyboard>\n    <default/>\n    {CUSTOM_BEGIN}\n    {custom}\n    {CUSTOM_END}\n  </keyboard>\n</labwc_config>\n")
+    }
+
+    #[test]
+    fn shortcuts_added_in_settings_are_kept_and_win_their_key() {
+        let home = Path::new("/home/example");
+        // On a suite key, with a command that looks like a suite one: kept, the suite row skipped.
+        let custom = format!("<keybind key=\"W-e\" tesselName=\"My &amp; files\"><action name=\"Execute\" command=\"{ACTION} files\"/></keybind>\n    \
+                              <keybind key=\"W-b\" tesselName=\"Browser\"><action name=\"Execute\" command=\"gtk4-launch firefox.desktop\"/></keybind>");
+        let (text, skipped) = edit_rc(&keyboard(&custom), home).unwrap();
+        assert_eq!(skipped, ["W-e"]);
+        assert!(text.contains(&format!("    {CUSTOM_BEGIN}\n    {custom}\n    {CUSTOM_END}\n")), "{text}");
+        let block = &text[text.find(BLOCK_BEGIN).unwrap()..text.find(BLOCK_END).unwrap()];
+        assert!(!block.contains("key=\"W-e\"") && block.contains("key=\"W-i\""), "{block}");
+        assert_eq!(edit_rc(&text, home).unwrap().0, text);
+        // Broken markers are reported, not repaired.
+        assert!(edit_rc(&keyboard("").replace(CUSTOM_END, ""), home).is_err());
     }
 }

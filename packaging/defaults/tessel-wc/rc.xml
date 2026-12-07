@@ -29,16 +29,6 @@ TESSEL_PROMPT_END_7f3a9c1e5d2b4860</promptCommand>
   </keyboard>
   <mouse>
     <default />
-    <!-- Move any window, including fullscreen windows, with Alt+left-drag. -->
-    <context name="Frame">
-      <mousebind button="A-Left" action="Press">
-        <action name="Focus"/>
-        <action name="Raise"/>
-      </mousebind>
-      <mousebind button="A-Left" action="Drag">
-        <action name="Move"/>
-      </mousebind>
-    </context>
     <!-- A desktop right click outside Tessel's desktop surface. -->
     <context name="Root">
       <mousebind button="Right" action="Press">

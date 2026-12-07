@@ -349,7 +349,7 @@ impl InputControls {
                 let label = gtk::Label::builder().label(tr!(title)).xalign(0.0).wrap(true).max_width_chars(28).build();
                 label.add_css_class("gs-row-title");
                 text.append(&label);
-                text.append(&detail_label("Drag with the right button to resize. Choose Super if Alt-dragging gets in the way in games. This applies to every mouse and touchpad."));
+                text.append(&detail_label("Drag with the right button to resize. Super is the default because games and other applications use Alt with the mouse. This applies to every mouse and touchpad."));
                 row.append(&text);
                 let names: Vec<String> = window_drag_config::CHOICES.iter().map(|(_, l)| tr!(*l)).collect();
                 let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -977,7 +977,7 @@ impl InputControls {
         let gestures: GestureUpdates = self.gesture_pending.borrow().clone();
         let gestures_expected = self.gestures.borrow().clone().unwrap_or_default();
         let window_drag = self.window_drag_pending.borrow().clone();
-        let window_drag_expected = self.window_drag.borrow().clone().unwrap_or_else(|| "both".into());
+        let window_drag_expected = self.window_drag.borrow().clone().unwrap_or_else(|| tessel_core::session_keys::WINDOW_DRAG_DEFAULT.into());
         self.status.set_text(&tr!("Applying input settings…"));
         let backend = self.backend.borrow().clone();
         let weak = Rc::downgrade(self);

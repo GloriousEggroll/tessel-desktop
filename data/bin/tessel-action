@@ -36,6 +36,19 @@ terminal() {
     exec tessel-wc-terminal
 }
 
+# The user's file manager (the default app for folders) on the home folder,
+# else Tessel Files.
+files() {
+    if have gio && gio open "$HOME" 2>/dev/null; then exit 0; fi
+    run tessel-files
+    if have tessel-files; then exec tessel-files; fi
+}
+
+settings() {
+    run tessel-settings
+    if have tessel-settings; then exec tessel-settings; fi
+}
+
 media() {
     case "$1" in
         play-pause) method=PlayPause ;; pause) method=Pause ;; next) method=Next ;;
@@ -96,6 +109,8 @@ case "${1:-}" in
     session-menu) run tessel-session --menu ;;
     power-button) run tessel-power --power-button; run tessel-session --menu ;;
     shortcuts) run tessel-settings --shortcuts ;;
+    files) files ;;
+    settings) settings ;;
     play-pause|pause|next|previous|stop) media "$1" ;;
     volume-up|volume-down|toggle-mute) volume "$1" ;;
     brightness-up|brightness-down) brightness "$1" ;;

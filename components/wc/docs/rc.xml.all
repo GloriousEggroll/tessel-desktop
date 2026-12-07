@@ -323,9 +323,6 @@
     <keybind key="W-Down">
       <action name="SnapToEdge" direction="down" combine="yes" />
     </keybind>
-    <keybind key="A-Space">
-      <action name="ShowMenu" menu="client-menu" atCursor="no" />
-    </keybind>
     <keybind key="XF86AudioLowerVolume">
       <action name="Execute" command="pactl set-sink-volume @DEFAULT_SINK@ -5%" />
     </keybind>

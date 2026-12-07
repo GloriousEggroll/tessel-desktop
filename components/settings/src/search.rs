@@ -21,6 +21,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "login", key: "blur_strength", title: "Login screen blur and transparency", detail: "Adjust the login screen appearance.", keywords: "greeter blur transparency", labels: &[], target: "blur_strength", subpage: "" },
     Setting { section: "login", key: "idle_seconds", title: "Login screen idle clock", detail: "Choose idle timing and 12 or 24-hour time.", keywords: "greeter idle clock time", labels: &[], target: "idle_seconds", subpage: "" },
     Setting { section: "login", key: "default_session", title: "Default login session", detail: "Choose an installed Wayland desktop session.", keywords: "greeter session tessel-wc desktop", labels: &[], target: "default_session", subpage: "" },
+    Setting { section: "login", key: "login_displays", title: "Login screen displays", detail: "Use your display layout, rotation and primary display on the login screen.", keywords: "greeter login screen lock screen display displays monitor monitors screen primary main default rotate rotation rotated portrait sideways turned orientation layout arrangement", labels: &["Use My Display Layout", "Reset to Automatic"], target: "login_displays", subpage: "" },
     Setting { section: "keyboard", key: "automatic", title: "Automatic on-screen keyboard", detail: "Show for touchscreens when no physical keyboard is connected.", keywords: "touch screen virtual keyboard typing automatic", labels: &[], target: "keyboard-automatic", subpage: "" },
     Setting { section: "keyboard", key: "layout", title: "On-screen keyboard layout", detail: "Choose the language and key arrangement.", keywords: "qwerty azerty qwertz language virtual keyboard", labels: &[], target: "keyboard-layout", subpage: "" },
     Setting { section: "keyboard", key: "size", title: "On-screen keyboard key size", detail: "Choose small, medium, or large touch keys.", keywords: "touch virtual keyboard size large", labels: &[], target: "keyboard-size", subpage: "" },
@@ -220,6 +221,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "shortcuts", key: "shortcuts-list", title: "Keyboard shortcuts", detail: "View every shortcut for windows, workspaces, tiling, launchers, media and the system.", keywords: "keyboard shortcuts hotkeys keybindings keybinds keys bindings list super", labels: &["Keyboard Shortcuts"], target: "", subpage: "" },
     Setting { section: "shortcuts", key: "shortcuts-search", title: "Change a shortcut", detail: "Assign a different key combination to one of your shortcuts.", keywords: "keyboard shortcut rebind remap change hotkey keybinding conflict", labels: &["Search shortcuts"], target: "", subpage: "" },
     Setting { section: "shortcuts", key: "shortcuts-reset", title: "Reset shortcuts", detail: "Put one shortcut, or all of them, back to the original keys.", keywords: "keyboard shortcuts reset restore default defaults original revert undo hotkey keybinding keybinds", labels: &["Reset All Shortcuts…"], target: "", subpage: "" },
+    Setting { section: "shortcuts", key: "shortcuts-custom", title: "Custom shortcuts", detail: "Add a shortcut that opens an application or runs a command.", keywords: "custom shortcut shortcuts add new own keybinding keybind hotkey hot key launch start open program application app command run", labels: &["Add Shortcut…"], target: "", subpage: "" },
     Setting { section: "shortcuts", key: "shortcuts-overview", title: "Shortcut overview", detail: "Press Super + / to show every shortcut at any time.", keywords: "keyboard shortcuts cheat sheet overview help super slash", labels: &["Keyboard Shortcuts"], target: "search", subpage: "" },
     Setting { section: "systeminfo", key: "about-restart", title: "Restart desktop shell", detail: "Restart the dock, desktop shell and notifications without closing applications.", keywords: "restart reload desktop shell dock panel notifications frozen stuck", labels: &["Restart Desktop Shell…"], target: "restart", subpage: "" },
     Setting { section: "users", key: "users-name", title: "Your name", detail: "Change the full name shown for your account.", keywords: "user account full real name display name", labels: &["Full name"], target: "", subpage: "" },
@@ -441,6 +443,14 @@ mod tests {
         for query in ["disable autostart", "startup tray applets", "turn off startup programs"] {
             assert!(keys(&index, query).contains(&("autostart", "autostart-system")), "{query}");
         }
+        for query in ["login screen rotation", "login primary display", "login monitor", "greeter rotate", "login screen display"] {
+            assert!(keys(&index, query).contains(&("login", "login_displays")), "{query}");
+        }
+        assert_eq!(keys(&index, "Login screen displays")[0], ("login", "login_displays"));
+        for query in ["custom shortcut", "add keybinding", "hotkey", "launch program", "shortcut to open an app"] {
+            assert!(keys(&index, query).contains(&("shortcuts", "shortcuts-custom")), "{query}");
+        }
+        assert_eq!(keys(&index, "Custom shortcuts")[0], ("shortcuts", "shortcuts-custom"));
         assert!(index.search("not_a_real_setting_zyx").is_empty());
         assert!(index.search("").is_empty());
     }

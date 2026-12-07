@@ -76,17 +76,6 @@ static struct key_combos {
 			.value = "yes",
 		},
 	}, {
-		.binding = "A-Space",
-		.action = "ShowMenu",
-		.attributes[0] = {
-			.name = "menu",
-			.value = "client-menu"
-		},
-		.attributes[1] = {
-			.name = "atCursor",
-			.value = "no",
-		},
-	}, {
 		.binding = "XF86AudioLowerVolume",
 		.action = "Execute",
 		.attributes[0] = {

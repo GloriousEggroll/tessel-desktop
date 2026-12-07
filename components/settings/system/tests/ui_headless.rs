@@ -29,6 +29,7 @@ use gs_system::night_light::NightLightStore;
 use gs_system::night_light_page::NightLightPage;
 use gs_system::shortcuts_model::{ShortcutStore, Shortcuts, TilingBinding};
 use gs_system::shortcuts_page::{CheatSheet, RebindDialog, ShortcutsPage};
+use gs_system::autostart_page::AppChoice as ShortcutApp;
 use gs_system::users_backend::{Account, Accounts};
 use gs_system::users_page::{PasswordDialog, UsersPage};
 use gs_system::workspace_config::WorkspaceConfig;
@@ -373,6 +374,119 @@ fn shortcuts_listing_search_conflicts_and_rebinding(app: &gtk::Application) -> R
     Ok(())
 }
 
+fn shortcuts_add_custom_shortcuts_through_the_dialog(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "shortcuts-custom");
+    let rc = base.root.join("rc.xml");
+    std::fs::write(&rc, RC).unwrap();
+    let page = base.show(gs_system::shortcuts_page::build_page_with(Some(store(&rc))));
+    let c = page.controller::<ShortcutsPage>().unwrap();
+    check!(page.search_targets.borrow().contains_key("shortcuts-custom"));
+    check!(c.add.label().as_deref() == Some("Add Shortcut…"));
+    *c.applications.borrow_mut() = Rc::new(|| vec![
+        ShortcutApp { id: "org.example.Browser.desktop".into(), name: "Example Browser".into(), icon: None, path: PathBuf::new() },
+        ShortcutApp { id: "org.example.Mail.desktop".into(), name: "Example Mail".into(), icon: None, path: PathBuf::new() },
+    ]);
+    // An application, chosen from the list.
+    c.add.emit_clicked();
+    settle(0.1);
+    let dialog = c.add_dialog.borrow().clone().ok_or("no add dialog")?;
+    check!(dialog.window.is_visible() && dialog.window.title().as_deref() == Some("Add Shortcut"));
+    check!(!dialog.submit() && dialog.message.text() == "Enter a name.", "{}", dialog.message.text());
+    dialog.choose.emit_clicked();
+    settle(0.1);
+    let chooser = dialog.chooser.borrow().clone().ok_or("no chooser")?;
+    check!(chooser.add_button.label().as_deref() == Some("Choose"));
+    chooser.choose(chooser.row_of("org.example.Browser.desktop"));
+    settle(0.05);
+    check!(dialog.name.text() == "Example Browser" && dialog.command.text() == "gtk4-launch org.example.Browser.desktop",
+           "{} / {}", dialog.name.text(), dialog.command.text());
+    check!(!dialog.submit() && dialog.message.text() == "Press a key combination.", "{}", dialog.message.text());
+    // The key, captured by the usual dialog: a key in use is refused there.
+    dialog.set_key.emit_clicked();
+    settle(0.1);
+    let capture = dialog.rebind.borrow().clone().ok_or("no key dialog")?;
+    check!(texts(&capture.window).iter().any(|t| t.contains("“Example Browser”")), "{:?}", texts(&capture.window));
+    capture.set("W-l", false);
+    check!(!capture.save.is_sensitive() && capture.message.text().starts_with("Already used by"), "{}", capture.message.text());
+    capture.set("W-b", false);
+    check!(capture.save.is_sensitive());
+    capture.apply_key();
+    settle(0.05);
+    check!(*dialog.key.borrow() == "W-b" && dialog.message.text() == "This shortcut is available.", "{}", dialog.message.text());
+    check!(texts(&dialog.preview) == ["Super", "B"], "{:?}", texts(&dialog.preview));
+    check!(dialog.submit());
+    settle(0.1);
+    check!(!dialog.window.is_visible());
+    let browser_row = "\n    <!-- Tessel custom shortcuts begin -->\n    <keybind key=\"W-b\" tesselName=\"Example Browser\"><action name=\"Execute\" \
+                       command=\"gtk4-launch org.example.Browser.desktop\"/></keybind>\n    <!-- Tessel custom shortcuts end -->";
+    let expected = RC.replace("<!-- Tessel Tiling keyboard end -->", &format!("<!-- Tessel Tiling keyboard end -->{browser_row}"));
+    check!(read(&rc) == expected, "{}", read(&rc));
+    check!(c.status.text() == "Shortcut “Example Browser” added.", "{}", c.status.text());
+    let shown = texts(&c.container);
+    check!(shown.contains(&"Custom".to_string()) && shown.contains(&"Example Browser".to_string()), "{shown:?}");
+    let browser = c.shortcuts.borrow().iter().find(|s| s.key == "W-b").cloned().ok_or("not listed")?;
+    check!(browser.group == "Custom" && browser.custom() && browser.editable());
+    // A typed command, with characters XML needs escaped; a taken key is refused.
+    let dialog = c.open_add();
+    settle(0.05);
+    dialog.name.set_text("Notes & <more> \"now\"");
+    dialog.command.set_text("sh -c 'echo \"x\" > \"$HOME/notes\"'");
+    dialog.set("W-b");
+    check!(dialog.message.text().starts_with("Already used by “Example Browser”"), "{}", dialog.message.text());
+    check!(!dialog.submit());
+    dialog.set("W-t");
+    check!(!dialog.submit() && dialog.message.text().contains("Toggle this window"), "{}", dialog.message.text());
+    dialog.set("C-A-n");
+    check!(dialog.submit());
+    settle(0.05);
+    let text = read(&rc);
+    check!(text.contains("<keybind key=\"C-A-n\" tesselName='Notes &amp; &lt;more&gt; \"now\"'><action name=\"Execute\" \
+                          command=\"sh -c 'echo &quot;x&quot; &gt; &quot;$HOME/notes&quot;'\"/></keybind>\n    <!-- Tessel custom shortcuts end -->"), "{text}");
+    let notes = c.shortcuts.borrow().iter().find(|s| s.key == "C-A-n").cloned().ok_or("notes not listed")?;
+    check!(notes.name == "Notes & <more> \"now\"" && notes.group == "Custom");
+    // Its key changes like any of the user's shortcuts.
+    c.rebind(&notes, "W-n");
+    settle(0.05);
+    check!(read(&rc).contains("<keybind key=\"W-n\" tesselName='Notes"));
+    // The cheat sheet lists them too, without buttons.
+    let sheet = CheatSheet::with_store(&base.app, Some(store(&rc)));
+    sheet.present();
+    settle(0.1);
+    check!(texts(&sheet.window()).contains(&"Example Browser".to_string()));
+    sheet.close();
+    // Removed after confirmation; Cancel first keeps it. Both gone: the file as it was.
+    let removes = || c.list.borrow().as_ref().unwrap().removes.borrow().clone();
+    check!(removes().len() == 2, "{}", removes().len());
+    let answers = Rc::new(RefCell::new(vec![0, 1, 1]));
+    let titles = Rc::new(RefCell::new(Vec::<String>::new()));
+    let (a, t) = (answers.clone(), titles.clone());
+    gs_base::style::set_chooser(Some(Rc::new(move |message, _detail, _b, callback, _default, _cancel| {
+        t.borrow_mut().push(message.to_owned());
+        let answer = a.borrow_mut().remove(0);
+        callback(Some(answer));
+    })));
+    let result = (|| {
+        let (button, _) = removes().into_iter().find(|(_, s)| s.key == "W-n").unwrap();
+        button.emit_clicked();
+        settle(0.05);
+        check!(read(&rc).contains("W-n"));
+        button.emit_clicked();
+        settle(0.05);
+        check!(!read(&rc).contains("W-n") && read(&rc) == expected, "{}", read(&rc));
+        check!(c.status.text() == "Shortcut “Notes & <more> \"now\"” removed.", "{}", c.status.text());
+        let (button, _) = removes().into_iter().find(|(_, s)| s.key == "W-b").unwrap();
+        button.emit_clicked();
+        settle(0.05);
+        check!(read(&rc) == RC, "{}", read(&rc));
+        check!(titles.borrow()[0] == "Remove the shortcut “Notes & <more> \"now\"”?", "{:?}", titles.borrow());
+        check!(removes().is_empty() && !texts(&c.container).contains(&"Custom".to_string()));
+        Ok(())
+    })();
+    gs_base::style::set_chooser(None);
+    base.keep(page);
+    result
+}
+
 /// An rc.xml as tessel-configure-session writes it, plus a keybind of the user's own.
 fn suite_rc() -> String {
     use tessel_core::session_keys::{keybindings, BLOCK_BEGIN, BLOCK_END};
@@ -384,7 +498,7 @@ fn suite_rc() -> String {
     }
     lines.push(BLOCK_END.to_owned());
     format!("<?xml version=\"1.0\"?>\n<labwc_config>\n  <keyboard>\n    <default/>\n    {}\n    \
-             <keybind key=\"W-e\"><action name=\"Execute\" command=\"foo\"/></keybind>\n  </keyboard>\n</labwc_config>\n",
+             <keybind key=\"W-x\"><action name=\"Execute\" command=\"foo\"/></keybind>\n  </keyboard>\n</labwc_config>\n",
             lines.join("\n    "))
 }
 
@@ -430,7 +544,7 @@ fn shortcuts_reset_one_or_all_to_the_shipped_keys(app: &gtk::Application) -> Res
     check!(dialog.default.as_ref().map(|l| l.text().to_string()).as_deref() == Some("Default: Super + Enter"));
     check!(texts(&dialog.window).contains(&"Default: Super + Enter".to_string()));
     dialog.window.close();
-    let own = c.shortcuts.borrow().iter().find(|s| s.key == "W-e").cloned().unwrap();
+    let own = c.shortcuts.borrow().iter().find(|s| s.key == "W-x").cloned().unwrap();
     let dialog = RebindDialog::new(Some(base.window.upcast_ref()), &own, &c.shortcuts.borrow(), c.apply_callback());
     check!(dialog.default.is_none());
     dialog.window.close();
@@ -1427,7 +1541,7 @@ fn input_window_drag_card_applies_with_the_page(app: &gtk::Application) -> Resul
     let control = drag(&f.controller).ok_or("no window drag control")?;
     let model = control.model().unwrap();
     let names: Vec<String> = (0..model.n_items()).map(|i| model.item(i).and_downcast::<gtk::StringObject>().unwrap().string().to_string()).collect();
-    check!(names == ["Super or Alt", "Super", "Alt"], "{names:?}");
+    check!(names == ["Super", "Super or Alt", "Alt"], "{names:?}");
     check!(control.selected() == 0 && !f.controller.apply_button.is_sensitive());
     // Edit, discard: nothing written.
     control.set_selected(1);
@@ -1456,7 +1570,7 @@ fn input_window_drag_card_applies_with_the_page(app: &gtk::Application) -> Resul
     check!(f.backend.load().unwrap().match_profile("mouse", "non-touch").get("pointerSpeed") == Some("0.50"), "{text}");
     check!(text[..text.find("<mouse>").unwrap()] == INPUT[..INPUT.find("<mouse>").unwrap()]);
     check!(drag(&f.controller).unwrap().selected() == 2, "the page shows what was saved");
-    // Back to Super or Alt removes the block again.
+    // Back to Super, the default, removes the block again.
     drag(&f.controller).unwrap().set_selected(0);
     f.controller.apply_button.emit_clicked();
     check!(wait(|| !f.controller.busy.get(), 2.0));
@@ -1768,7 +1882,7 @@ fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<()
     let expected: &[(&str, &[&str])] = &[
         ("keyboard", &["keyboard-layouts", "keyboard-switch", "keyboard-compose", "keyboard-repeat-delay", "keyboard-repeat-rate",
                        "keyboard-automatic", "automatic", "layout", "size", "devices"]),
-        ("shortcuts", &["shortcuts-list", "shortcuts-search", "shortcuts-reset", "search"]),
+        ("shortcuts", &["shortcuts-list", "shortcuts-search", "shortcuts-reset", "shortcuts-custom", "search"]),
         ("accessibility", &["a11y-text", "a11y-contrast", "a11y-motion", "a11y-cursor-size", "a11y-large-cursor", "a11y-screen-reader"]),
         ("defaultapps", &["default-browser", "default-mail", "default-files", "default-terminal", "default-editor", "default-documents",
                           "default-images", "default-video", "default-music", "default-archives"]),
@@ -1819,6 +1933,7 @@ fn main() {
         ("keyboard_numlock_switch_reflects_and_writes_rc", keyboard_numlock_switch_reflects_and_writes_rc),
         ("shortcuts_listing_search_conflicts_and_rebinding", shortcuts_listing_search_conflicts_and_rebinding),
         ("shortcuts_reset_one_or_all_to_the_shipped_keys", shortcuts_reset_one_or_all_to_the_shipped_keys),
+        ("shortcuts_add_custom_shortcuts_through_the_dialog", shortcuts_add_custom_shortcuts_through_the_dialog),
         ("cheat_sheet_filters_and_closes", cheat_sheet_filters_and_closes),
         ("rebind_dialog_keeps_compositor_shortcuts_from_firing", rebind_dialog_keeps_compositor_shortcuts_from_firing),
         ("about_values_copy_and_restart_command", about_values_copy_and_restart_command),
