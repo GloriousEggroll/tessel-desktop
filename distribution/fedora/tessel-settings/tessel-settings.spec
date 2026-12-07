@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 59b285d880f4c97dc997d60dd87a67209ea1fae6}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit 2070c8c9a03d200d4fd39566a63f44105e75defd}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        44%{?dist}
+Release:        45%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -117,6 +117,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Sun Dec 06 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-45
+- Window dragging defaults to Super; Shortcuts can add shortcuts that start programs; Login Screen can use your display layout and primary display
+
 * Fri Dec 04 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-44
 - Keyboard: layout changes also set the system layout, which the login screen and new users use
 

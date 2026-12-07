@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 549e52532e620cf207aead42de7de4cc0a0ece8b}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit 2070c8c9a03d200d4fd39566a63f44105e75defd}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        17%{?dist}
+Release:        18%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -130,6 +130,9 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Sun Dec 06 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-18
+- Removes the old Alt+left-drag window move binding so games get Alt+click; adds Super+E (file manager) and Super+I (Global Settings)
+
 * Fri Dec 04 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-17
 - A user whose tessel-wc environment sets no keyboard layout gets the system's (localed's X11 layout, variant and options) instead of us
 

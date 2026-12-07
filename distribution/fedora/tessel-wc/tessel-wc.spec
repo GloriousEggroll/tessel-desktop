@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 657fa6c78fdad8d95e133bf8df2abe231145b5ae}
+%{!?commit:%global commit 2070c8c9a03d200d4fd39566a63f44105e75defd}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -136,6 +136,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Sun Dec 06 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-6
+- Alt+Space no longer opens the window menu, so games get it
+
 * Tue Dec 01 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-5
 - A window can be moved without holding a mouse button: the control socket request "move-window" (the dock's new Move entry) and a keybind's Move action make the window follow the pointer until a click or Return drops it; Escape puts it back where it was
 - The click that ends such a move no longer reaches the window under the pointer

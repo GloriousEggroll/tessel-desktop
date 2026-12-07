@@ -5,12 +5,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit aa997386c436f4b70de199f933f9ffbdd3deeb96}
+%{!?commit:%global commit 2070c8c9a03d200d4fd39566a63f44105e75defd}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-common
 Version:        0.1.0
-Release:        34%{?dist}
+Release:        35%{?dist}
 Summary:        Tessel desktop: translations, logo and system defaults
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -65,6 +65,9 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/security/tessel-login-faillock.conf
 
 %changelog
+* Sun Dec 06 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-35
+- Translations for custom shortcuts and the login screen display layout
+
 * Sat Dec 05 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-34
 - Translations for Tessel Disks and Files' Take Ownership
 

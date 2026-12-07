@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit ec926d1f295c2cd8d27d3f254f23ef7ca391f558}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit 2070c8c9a03d200d4fd39566a63f44105e75defd}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-lock
 Version:        0.1.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Tessel secure screen lock
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -93,6 +93,9 @@ done
 %config(noreplace) %{_sysconfdir}/pam.d/tessel-lock-fingerprint
 
 %changelog
+* Sun Dec 06 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
+- Typing starts the password on the primary display
+
 * Thu Dec 03 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
 - An account without a password unlocks with the Unlock button or Enter: the lock screen shows no password field for it and accepts what PAM accepts (pam_unix nullok). Tessel Login is unchanged
 
