@@ -277,10 +277,15 @@ fn scaled_length(cfg: &Cfg, scale: i32, length: i32) -> i32 {
     (f64::from(length) * base / factor).floor() as i32
 }
 
-/// A request naming a head under a conditional DISABLED rule is a manual choice
-/// for now, not a change to the rule. It lasts until the rule agrees. A request
-/// naming the rule itself is about the rule: Global Settings sends every saved
-/// rule back on each Apply, and that must not switch the head.
+/// A request naming a head under a conditional DISABLED rule (the lid rule) is a
+/// manual choice for now, not a change to the rule. It lasts until the rule
+/// agrees. A request naming the rule itself is about the rule: Global Settings
+/// sends every saved rule back on each Apply, and that must not switch the head.
+///
+/// One exception: CFG_SET turning off a head that is on by the rules (no manual
+/// choice in effect) is saved as an entry of its own, so that turning off the
+/// laptop panel in Displays survives a restart. CFG_SET against a manual "on"
+/// only takes that choice back (Displays reverting it), and is not saved.
 pub fn apply_disabled_overrides(cfg: &Cfg, heads: &mut [Head], command: &str, requested: &mut Vec<(String, Vec<Condition>)>) {
     let is_rule = |name: &str| cfg.disabled.iter().any(|(rule, _)| rule == name);
     let mut handled = Vec::new();
@@ -290,9 +295,14 @@ pub fn apply_disabled_overrides(cfg: &Cfg, heads: &mut [Head], command: &str, re
         if !conditional {
             continue;
         }
-        let named: Vec<String> = requested.iter().filter(|(name, _)| !is_rule(name) && (matches(head, name) || matches_moved(head, &snapshot, name)))
-            .map(|(name, _)| name.clone()).collect();
-        for name in named {
+        let named: Vec<(String, bool)> = requested.iter().filter(|(name, _)| !is_rule(name) && (matches(head, name) || matches_moved(head, &snapshot, name)))
+            .map(|(name, conditions)| (name.clone(), conditions.is_empty())).collect();
+        for (name, unconditional) in named {
+            if command == "CFG_SET" && unconditional && head.override_enabled != Some(true) {
+                // Saved: the request stays, and no manual choice outlives it.
+                head.override_enabled = None;
+                continue;
+            }
             handled.push(name);
             let toggle = match command {
                 "CFG_TOGGLE" => true,
@@ -436,7 +446,7 @@ pub fn plan(heads: &[Head]) -> Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::daemon::config::Cfg;
+    use crate::daemon::config::{Cfg, Partial, LAPTOP_PANEL};
 
     fn mode(id: u32, width: i32, height: i32, mhz: i32) -> Mode { Mode { id, width, height, mhz } }
 
@@ -595,15 +605,66 @@ mod tests {
     }
 
     #[test]
-    fn naming_a_panel_under_the_lid_rule_is_a_manual_choice() {
+    fn turning_off_a_panel_under_the_lid_rule_is_saved() {
+        // Issue #33: Displays turned the panel off only in the daemon's memory.
         let cfg = Cfg::default();
         let mut heads = vec![head(3, "eDP-1", "Internal panel", vec![mode(30, 1920, 1200, 60000)], 30)];
         desire(&cfg, &mut heads, Some(false));
         heads[0].cur = heads[0].des;
-        let mut requested = vec![("eDP-1".to_owned(), Vec::new())];
+        let mut requested = vec![("Internal panel".to_owned(), Vec::new())];
         apply_disabled_overrides(&cfg, &mut heads, "CFG_SET", &mut requested);
-        assert_eq!(heads[0].override_enabled, Some(false));
-        assert!(requested.is_empty(), "a manual choice is not saved as a rule");
+        assert_eq!(heads[0].override_enabled, None, "not a manual choice");
+        assert_eq!(requested, vec![("Internal panel".to_owned(), Vec::new())], "the entry stays in the request");
+        let mut from = Partial::default();
+        from.disabled = requested;
+        let saved = cfg.merged_set(&from);
+        assert!(saved.disabled.iter().any(|(name, conditions)| name == LAPTOP_PANEL && !conditions.is_empty()), "the lid rule stays");
+        desire(&saved, &mut heads, Some(false));
+        assert!(!heads[0].des.enabled, "off with the lid open");
+        let text = saved.file_text();
+        assert!(text.contains("Internal panel"), "written to cfg.yaml: {text}");
+        let reread = Cfg::load(&text).unwrap();
+        let mut fresh = vec![head(3, "eDP-1", "Internal panel", vec![mode(30, 1920, 1200, 60000)], 30)];
+        desire(&reread, &mut fresh, Some(false));
+        assert!(!fresh[0].des.enabled, "still off after a restart");
+
+        // Turning it back on removes the entry, and the lid rule decides again.
+        heads[0].cur = heads[0].des;
+        let mut requested = vec![("Internal panel".to_owned(), Vec::new())];
+        apply_disabled_overrides(&saved, &mut heads, "CFG_DEL", &mut requested);
+        assert_eq!((heads[0].override_enabled, requested.len()), (None, 1), "naming a saved entry is about the entry");
+        let mut from = Partial::default();
+        from.disabled = requested;
+        let back = saved.merged_del(&from);
+        assert_eq!(back.disabled, cfg.disabled);
+        desire(&back, &mut heads, Some(false));
+        assert!(heads[0].des.enabled);
+    }
+
+    #[test]
+    fn turning_off_a_manually_enabled_panel_takes_the_choice_back() {
+        // Lid closed with another display: the rule turns the panel off; Displays
+        // turned it on by hand, and its revert asks for it off again.
+        let cfg = Cfg::default();
+        let mut heads = pair();
+        heads.push(head(3, "eDP-1", "Internal panel", vec![mode(30, 1920, 1200, 60000)], 30));
+        desire(&cfg, &mut heads, Some(true));
+        heads[2].cur = heads[2].des;
+        assert!(!heads[2].cur.enabled);
+        let mut requested = vec![("Internal panel".to_owned(), Vec::new())];
+        apply_disabled_overrides(&cfg, &mut heads, "CFG_DEL", &mut requested);
+        assert_eq!((heads[2].override_enabled, requested.len()), (Some(true), 0), "a manual choice");
+        desire(&cfg, &mut heads, Some(true));
+        heads[2].cur = heads[2].des;
+        assert!(heads[2].cur.enabled);
+        let mut requested = vec![("Internal panel".to_owned(), Vec::new())];
+        apply_disabled_overrides(&cfg, &mut heads, "CFG_SET", &mut requested);
+        assert_eq!(heads[2].override_enabled, None);
+        assert!(requested.is_empty(), "taking a manual choice back is not saved");
+        desire(&cfg, &mut heads, Some(true));
+        assert!(!heads[2].des.enabled);
+        desire(&cfg, &mut heads, Some(false));
+        assert!(heads[2].des.enabled, "the lid rule still decides");
     }
 
     #[test]

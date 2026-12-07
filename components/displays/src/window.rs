@@ -50,6 +50,9 @@ pub struct Hooks {
 /// Seconds a user has to keep new display settings. Anything else reverts them,
 /// including a screen too broken to show the question.
 pub const CONFIRM_SECONDS: u32 = 10;
+/// How often, and how far apart, a revert asks a busy daemon again.
+const REVERT_TRIES: u32 = 20;
+const REVERT_PAUSE: Duration = Duration::from_millis(250);
 
 /// Everything Apply changed, to put back unless it is kept.
 #[derive(Clone)]
@@ -74,6 +77,47 @@ struct Trial {
     root: gtk::Window,
     root_close: Cell<Option<glib::SignalHandlerId>>,
     _theme: WindowTheme,
+}
+
+/// The standalone window's size when it was last closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowSize {
+    pub width: i32,
+    pub height: i32,
+    pub maximized: bool,
+}
+
+/// Smallest size worth restoring; anything less is a broken file.
+const MIN_WINDOW_SIZE: (i32, i32) = (480, 360);
+
+/// `~/.local/state/tessel/displays/window.json` (state, not the daemon's config directory,
+/// which it watches).
+pub fn window_size_path() -> PathBuf {
+    tessel_core::paths::component_state_dir("displays").join("window.json")
+}
+
+/// `{"window_size": [width, height], "maximized": bool}`; `None` when missing or unusable.
+pub fn read_window_size(path: &Path) -> Option<WindowSize> {
+    let data: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let size = data.get("window_size")?.as_array()?;
+    let side = |index: usize| size.get(index).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok());
+    let (width, height) = (side(0)?, side(1)?);
+    if width < MIN_WINDOW_SIZE.0 || height < MIN_WINDOW_SIZE.1 {
+        return None;
+    }
+    let maximized = data.get("maximized").and_then(Value::as_bool).unwrap_or(false);
+    Some(WindowSize { width, height, maximized })
+}
+
+pub fn write_window_size(path: &Path, size: WindowSize) -> Result<(), String> {
+    if size.width < MIN_WINDOW_SIZE.0 || size.height < MIN_WINDOW_SIZE.1 {
+        return Ok(());
+    }
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    let text = json!({"window_size": [size.width, size.height], "maximized": size.maximized}).to_string() + "\n";
+    color_config::atomic_write(path, text.as_bytes(), 0o644).map_err(|e| e.to_string())
 }
 
 fn snapshot_files(paths: &[PathBuf]) -> Vec<(PathBuf, Option<Vec<u8>>, u32)> {
@@ -188,8 +232,14 @@ impl TesselDisplaysApp {
         window.set_title(Some(&tr!("Displays")));
         let monitors = WidgetExt::display(&window).monitors();
         let geometry = monitors.item(0).and_downcast::<gtk::gdk::Monitor>().map(|m| m.geometry());
-        window.set_default_size(geometry.map(|g| 980.min(g.width() - 60)).unwrap_or(980),
-                                geometry.map(|g| 780.min(g.height() - 100)).unwrap_or(780));
+        // The standalone window opens at the size it was closed at, as Files does.
+        let saved = if embedded { None } else { read_window_size(&window_size_path()) };
+        let (width, height, maximized) = saved.map(|s| (s.width, s.height, s.maximized)).unwrap_or((980, 780, false));
+        window.set_default_size(geometry.map(|g| width.min(g.width() - 60)).unwrap_or(width),
+                                geometry.map(|g| height.min(g.height() - 100)).unwrap_or(height));
+        if maximized {
+            window.maximize();
+        }
         window.set_resizable(true);
         window.set_decorated(true);
         let palette = style_window(&window, false);
@@ -252,9 +302,17 @@ impl TesselDisplaysApp {
             }
         }
         let weak = Rc::downgrade(&this);
-        window.connect_close_request(move |_| {
+        window.connect_close_request(move |window| {
             if let Some(this) = weak.upgrade() {
                 this.close_brightness();
+                if !this.embedded {
+                    // default_size follows the user's resizing, not a maximized size.
+                    let (width, height) = window.default_size();
+                    let size = WindowSize { width, height, maximized: window.is_maximized() };
+                    if let Err(error) = write_window_size(&window_size_path(), size) {
+                        eprintln!("Could not save the window size: {error}");
+                    }
+                }
             }
             glib::Propagation::Proceed
         });
@@ -723,10 +781,15 @@ impl TesselDisplaysApp {
         if let Err(error) = result {
             // Python raised here: the rest of the Apply did not run.
             eprintln!("Traceback (most recent call last):\n  save_config\n{error}");
-            if confirm {
-                self.undo_changes(undo);
+            // No answer in time: the daemon may still be applying the change (a
+            // screen turning off can take longer). Ask anyway, so that it is
+            // kept or reverted, instead of reverting into a daemon still busy.
+            if !(confirm && error == "timed out") {
+                if confirm {
+                    self.undo_changes(undo);
+                }
+                return;
             }
-            return;
         }
         for widget in &widgets {
             widget.initial_vrr.set(widget.vrr_mode());
@@ -894,13 +957,17 @@ impl TesselDisplaysApp {
             undo.applied
         };
         let (set, del) = model::revert_plan(&undo.before, &after, &undo.enabled);
-        // Each runs regardless: put back as much as possible.
+        // Each runs regardless: put back as much as possible. A daemon still busy
+        // with the change (a screen turning off can take a while) is asked again.
+        let send = |operation: &str, cfg: &Value| {
+            ipc::retry_while_busy(REVERT_TRIES, REVERT_PAUSE, || (hooks.ipc_config_operation)(operation, cfg))
+        };
         if del.as_object().is_some_and(|m| !m.is_empty()) {
-            if let Err(error) = (hooks.ipc_config_operation)("CFG_DEL", &del) {
+            if let Err(error) = send("CFG_DEL", &del) {
                 eprintln!("Failed to revert display settings: {error}");
             }
         }
-        if let Err(error) = (hooks.ipc_config_operation)("CFG_SET", &set) {
+        if let Err(error) = send("CFG_SET", &set) {
             eprintln!("Failed to revert display settings: {error}");
         }
         restore_files(&undo.files);

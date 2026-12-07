@@ -92,6 +92,30 @@ pub fn ipc_operation_at(socket: &Path, operation: &str, payload: &str) -> Result
     String::from_utf8(raw).map_err(|e| format!("'utf-8' codec can't decode bytes: {e}"))
 }
 
+/// The daemon's `RC` for a request that came while another was being applied.
+pub const RC_IN_PROGRESS: i64 = 4;
+
+/// Whether a reply says the daemon was still busy with an earlier request.
+pub fn reply_busy(reply: &str) -> bool {
+    yaml::load(reply).ok().and_then(|data| data.get("RC").and_then(Value::as_i64)) == Some(RC_IN_PROGRESS)
+}
+
+/// `request()`, sent again while the daemon answers that it is busy, up to
+/// `tries` times `pause` apart.
+pub fn retry_while_busy(tries: u32, pause: Duration, mut request: impl FnMut() -> Result<String, String>) -> Result<String, String> {
+    let mut reply = request();
+    for _ in 1..tries {
+        match &reply {
+            Ok(text) if reply_busy(text) => {
+                std::thread::sleep(pause);
+                reply = request();
+            }
+            _ => break,
+        }
+    }
+    reply
+}
+
 /// `yaml.safe_dump({"CFG": cfg}, sort_keys=False).rstrip()`.
 pub fn config_payload(cfg: &Value) -> String {
     let mut wrapper = Map::new();

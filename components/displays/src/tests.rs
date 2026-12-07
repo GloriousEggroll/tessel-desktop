@@ -831,6 +831,82 @@ fn revert_switches_a_display_under_the_lid_rule_back_by_name() {
 }
 
 #[test]
+fn turning_off_a_panel_under_the_lid_rule_is_written_to_cfg_yaml() {
+    // Issue #33. Apply sends the panel's own DISABLED entry next to the lid rule;
+    // the daemon keeps it (daemon::layout tests), and CFG_WRITE puts both in the file.
+    use crate::daemon::config::{Cfg, Partial, LAPTOP_PANEL};
+    let panel = "Built-in display (eDP-1)";
+    let saved = Cfg::default();
+    let file = Cfg::load(&saved.file_text()).unwrap();
+    let mut screen = state(panel, "eDP-1");
+    (screen.enabled, screen.enabled_changed) = (false, true);
+    let plan = model::save_plan(Some(&file.to_value()), &[Some(screen)], "", None, &BTreeMap::new(), &[]);
+    let disabled = plan.cfg["DISABLED"].as_object().unwrap();
+    assert!(disabled.contains_key(panel) && disabled[panel].is_null(), "{plan:?}");
+    assert!(disabled.contains_key(LAPTOP_PANEL), "the lid rule is sent back unchanged");
+    assert_eq!(plan.enabled_changed, vec![0]);
+    let written = saved.merged_set(&Partial::from_value(&plan.cfg)).file_text();
+    assert!(written.contains(panel), "{written}");
+    assert!(written.contains("LID: CLOSED"), "{written}");
+    let reread = Cfg::load(&written).unwrap();
+    assert!(reread.disabled.iter().any(|(name, conditions)| name == panel && conditions.is_empty()));
+    assert!(reread.disabled.iter().any(|(name, conditions)| name == LAPTOP_PANEL && !conditions.is_empty()));
+
+    // Turning it on again removes the entry by name.
+    let mut screen = state(panel, "eDP-1");
+    (screen.enabled, screen.enabled_changed) = (true, true);
+    let plan = model::save_plan(Some(&reread.to_value()), &[Some(screen)], "", None, &BTreeMap::new(), &[]);
+    assert!(plan.del_cfg["DISABLED"].as_object().unwrap().contains_key(panel), "{plan:?}");
+    assert!(!plan.cfg["DISABLED"].as_object().unwrap().contains_key(panel));
+    let back = reread.merged_del(&Partial::from_value(&plan.del_cfg));
+    assert_eq!(back.disabled, Cfg::default().disabled, "only the lid rule is left");
+}
+
+#[test]
+fn the_window_size_is_kept_between_runs() {
+    use crate::window::{read_window_size, write_window_size, WindowSize};
+    let path = scratch("window-size").join("state/window.json");
+    assert_eq!(read_window_size(&path), None, "no file: the default size");
+    let size = WindowSize { width: 1300, height: 900, maximized: false };
+    write_window_size(&path, size).unwrap();
+    assert_eq!(read_window_size(&path), Some(size));
+    let maximized = WindowSize { width: 1000, height: 700, maximized: true };
+    write_window_size(&path, maximized).unwrap();
+    assert_eq!(read_window_size(&path), Some(maximized));
+    write_window_size(&path, WindowSize { width: 10, height: 10, maximized: false }).unwrap();
+    assert_eq!(read_window_size(&path), Some(maximized), "a tiny size is not saved");
+    std::fs::write(&path, "{\"window_size\": [100, 50]}").unwrap();
+    assert_eq!(read_window_size(&path), None, "a tiny size is not restored");
+    std::fs::write(&path, "not json").unwrap();
+    assert_eq!(read_window_size(&path), None);
+}
+
+#[test]
+fn a_revert_asks_a_busy_daemon_again() {
+    assert!(ipc::reply_busy("DONE: true\nRC: 4"));
+    assert!(!ipc::reply_busy("DONE: true\nRC: 0"));
+    assert!(!ipc::reply_busy(""));
+    let calls = std::cell::Cell::new(0);
+    let reply = ipc::retry_while_busy(5, std::time::Duration::ZERO, || {
+        calls.set(calls.get() + 1);
+        Ok(if calls.get() < 3 { "RC: 4".to_owned() } else { "RC: 0".to_owned() })
+    });
+    assert_eq!((reply, calls.get()), (Ok("RC: 0".to_owned()), 3));
+    calls.set(0);
+    let reply = ipc::retry_while_busy(5, std::time::Duration::ZERO, || {
+        calls.set(calls.get() + 1);
+        Ok("RC: 4".to_owned())
+    });
+    assert_eq!((reply, calls.get()), (Ok("RC: 4".to_owned()), 5), "gives up after the last try");
+    calls.set(0);
+    let reply = ipc::retry_while_busy(5, std::time::Duration::ZERO, || {
+        calls.set(calls.get() + 1);
+        Err("timed out".to_owned())
+    });
+    assert_eq!((reply, calls.get()), (Err("timed out".to_owned()), 1), "an error is not retried");
+}
+
+#[test]
 fn adaptive_sync_strings_are_translated_into_every_language() {
     let strings = ["Adaptive Sync (VRR)", "Automatic", "Always", "Off", "On only while an app is fullscreen on this screen.",
                    "Adaptive Sync is not available on this screen."];

@@ -112,11 +112,13 @@ fn main() {
     println!("ok no answer: scale reverted, not saved");
 
     // A screen turned off, as in a real black screen: nobody can answer. This
-    // one is under the lid rule, so it is switched by name, without a saved list.
+    // one is under the lid rule; turning it off gets an entry of its own (issue
+    // #33), which the countdown takes away again, and nothing reaches the file.
     let target = widget(&window, "HEADLESS-2");
     target.enable_switch.set_active(false);
     window.save_config();
     wait_for("the output turns off", 2.0, || output("HEADLESS-2")["enabled"] == false);
+    assert!(window.trial_dialog().is_some(), "turning a display off asks too");
     wait_for("the countdown turns it back on", 6.0, || output("HEADLESS-2")["enabled"] == true);
     assert!(window.trial_dialog().is_none());
     assert_eq!(saved(), file_before);
@@ -167,5 +169,21 @@ fn main() {
     assert!(saved().contains("Headless output 1: 1.5"), "saved: {}", saved());
     assert!(saved().contains("!^HEADLESS-2"), "the lid rule stays saved: {}", saved());
     println!("ok Keep Changes: live and saved");
+
+    // Issue #33: a display under the lid rule turned off and kept is saved, so it
+    // stays off after a restart; the lid rule stays as it was.
+    let target = widget(&window, "HEADLESS-2");
+    let description = target.desc();
+    target.enable_switch.set_active(false);
+    window.save_config();
+    wait_for("the output turns off", 2.0, || output("HEADLESS-2")["enabled"] == false);
+    assert!(window.trial_dialog().is_some(), "the question is asked");
+    window.keep_display_changes();
+    settle(4.0);
+    assert_eq!(output("HEADLESS-2")["enabled"], false, "kept past the countdown");
+    assert!(saved().contains(&description), "saved: {}", saved());
+    assert!(saved().contains("!^HEADLESS-2"), "the lid rule stays saved: {}", saved());
+    assert_eq!(head("HEADLESS-2")["OVERRIDES"], serde_json::json!({}), "not a manual choice that a restart forgets");
+    println!("ok turning off a display under the lid rule: saved");
     println!("trial_real_daemon: all checks passed");
 }

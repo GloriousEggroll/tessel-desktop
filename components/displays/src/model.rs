@@ -739,8 +739,10 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
 /// The `(CFG_SET, CFG_DEL)` requests that put `before` back while `after` is in
 /// effect. `enabled` lists the displays Apply switched: `(description, now on)`.
 /// A request only merges into the daemon's settings, so anything Apply added has
-/// to be removed by name. A display under a conditional rule (the lid rule) was
-/// switched by name without changing any saved list, and is switched back by name.
+/// to be removed by name. A display Apply turned off has an entry of its own in
+/// DISABLED, also under a conditional rule (the lid rule), and loses it again. A
+/// display under a conditional rule that Apply turned on was switched by name
+/// without changing any saved list, and is switched back by name.
 pub fn revert_plan(before: &Value, after: &Value, enabled: &[(String, bool)]) -> (Value, Value) {
     let mut set = Map::new();
     if let Some(map) = before.as_object() {
