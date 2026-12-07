@@ -65,6 +65,9 @@ Requires:       libxkbcommon
 Requires:       pipewire-gstreamer
 Requires:       vulkan-loader
 Requires:       wireplumber-libs
+# Manage Fonts: fc-list, fc-query and fc-cache; bsdtar unpacks font archives.
+Requires:       fontconfig
+Requires:       bsdtar
 Recommends:     flatpak
 Recommends:     brightnessctl
 Recommends:     playerctl

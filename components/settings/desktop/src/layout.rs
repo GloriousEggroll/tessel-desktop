@@ -14,6 +14,7 @@ use tessel_core::tr;
 
 use crate::bridge::{settings_fields, BridgeOptions, DockSettingsBridge, PresetBridge};
 use crate::layout_presets::{self as presets, ClockBackend, DesktopIconsBackend, Preset, PresetIcon, TilingBackend, WorkspaceBackend};
+use crate::theme_share::{LayoutBackends, ThemePackOptions, ThemePackSection, PACKS_CSS};
 use crate::util::{label, Runner};
 
 pub const LAYOUT_CSS: &str = "
@@ -50,6 +51,8 @@ pub struct LayoutOptions {
     pub presets: Option<(Vec<Preset>, Vec<String>)>,
     pub previous_path: Option<PathBuf>,
     pub runner: Runner,
+    /// Theme packs (save, apply, import, export the whole look).
+    pub theme_packs: ThemePackOptions,
 }
 
 #[derive(Clone)]
@@ -86,10 +89,13 @@ pub struct LayoutSettings {
     selected_once: Cell<bool>,
     pub current: RefCell<Option<DesktopState>>,
     pub previous: RefCell<Option<Preset>>,
+    /// "Theme packs" under the presets.
+    pub packs: Rc<ThemePackSection>,
     previous_path: Option<PathBuf>,
     backends: Backends,
     runner: Runner,
     provider: gtk::CssProvider,
+    packs_provider: gtk::CssProvider,
 }
 
 fn default_workspaces() -> Option<Arc<dyn WorkspaceBackend>> {
@@ -186,12 +192,25 @@ impl LayoutSettings {
         for problem in &problems {
             content.append(&label(problem, Some("error")));
         }
+        let packs_provider = tessel_gtk::utils::add_css(PACKS_CSS, Some(&WidgetExt::display(&widget)), gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        let packs = ThemePackSection::new(options.theme_packs, LayoutBackends {
+            bridge: backends.bridge.clone(), workspaces: backends.workspaces.clone(), tiling: backends.tiling.clone(),
+            clock: backends.clock.clone(), icons: backends.icons.clone(),
+        }, options.runner);
+        content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        content.append(&packs.root);
         let page = Rc::new(Self {
             widget, flow: flow.clone(), apply_button: apply_button.clone(), restore_button: restore_button.clone(), status,
             toast, cards, presets: preset_list, busy: Cell::new(false), refreshing: Cell::new(false),
-            selected_once: Cell::new(false), current: RefCell::new(None), previous: RefCell::new(None),
-            previous_path: options.previous_path, backends, runner: options.runner, provider,
+            selected_once: Cell::new(false), current: RefCell::new(None), previous: RefCell::new(None), packs,
+            previous_path: options.previous_path, backends, runner: options.runner, provider, packs_provider,
         });
+        let weak = Rc::downgrade(&page);
+        page.packs.set_on_applied(Rc::new(move || {
+            if let Some(page) = weak.upgrade() {
+                page.refresh();
+            }
+        }));
         let weak = Rc::downgrade(&page);
         flow.connect_selected_children_changed(move |_| {
             if let Some(page) = weak.upgrade() {
@@ -380,8 +399,10 @@ impl LayoutSettings {
 
     pub fn close(&self) {
         self.toast.dismiss();
+        self.packs.close();
         self.backends.bridge.close();
         gtk::style_context_remove_provider_for_display(&WidgetExt::display(&self.widget), &self.provider);
+        gtk::style_context_remove_provider_for_display(&WidgetExt::display(&self.widget), &self.packs_provider);
     }
 }
 
@@ -392,9 +413,11 @@ pub fn build_layout_page(host: &Host, options: LayoutOptions) -> Result<Settings
     let (c1, c2, c3) = (controller.clone(), controller.clone(), controller.clone());
     page.set_close(move || c1.close());
     page.set_activate(move || c2.refresh());
-    page.set_can_close(move || !c3.busy.get());
+    page.set_can_close(move || !c3.busy.get() && !c3.packs.busy.get());
     page.add_target("presets", &controller.flow);
     page.add_target("previous", &controller.restore_button);
+    page.add_target("theme_packs", &controller.packs.root);
+    page.add_target("theme_packs_import", &controller.packs.import_button);
     page.set_controller(controller);
     Ok(page)
 }

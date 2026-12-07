@@ -190,7 +190,10 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "theme", key: "font_document", title: "Document text", detail: "Choose the fonts used by the desktop and applications.", keywords: "theme font fonts document text serif reading typeface", labels: &["Document text"], target: "font_document", subpage: "" },
     Setting { section: "theme", key: "font_monospace", title: "Monospace text", detail: "Choose the fonts used by the desktop and applications.", keywords: "theme font fonts monospace fixed width terminal code programming typeface", labels: &["Monospace text"], target: "font_monospace", subpage: "" },
     Setting { section: "theme", key: "font_titlebar", title: "Window titles", detail: "Choose the fonts used by the desktop and applications.", keywords: "theme font fonts window title titlebar title bar decoration typeface", labels: &["Window titles"], target: "font_titlebar", subpage: "" },
+    Setting { section: "theme", key: "font_manager", title: "Manage Fonts", detail: "Add fonts from files, folders or archives, or remove fonts you added.", keywords: "font manager fonts install font add font remove font uninstall font delete font installed fonts ttf otf ttc woff typeface typefaces zip archive folder", labels: &["Manage Fonts…", "Installed fonts"], target: "font_manager", subpage: "" },
     Setting { section: "layout", key: "previous", title: "Restore previous layout", detail: "Return to the layout used before the last change.", keywords: "layout preset restore previous undo revert", labels: &["Restore previous layout"], target: "previous", subpage: "" },
+    Setting { section: "layout", key: "theme_packs", title: "Theme packs", detail: "Save your current look and apply it again later.", keywords: "theme themes pack packs save look rice preset layout style appearance colors icons fonts wallpaper backup restore my own", labels: &["Theme packs", "Save Current Look"], target: "theme_packs", subpage: "" },
+    Setting { section: "layout", key: "theme_packs_share", title: "Import or export a theme pack", detail: "Share your look as a file, or use one someone else made.", keywords: "theme themes pack share sharing export import file community rice download upload layout look save", labels: &["Import…", "Export…"], target: "theme_packs_import", subpage: "" },
     Setting { section: "keepawake", key: "duration", title: "Keep awake duration", detail: "Choose how long the session stays awake.", keywords: "inhibit idle awake duration time minutes hours until", labels: &["Duration"], target: "", subpage: "" },
     Setting { section: "lock", key: "battery", title: "Show battery level", detail: "Show the battery level on the lock screen.", keywords: "lock screen battery level charge percent", labels: &["Show battery level"], target: "battery", subpage: "" },
     Setting { section: "lock", key: "notifications", title: "Show new notification count", detail: "Show how many notifications arrived while the screen was locked.", keywords: "lock screen notifications count new unread", labels: &["Show new notification count"], target: "notifications", subpage: "" },
@@ -481,6 +484,14 @@ mod tests {
     }
 
     #[test]
+    fn theme_packs_are_found_from_theme_and_layout_words() {
+        let index = SearchIndex::new(SECTIONS, &plain);
+        for query in ["theme pack", "save look", "rice", "export theme", "import theme", "share theme", "export layout", "save layout"] {
+            assert!(keys(&index, query).iter().any(|(s, k)| *s == "layout" && k.starts_with("theme_packs")), "{query}");
+        }
+    }
+
+    #[test]
     fn translated_titles_are_searchable_alongside_english() {
         let translate = |text: &str| match text {
             "Brightness" => "Luminosité".to_owned(),
@@ -493,6 +504,15 @@ mod tests {
         assert_eq!(index.search("brightness")[0].key, "brightness");
         assert_eq!(index.search("afficher la date")[0].key, "show_date");
         assert_eq!(normalize("Wi-Fi"), normalize("wi fi"));
+    }
+
+    #[test]
+    fn the_font_manager_is_found_by_its_synonyms() {
+        let index = SearchIndex::new(SECTIONS, &plain);
+        for query in ["font manager", "install font", "add font", "remove font", "uninstall font", "ttf", "otf", "typeface", "install fonts"] {
+            assert!(keys(&index, query).contains(&("theme", "font_manager")), "{query}");
+        }
+        assert_eq!(keys(&index, "Manage Fonts")[0], ("theme", "font_manager"));
     }
 
     #[test]

@@ -31,6 +31,9 @@ use gtk::prelude::*;
 use serde_json::{json, Map, Value};
 use tessel_dock::core::config::{ConfigStore, DockConfig};
 
+#[path = "fonts/manager.rs"]
+mod fonts_manager;
+
 // ------------------------------------------------------------------ harness
 
 fn settle(seconds: f64) {
@@ -1825,7 +1828,7 @@ fn layout_tests(app: &gtk::Application) {
         let page = LayoutSettings::new(Some(app.clone()), LayoutOptions {
             bridge: Some(bridge.clone()), workspace_backend: Some(Some(workspaces.clone())), tiling_backend: Some(Some(tiling.clone())),
             clock_store: Some(None), desktop_icons: Some(None), presets: Some((vec![side, win], Vec::new())), previous_path: Some(previous.clone()),
-            runner: gs_desktop::util::Runner::Thread,
+            runner: gs_desktop::util::Runner::Thread, theme_packs: Default::default(),
         }).unwrap();
         let window = gtk::Window::builder().child(&page.widget).default_width(900).default_height(600).build();
         window.present();
@@ -1899,6 +1902,238 @@ fn layout_tests(app: &gtk::Application) {
         assert!(page.status.has_css_class("error"));
         page.close();
         window.destroy();
+    });
+}
+
+// ------------------------------------------------------------- theme packs
+
+const PACK_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89";
+
+/// The desktop's wallpapers: remembers each choice like Tessel Shell does.
+#[derive(Default)]
+struct PackWalls {
+    saved: Mutex<Map<String, Value>>,
+    calls: Mutex<Vec<(String, Option<PathBuf>, String, String)>>,
+}
+
+impl gs_desktop::theme_share::WallpaperBackend for PackWalls {
+    fn saved(&self) -> Map<String, Value> { self.saved.lock().unwrap().clone() }
+    fn monitors(&self) -> Result<Vec<String>, String> { Ok(vec!["DP-1".into()]) }
+    fn set(&self, monitor: &str, file: Option<&Path>, mode: &str, color: &str) -> Result<(), String> {
+        self.calls.lock().unwrap().push((monitor.into(), file.map(Path::to_path_buf), mode.into(), color.into()));
+        let file = file.map(|f| Value::from(f.to_string_lossy().into_owned())).unwrap_or(Value::Null);
+        self.saved.lock().unwrap().insert(monitor.into(), json!({"file_path": file, "mode": mode, "color": color}));
+        Ok(())
+    }
+}
+
+struct PackFx {
+    page: Rc<LayoutSettings>,
+    window: gtk::Window,
+    dir: PathBuf,
+    bridge: Arc<LBridge>,
+    workspaces: Arc<LWorkspaces>,
+    walls: Arc<PackWalls>,
+    colors: Rc<FakeColors>,
+    icons: Rc<FakeIcons>,
+    cursors: Rc<FakeCursors>,
+    prompts: Rc<RefCell<Vec<(String, String)>>>,
+    answer: Rc<Cell<i32>>,
+}
+
+fn pack_fx(app: &gtk::Application) -> PackFx {
+    use gs_desktop::theme_share::{AppearanceBackends, PickKind, ThemePackOptions};
+    let dir = scratch("packs");
+    let picture = dir.join("beach.png");
+    std::fs::write(&picture, PACK_PNG).unwrap();
+    let icons_dir = dir.join("icons");
+    for theme in ["Papirus-Dark", "Breeze", "Adwaita", "Bibata"] {
+        std::fs::create_dir_all(icons_dir.join(theme).join("16x16/apps")).unwrap();
+        std::fs::create_dir_all(icons_dir.join(theme).join("cursors")).unwrap();
+        std::fs::write(icons_dir.join(theme).join("cursors/left_ptr"), b"x").unwrap();
+        std::fs::write(icons_dir.join(theme).join("index.theme"),
+                       format!("[Icon Theme]\nName={theme}\nDirectories=16x16/apps\n\n[16x16/apps]\nSize=16\n")).unwrap();
+    }
+    let walls = Arc::new(PackWalls::default());
+    walls.saved.lock().unwrap().insert("DP-1".into(), json!({"file_path": picture.to_str().unwrap(), "mode": "Fit", "color": "rgb(1,2,3)"}));
+    let bridge = Arc::new(LBridge { config: Mutex::new(config_with(json!({"edge": "bottom", "alignment": "center"}))),
+                                    fail: Mutex::new(false), error: Mutex::new(String::new()) });
+    let workspaces = Arc::new(LWorkspaces(Mutex::new(4)));
+    let colors = Rc::new(FakeColors { value: RefCell::new("prefer-dark".into()), handlers: RefCell::default(), writes: RefCell::default() });
+    let icons = FakeIcons::new("Papirus-Dark");
+    let cursors = FakeCursors::new("Adwaita");
+    let fonts = FakeFonts::new(["Cantarell 11", "Cantarell 11", "Source Code Pro 10", "Cantarell Bold 11"]);
+    let appearance = Rc::new(AppearanceBackends {
+        color: Some(colors.clone() as Rc<dyn ColorSettings>), icons: icons.clone(), cursors: cursors.clone(), fonts,
+        icon_dirs: vec![icons_dir.clone()], cursor_dirs: vec![icons_dir],
+        font_installed: Rc::new(|family: &str| family != "Missing Font"),
+    });
+    let export = dir.join("shared");
+    let picker: gs_desktop::theme_share::FilePicker = Rc::new(move |kind, _suggested, done| {
+        assert_eq!(kind, PickKind::Save);
+        done(Some(export.clone()));
+    });
+    let prompts: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
+    let answer = Rc::new(Cell::new(1));
+    let (record, reply) = (prompts.clone(), answer.clone());
+    gs_base::style::set_chooser(Some(Rc::new(move |message, detail, _buttons, callback, _default, _cancel| {
+        record.borrow_mut().push((message.to_owned(), detail.to_owned()));
+        callback(Some(reply.get()));
+    })));
+    let page = LayoutSettings::new(Some(app.clone()), LayoutOptions {
+        bridge: Some(bridge.clone()), workspace_backend: Some(Some(workspaces.clone())), tiling_backend: Some(None),
+        clock_store: Some(None), desktop_icons: Some(None), presets: Some((Vec::new(), Vec::new())),
+        previous_path: Some(dir.join("previous-layout.json")), runner: gs_desktop::util::Runner::Thread,
+        theme_packs: ThemePackOptions { dir: Some(dir.join("themes")), appearance: Some(appearance),
+                                        wallpapers: Some(walls.clone()), picker: Some(picker) },
+    }).unwrap();
+    let window = gtk::Window::builder().child(&page.widget).default_width(1000).default_height(700).build();
+    window.present();
+    settle(0.3);
+    PackFx { page, window, dir, bridge, workspaces, walls, colors, icons, cursors, prompts, answer }
+}
+
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(files_under(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found.sort();
+    found
+}
+
+fn theme_pack_tests(app: &gtk::Application) {
+    run("theme_pack_saves_the_look_and_applying_it_restores_it", || {
+        let fx = pack_fx(app);
+        let packs = fx.page.packs.clone();
+        assert!(packs.empty.is_visible());
+        packs.name_entry.set_text("Beach Day");
+        packs.save_button.emit_clicked();
+        assert!(wait(|| packs.row("beach-day").is_some()), "{}", packs.status.text());
+        assert!(packs.status.text().contains("Beach Day"));
+        let saved = gs_desktop::theme_share::load_saved(&fx.dir.join("themes"), "beach-day").unwrap();
+        assert_eq!(saved.appearance.icon_theme.as_deref(), Some("Papirus-Dark"));
+        assert_eq!(saved.media.len(), 1);
+        // Change the look.
+        *fx.bridge.config.lock().unwrap() = config_with(json!({"edge": "left", "alignment": "start"}));
+        *fx.workspaces.0.lock().unwrap() = 2;
+        fx.colors.set_string("color-scheme", "prefer-light");
+        fx.icons.external("Breeze");
+        fx.cursors.external("Bibata", 48);
+        fx.walls.saved.lock().unwrap().insert("DP-1".into(), json!({"file_path": null, "mode": "Color Only", "color": "rgb(9,9,9)"}));
+        // Apply the pack: asked first, then everything comes back.
+        let (apply, _, _) = packs.row("beach-day").unwrap();
+        fx.answer.set(1);
+        apply.emit_clicked();
+        assert!(wait(|| !packs.busy.get() && packs.status.text().contains("applied")), "{}", packs.status.text());
+        let (message, detail) = fx.prompts.borrow().last().unwrap().clone();
+        assert!(message.contains("Beach Day") && detail.contains("Icons: Papirus-Dark"), "{message} {detail}");
+        assert_eq!((fx.bridge.config().edge.as_str(), *fx.workspaces.0.lock().unwrap()), ("bottom", 4));
+        assert_eq!(fx.colors.get_string("color-scheme"), "prefer-dark");
+        assert_eq!(fx.icons.value.borrow().as_deref(), Some("Papirus-Dark"));
+        assert_eq!((fx.cursors.value.borrow().clone(), fx.cursors.size.get()), (Some("Adwaita".to_owned()), 24));
+        let (monitor, file, mode, _) = fx.walls.calls.lock().unwrap().last().unwrap().clone();
+        let file = file.unwrap();
+        assert_eq!((monitor.as_str(), mode.as_str()), ("DP-1", "Fit"));
+        assert!(file.starts_with(fx.dir.join("themes/beach-day")), "{file:?}");
+        assert_eq!(std::fs::read(&file).unwrap(), PACK_PNG);
+        // The look from before was kept, and Undo brings it back.
+        assert!(wait(|| packs.row("before-beach-day").is_some()));
+        assert!(packs.toast.widget().reveals_child());
+        packs.toast.action.emit_clicked();
+        assert!(wait(|| !packs.busy.get() && fx.bridge.config().edge == "left"), "{}", packs.status.text());
+        assert_eq!((fx.colors.get_string("color-scheme").as_str(), *fx.workspaces.0.lock().unwrap()), ("prefer-light", 2));
+        assert_eq!(fx.icons.value.borrow().as_deref(), Some("Breeze"));
+        assert_eq!(fx.walls.calls.lock().unwrap().last().unwrap().2, "Color Only");
+        fx.page.close();
+        fx.window.destroy();
+    });
+    run("theme_pack_exports_imports_and_deletes", || {
+        let fx = pack_fx(app);
+        let packs = fx.page.packs.clone();
+        packs.name_entry.set_text("Shared Look");
+        packs.save_button.emit_clicked();
+        assert!(wait(|| packs.row("shared-look").is_some()));
+        let (_, export, delete) = packs.row("shared-look").unwrap();
+        export.emit_clicked();
+        let exported = fx.dir.join("shared.tessel-theme");
+        assert!(wait(|| exported.exists() && !packs.busy.get()), "{}", packs.status.text());
+        // Delete it, then bring it back from the exported file.
+        fx.answer.set(1);
+        delete.emit_clicked();
+        assert!(wait(|| packs.row("shared-look").is_none()));
+        fx.answer.set(1); // Save to Theme Packs
+        packs.import_path(&exported);
+        assert!(wait(|| packs.row("shared-look").is_some()), "{}", packs.status.text());
+        let (message, _) = fx.prompts.borrow().last().unwrap().clone();
+        assert!(message.contains("Shared Look"), "{message}");
+        // A pack naming themes and fonts that are not installed warns; Cancel keeps nothing.
+        let foreign = fx.dir.join("foreign.tessel-theme");
+        std::fs::write(&foreign, serde_json::to_vec(&json!({"format": "tessel-theme-pack", "version": 1, "name": "Foreign",
+            "appearance": {"icon_theme": "NotHere", "fonts": {"interface": "Missing Font 11"}}})).unwrap()).unwrap();
+        fx.answer.set(0);
+        packs.import_path(&foreign);
+        assert!(wait(|| fx.prompts.borrow().last().is_some_and(|(m, _)| m.contains("Foreign"))));
+        let detail = fx.prompts.borrow().last().unwrap().1.clone();
+        assert!(detail.contains("“NotHere” is not installed") && detail.contains("“Missing Font” is not installed"), "{detail}");
+        settle(0.2);
+        assert!(packs.row("foreign").is_none());
+        fx.page.close();
+        fx.window.destroy();
+    });
+    run("malicious_theme_packs_are_refused", || {
+        let fx = pack_fx(app);
+        let packs = fx.page.packs.clone();
+        let themes = fx.dir.join("themes");
+        let script = tessel_core::base64::encode(b"#!/bin/sh\ntouch /tmp/pwned\n");
+        let png = tessel_core::base64::encode(PACK_PNG);
+        let base = |extra: Value| {
+            let mut pack = json!({"format": "tessel-theme-pack", "version": 1, "name": "Evil"});
+            for (k, v) in extra.as_object().unwrap() {
+                pack[k] = v.clone();
+            }
+            pack
+        };
+        let cases = [
+            ("pins", base(json!({"layout": {"dock": {"pins": ["evil.desktop"]}}}))),
+            ("command", base(json!({"autostart": [{"Exec": "sh -c id"}]}))),
+            ("traversal", base(json!({"wallpapers": [{"monitor": "DP-1", "mode": "Fill", "color": "black", "media": "m1"}],
+                                      "media": {"m1": {"name": "../../../.bashrc.png", "data": png}}}))),
+            ("script", base(json!({"wallpapers": [{"monitor": "DP-1", "mode": "Fill", "color": "black", "media": "m1"}],
+                                   "media": {"m1": {"name": "evil.png", "data": script}}}))),
+            ("newer", json!({"format": "tessel-theme-pack", "version": 99, "name": "Evil"})),
+        ];
+        let before = files_under(&fx.dir);
+        for (what, pack) in cases {
+            let path = fx.dir.join(format!("{what}.json"));
+            std::fs::write(&path, serde_json::to_vec(&pack).unwrap()).unwrap();
+            let prompts = fx.prompts.borrow().len();
+            packs.status.set_text("");
+            packs.import_path(&path);
+            assert!(wait(|| !packs.busy.get() && !packs.status.text().is_empty()), "{what}");
+            assert!(packs.status.has_css_class("error"), "{what}: {}", packs.status.text());
+            assert!(packs.status.text().contains("cannot be used"), "{what}: {}", packs.status.text());
+            assert_eq!(fx.prompts.borrow().len(), prompts, "{what} must not be offered");
+            std::fs::remove_file(&path).unwrap();
+        }
+        // An oversized file is refused before it is read.
+        let big = fx.dir.join("big.tessel-theme");
+        let file = std::fs::File::create(&big).unwrap();
+        file.set_len(gs_desktop::theme_share::MAX_PACK_BYTES + 1).unwrap();
+        packs.status.set_text("");
+        packs.import_path(&big);
+        assert!(wait(|| !packs.busy.get() && packs.status.text().contains("too large")), "{}", packs.status.text());
+        std::fs::remove_file(&big).unwrap();
+        assert_eq!(files_under(&fx.dir), before, "nothing was written");
+        assert!(!themes.exists() || files_under(&themes).is_empty());
+        assert!(!fx.dir.join(".bashrc.png").exists() && !root().join(".bashrc.png").exists());
+        fx.page.close();
+        fx.window.destroy();
     });
 }
 
@@ -3193,7 +3428,7 @@ fn main() {
     let only = std::env::args().nth(1);
     let groups: Vec<(&str, fn(&gtk::Application))> = vec![("theme", theme_tests), ("icons", icon_tests), ("displays", display_tests), ("dock", dock_tests),
         ("online", online_tests), ("layout", layout_tests), ("lock", lock_tests), ("build", build_page_tests), ("extra", extra_tests),
-        ("snap", snap_tests), ("positions", position_tests), ("pointer", pointer_tests), ("fonts", font_tests)];
+        ("snap", snap_tests), ("positions", position_tests), ("pointer", pointer_tests), ("fonts", font_tests), ("font-manager", fonts_manager::font_manager_tests), ("packs", theme_pack_tests)];
     for (name, group) in groups {
         if only.as_deref().is_none_or(|o| o == name) {
             group(&app);
