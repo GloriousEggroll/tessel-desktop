@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 2c46a437f1a07166e1463864cbda8ec12c3f7771}
+%{!?commit:%global commit 5b98c776dff0aff495a70c56f6ec87daf7b3461d}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        46%{?dist}
+Release:        47%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -120,6 +120,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-47
+- Manage Fonts: add fonts from files, folders or archives and remove your own; theme packs to save, export, import and apply a look
+
 * Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-46
 - Rename the device in System Information; X11 apps scale themselves switch in Displays; supported wallpaper formats listed; night light no longer starts outside Tessel
 

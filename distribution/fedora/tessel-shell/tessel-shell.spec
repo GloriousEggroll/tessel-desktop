@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 2c46a437f1a07166e1463864cbda8ec12c3f7771}
+%{!?commit:%global commit 5b98c776dff0aff495a70c56f6ec87daf7b3461d}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-shell
 Version:        0.1.0
-Release:        11%{?dist}
+Release:        12%{?dist}
 Summary:        Tessel Shell: desktop, window switcher, overview and prompts
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -45,6 +45,8 @@ Requires:       tessel-wayland-helpers
 Requires:       wireplumber-libs
 Recommends:     mpv
 Requires:       mpvpaper
+# Nobara's ffmpeg-libs has every codec (H.264, HEVC, …) that .mp4 video wallpapers need.
+Requires:       ffmpeg-libs
 Recommends:     tessel-files
 Recommends:     tessel-settings
 Recommends:     tessel-capture
@@ -89,6 +91,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-shell.service
 %{_userunitdir}/tessel-shell.service
 
 %changelog
+* Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-12
+- Requires ffmpeg-libs, the full-codec ffmpeg, so .mp4 video wallpapers play
+
 * Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
 - Requires mpvpaper, so video wallpapers work out of the box
 
