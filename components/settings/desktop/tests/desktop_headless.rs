@@ -420,6 +420,10 @@ fn theme_tests(app: &gtk::Application) {
         for row in fx.c.rows.borrow().values() {
             assert_eq!(row.mode.model().unwrap().n_items(), 6);
         }
+        // The page names the formats it takes (issue #36) and says when videos cannot play.
+        assert!(fx.c.formats.label().contains("MP4, M4V, MOV, WebM") && fx.c.formats.label().contains("PNG, JPEG"), "{}", fx.c.formats.label());
+        assert!(fx.c.formats.is_ancestor(&fx.c.content));
+        assert_eq!(fx.c.video_warning.is_visible(), tessel_core::shell::which("mpvpaper").is_none());
         fx.done();
     });
     run("global_palette_toggle_only_changes_shared_match_preference", || {
@@ -1129,6 +1133,54 @@ fn display_tests(app: &gtk::Application) {
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
         finish(&host, &page);
     });
+    run("xwayland_scaling_switch_follows_and_writes_rc_xml", || {
+        use gs_desktop::present_timing::XWAYLAND_NATIVE_SCALING as SCALING;
+        let dir = scratch("xwayland-scaling");
+        let rc = dir.join("rc.xml");
+        let original = "<?xml version=\"1.0\"?>\n<labwc_config>\n  <core><presentTiming>no</presentTiming></core>\n</labwc_config>\n";
+        std::fs::write(&rc, original).unwrap();
+        let calls: Arc<std::sync::atomic::AtomicUsize> = Arc::default();
+        let (host, page, c, _client) = display_page_with(app, present_timing_options(rc.clone(), calls.clone()));
+        let group = c.xwayland_scaling.clone();
+        // Right after Present timing, in the same scrolled column.
+        assert_eq!(c.present_timing.widget.next_sibling(), Some(group.widget.clone().upcast::<gtk::Widget>()));
+        assert!(group.widget.ancestor(gtk::ScrolledWindow::static_type()).is_some());
+        assert!(group.widget.has_css_class("tessel-xwayland-scaling"));
+        let setting = gs_base::Setting { section: "displays", key: "xwayland_scaling", title: "X11 apps scale themselves", detail: "",
+                                         keywords: "", labels: &["X11 apps scale themselves"], target: "", subpage: "" };
+        assert_eq!(page.search_target(&setting), Some(group.row.clone().upcast::<gtk::Widget>()));
+        // Absent: on (tessel-wc's default); Present timing's "no" is not read as this option.
+        assert!(group.switch.is_sensitive() && group.switch.is_active());
+        assert!(!c.present_timing.switch.is_active());
+        group.switch.set_active(false);
+        assert!(!group.is_busy() && !group.error.is_visible());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let text = std::fs::read_to_string(&rc).unwrap();
+        assert_eq!(text, format!("{}\n\n  <!-- tessel xwayland native scaling begin -->\n  <core><xwaylandNativeScaling>no</xwaylandNativeScaling></core>\n  <!-- tessel xwayland native scaling end -->\n</labwc_config>\n",
+                                 original.trim_end().trim_end_matches("</labwc_config>").trim_end()));
+        assert!(!SCALING.enabled(&text) && !gs_desktop::present_timing::enabled(&text));
+        // Turning Present timing on leaves this block alone.
+        c.present_timing.switch.set_active(true);
+        let both = std::fs::read_to_string(&rc).unwrap();
+        assert!(!SCALING.enabled(&both) && gs_desktop::present_timing::enabled(&both));
+        assert_eq!(SCALING.current_block(&both), SCALING.current_block(&text));
+        group.switch.set_active(true);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert!(SCALING.read(&rc).unwrap() && group.switch.is_active());
+        // Changed elsewhere: read again on activation.
+        std::fs::write(&rc, original.replace("<presentTiming>no</presentTiming>", "<xwaylandNativeScaling>no</xwaylandNativeScaling>")).unwrap();
+        page.activate();
+        assert!(!group.switch.is_active());
+        // A failed write shows the error and puts the switch back.
+        std::fs::write(&rc, "<labwc_config_broken>\n").unwrap();
+        page.activate();
+        assert!(group.switch.is_active());
+        group.switch.set_active(false);
+        assert!(group.switch.is_active() && group.error.is_visible());
+        assert!(group.error.text().starts_with("Could not change X11 app scaling: "), "{}", group.error.text());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+        finish(&host, &page);
+    });
     run("displays_failure_uses_the_shared_error_state", || {
         tessel_displays::ipc::set_config_data(json!({"STATE": {"HEADS": []}}));
         let (test_host, host) = host(app);
@@ -1586,8 +1638,15 @@ fn dock_tests(app: &gtk::Application) {
         let fx = dock_fx(app, "dock", None);
         for name in ["mode", "monitor", "size", "float_mode", "rounded_corners", "auto_hide", "fullscreen", "application_display",
                      "separate_app_dock", "background_color", "bar_border_enabled", "app_dock_layout_controls", "group_media",
-                     "tray_icon_size"] {
+                     "tray_icon_size", "reveal_at_edge", "reserve_space", "hover_style", "magnification_spread"] {
             assert!(fx.page.search_targets.borrow().contains_key(name), "{name}");
+        }
+        // Every dock target: in the search table resolves to a widget of this page.
+        for line in include_str!("../../src/search.rs").lines().filter(|l| l.contains("section: \"dock\"")) {
+            let target = line.split("target: \"").nth(1).and_then(|t| t.split('"').next()).unwrap_or_default();
+            if ["reveal_at_edge", "reserve_space", "hover_style", "magnification_spread"].contains(&target) {
+                assert!(fx.page.search_targets.borrow().contains_key(target), "{target}");
+            }
         }
         // Searching "Media" spotlights the panel's Media switch, which starts off.
         let media = fx.page.search_targets.borrow()["group_media"].clone();

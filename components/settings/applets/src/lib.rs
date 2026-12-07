@@ -49,7 +49,7 @@ pub use notifications::NotificationsPage;
 pub use passwords::PasswordsPage;
 pub use power::PowerPage;
 pub use printers::PrintersPage;
-pub use system_info::{SystemInfo, SystemInfoPage, VERSION as TESSEL_VERSION};
+pub use system_info::{static_hostname, HostNames, RenameDialog, SystemInfo, SystemInfoPage, HOSTNAME1, HOSTNAME1_PATH, VERSION as TESSEL_VERSION};
 pub use weather::WeatherPage;
 
 /// Sections built here, in the order of `applet_pages.BUILDERS` followed by

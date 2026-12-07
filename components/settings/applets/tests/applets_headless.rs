@@ -1134,6 +1134,147 @@ fn test_system_info_page_reads_the_fake_root_and_copies_plain_text(fx: &Fx) {
     check!(controls.status.has_css_class("error") && controls.status.label() == "Could not open System Monitor: not found");
 }
 
+/// A FAKE systemd-hostnamed on the private bus (which is also the "system" bus here).
+#[derive(Default)]
+struct HostState {
+    pretty: String,
+    static_name: String,
+    hostname: String,
+    /// Answer AccessDenied, as hostnamed does when the polkit prompt is dismissed.
+    deny: bool,
+    /// (method, value, interactive argument, ALLOW_INTERACTIVE_AUTHORIZATION flag).
+    calls: Vec<(String, String, bool, bool)>,
+}
+
+struct FakeHostname {
+    connection: gio::DBusConnection,
+    registration: Option<gio::RegistrationId>,
+    state: Rc<RefCell<HostState>>,
+}
+
+impl FakeHostname {
+    fn serve(pretty: &str, static_name: &str) -> FakeHostname {
+        let address = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").expect("private bus");
+        let connection = fake_nm::connect(&address);
+        let state = Rc::new(RefCell::new(HostState { pretty: pretty.into(), static_name: static_name.into(), hostname: static_name.into(),
+                                                     ..Default::default() }));
+        let (s, g) = (state.clone(), state.clone());
+        let registration = fake_nm::export(&connection, HOSTNAME1_PATH, r#"<node><interface name="org.freedesktop.hostname1">
+            <property name="Hostname" type="s" access="read"/><property name="StaticHostname" type="s" access="read"/>
+            <property name="PrettyHostname" type="s" access="read"/>
+            <method name="SetPrettyHostname"><arg type="s" direction="in"/><arg type="b" direction="in"/></method>
+            <method name="SetStaticHostname"><arg type="s" direction="in"/><arg type="b" direction="in"/></method>
+            </interface></node>"#, HOSTNAME1, Rc::new(move |method, params, invocation| {
+                let (value, interactive) = params.get::<(String, bool)>().expect("(sb)");
+                let flagged = invocation.message().flags().contains(gio::DBusMessageFlags::ALLOW_INTERACTIVE_AUTHORIZATION);
+                let mut state = s.borrow_mut();
+                state.calls.push((method.into(), value.clone(), interactive, flagged));
+                if state.deny {
+                    drop(state);
+                    return invocation.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied", "Access denied");
+                }
+                match method {
+                    "SetPrettyHostname" => state.pretty = value,
+                    _ => {
+                        state.static_name = value.clone();
+                        state.hostname = value;
+                    }
+                }
+                drop(state);
+                invocation.return_value(None);
+            }), Some(Rc::new(move |name| {
+                let state = g.borrow();
+                match name {
+                    "PrettyHostname" => state.pretty.to_variant(),
+                    "StaticHostname" => state.static_name.to_variant(),
+                    _ => state.hostname.to_variant(),
+                }
+            })));
+        fake_nm::own(&connection, HOSTNAME1);
+        FakeHostname { connection, registration: Some(registration), state }
+    }
+
+    fn calls(&self) -> Vec<(String, String, bool, bool)> { self.state.borrow().calls.clone() }
+}
+
+impl Drop for FakeHostname {
+    fn drop(&mut self) {
+        fake_nm::release(&self.connection, HOSTNAME1);
+        if let Some(id) = self.registration.take() {
+            let _ = self.connection.unregister_object(id);
+        }
+    }
+}
+
+/// Issue #27: Rename… changes the device name through hostname1 (interactive,
+/// so polkit asks for the password); a refusal is shown and nothing else is tried.
+fn test_system_info_renames_the_device_through_hostname1(fx: &Fx) {
+    fake_system_root(fx.factories.system_root.as_ref().unwrap());
+    let fake = FakeHostname::serve("Living Room PC", "living-room-pc");
+    let page = fx.page("systeminfo");
+    let controls = controller::<SystemInfoPage>(&page);
+    check!(page.search_targets.borrow().contains_key("rename"));
+    check!(wait(|| controls.rename.is_sensitive() && controls.copy.is_sensitive()), "hostname1 was not read");
+    check!(controls.device_name.label() == "Living Room PC", "{}", controls.device_name.label());
+    check!(controls.network_row.is_visible() && controls.network_name.label() == "living-room-pc");
+    check!(controls.text().starts_with("Device name: Living Room PC\n"), "{}", controls.text());
+
+    // The dialog starts with the current name; an unchanged name cannot be applied.
+    controls.rename.emit_clicked();
+    let dialog = controls.rename_dialog.borrow().clone().expect("rename dialog");
+    check!(dialog.window.is_visible() && dialog.entry.text() == "Living Room PC");
+    check!(!dialog.rename.is_sensitive());
+    dialog.entry.set_text("  Tom's Gaming Rig  ");
+    check!(dialog.rename.is_sensitive());
+    check!(dialog.network.label() == "Network name: toms-gaming-rig", "{}", dialog.network.label());
+    settle(0.2);
+    if let Some(path) = screenshot("system-info-rename") {
+        println!("     screenshot: {}", path.display());
+    }
+
+    // Refused (password prompt dismissed): the dialog stays open with the reason.
+    fake.state.borrow_mut().deny = true;
+    dialog.rename.emit_clicked();
+    check!(wait(|| dialog.message.has_css_class("error")), "no error shown: {}", dialog.message.label());
+    check!(dialog.message.label().contains("not allowed"), "{}", dialog.message.label());
+    check!(fake.calls() == [("SetPrettyHostname".to_owned(), "Tom's Gaming Rig".to_owned(), true, true)], "{:?}", fake.calls());
+    check!(controls.rename_dialog.borrow().is_some() && dialog.rename.is_sensitive() && dialog.entry.is_sensitive());
+    check!(controls.device_name.label() == "Living Room PC");
+
+    // Allowed: the pretty name, then the static hostname derived from it.
+    fake.state.borrow_mut().deny = false;
+    dialog.rename.emit_clicked();
+    check!(wait(|| controls.rename_dialog.borrow().is_none()), "dialog did not close: {:?} {:?} {}", fake.calls(), dialog.message.label(), dialog.window.is_visible());
+    check!(wait(|| controls.device_name.label() == "Tom's Gaming Rig"), "{}", controls.device_name.label());
+    check!(controls.rename_status.is_visible() && controls.rename_status.label() == "This device is now called Tom's Gaming Rig.",
+           "{}", controls.rename_status.label());
+    check!(fake.calls()[1..] == [("SetPrettyHostname".to_owned(), "Tom's Gaming Rig".to_owned(), true, true),
+                                 ("SetStaticHostname".to_owned(), "toms-gaming-rig".to_owned(), true, true)], "{:?}", fake.calls());
+    check!(wait(|| controls.network_name.label() == "toms-gaming-rig") && controls.network_row.is_visible());
+    check!(controls.text().starts_with("Device name: Tom's Gaming Rig\n"), "{}", controls.text());
+
+    // Nothing ASCII left: only the pretty name changes.
+    controls.rename.emit_clicked();
+    let dialog = controls.rename_dialog.borrow().clone().expect("rename dialog");
+    check!(dialog.entry.text() == "Tom's Gaming Rig");
+    dialog.entry.set_text("日本");
+    check!(dialog.network.label() == "The network name stays the same.", "{}", dialog.network.label());
+    dialog.rename.emit_clicked();
+    check!(wait(|| controls.device_name.label() == "日本"), "{}", controls.device_name.label());
+    check!(fake.calls().len() == 4 && fake.calls()[3].0 == "SetPrettyHostname" && fake.calls()[3].1 == "日本", "{:?}", fake.calls());
+    check!(fake.state.borrow().static_name == "toms-gaming-rig");
+
+    // Cancel closes without a call; closing the page closes an open dialog.
+    controls.rename.emit_clicked();
+    let dialog = controls.rename_dialog.borrow().clone().expect("rename dialog");
+    dialog.cancel.emit_clicked();
+    check!(wait(|| controls.rename_dialog.borrow().is_none()));
+    controls.rename.emit_clicked();
+    check!(controls.rename_dialog.borrow().is_some());
+    page.close();
+    check!(controls.rename_dialog.borrow().is_none());
+    check!(fake.calls().len() == 4);
+}
 
 /// (section, key, target) of the `Setting { … }` rows in the shell's search table.
 fn search_rows(text: &str) -> Vec<(String, String, String)> {
@@ -1270,6 +1411,7 @@ const TESTS: &[Test] = &[
      test_passwords_page_lists_copies_and_deletes_tessel_keyring_entries),
     ("system_info_page_reads_the_fake_root_and_copies_plain_text",
      test_system_info_page_reads_the_fake_root_and_copies_plain_text),
+    ("system_info_renames_the_device_through_hostname1", test_system_info_renames_the_device_through_hostname1),
     ("printers_page_embeds_the_manager_and_stops_polling", test_printers_page_embeds_the_manager_and_stops_polling),
     ("multiple_embedded_applets_and_language_share_one_lifecycle",
      test_multiple_embedded_applets_and_language_share_one_lifecycle),

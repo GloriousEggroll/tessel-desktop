@@ -358,6 +358,10 @@ impl DockPage {
             page.add_target("float_mode", &c.float_mode);
             page.add_target("rounded_corners", &c.rounded_corners);
             page.add_target("auto_hide", &c.auto_hide);
+            page.add_target("reveal_at_edge", &c.reveal_at_edge);
+            page.add_target("reserve_space", &c.reserve_space);
+            page.add_target("hover_style", &c.hover_style);
+            page.add_target("magnification_spread", &c.magnification_spread);
             page.add_target("fullscreen", &c.fullscreen);
             page.add_target("application_display", &c.application_display);
             page.add_target("separate_app_dock", &c.separate_app_dock);

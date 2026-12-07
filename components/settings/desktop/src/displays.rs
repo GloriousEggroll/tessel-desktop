@@ -12,7 +12,7 @@ use tessel_displays::color_config::{self, Status};
 use tessel_displays::ipc;
 use tessel_displays::window::{ClientFactory, TesselDisplaysApp};
 
-use crate::present_timing::{PresentTimingGroup, PresentTimingOptions};
+use crate::present_timing::{PresentTimingGroup, PresentTimingOptions, XWAYLAND_NATIVE_SCALING};
 use crate::util::label;
 
 /// Connectors whose monitor supports HDR, from the compositor's color status.
@@ -54,7 +54,7 @@ pub struct DisplaysOptions {
     pub load_data: Option<bool>,
     pub hdr_status: Option<Status>,
     pub launch: Option<Launch>,
-    /// rc.xml, `tessel-wc --reconfigure` and the runner of the Present timing switch.
+    /// rc.xml, `tessel-wc --reconfigure` and the runner of the Present timing and X11 scaling switches.
     pub present_timing: Option<PresentTimingOptions>,
 }
 
@@ -71,6 +71,8 @@ pub struct DisplaysPage {
     pub closed: Cell<bool>,
     /// The Present timing switch, below the embedded editor.
     pub present_timing: Rc<PresentTimingGroup>,
+    /// "X11 apps scale themselves" (`<core><xwaylandNativeScaling>`), below Present timing.
+    pub xwayland_scaling: Rc<PresentTimingGroup>,
     overlay_timer: RefCell<Option<glib::SourceId>>,
     factory: RefCell<Option<ClientFactory>>,
 }
@@ -88,12 +90,15 @@ impl DisplaysPage {
         let status = label(&tr!("Loading display controls…"), Some("subtitle"));
         status.set_margin_start(24);
         widget.append(&status);
-        let present_timing = PresentTimingGroup::new(options.present_timing.unwrap_or_default());
+        let switches = options.present_timing.unwrap_or_default();
+        let xwayland_scaling = PresentTimingGroup::for_setting(XWAYLAND_NATIVE_SCALING, switches.clone());
+        let present_timing = PresentTimingGroup::new(switches);
         let page = Rc::new(Self {
             host: host.clone(), widget, header, status: RefCell::new(status.upcast()), owner: RefCell::new(None),
             hdr: RefCell::new(options.hdr_status.as_ref().map(hdr_outputs).unwrap_or_default()),
             launch: RefCell::new(options.launch.unwrap_or_else(|| Rc::new(default_launch))),
             calibrate: RefCell::new(None), identify_button: RefCell::new(None), closed: Cell::new(false), present_timing,
+            xwayland_scaling,
             overlay_timer: RefCell::new(None), factory: RefCell::new(options.brightness_client_factory),
         });
         if options.load_data.unwrap_or(true) {
@@ -179,15 +184,19 @@ impl DisplaysPage {
             }
             self.widget.append(content);
         }
-        let present_timing = &self.present_timing.widget;
-        present_timing.set_margin_top(12);
-        match column {
-            Some(column) => column.append(present_timing),
-            None => {
-                present_timing.set_margin_start(24);
-                present_timing.set_margin_end(24);
-                present_timing.set_margin_bottom(24);
-                self.widget.append(present_timing);
+        for (index, group) in [&self.present_timing, &self.xwayland_scaling].into_iter().enumerate() {
+            let card = &group.widget;
+            card.set_margin_top(12);
+            match &column {
+                Some(column) => column.append(card),
+                None => {
+                    card.set_margin_start(24);
+                    card.set_margin_end(24);
+                    if index == 1 {
+                        card.set_margin_bottom(24);
+                    }
+                    self.widget.append(card);
+                }
             }
         }
         self.calibrate.replace(Some(calibrate));
@@ -272,6 +281,7 @@ impl DisplaysPage {
         }
         if !self.closed.get() {
             self.present_timing.refresh();
+            self.xwayland_scaling.refresh();
         }
     }
 
@@ -307,6 +317,7 @@ pub fn build_displays_page(host: &Host, options: DisplaysOptions) -> SettingsPag
     page.set_activate(move || c2.activate());
     page.set_deactivate(move || c3.deactivate());
     page.add_target("present_timing", &controller.present_timing.row);
+    page.add_target("xwayland_scaling", &controller.xwayland_scaling.row);
     page.set_controller(controller);
     page
 }

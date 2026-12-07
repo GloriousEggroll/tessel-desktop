@@ -287,6 +287,10 @@ pub struct ThemeWallpaperPage {
     pub colors_hint: gtk::Label,
     pub status: gtk::Label,
     pub cards: gtk::Box,
+    /// "Images: PNG, JPEG, … Videos: MP4, …" under the Wallpaper title.
+    pub formats: gtk::Label,
+    /// Shown when mpvpaper (the video wallpaper player) is not installed.
+    pub video_warning: gtk::Label,
     pub discard_button: gtk::Button,
     pub apply_button: gtk::Button,
     pub rows: RefCell<IndexMap<String, Rc<WallpaperRow>>>,
@@ -300,6 +304,35 @@ pub struct ThemeWallpaperPage {
     dialogs: RefCell<Vec<gio::Cancellable>>,
     media_pickers: RefCell<Vec<(gio::Cancellable, tessel_shell::wallpaper_chooser::WallpaperChooser)>>,
     apply_done: RefCell<Option<Box<dyn FnOnce(bool)>>>,
+}
+
+/// "PNG, JPEG, WebP": each format once, by its usual name.
+pub fn format_names(suffixes: &[&str]) -> String {
+    let mut names: Vec<String> = Vec::new();
+    for suffix in suffixes {
+        let name = match suffix.to_lowercase().as_str() {
+            "jpg" | "jpeg" => "JPEG".to_owned(),
+            "webp" => "WebP".to_owned(),
+            "webm" => "WebM".to_owned(),
+            other => other.to_uppercase(),
+        };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(", ")
+}
+
+/// The wallpaper formats the chooser offers (the shell's own lists).
+pub fn supported_formats_text() -> String {
+    use tessel_shell::wallpaper_chooser::{IMAGE_SUFFIXES, VIDEO_SUFFIXES};
+    tr!("Supported images: {images}. Supported videos: {videos}.", images = format_names(IMAGE_SUFFIXES).as_str(),
+        videos = format_names(VIDEO_SUFFIXES).as_str())
+}
+
+/// Videos (and animated GIFs) play through mpvpaper; without it they cannot.
+pub fn video_player_missing() -> bool {
+    tessel_core::shell::which("mpvpaper").is_none()
 }
 
 fn switch() -> gtk::Switch {
@@ -455,7 +488,9 @@ impl ThemeWallpaperPage {
             cursors,
             fonts,
             r#match: match_switch, dock_transparency, dock_transparency_enabled, apps_transparency,
-            apps_transparency_enabled, toggles, strengths, color_rows, colors_hint, status, cards: cards.clone(), discard_button: discard_button.clone(),
+            apps_transparency_enabled, toggles, strengths, color_rows, colors_hint, status, cards: cards.clone(),
+            formats: label(&supported_formats_text(), Some("subtitle")), video_warning: label(&tr!("Video and animated GIF wallpapers need mpvpaper, which is not installed."), Some("warning")),
+            discard_button: discard_button.clone(),
             apply_button: apply_button.clone(), rows: RefCell::new(IndexMap::new()), style_provider,
             closed: Cell::new(false), busy: Cell::new(false), updating: Cell::new(false), saving: Cell::new(false),
             pending_appearance: RefCell::new(Map::new()), appearance_source: RefCell::new(None),
@@ -564,6 +599,9 @@ impl ThemeWallpaperPage {
         let wallpaper = gtk::Box::new(gtk::Orientation::Vertical, 12);
         wallpaper.append(&label(&tr!("Wallpaper"), Some("gs-section-title")));
         wallpaper.append(&label(&tr!("Choose an image, video or color for each display, then press Apply wallpaper."), Some("subtitle")));
+        wallpaper.append(&page.formats);
+        page.video_warning.set_visible(video_player_missing());
+        wallpaper.append(&page.video_warning);
         wallpaper.append(&cards);
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         actions.append(&gtk::Box::builder().hexpand(true).build());

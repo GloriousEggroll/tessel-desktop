@@ -96,6 +96,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "displays", key: "dim", title: "Automatically dim when idle", detail: "Dim supported displays after inactivity.", keywords: "display auto dim idle brightness timeout", labels: &["Automatically dim when idle"], target: "", subpage: "" },
     Setting { section: "displays", key: "identify", title: "Identify displays", detail: "Show a label on each connected display.", keywords: "display identify screen monitor arrange position", labels: &["Identify displays"], target: "", subpage: "" },
     Setting { section: "displays", key: "present_timing", title: "Present timing", detail: "Let games choose the exact moment each frame is shown.", keywords: "display game games gaming vulkan frame pacing present timing vsync v-sync vrr stutter fifo commit timing dxvk proton", labels: &["Present timing"], target: "", subpage: "" },
+    Setting { section: "displays", key: "xwayland_scaling", title: "X11 apps scale themselves", detail: "X11 apps and games see the full resolution of scaled displays and draw sharp text instead of being enlarged. Turn this off if an X11 app looks too small.", keywords: "xwayland x11 scaling scale blurry sharp resolution games proton wine fractional hidpi dpi xft", labels: &["X11 apps scale themselves"], target: "", subpage: "" },
     Setting { section: "power", key: "profile", title: "Power profile", detail: "Choose performance, balanced, or power saving behavior.", keywords: "power performance balanced saver cpu energy", labels: &["Power profile"], target: "", subpage: "" },
     Setting { section: "power", key: "display_off", title: "Turn off display after", detail: "Set display-off delays for plugged-in and battery power.", keywords: "power screen monitor off blank idle timeout plugged battery", labels: &["Turn off display after"], target: "", subpage: "" },
     Setting { section: "power", key: "sleep", title: "Sleep after", detail: "Set automatic sleep delays for each power source.", keywords: "power suspend sleep idle timeout plugged battery", labels: &["Sleep after"], target: "", subpage: "" },
@@ -135,6 +136,10 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "dock", key: "corners", title: "Rounded corners", detail: "Round the dock outline.", keywords: "dock panel bar round rounded corner square", labels: &["Rounded corners"], target: "rounded_corners", subpage: "" },
     Setting { section: "dock", key: "autohide", title: "Auto-hide when inactive", detail: "Hide the dock until the pointer moves over its area.", keywords: "dock panel bar auto hide autohide reveal inactive", labels: &["Auto-hide when inactive"], target: "auto_hide", subpage: "" },
     Setting { section: "dock", key: "behind", title: "Keep behind windows", detail: "Keep the dock behind windows and reveal it on hover outside fullscreen.", keywords: "dock panel bar fullscreen maximize hover behind windows", labels: &["Keep behind windows"], target: "fullscreen", subpage: "" },
+    Setting { section: "dock", key: "reveal_at_edge", title: "Reveal only at the screen edge", detail: "A hidden dock comes back only when the pointer touches the screen edge, not anywhere over its area.", keywords: "dock panel bar autohide auto hide auto-hide reveal show edge screen edge pointer hover unhide", labels: &["Reveal only at the screen edge"], target: "reveal_at_edge", subpage: "" },
+    Setting { section: "dock", key: "reserve_space", title: "Reserve space for the dock", detail: "Keep maximized windows and desktop icons clear of the dock. An auto-hiding dock never reserves space.", keywords: "dock panel bar reserve space exclusive zone maximize maximized windows overlap cover desktop icons strut", labels: &["Reserve space for the dock"], target: "reserve_space", subpage: "" },
+    Setting { section: "dock", key: "hover_style", title: "Hover style", detail: "How the button under the pointer stands out: a stronger highlight, an outline, or a slightly larger icon.", keywords: "dock panel bar hover highlight outline pop effect pointer mouse over button icon", labels: &["Hover style"], target: "hover_style", subpage: "" },
+    Setting { section: "dock", key: "magnification_spread", title: "Magnification spread", detail: "How many icons beside the pointer grow too. Hovered icon only makes it clear which one a click opens.", keywords: "dock magnify magnification zoom spread neighbours neighbors icons grow enlarge wave macos", labels: &["Magnification spread"], target: "magnification_spread", subpage: "" },
     Setting { section: "dock", key: "application_display", title: "Application display", detail: "Show application icons or the focused window title.", keywords: "dock panel bar application icons focused title taskbar", labels: &["Application display"], target: "application_display", subpage: "" },
     Setting { section: "dock", key: "separate_app_dock", title: "Separate app dock", detail: "Move application controls out of a top bar. Choose left, right or bottom placement, full length, icon size, floating, rounded corners, transparency, blur, background color and auto-hide independently.", keywords: "dock panel bar separate sidebar launcher applications full height width transparency blur appearance color colour gray grey picker", labels: &["Separate app dock", "Use separate app dock"], target: "separate_app_dock", subpage: "" },
     Setting { section: "dock", key: "background_color", title: "Dock / bar background color", detail: "Choose a background color when wallpaper color matching is off.", keywords: "dock bar panel background color colour picker appearance", labels: &[], target: "background_color", subpage: "" },
@@ -207,7 +212,8 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "passwords", key: "status", title: "Protected by your login password", detail: "Saved passwords are encrypted on disk and unlocked when you sign in.", keywords: "passwords keyring lock unlock encrypted login password secret service", labels: &["Lock", "Unlock"], target: "status", subpage: "" },
     Setting { section: "systeminfo", key: "software", title: "Software", detail: "See the operating system, kernel, desktop and GTK versions.", keywords: "system information about this computer os operating system distribution version kernel linux desktop tessel tessel-wc wayland gtk", labels: &["Operating system", "Kernel version"], target: "software", subpage: "" },
     Setting { section: "systeminfo", key: "hardware", title: "Hardware", detail: "See the processor, memory, graphics, disk capacity and firmware.", keywords: "system information about this computer hardware cpu processor cores memory ram gpu graphics video card disk storage capacity firmware bios uefi manufacturer model", labels: &["Processor", "Memory", "Graphics"], target: "hardware", subpage: "" },
-    Setting { section: "systeminfo", key: "device_name", title: "Device name", detail: "The name this computer uses on the network.", keywords: "system information device name hostname computer name network", labels: &["Device name"], target: "device_name", subpage: "" },
+    Setting { section: "systeminfo", key: "device_name", title: "Device name", detail: "The name this computer uses on the network.", keywords: "system information device name hostname host name computer name pc name machine name network name", labels: &["Device name", "Network name"], target: "device_name", subpage: "" },
+    Setting { section: "systeminfo", key: "rename", title: "Rename this device", detail: "Change the device name and the hostname other computers see.", keywords: "rename change set edit device name hostname host name computer name pc name machine name network name", labels: &["Rename…"], target: "rename", subpage: "" },
     Setting { section: "systeminfo", key: "copy", title: "Copy system information", detail: "Copy every detail as plain text for bug reports and support requests.", keywords: "system information copy clipboard bug report support specs", labels: &["Copy to Clipboard"], target: "copy", subpage: "" },
     Setting { section: "systeminfo", key: "monitor", title: "Open System Monitor", detail: "See running processes and how busy the processor, memory and disks are.", keywords: "system monitor task manager processes usage performance", labels: &["Open System Monitor"], target: "monitor", subpage: "" },
     Setting { section: "clipboard", key: "keep_clipboard", title: "Keep copied content after closing apps", detail: "Text and images you copy can still be pasted after the application you copied them from closes.", keywords: "clipboard copy paste keep persist history klipper manager closed application", labels: &["Keep copied content after closing apps"], target: "keep_clipboard", subpage: "" },
@@ -451,6 +457,25 @@ mod tests {
             assert!(keys(&index, query).contains(&("shortcuts", "shortcuts-custom")), "{query}");
         }
         assert_eq!(keys(&index, "Custom shortcuts")[0], ("shortcuts", "shortcuts-custom"));
+        for query in ["device name", "hostname", "computer name", "rename", "rename computer", "change hostname", "pc name"] {
+            assert!(keys(&index, query).contains(&("systeminfo", "rename")), "{query}");
+        }
+        assert_eq!(keys(&index, "Rename this device")[0], ("systeminfo", "rename"));
+        for query in ["xwayland", "x11 scaling", "blurry games", "proton resolution", "wine hidpi", "fractional scaling x11", "xft dpi"] {
+            assert!(keys(&index, query).contains(&("displays", "xwayland_scaling")), "{query}");
+        }
+        assert_eq!(keys(&index, "X11 apps scale themselves")[0], ("displays", "xwayland_scaling"));
+        for (query, key) in [("reveal edge", "reveal_at_edge"), ("autohide screen edge", "reveal_at_edge"), ("reserve space", "reserve_space"),
+                             ("maximize over dock", "reserve_space"), ("exclusive zone", "reserve_space"), ("hover highlight", "hover_style"),
+                             ("hover outline", "hover_style"), ("pop", "hover_style"), ("magnification spread", "magnification_spread"),
+                             ("zoom neighbours", "magnification_spread")] {
+            assert!(keys(&index, query).contains(&("dock", key)), "{query}");
+        }
+        for (title, key) in [("Reveal only at the screen edge", "reveal_at_edge"), ("Reserve space for the dock", "reserve_space"),
+                             ("Hover style", "hover_style"), ("Magnification spread", "magnification_spread")] {
+            assert_eq!(keys(&index, title)[0], ("dock", key), "{title}");
+        }
+        assert_eq!(keys(&index, "Device name")[0], ("systeminfo", "device_name"));
         assert!(index.search("not_a_real_setting_zyx").is_empty());
         assert!(index.search("").is_empty());
     }

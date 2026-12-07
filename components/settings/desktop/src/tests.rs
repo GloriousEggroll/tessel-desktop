@@ -411,6 +411,14 @@ fn tessel_shell_socket_protocol_bytes_and_errors() {
 }
 
 #[test]
+fn wallpaper_formats_name_every_supported_extension() {
+    assert_eq!(crate::theme::format_names(&["png", "jpg", "jpeg", "webp", "GIF"]), "PNG, JPEG, WebP, GIF");
+    assert_eq!(crate::theme::format_names(&["mp4", "m4v", "mov", "webm"]), "MP4, M4V, MOV, WebM");
+    let text = crate::theme::supported_formats_text();
+    assert_eq!(text, "Supported images: PNG, JPEG, WebP, BMP, GIF. Supported videos: MP4, M4V, MOV, WebM.");
+}
+
+#[test]
 fn hdr_outputs_lists_enabled_hdr_monitors_only() {
     let status: tessel_displays::color_config::Status = serde_json::from_value(json!({
         "compositor": {"pid": "1"}, "DP-1": {"enabled": "true", "hdr_supported": "true"},

@@ -131,9 +131,9 @@ pub fn objects(networking: bool) -> Variant {
     tuple(&[Variant::array_from_iter_with_type(glib::VariantTy::new("{oa{sa{sv}}}").unwrap(), entries)])
 }
 
-type Method = Rc<dyn Fn(&str, &Variant, gio::DBusMethodInvocation)>;
+pub type Method = Rc<dyn Fn(&str, &Variant, gio::DBusMethodInvocation)>;
 
-fn export(connection: &gio::DBusConnection, path: &str, xml: &str, interface: &str, method: Method,
+pub fn export(connection: &gio::DBusConnection, path: &str, xml: &str, interface: &str, method: Method,
           getter: Option<Rc<dyn Fn(&str) -> Variant>>) -> gio::RegistrationId {
     let info = gio::DBusNodeInfo::for_xml(xml).unwrap();
     let interface = info.lookup_interface(interface).unwrap();

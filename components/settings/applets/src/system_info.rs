@@ -1,7 +1,9 @@
 //! System Information (KDE's "About this System", GNOME's About panel): the
 //! Tessel version, the software it runs on and the hardware, read from
-//! os-release, /proc and /sys. Nothing is changed; the device name is shown
-//! read-only because renaming it needs privileges.
+//! os-release, /proc and /sys. The device name comes from systemd-hostnamed
+//! (org.freedesktop.hostname1) and Rename… changes it there: polkit asks for
+//! the administrator password.
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -361,6 +363,216 @@ pub fn plain_text(info: &SystemInfo, gtk: &str) -> String {
     lines.join("\n") + "\n"
 }
 
+// ------------------------------------------------------------ device name
+
+pub const HOSTNAME1: &str = "org.freedesktop.hostname1";
+pub const HOSTNAME1_PATH: &str = "/org/freedesktop/hostname1";
+/// The longest static hostname: one DNS label.
+pub const STATIC_HOSTNAME_MAX: usize = 63;
+/// The longest device name the entry takes (hostnamed's limit for the pretty name).
+pub const PRETTY_HOSTNAME_MAX: i32 = 64;
+
+/// The names systemd-hostnamed reports.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HostNames {
+    /// `PrettyHostname`: free-form, shown to people ("Tom’s Laptop").
+    pub pretty: String,
+    /// `StaticHostname`: /etc/hostname.
+    pub static_name: String,
+    /// `Hostname`: the kernel's (transient) hostname.
+    pub hostname: String,
+}
+
+impl HostNames {
+    /// From the `a{sv}` of `Properties.GetAll`.
+    pub fn from_properties(properties: &glib::Variant) -> HostNames {
+        let dict = glib::VariantDict::new(Some(properties));
+        let get = |key: &str| dict.lookup::<String>(key).ok().flatten().unwrap_or_default().trim().to_owned();
+        HostNames { pretty: get("PrettyHostname"), static_name: get("StaticHostname"), hostname: get("Hostname") }
+    }
+
+    /// What the page calls the device: the pretty name, else a hostname.
+    pub fn device_name(&self) -> &str {
+        [&self.pretty, &self.static_name, &self.hostname].into_iter().find(|name| !name.is_empty()).map_or("", |name| name.as_str())
+    }
+
+    /// The name other computers see on the network.
+    pub fn network_name(&self) -> &str {
+        if self.hostname.is_empty() { &self.static_name } else { &self.hostname }
+    }
+}
+
+/// The static hostname for a device name, as GNOME derives it: transliterated
+/// to ASCII, apostrophes dropped, lower case, every run of other characters one
+/// hyphen, no hyphen at either end, at most 63 characters. `None` when nothing
+/// usable is left ("日本"): the static hostname is then left as it is.
+pub fn static_hostname(pretty: &str) -> Option<String> {
+    use glib::translate::{from_glib_full, ToGlibPtr};
+    let source: glib::translate::Stash<*const std::ffi::c_char, str> = pretty.to_glib_none();
+    // SAFETY: both strings are NUL-terminated for the call; the result is newly allocated.
+    let ascii: glib::GString = unsafe { from_glib_full(glib::ffi::g_str_to_ascii(source.0, c"C".as_ptr())) };
+    let mut name = String::new();
+    for c in ascii.chars() {
+        if c == '\'' || c == '`' {
+            continue;
+        }
+        if c.is_ascii_alphanumeric() {
+            name.push(c.to_ascii_lowercase());
+        } else if !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    let mut name = name.trim_matches('-').to_owned();
+    if name.len() > STATIC_HOSTNAME_MAX {
+        name.truncate(STATIC_HOSTNAME_MAX);
+        name = name.trim_end_matches('-').to_owned();
+    }
+    (!name.is_empty()).then_some(name)
+}
+
+/// hostnamed / polkit answers that mean "not allowed" (including a dismissed password prompt).
+const DENIED: &[&str] = &["org.freedesktop.DBus.Error.AccessDenied", "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired",
+                          "org.freedesktop.PolicyKit1.Error.NotAuthorized", "org.freedesktop.PolicyKit1.Error.Cancelled"];
+const UNAVAILABLE: &[&str] = &["org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner",
+                               "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject"];
+
+/// The message for a failed rename.
+pub fn rename_error_text(error: &glib::Error) -> String {
+    let remote = gio::DBusError::remote_error(error).map(|name| name.to_string()).unwrap_or_default();
+    if error.matches(gio::IOErrorEnum::Cancelled) || DENIED.contains(&remote.as_str()) {
+        return tr!("The device was not renamed: the password was not entered, or you are not allowed to rename it.");
+    }
+    if UNAVAILABLE.contains(&remote.as_str()) {
+        return tr!("The device cannot be renamed because the hostname service (systemd-hostnamed) is not available.");
+    }
+    let mut error = error.clone();
+    gio::DBusError::strip_remote_error(&mut error);
+    tr!("The device could not be renamed: {error}", error = error.message())
+}
+
+/// `Properties.GetAll` of hostname1 on the system bus (in the headless tests, the private bus).
+pub fn read_host_names(done: impl FnOnce(Result<HostNames, glib::Error>) + 'static) {
+    gio::bus_get(gio::BusType::System, gio::Cancellable::NONE, move |bus| {
+        let bus = match bus {
+            Ok(bus) => bus,
+            Err(error) => return done(Err(error)),
+        };
+        bus.call(Some(HOSTNAME1), HOSTNAME1_PATH, "org.freedesktop.DBus.Properties", "GetAll", Some(&(HOSTNAME1,).to_variant()),
+                 Some(glib::VariantTy::new("(a{sv})").unwrap()), gio::DBusCallFlags::NONE, 10_000, gio::Cancellable::NONE,
+                 move |reply| done(reply.map(|reply| HostNames::from_properties(&reply.child_value(0)))));
+    });
+}
+
+/// `SetPrettyHostname(pretty, interactive)`, then `SetStaticHostname(static,
+/// interactive)` unless `static_name` is `None`. Interactive: polkit asks for
+/// the administrator password, so there is no timeout.
+pub fn set_host_names(pretty: String, static_name: Option<String>, done: impl FnOnce(Result<(), glib::Error>) + 'static) {
+    fn call(bus: &gio::DBusConnection, method: &str, value: &str, done: impl FnOnce(Result<(), glib::Error>) + 'static) {
+        bus.call(Some(HOSTNAME1), HOSTNAME1_PATH, HOSTNAME1, method, Some(&(value, true).to_variant()), None,
+                 gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION, i32::MAX, gio::Cancellable::NONE,
+                 move |reply| done(reply.map(|_| ())));
+    }
+    gio::bus_get(gio::BusType::System, gio::Cancellable::NONE, move |bus| {
+        let bus = match bus {
+            Ok(bus) => bus,
+            Err(error) => return done(Err(error)),
+        };
+        let second = bus.clone();
+        call(&bus, "SetPrettyHostname", &pretty, move |result| match (result, static_name) {
+            (Ok(()), Some(name)) => call(&second, "SetStaticHostname", &name, done),
+            (result, _) => done(result),
+        });
+    });
+}
+
+/// The Rename… dialog: the new name, the network name it gives, Cancel / Rename.
+pub struct RenameDialog {
+    pub window: gtk::Window,
+    pub entry: gtk::Entry,
+    pub network: gtk::Label,
+    pub message: gtk::Label,
+    pub cancel: gtk::Button,
+    pub rename: gtk::Button,
+    pub busy: Rc<Cell<bool>>,
+    current: String,
+}
+
+impl RenameDialog {
+    fn new(parent: Option<&gtk::Window>, current: &str) -> Rc<RenameDialog> {
+        let window = gtk::Window::builder().title(tr!("Rename This Device")).modal(true).default_width(420).build();
+        window.set_transient_for(parent);
+        window.add_css_class("system-page");
+        let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10)
+            .margin_top(18).margin_bottom(18).margin_start(18).margin_end(18).build();
+        window.set_child(Some(&content));
+        content.append(&label(&tr!("The device name is shown to other computers and Bluetooth devices. Renaming it needs the administrator password."), Some("detail")));
+        let title = tr!("Device name");
+        content.append(&label(&title, None));
+        let entry = gtk::Entry::builder().text(current).max_length(PRETTY_HOSTNAME_MAX).activates_default(true).build();
+        entry.update_property(&[gtk::accessible::Property::Label(&title)]);
+        content.append(&entry);
+        let network = label("", Some("detail"));
+        content.append(&network);
+        let message = label("", Some("detail"));
+        content.append(&message);
+        let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::End).build();
+        let cancel = gtk::Button::with_label(&tr!("Cancel"));
+        let rename = gtk::Button::builder().label(tr!("Rename")).sensitive(false).build();
+        rename.add_css_class("suggested-action");
+        buttons.append(&cancel);
+        buttons.append(&rename);
+        content.append(&buttons);
+        window.set_default_widget(Some(&rename));
+        let this = Rc::new(RenameDialog { window, entry, network, message, cancel, rename, busy: Rc::default(), current: current.to_owned() });
+        let window = this.window.clone();
+        this.cancel.connect_clicked(move |_| window.close());
+        let weak = Rc::downgrade(&this);
+        this.entry.connect_changed(move |_| if let Some(dialog) = weak.upgrade() { dialog.validate() });
+        let busy = this.busy.clone();
+        this.window.connect_close_request(move |_| if busy.get() { glib::Propagation::Stop } else { glib::Propagation::Proceed });
+        let (busy, window) = (this.busy.clone(), this.window.clone());
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gdk::Key::Escape && !busy.get() {
+                window.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        this.window.add_controller(keys);
+        this.validate();
+        this
+    }
+
+    /// The trimmed new name.
+    pub fn name(&self) -> String {
+        self.entry.text().trim().to_owned()
+    }
+
+    pub fn validate(&self) {
+        let name = self.name();
+        self.network.set_text(&match static_hostname(&name) {
+            _ if name.is_empty() => String::new(),
+            Some(network) => tr!("Network name: {name}", name = network.as_str()),
+            None => tr!("The network name stays the same."),
+        });
+        status_text(&self.message, "", None);
+        self.rename.set_sensitive(!self.busy.get() && !name.is_empty() && name != self.current);
+    }
+
+    fn set_busy(&self, busy: bool) {
+        self.busy.set(busy);
+        self.entry.set_sensitive(!busy);
+        self.cancel.set_sensitive(!busy);
+        if busy {
+            self.rename.set_sensitive(false);
+            status_text(&self.message, &tr!("Renaming…"), None);
+        } else {
+            self.validate();
+        }
+    }
+}
+
 /// The Tessel logo: the data file when installed (or in the source tree),
 /// else the `tessel` icon, else a computer.
 pub fn logo_files() -> Vec<PathBuf> {
@@ -388,6 +600,16 @@ pub struct SystemInfoPage {
     pub logo: gtk::Image,
     pub device_name: gtk::Label,
     pub device_card: gtk::Box,
+    /// Rename… (sensitive once hostnamed has answered).
+    pub rename: gtk::Button,
+    /// The network (kernel) hostname, shown when it differs from the device name.
+    pub network_name: gtk::Label,
+    pub network_row: gtk::Box,
+    /// Rename results ("This device is now called …", errors).
+    pub rename_status: gtk::Label,
+    /// hostnamed's names once read.
+    pub names: RefCell<Option<HostNames>>,
+    pub rename_dialog: RefCell<Option<Rc<RenameDialog>>>,
     pub software: gtk::Box,
     pub hardware: gtk::Box,
     pub copy: gtk::Button,
@@ -425,7 +647,18 @@ impl SystemInfoPage {
         page.content.append(&hero);
         let device_card = page.group(None, None, None);
         let device_name = value_label(&tr!("Loading…"));
-        Page::row(&device_card, &tr!("Device name"), Some(device_name.upcast_ref()), None);
+        let rename = gtk::Button::builder().label(tr!("Rename…")).sensitive(false).build();
+        let device_line = gtk::Box::builder().spacing(12).hexpand(true).build();
+        device_line.append(&device_name);
+        device_line.append(&rename);
+        Page::row(&device_card, &tr!("Device name"), Some(device_line.upcast_ref()), None);
+        device_name.update_property(&[gtk::accessible::Property::Label(&tr!("Device name"))]);
+        let network_name = value_label("");
+        let network_row = Page::row(&device_card, &tr!("Network name"), Some(network_name.upcast_ref()), None);
+        network_row.set_visible(false);
+        let rename_status = label("", Some("detail"));
+        rename_status.set_visible(false);
+        device_card.append(&rename_status);
         let software = page.group(Some(&tr!(SOFTWARE)), None, None);
         let hardware = page.group(Some(&tr!(HARDWARE)), None, None);
         for card in [&software, &hardware] {
@@ -448,10 +681,15 @@ impl SystemInfoPage {
         shell_group.append(&restart);
         let restart_status = label("", Some("detail"));
         shell_group.append(&restart_status);
-        let this = Rc::new(SystemInfoPage { page, info: Default::default(), logo, device_name, device_card, software, hardware,
+        let this = Rc::new(SystemInfoPage { page, info: Default::default(), logo, device_name, device_card, rename, network_name,
+                                            network_row, rename_status, names: RefCell::default(), rename_dialog: RefCell::default(),
+                                            software, hardware,
                                             copy, monitor, status, shell_group, restart, restart_status,
                                             launch: launch.unwrap_or_else(|| Rc::new(default_launch)),
                                             runner: runner.unwrap_or_else(default_runner) });
+        let weak = Rc::downgrade(&this);
+        this.rename.connect_clicked(move |_| if let Some(this) = weak.upgrade() { this.open_rename() });
+        this.refresh_names();
         let weak = Rc::downgrade(&this);
         this.restart.connect_clicked(move |_| if let Some(this) = weak.upgrade() { this.confirm_restart() });
         let weak = Rc::downgrade(&this);
@@ -482,7 +720,8 @@ impl SystemInfoPage {
                 return;
             }
         };
-        self.device_name.set_text(&if info.hostname.is_empty() { tr!("Unknown") } else { info.hostname.clone() });
+        self.info.replace(Some(info.clone()));
+        self.show_names();
         for (group, title, value) in rows(&info, &gtk_version()) {
             let card = if group == SOFTWARE { &self.software } else { &self.hardware };
             let value_widget: gtk::Widget = if title == "Operating system" && has_icon(&info.os_logo) {
@@ -496,12 +735,111 @@ impl SystemInfoPage {
             let row = Page::row(card, &tr!(title), Some(&value_widget), None);
             row.set_widget_name(title);
         }
-        self.info.replace(Some(info));
         self.copy.set_sensitive(true);
     }
 
+    /// The device name shown: hostnamed's, else the one read from `root`.
+    pub fn shown_name(&self) -> String {
+        let names = self.names.borrow();
+        match names.as_ref().map(HostNames::device_name).filter(|name| !name.is_empty()) {
+            Some(name) => name.to_owned(),
+            None => self.info.borrow().as_ref().map(|info| info.hostname.clone()).unwrap_or_default(),
+        }
+    }
+
+    fn show_names(&self) {
+        let loaded = self.names.borrow().is_some() || self.info.borrow().is_some();
+        if !loaded {
+            return;
+        }
+        let shown = self.shown_name();
+        self.device_name.set_text(&if shown.is_empty() { tr!("Unknown") } else { shown.clone() });
+        let network = self.names.borrow().as_ref().map(|names| names.network_name().to_owned()).unwrap_or_default();
+        self.network_name.set_text(&network);
+        self.network_row.set_visible(!network.is_empty() && network != shown);
+    }
+
+    /// Read hostnamed's names again (after a rename and at start).
+    pub fn refresh_names(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        read_host_names(move |result| {
+            let Some(this) = weak.upgrade() else { return };
+            if this.page.closed() {
+                return;
+            }
+            match result {
+                Ok(names) => {
+                    this.names.replace(Some(names));
+                    this.rename.set_sensitive(true);
+                    this.rename.set_tooltip_text(None);
+                }
+                Err(error) => {
+                    this.rename.set_sensitive(false);
+                    this.rename.set_tooltip_text(Some(&rename_error_text(&error)));
+                }
+            }
+            this.show_names();
+        });
+    }
+
+    pub fn open_rename(self: &Rc<Self>) {
+        if let Some(dialog) = self.rename_dialog.borrow().as_ref() {
+            dialog.window.present();
+            return;
+        }
+        let parent = self.page.widget.root().and_downcast::<gtk::Window>();
+        let current = self.names.borrow().as_ref().map(|names| names.device_name().to_owned()).unwrap_or_else(|| self.shown_name());
+        let dialog = RenameDialog::new(parent.as_ref(), &current);
+        let weak = Rc::downgrade(self);
+        dialog.rename.connect_clicked(move |_| if let Some(this) = weak.upgrade() { this.submit_rename() });
+        let weak = Rc::downgrade(self);
+        // (Not `destroy`: the page holds the window, so it is only disposed after this.
+        // Runs after the dialog's own handler, which keeps a busy dialog open.)
+        dialog.window.connect_close_request(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.rename_dialog.replace(None);
+            }
+            glib::Propagation::Proceed
+        });
+        self.rename_dialog.replace(Some(dialog.clone()));
+        dialog.window.present();
+        dialog.entry.grab_focus();
+    }
+
+    /// Rename to the dialog's name: pretty name, then the static hostname derived from it.
+    pub fn submit_rename(self: &Rc<Self>) {
+        let Some(dialog) = self.rename_dialog.borrow().clone() else { return };
+        let name = dialog.name();
+        if name.is_empty() || dialog.busy.get() {
+            return;
+        }
+        dialog.set_busy(true);
+        let weak = Rc::downgrade(self);
+        let static_name = static_hostname(&name);
+        set_host_names(name.clone(), static_name, move |result| {
+            let Some(this) = weak.upgrade() else { return };
+            if this.page.closed() {
+                return;
+            }
+            dialog.set_busy(false);
+            match result {
+                Ok(()) => {
+                    this.rename_dialog.replace(None);
+                    dialog.window.close();
+                    this.rename_status.set_visible(true);
+                    status_text(&this.rename_status, &tr!("This device is now called {name}.", name = name.as_str()), None);
+                }
+                Err(error) => status_text(&dialog.message, &rename_error_text(&error), Some("error")),
+            }
+            // Partly applied (the pretty name only) shows too.
+            this.refresh_names();
+        });
+    }
+
     pub fn text(&self) -> String {
-        self.info.borrow().as_ref().map(|info| plain_text(info, &gtk_version())).unwrap_or_default()
+        let Some(mut info) = self.info.borrow().clone() else { return String::new() };
+        info.hostname = self.shown_name();
+        plain_text(&info, &gtk_version())
     }
 
     pub fn copy_text(&self) {
@@ -557,8 +895,15 @@ pub(crate) fn build(_host: &Host, factories: &Factories) -> Result<SettingsPage,
     let root = factories.system_root.clone().unwrap_or_else(|| PathBuf::from("/"));
     let controller = SystemInfoPage::new(root, factories.system_launch.clone(), factories.system_runner.clone());
     let weak = Rc::downgrade(&controller);
-    let page = SettingsPage::new(controller.page.widget.clone()).with_close(move || if let Some(c) = weak.upgrade() { c.page.close() });
+    let page = SettingsPage::new(controller.page.widget.clone()).with_close(move || if let Some(c) = weak.upgrade() {
+        c.page.close();
+        let dialog = c.rename_dialog.take();
+        if let Some(dialog) = dialog {
+            dialog.window.destroy();
+        }
+    });
     page.add_target("device_name", &controller.device_card);
+    page.add_target("rename", &controller.rename);
     page.add_target("software", &controller.software);
     page.add_target("hardware", &controller.hardware);
     page.add_target("restart", &controller.restart);
@@ -709,6 +1054,50 @@ mod tests {
         assert_eq!(text.lines().count(), rows.len() + 1);
         info.machine = "riscv128".into();
         assert_eq!(super::rows(&info, "4").iter().find(|r| r.1 == "Kernel version").unwrap().2, "7.3.0-203.nobara.fc44.x86_64 (riscv128)");
+    }
+
+    #[test]
+    fn static_hostname_is_derived_like_gnome() {
+        assert_eq!(static_hostname("Tom's Laptop").as_deref(), Some("toms-laptop"));
+        assert_eq!(static_hostname("  --My__Gaming  PC!--  ").as_deref(), Some("my-gaming-pc"));
+        assert_eq!(static_hostname("Café Déjà Vu").as_deref(), Some("cafe-deja-vu"));
+        assert_eq!(static_hostname("lalatina").as_deref(), Some("lalatina"));
+        assert_eq!(static_hostname("Box 2.0").as_deref(), Some("box-2-0"));
+        // Nothing ASCII is left: the static hostname is not changed.
+        assert_eq!(static_hostname("日本"), None);
+        assert_eq!(static_hostname("  --  "), None);
+        assert_eq!(static_hostname(""), None);
+        // At most 63 characters, and the cut never leaves a hyphen at the end.
+        assert_eq!(static_hostname(&"A".repeat(100)).unwrap(), "a".repeat(63));
+        assert_eq!(static_hostname(&format!("{} b", "a".repeat(62))).unwrap(), "a".repeat(62));
+        for name in ["Tom's Laptop", "Café", "x y z", &"Q-".repeat(60)] {
+            let derived = static_hostname(name).unwrap();
+            assert!(derived.len() <= STATIC_HOSTNAME_MAX && !derived.starts_with('-') && !derived.ends_with('-'), "{derived}");
+            assert!(derived.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'), "{derived}");
+        }
+    }
+
+    #[test]
+    fn host_names_and_rename_errors() {
+        let dict = glib::VariantDict::new(None);
+        dict.insert("PrettyHostname", "Tom’s Laptop");
+        dict.insert("StaticHostname", "toms-laptop");
+        dict.insert("Hostname", "toms-laptop");
+        dict.insert("Chassis", "laptop");
+        let names = HostNames::from_properties(&dict.end());
+        assert_eq!(names, HostNames { pretty: "Tom’s Laptop".into(), static_name: "toms-laptop".into(), hostname: "toms-laptop".into() });
+        assert_eq!((names.device_name(), names.network_name()), ("Tom’s Laptop", "toms-laptop"));
+        let bare = HostNames { static_name: "box".into(), ..Default::default() };
+        assert_eq!((bare.device_name(), bare.network_name()), ("box", "box"));
+        assert_eq!(HostNames::default().device_name(), "");
+        let denied = rename_error_text(&gio::DBusError::new_for_dbus_error("org.freedesktop.DBus.Error.AccessDenied", "Access denied"));
+        assert!(denied.contains("not allowed"), "{denied}");
+        let polkit = rename_error_text(&gio::DBusError::new_for_dbus_error("org.freedesktop.PolicyKit1.Error.Cancelled", "x"));
+        assert_eq!(polkit, denied);
+        let missing = rename_error_text(&gio::DBusError::new_for_dbus_error("org.freedesktop.DBus.Error.ServiceUnknown", "x"));
+        assert!(missing.contains("systemd-hostnamed"), "{missing}");
+        let other = rename_error_text(&gio::DBusError::new_for_dbus_error("org.freedesktop.DBus.Error.InvalidArgs", "Invalid static hostname '-x'"));
+        assert_eq!(other, "The device could not be renamed: Invalid static hostname '-x'");
     }
 
     #[test]
