@@ -12,7 +12,7 @@
 
 Name:           tessel-shell
 Version:        0.1.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        Tessel Shell: desktop, window switcher, overview and prompts
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -44,7 +44,7 @@ Requires:       /usr/bin/ffprobe
 Requires:       tessel-wayland-helpers
 Requires:       wireplumber-libs
 Recommends:     mpv
-Recommends:     mpvpaper
+Requires:       mpvpaper
 Recommends:     tessel-files
 Recommends:     tessel-settings
 Recommends:     tessel-capture
@@ -89,6 +89,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-shell.service
 %{_userunitdir}/tessel-shell.service
 
 %changelog
+* Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
+- Requires mpvpaper, so video wallpapers work out of the box
+
 * Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - Video wallpapers are no longer hidden behind the desktop colour; desktop icons stay on the grid at fractional scale; the wallpaper chooser names the supported formats
 
