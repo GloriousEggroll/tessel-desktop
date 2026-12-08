@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e5cfcbd835cf68f7170dc073a052bb5006870333}
+%{!?commit:%global commit 462d425983d91ca6f9cc71bfdcaa77e5d5830334}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        13%{?dist}
+Release:        14%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -92,6 +92,9 @@ install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-owne
 %{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %changelog
+* Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-14
+- Dragging files to another folder moves them (Ctrl copies, Ctrl+Shift links)
+
 * Sat Dec 05 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-13
 - A Linux drive whose top folder belongs to root is made writable when it is opened, without a button: the top folder is given to the user (polkit rule: no password for local administrators, only for drives mounted under /run/media or /media)
 
