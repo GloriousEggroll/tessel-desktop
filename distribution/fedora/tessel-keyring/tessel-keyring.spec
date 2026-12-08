@@ -7,8 +7,8 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit c531de40c4fc9c3b43a728f8fc41a98e649e5296}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-keyring
 Version:        0.1.0
