@@ -219,14 +219,60 @@ pub fn to_items(entries: &[Entry], attributes_json: Option<&serde_json::Value>) 
 
 /// Read `<wallet>.kwl` with its `.salt` and `_attributes.json` siblings.
 pub fn import_file(path: &Path, password: &[u8]) -> Result<Vec<Imported>, Error> {
+    let (entries, attributes) = read_file(path, password)?;
+    Ok(to_items(&entries, attributes.as_ref()))
+}
+
+fn read_file(path: &Path, password: &[u8]) -> Result<(Vec<Entry>, Option<serde_json::Value>), Error> {
     let data = std::fs::read(path).map_err(|e| Error::Damaged(e.to_string()))?;
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
     let dir = path.parent().unwrap_or(Path::new("."));
     let salt = std::fs::read(dir.join(format!("{stem}.salt"))).ok();
     let attributes = std::fs::read(dir.join(format!("{stem}_attributes.json"))).ok()
         .and_then(|d| serde_json::from_slice::<serde_json::Value>(&d).ok());
-    let entries = read(&data, salt.as_deref(), password)?;
-    Ok(to_items(&entries, attributes.as_ref()))
+    Ok((read(&data, salt.as_deref(), password)?, attributes))
+}
+
+/// The schema Chromium's Secret Service key store files its key under.
+pub const BROWSER_KEY_SCHEMA: &str = "chrome_libsecret_os_crypt_password_v2";
+
+/// Cookie and password encryption keys of Chromium-based browsers and
+/// Electron apps, as the Secret Service items those programs look up.
+///
+/// Under KDE they keep the key in KWallet, folder "<Name> Keys", entry
+/// "<Name> Safe Storage" (Chrome, Chromium, Brave, …; Electron apps use their
+/// application name). On other desktops they search the Secret Service for
+/// `application=<name>`: "chrome"/"chromium" for Chrome/Chromium, the
+/// application name for Electron. Both spellings are written, so Tessel
+/// hands out the same key KDE does and cookies saved under one desktop can be
+/// read under the other.
+pub fn browser_keys(entries: &[Entry]) -> Vec<Imported> {
+    let mut items = Vec::new();
+    for entry in entries.iter().filter(|e| e.kind == 1) {
+        let Some(name) = entry.folder.strip_suffix(" Keys").filter(|n| !n.trim().is_empty()) else { continue };
+        if entry.key != format!("{name} Safe Storage") {
+            continue;
+        }
+        let Some((secret, _)) = secret_of(entry) else { continue };
+        if secret.is_empty() {
+            continue;
+        }
+        let mut applications = vec![name.to_owned(), name.to_lowercase(), name.to_lowercase().replace(' ', "-")];
+        applications.dedup();
+        for application in applications {
+            items.push(Imported {
+                label: entry.key.clone(),
+                attributes: [("application".to_owned(), application), ("xdg:schema".to_owned(), BROWSER_KEY_SCHEMA.to_owned())].into(),
+                secret: secret.clone(),
+            });
+        }
+    }
+    items
+}
+
+/// [`browser_keys`] of one wallet file.
+pub fn browser_keys_file(path: &Path, password: &[u8]) -> Result<Vec<Imported>, Error> {
+    Ok(browser_keys(&read_file(path, password)?.0))
 }
 
 // KWallet byte-swaps each word on little-endian hosts: that is standard
@@ -252,6 +298,11 @@ pub(crate) mod tests {
 
     /// A wallet written the way KWallet's BlowfishPersistHandler::write does (CBC, PBKDF2).
     pub(crate) fn make_wallet(password: &[u8], salt: &[u8], ecb: bool) -> Vec<u8> {
+        make_wallet_with(password, salt, ecb, &[])
+    }
+
+    /// `make_wallet` plus password entries (folder, key, value).
+    pub(crate) fn make_wallet_with(password: &[u8], salt: &[u8], ecb: bool, extra: &[(&str, &str, &str)]) -> Vec<u8> {
         let mut stream = Vec::new();
         stream.extend(qstring("Passwords"));
         stream.extend(2u32.to_be_bytes());
@@ -269,6 +320,13 @@ pub(crate) mod tests {
         stream.extend(qstring("org.kde.Imported"));
         stream.extend(2u32.to_be_bytes());
         stream.extend(qbytes(&[1, 2, 3]));
+        for (folder, key, value) in extra {
+            stream.extend(qstring(folder));
+            stream.extend(1u32.to_be_bytes());
+            stream.extend(qstring(key));
+            stream.extend(1u32.to_be_bytes());
+            stream.extend(qbytes(&qstring(value)));
+        }
         let mut plain = vec![9u8; 8];
         plain.extend((stream.len() as u32).to_be_bytes());
         plain.extend(&stream);
@@ -325,6 +383,28 @@ pub(crate) mod tests {
         }
         assert!(matches!(read(b"nope", None, b""), Err(Error::Damaged(_))));
     }
+
+    #[test]
+    fn browser_keys_become_the_items_chromium_and_electron_look_up() {
+        let wallet = make_wallet_with(b"pw", &[5u8; 56], false, &[
+            ("Chrome Keys", "Chrome Safe Storage", "chromekey=="),
+            ("Microsoft Edge Keys", "Microsoft Edge Safe Storage", "edgekey"),
+            ("discord Keys", "discord Safe Storage", "discordkey"),
+            ("Chrome Keys", "Something else", "no"),
+            ("Passwords", "Chrome Safe Storage", "no"),
+            (" Keys", " Safe Storage", "no"),
+        ]);
+        let entries = read(&wallet, Some(&[5u8; 56]), b"pw").unwrap();
+        let items = browser_keys(&entries);
+        let found: Vec<(&str, &[u8])> = items.iter().map(|i| (i.attributes["application"].as_str(), i.secret.as_slice())).collect();
+        assert_eq!(found, [
+            ("Chrome", b"chromekey==".as_slice()), ("chrome", b"chromekey=="),
+            ("Microsoft Edge", b"edgekey"), ("microsoft edge", b"edgekey"), ("microsoft-edge", b"edgekey"),
+            ("discord", b"discordkey"),
+        ]);
+        assert!(items.iter().all(|i| i.attributes["xdg:schema"] == BROWSER_KEY_SCHEMA && i.attributes.len() == 2));
+        assert_eq!(items[0].label, "Chrome Safe Storage");
+    }
 }
 
 #[cfg(test)]
@@ -357,5 +437,21 @@ mod fixtures {
         }
         std::fs::write(dir.join("kdewallet_attributes.json"),
                        r#"{"Passwords/github": {"attributes": {"service": "kde-github", "user": "kde-me"}}}"#).unwrap();
+    }
+
+    /// `TESSEL_KEYRING_BROWSER_WALLET=<dir> cargo test -p tessel-keyring write_browser_wallet`
+    /// writes <dir>/kdewallet.kwl (password "pw") holding Chromium's and Chrome's
+    /// Safe Storage keys as KDE stores them, for trying a real browser against it.
+    #[test]
+    fn write_browser_wallet() {
+        let Ok(dir) = std::env::var("TESSEL_KEYRING_BROWSER_WALLET") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let wallet = super::tests::make_wallet_with(b"pw", &[6u8; 56], false, &[
+            ("Chromium Keys", "Chromium Safe Storage", "KdeChromiumKey0123456=="),
+            ("Chrome Keys", "Chrome Safe Storage", "KdeChromeKey0123456=="),
+        ]);
+        std::fs::write(dir.join("kdewallet.kwl"), wallet).unwrap();
+        std::fs::write(dir.join("kdewallet.salt"), [6u8; 56]).unwrap();
     }
 }

@@ -518,6 +518,25 @@ impl Daemon {
         Ok(counts)
     }
 
+    /// Browsers' Safe Storage keys from a KDE wallet, in place of the keyring's own.
+    fn replace_browser_keys(self: &Rc<Self>, items: Vec<gnome_import::Imported>) -> Result<u32, String> {
+        let changed = {
+            let mut keyring = self.keyring.borrow_mut();
+            let login = keyring.collection_mut(LOGIN).filter(|c| !c.locked()).ok_or("the keyring is locked")?;
+            let changed = imports::replace_browser_keys(login, items);
+            if changed > 0 {
+                keyring.save(LOGIN)?;
+            }
+            changed
+        };
+        if changed > 0 {
+            self.sync_objects();
+            self.properties_changed(&collection_path(LOGIN), COLLECTION_IFACE, &["Items", "Modified"]);
+            self.changed();
+        }
+        Ok(changed)
+    }
+
     /// Copy every item of unencrypted GNOME keyrings into the login collection, once per file.
     fn import_gnome(self: &Rc<Self>) {
         let record = self.imported();
@@ -545,6 +564,10 @@ impl Daemon {
     fn import_pending(self: &Rc<Self>) {
         let Some(master) = self.keyring.borrow().master().cloned() else { return };
         for (name, items) in imports::take_pending(&self.config.dir, &master) {
+            if name.starts_with(&format!("{}:", imports::BROWSER_KEYS)) {
+                let _ = self.replace_browser_keys(items);
+                continue;
+            }
             if let Ok((added, _)) = self.add_to_login(items) {
                 if let Some((kind, file)) = name.split_once(':') {
                     let _ = imports::mark(&self.config.dir, kind, file, added);
@@ -555,6 +578,9 @@ impl Daemon {
 
     fn import_kwallet_file(self: &Rc<Self>, file: &std::path::Path, password: &[u8]) -> Result<(u32, u32), String> {
         let items = kwallet_import::import_file(file, password).map_err(|e| e.to_string())?;
+        if let Ok(keys) = kwallet_import::browser_keys_file(file, password) {
+            let _ = self.replace_browser_keys(keys);
+        }
         let counts = self.add_to_login(items)?;
         let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         imports::mark(&self.config.dir, "kwallet", &name, counts.0)?;

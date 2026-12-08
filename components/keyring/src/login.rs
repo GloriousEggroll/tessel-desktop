@@ -41,6 +41,7 @@ pub fn login(dir: PathBuf, kwallet_dir: &std::path::Path, password: &[u8], kerne
         (Outcome::Created, keyring.master().cloned().ok_or("set up without a key")?)
     };
     crate::imports::kwallets_at_login(&keyring.dir, kwallet_dir, password, &master);
+    crate::imports::browser_keys_at_login(&keyring.dir, kwallet_dir, password, &master);
     if kernel {
         crate::kernel::store(&master)?;
     }
@@ -70,7 +71,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let kw = dir.join("kwalletd");
         std::fs::create_dir_all(&kw).unwrap();
-        std::fs::write(kw.join("kdewallet.kwl"), crate::kwallet_import::tests::make_wallet(b"pw", &[1; 56], false)).unwrap();
+        std::fs::write(kw.join("kdewallet.kwl"), crate::kwallet_import::tests::make_wallet_with(b"pw", &[1; 56], false,
+            &[("Chrome Keys", "Chrome Safe Storage", "k")])).unwrap();
         std::fs::write(kw.join("kdewallet.salt"), [1u8; 56]).unwrap();
         std::fs::write(kw.join("other.kwl"), crate::kwallet_import::tests::make_wallet(b"different", &[1; 56], false)).unwrap();
         std::fs::write(kw.join("other.salt"), [1u8; 56]).unwrap();
@@ -78,7 +80,10 @@ mod tests {
         assert_eq!(login(dir.clone(), &kw, b"pw", false).unwrap(), Outcome::Created);
         assert!(crate::imports::has_pending(&dir, "kwallet:kdewallet.kwl"), "same-password wallet decrypted at login");
         assert!(!crate::imports::has_pending(&dir, "kwallet:other.kwl"));
+        assert!(crate::imports::has_pending(&dir, "browser-keys:kdewallet.kwl"));
+        std::fs::remove_file(dir.join("pending/browser-keys_kdewallet.kwl.json")).unwrap();
         assert_eq!(login(dir.clone(), &kw, b"pw", false).unwrap(), Outcome::Unlocked);
+        assert!(crate::imports::has_pending(&dir, "browser-keys:kdewallet.kwl"), "browser keys are read at every login");
         assert_eq!(login(dir.clone(), &kw, b"nope", false).unwrap(), Outcome::WrongPassword);
         assert_eq!(change_password(dir.clone(), b"bad\0new").unwrap(), Outcome::WrongPassword);
         assert_eq!(change_password(dir.clone(), b"pw\0new").unwrap(), Outcome::Changed);

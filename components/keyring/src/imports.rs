@@ -114,9 +114,89 @@ pub fn kwallets_at_login(dir: &Path, kwallet_dir: &Path, password: &[u8], master
     }
 }
 
+/// Pending name prefix of browser keys (see `browser_keys_at_login`).
+pub const BROWSER_KEYS: &str = "browser-keys";
+
+/// At every login: the browsers' Safe Storage keys of the KDE wallets that
+/// open with the login password, left pending for the daemon, which puts them
+/// in place of its own (`replace_browser_keys`). KDE keeps using its wallet,
+/// so a key a browser made there after the last Tessel session is picked up
+/// at the next one.
+pub fn browser_keys_at_login(dir: &Path, kwallet_dir: &Path, password: &[u8], master: &MasterKey) {
+    for wallet in crate::kwallet_import::wallets(kwallet_dir) {
+        let name = wallet.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Ok(items) = crate::kwallet_import::browser_keys_file(&wallet, password) {
+            if !items.is_empty() {
+                let _ = write_pending(dir, master, &format!("{BROWSER_KEYS}:{name}"), &items);
+            }
+        }
+    }
+}
+
+/// Put browser keys in place: an item a browser looks up by `application`
+/// (its own key under Tessel, or an older copy) gets the wallet's secret.
+/// Returns how many items were added or changed.
+pub fn replace_browser_keys(collection: &mut Collection, items: Vec<Imported>) -> u32 {
+    let mut changed = 0;
+    for item in items {
+        let Some(application) = item.attributes.get("application").cloned() else { continue };
+        let schema = crate::kwallet_import::BROWSER_KEY_SCHEMA;
+        let same: Vec<(u64, bool)> = collection.items().unwrap_or(&[]).iter()
+            .filter(|i| i.attributes.get("application") == Some(&application)
+                && i.attributes.get("xdg:schema").is_none_or(|s| s == schema))
+            .map(|i| (i.id, i.secret == item.secret)).collect();
+        if same.len() == 1 && same[0].1 {
+            continue;
+        }
+        // Change the first in place (its object path stays valid for a client
+        // that found it while the keyring was locked); drop any others.
+        let Some(&(first, _)) = same.first() else {
+            if collection.store(&item.label, item.attributes, item.secret, "text/plain", false).is_some() {
+                changed += 1;
+            }
+            continue;
+        };
+        for &(id, _) in &same[1..] {
+            collection.remove(id);
+        }
+        if collection.update(first, |i| {
+            i.label = item.label;
+            i.attributes = item.attributes;
+            i.secret = item.secret;
+            i.content_type = "text/plain".into();
+        }) {
+            changed += 1;
+        }
+    }
+    changed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_keys_replace_the_keyrings_own() {
+        let mut login = Collection::new("login", "Login", true).unwrap();
+        let attrs = |app: &str| -> BTreeMap<String, String> {
+            [("application".to_owned(), app.to_owned()), ("xdg:schema".to_owned(), crate::kwallet_import::BROWSER_KEY_SCHEMA.to_owned())].into()
+        };
+        let own = login.store("Chrome Safe Storage", attrs("chrome"), Zeroizing::new(b"tessel-made".to_vec()), "text/plain", false).unwrap();
+        login.store("Chrome Safe Storage", attrs("chrome"), Zeroizing::new(b"a second one".to_vec()), "text/plain", false).unwrap();
+        login.store("other", [("application".to_owned(), "chrome".to_owned()), ("xdg:schema".to_owned(), "org.other".to_owned())].into(),
+                    Zeroizing::new(b"keep".to_vec()), "text/plain", false).unwrap();
+        let wallet_key = || vec![Imported { label: "Chrome Safe Storage".into(), attributes: attrs("chrome"), secret: Zeroizing::new(b"kde-key".to_vec()) }];
+        assert_eq!(replace_browser_keys(&mut login, wallet_key()), 1);
+        let chrome = login.search(&attrs("chrome"));
+        assert_eq!(chrome, [own], "changed in place, duplicates dropped");
+        assert_eq!(login.item(own).unwrap().secret.as_slice(), b"kde-key");
+        let fresh = Imported { label: "Brave Safe Storage".into(), attributes: attrs("brave"), secret: Zeroizing::new(b"b".to_vec()) };
+        assert_eq!(replace_browser_keys(&mut login, vec![fresh]), 1, "added when the keyring has none");
+        assert_eq!(login.items().unwrap().len(), 3);
+        login.remove(*login.search(&attrs("brave")).first().unwrap());
+        assert_eq!(login.items().unwrap().len(), 2, "items of other schemas stay");
+        assert_eq!(replace_browser_keys(&mut login, wallet_key()), 0, "nothing to do the second time");
+    }
 
     #[test]
     fn pending_round_trip_and_duplicates() {

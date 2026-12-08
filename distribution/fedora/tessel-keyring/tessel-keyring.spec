@@ -12,7 +12,7 @@
 
 Name:           tessel-keyring
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Tessel saved passwords (Secret Service)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -104,6 +104,9 @@ fi
 %{_libdir}/security/pam_tessel_keyring.so
 
 %changelog
+* Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- Browsers and Electron apps get the same cookie key as under KDE, so switching desktops keeps you signed in
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
 
