@@ -1,6 +1,10 @@
 # Tessel defaults for the tessel-wc session (XDG_CURRENT_DESKTOP=Tessel:wlroots).
 # Archive Manager (org.tessel.ArchiveManager) opens every archive type it supports;
 # the list is the MimeType= line of components/archive/data/org.tessel.ArchiveManager.desktop.
+# Except binary RPM packages (.rpm: application/x-rpm, application/x-redhat-package-manager),
+# which DNF App Center (org.dnf.AppCenter) installs; Archive Manager is their second choice,
+# for systems without App Center. Source RPMs (.src.rpm, application/x-source-rpm) stay
+# with Archive Manager (Nobara-Project/rpm-sources#666).
 # Pictures (org.tessel.Pictures) opens every image type it supports: the image/* part of the
 # MimeType= line of components/pictures/data/org.tessel.Pictures.desktop.
 # Files (org.tessel.Files) opens folders, and Text Editor (org.tessel.TextEditor) every
@@ -58,9 +62,9 @@ application/x-sv4crc=org.tessel.ArchiveManager.desktop;
 application/x-bcpio=org.tessel.ArchiveManager.desktop;
 application/vnd.debian.binary-package=org.tessel.ArchiveManager.desktop;
 application/x-deb=org.tessel.ArchiveManager.desktop;
-application/x-rpm=org.tessel.ArchiveManager.desktop;
+application/x-rpm=org.dnf.AppCenter.desktop;org.tessel.ArchiveManager.desktop;
 application/x-source-rpm=org.tessel.ArchiveManager.desktop;
-application/x-redhat-package-manager=org.tessel.ArchiveManager.desktop;
+application/x-redhat-package-manager=org.dnf.AppCenter.desktop;org.tessel.ArchiveManager.desktop;
 application/x-archive=org.tessel.ArchiveManager.desktop;
 application/x-xar=org.tessel.ArchiveManager.desktop;
 application/vnd.ms-cab-compressed=org.tessel.ArchiveManager.desktop;

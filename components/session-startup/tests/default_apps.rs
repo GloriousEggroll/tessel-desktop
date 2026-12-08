@@ -55,6 +55,43 @@ fn folders_open_in_files_and_text_in_the_text_editor() {
     assert_eq!(listed, editor.len() - skipped.len());
 }
 
+#[test]
+fn rpms_install_with_the_app_center_and_source_rpms_open_as_archives() {
+    // Nobara-Project/rpm-sources#666: double-clicking an .rpm opened an archive manager
+    let list = packaged_list();
+    let apps = |mime: &str| {
+        list.lines().find_map(|l| l.strip_prefix(&format!("{mime}="))).map(str::to_owned)
+    };
+    for mime in ["application/x-rpm", "application/x-redhat-package-manager"] {
+        assert_eq!(apps(mime).as_deref(), Some("org.dnf.AppCenter.desktop;org.tessel.ArchiveManager.desktop;"), "{mime}");
+    }
+    assert_eq!(apps("application/x-source-rpm").as_deref(), Some("org.tessel.ArchiveManager.desktop;"));
+    // Every other archive type Archive Manager declares is still its own
+    let rpms = ["application/x-rpm", "application/x-redhat-package-manager"];
+    for mime in declared("components/archive/data/org.tessel.ArchiveManager.desktop") {
+        if !rpms.contains(&mime.as_str()) {
+            assert_eq!(apps(&mime).as_deref(), Some("org.tessel.ArchiveManager.desktop;"), "{mime}");
+        }
+    }
+    let Some(gio) = gio() else {
+        eprintln!("gio is not installed: skipped the GLib check");
+        return;
+    };
+    let setup = Setup::new();
+    let system = setup.root.join("system/applications");
+    let entry = |id: &str, mime: &str| {
+        write(&system.join(id), &format!("[Desktop Entry]\nType=Application\nName={id}\nExec=true %U\nMimeType={mime}\n"));
+    };
+    entry("org.tessel.ArchiveManager.desktop", "application/x-rpm;application/x-source-rpm;application/x-redhat-package-manager;application/zip;");
+    entry("org.kde.ark.desktop", "application/x-rpm;application/x-source-rpm;");
+    // Without App Center, .rpm falls back to Archive Manager
+    assert_eq!(setup.default_for(&gio, "Tessel:wlroots", "application/x-rpm"), "org.tessel.ArchiveManager.desktop");
+    entry("org.dnf.AppCenter.desktop", "application/x-rpm;application/x-redhat-package-manager;");
+    assert_eq!(setup.default_for(&gio, "Tessel:wlroots", "application/x-rpm"), "org.dnf.AppCenter.desktop");
+    assert_eq!(setup.default_for(&gio, "Tessel:wlroots", "application/x-source-rpm"), "org.tessel.ArchiveManager.desktop");
+    let _ = fs::remove_dir_all(&setup.root);
+}
+
 fn gio() -> Option<PathBuf> {
     ["/usr/bin/gio", "/bin/gio"].into_iter().map(PathBuf::from).find(|p| p.exists())
 }
