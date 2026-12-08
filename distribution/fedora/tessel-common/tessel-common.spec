@@ -5,12 +5,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 5b98c776dff0aff495a70c56f6ec87daf7b3461d}
+%{!?commit:%global commit 133ff13159e9ed355c7fc0c0efa9649e9cd4d921}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-common
 Version:        0.1.0
-Release:        37%{?dist}
+Release:        38%{?dist}
 Summary:        Tessel desktop: translations, logo and system defaults
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -65,6 +65,10 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/security/tessel-login-faillock.conf
 
 %changelog
+* Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-38
+- .rpm packages open in DNF App Center (Archive Manager without it); .src.rpm
+  packages still open in Archive Manager (rpm-sources#666)
+
 * Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-37
 - Translations for Manage Fonts and theme packs
 
