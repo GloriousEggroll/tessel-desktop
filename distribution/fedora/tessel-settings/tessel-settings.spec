@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 5b98c776dff0aff495a70c56f6ec87daf7b3461d}
+%{!?commit:%global commit 83307bfdd425c0ccbf8dfdb5f5da558afe01e654}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        47%{?dist}
+Release:        48%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -120,6 +120,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-48
+- Visible groups and search list the Minimize / restore windows button
+
 * Mon Dec 07 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-47
 - Manage Fonts: add fonts from files, folders or archives and remove your own; theme packs to save, export, import and apply a look
 
