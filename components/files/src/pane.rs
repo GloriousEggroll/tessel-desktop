@@ -160,6 +160,53 @@ pub fn external_drop_choice(offered: gdk::DragAction, modifiers: gdk::ModifierTy
     "ask"
 }
 
+/// `internal_drop_choice`: the kind for a drop made inside Files, from the keys
+/// held at the drop: Ctrl copies, Shift moves, Ctrl+Shift links, and no key
+/// gives "default": a move, or a copy of items that cannot be removed from
+/// where they are (`split_default_drop`).
+pub fn internal_drop_choice(modifiers: gdk::ModifierType) -> &'static str {
+    let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
+    let control = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
+    match (control, shift) {
+        (true, true) => "link",
+        (true, false) => "copy",
+        (false, true) => "move",
+        (false, false) => "default",
+    }
+}
+
+/// The action shown while dragging inside Files (the cursor), as
+/// `internal_drop_choice` decides at the drop.
+pub fn internal_drag_action(modifiers: gdk::ModifierType) -> gdk::DragAction {
+    match internal_drop_choice(modifiers) {
+        "link" => gdk::DragAction::LINK,
+        "copy" => gdk::DragAction::COPY,
+        _ => gdk::DragAction::MOVE,
+    }
+}
+
+/// Whether a dropped item already is in `destination` (moving it there would
+/// do nothing).
+pub fn already_in(file: &gio::File, destination: &gio::File) -> bool {
+    file.parent().is_some_and(|parent| parent.equal(destination))
+}
+
+/// A drop with no key held: (to move, to copy). Items already in
+/// `destination` are left out; items whose location does not allow removing
+/// them (`can_remove` false) are copied instead of moved.
+pub fn split_default_drop(files: Vec<gio::File>, destination: &gio::File, can_remove: impl Fn(&gio::File) -> bool)
+    -> (Vec<gio::File>, Vec<gio::File>) {
+    files.into_iter().filter(|file| !already_in(file, destination)).partition(|file| can_remove(file))
+}
+
+/// Whether the item can be removed from its folder (unknown: yes, and the
+/// move reports what fails).
+pub fn can_remove(file: &gio::File) -> bool {
+    file.query_info("access::can-delete", gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS, None::<&gio::Cancellable>)
+        .ok().filter(|info| info.has_attribute("access::can-delete"))
+        .is_none_or(|info| info.boolean("access::can-delete"))
+}
+
 /// The kind for a drop made inside Files: the drag's selected action.
 pub fn internal_drop_kind(action: gdk::DragAction) -> &'static str {
     if action == gdk::DragAction::MOVE {
@@ -1464,6 +1511,11 @@ impl BrowserPane {
         }
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
         drop.connect_accept(|target, incoming| configure_file_drop(target, incoming, false));
+        // GTK prefers Copy when no key is held; inside Files a plain drag moves.
+        drop.connect_motion(|target, _, _| {
+            let internal = target.current_drop().is_some_and(|d| d.drag().is_some());
+            if internal { internal_drag_action(drop_modifiers(target)) } else { gdk::DragAction::COPY }
+        });
         {
             let (w, r, target_widget) = (weak.clone(), row_ref.clone(), widget.downgrade());
             let is_row = row.is_some();
@@ -1533,7 +1585,24 @@ impl BrowserPane {
                     host.run_operation(kind, files, Some(destination))
                 }
             }
-            Some(action) => host.run_operation(internal_drop_kind(action), files, Some(destination)),
+            Some(_) => match internal_drop_choice(modifiers) {
+                "default" => {
+                    let (moved, copied) = split_default_drop(files, &destination, can_remove);
+                    let mut started = false;
+                    if !moved.is_empty() {
+                        started |= host.run_operation("move", moved, Some(destination.clone()));
+                    }
+                    if !copied.is_empty() {
+                        started |= host.run_operation("copy", copied, Some(destination));
+                    }
+                    started
+                }
+                "move" => {
+                    let files: Vec<gio::File> = files.into_iter().filter(|file| !already_in(file, &destination)).collect();
+                    !files.is_empty() && host.run_operation("move", files, Some(destination))
+                }
+                kind => host.run_operation(kind, files, Some(destination)),
+            },
         }
     }
 

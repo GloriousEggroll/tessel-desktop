@@ -1328,6 +1328,7 @@ fn more_checks() -> Vec<(&'static str, Check)> {
         ("test_dependency_check_does_not_open_a_window", test_dependency_check_does_not_open_a_window),
         ("test_home_shortcut_opens_home_instead_of_reusing_current_folder", test_home_shortcut_opens_home_instead_of_reusing_current_folder),
         ("test_external_sources_are_copy_only_and_choice_rules", test_external_sources_are_copy_only_and_choice_rules),
+        ("test_internal_drags_move_unless_the_source_cannot_be_removed", test_internal_drags_move_unless_the_source_cannot_be_removed),
         ("test_external_drop_menu_runs_the_chosen_operation", test_external_drop_menu_runs_the_chosen_operation),
         ("test_item_press_suspends_rubberband_so_quick_drags_start", test_item_press_suspends_rubberband_so_quick_drags_start),
         ("test_ark_drop_negotiation_and_extraction_request", test_ark_drop_negotiation_and_extraction_request),
@@ -2283,7 +2284,7 @@ fn test_home_shortcut_opens_home_instead_of_reusing_current_folder(f: &mut Fixtu
 // ------------------------------------------------------------ test_file_dnd
 
 fn test_external_sources_are_copy_only_and_choice_rules(_f: &mut Fixture) -> Outcome {
-    use tessel_files::pane::{drop_acceptable, drop_actions, external_drop_choice, internal_drop_kind};
+    use tessel_files::pane::{drop_acceptable, drop_actions, external_drop_choice, internal_drag_action, internal_drop_choice, internal_drop_kind};
     let (copy, mv, link) = (gdk::DragAction::COPY, gdk::DragAction::MOVE, gdk::DragAction::LINK);
     ensure_eq!(drop_actions(false), copy);
     ensure!(drop_acceptable(copy | mv, drop_actions(false), true, false, false));
@@ -2304,6 +2305,49 @@ fn test_external_sources_are_copy_only_and_choice_rules(_f: &mut Fixture) -> Out
     ensure_eq!(external_drop_choice(copy | mv, shift | control), "link");
     ensure_eq!(external_drop_choice(copy, none), "copy");
     ensure_eq!(external_drop_choice(copy, shift), "copy");
+    // Inside Files a plain drag moves; Ctrl copies, Shift moves, both link.
+    for (keys, kind, action) in [(none, "default", mv), (control, "copy", copy), (shift, "move", mv), (shift | control, "link", link)] {
+        ensure_eq!(internal_drop_choice(keys), kind);
+        ensure_eq!(internal_drag_action(keys), action);
+    }
+    Ok(())
+}
+
+fn test_internal_drags_move_unless_the_source_cannot_be_removed(f: &mut Fixture) -> Outcome {
+    let calls: Rc<RefCell<Vec<(String, Vec<String>, Option<String>)>>> = Rc::default();
+    let sink = calls.clone();
+    *f.app.hooks.run_operation.borrow_mut() = Some(Rc::new(move |kind, files, destination| {
+        let names = files.iter().filter_map(|f| f.basename()).map(|n| n.to_string_lossy().into_owned()).collect();
+        sink.borrow_mut().push((kind.to_string(), names, destination.and_then(|d| d.path()).map(|p| p.to_string_lossy().into_owned())));
+        Some(Rc::new(tessel_files_widgets::jobs::JobEntry::new(0, "Fake", None, None)))
+    }));
+    let pane = f.pane();
+    let both = gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK;
+    let none = gdk::ModifierType::empty();
+    let documents = store_item(&pane, "Documents").unwrap();
+    let target = Some(f.source.join("Documents").to_string_lossy().into_owned());
+    let alpha = file(&f.source.join("Alpha.txt"));
+    // GTK reports Copy for a plain drag; Files moves.
+    ensure!(pane.drop_files(Some(&documents), vec![alpha.clone()], Some(gdk::DragAction::COPY), both, none, None, 0., 0.));
+    ensure_eq!(calls.borrow().last().unwrap().clone(), ("move".to_string(), vec!["Alpha.txt".to_string()], target.clone()));
+    ensure!(pane.drop_files(Some(&documents), vec![alpha.clone()], Some(gdk::DragAction::COPY), both, gdk::ModifierType::CONTROL_MASK, None, 0., 0.));
+    ensure_eq!(calls.borrow().last().unwrap().0, "copy");
+    // Dropped back into the folder it is in: nothing happens.
+    let count = calls.borrow().len();
+    ensure!(!pane.drop_files(None, vec![alpha.clone()], Some(gdk::DragAction::COPY), both, none, None, 0., 0.));
+    ensure!(!pane.drop_files(None, vec![alpha.clone()], Some(gdk::DragAction::MOVE), both, gdk::ModifierType::SHIFT_MASK, None, 0., 0.));
+    ensure_eq!(calls.borrow().len(), count);
+    // An item that cannot be removed from its folder is copied, the rest moved.
+    let locked = f.root.join("read-only");
+    std::fs::create_dir_all(&locked).map_err(|e| e.to_string())?;
+    std::fs::write(locked.join("kept.txt"), b"x").map_err(|e| e.to_string())?;
+    std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o555)).map_err(|e| e.to_string())?;
+    let dropped = pane.drop_files(Some(&documents), vec![file(&locked.join("kept.txt")), alpha], Some(gdk::DragAction::COPY), both, none, None, 0., 0.);
+    std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(|e| e.to_string())?;
+    ensure!(dropped);
+    let last: Vec<_> = calls.borrow()[calls.borrow().len() - 2..].to_vec();
+    ensure_eq!(last, vec![("move".to_string(), vec!["Alpha.txt".to_string()], target.clone()),
+                          ("copy".to_string(), vec!["kept.txt".to_string()], target)]);
     Ok(())
 }
 
