@@ -564,10 +564,31 @@ mod tests {
             let layout = &preset.dock["group_layouts"]["bar"];
             assert_eq!(layout["start"], serde_json::json!(["session", "workspaces", "focused_title"]));
             assert_eq!(layout["center"], serde_json::json!(["app_menu", "activities", "pinned", "running", "files"]));
-            assert_eq!(layout["end"], serde_json::json!(["media", "service_apps", "clock", "weather"]));
+            assert_eq!(layout["end"], serde_json::json!(["media", "service_apps", "clock", "weather", "showdesktop"]));
             assert_eq!(preset.clock.as_ref().map(|clock| (clock["stacked"].clone(), clock["date_first"].clone())),
                        Some((Value::Bool(true), Value::Bool(false))), "time above the date");
             assert!(config.always_visible_apps.iter().any(|name| name == "tiling"));
+        }
+    }
+
+    /// Win, KDE and Tessel show Minimize / restore windows as its own button
+    /// at the far end of the bar (Windows' Show desktop strip, Plasma's Peek
+    /// at Desktop; after the weather on Tessel) and keep the applet out of the always-visible tray icons;
+    /// every other layout says it hides the button and keeps the applet.
+    #[test]
+    fn win_kde_and_tessel_end_the_bar_with_the_show_desktop_button() {
+        for (key, bytes, icon) in BUILTIN {
+            let preset = parse_preset(key, &decode(bytes).unwrap(), PresetIcon::Embedded(icon)).unwrap();
+            let config = merged_config(&DockConfig::default(), &preset.dock).unwrap();
+            assert!(preset.dock["group_visibility"].get("showdesktop").is_some(), "{key} must say whether it shows the button");
+            let in_tray = config.always_visible_apps.iter().any(|name| name == "showdesktop");
+            if !["win", "kde", "tessel"].contains(key) {
+                assert!(!config.is_group_visible("showdesktop") && in_tray, "{key}");
+                continue;
+            }
+            assert!(config.is_group_visible("showdesktop") && !in_tray, "{key}");
+            let end = preset.dock["group_layouts"]["bar"]["end"].as_array().unwrap();
+            assert_eq!(end.last().and_then(Value::as_str), Some("showdesktop"), "{key}");
         }
     }
 
@@ -591,7 +612,7 @@ mod tests {
             // actions): Notifications takes its place after the clock.
             assert!(!config.is_group_visible("session") && config.is_group_visible("notifications"));
             assert_eq!(preset.dock["group_layouts"]["bar"]["end"],
-                       serde_json::json!(["media", "service_apps", "clock", "notifications", "session"]));
+                       serde_json::json!(["media", "service_apps", "clock", "notifications", "session", "showdesktop"]));
             assert_eq!(config.utility_items, ["home"]);
             assert!(config.is_group_visible("search") && config.is_group_visible("files"));
             assert_eq!(preset.dock["group_layouts"]["bar"]["center"],

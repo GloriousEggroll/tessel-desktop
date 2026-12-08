@@ -13,8 +13,7 @@
       "bluetooth",
       "network",
       "battery",
-      "audio",
-      "showdesktop"
+      "audio"
     ],
     "utility_items": [
       "home",
@@ -83,7 +82,8 @@
           "media",
           "service_apps",
           "clock",
-          "session"
+          "session",
+          "showdesktop"
         ]
       }
     },
@@ -99,7 +99,8 @@
       "clock": true,
       "session": true,
       "activities": false,
-      "focused_title": false
+      "focused_title": false,
+      "showdesktop": true
     },
     "hide_delay_ms": 500,
     "hide_on_fullscreen": false,

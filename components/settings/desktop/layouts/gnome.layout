@@ -83,6 +83,7 @@
           "media",
           "service_apps",
           "session",
+          "showdesktop",
           "weather"
         ]
       }
@@ -99,7 +100,8 @@
       "clock": true,
       "session": true,
       "activities": true,
-      "focused_title": false
+      "focused_title": false,
+      "showdesktop": false
     },
     "hide_delay_ms": 500,
     "hide_on_fullscreen": false,
