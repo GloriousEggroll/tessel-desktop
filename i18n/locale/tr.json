@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} bir klasör değil.",
   "“{name}” applied.": "“{name}” uygulandı.",
   "“{name}” deleted.": "“{name}” silindi.",
-  "“{name}” saved.": "“{name}” kaydedildi."
+  "“{name}” saved.": "“{name}” kaydedildi.",
+  "Minimize / restore windows": "Pencereleri simge durumuna küçült / geri yükle",
+  "Restore windows": "Pencereleri geri yükle",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Panelde tüm pencereleri simge durumuna küçülten veya geri yükleyen, çubukta istediğiniz yere yerleştirebileceğiniz bir düğme göster. Sistem tepsisi de kendi düğmesini korur.",
+  "Show desktop": "Masaüstünü göster"
 }

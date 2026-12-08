@@ -3113,5 +3113,9 @@
   "{path} is not a folder.": "{path} ist kein Ordner.",
   "“{name}” applied.": "„{name}“ angewendet.",
   "“{name}” deleted.": "„{name}“ gelöscht.",
-  "“{name}” saved.": "„{name}“ gespeichert."
+  "“{name}” saved.": "„{name}“ gespeichert.",
+  "Minimize / restore windows": "Fenster minimieren / wiederherstellen",
+  "Restore windows": "Fenster wiederherstellen",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Eine Schaltfläche in der Leiste anzeigen, die alle Fenster minimiert oder wiederherstellt und überall in der Leiste platziert werden kann. Die Kontrollleiste behält ihre eigene Schaltfläche ebenfalls.",
+  "Show desktop": "Desktop anzeigen"
 }

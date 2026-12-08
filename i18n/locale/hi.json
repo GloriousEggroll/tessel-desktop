@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} फ़ोल्डर नहीं है।",
   "“{name}” applied.": "“{name}” लागू किया गया।",
   "“{name}” deleted.": "“{name}” हटाया गया।",
-  "“{name}” saved.": "“{name}” सहेजा गया।"
+  "“{name}” saved.": "“{name}” सहेजा गया।",
+  "Minimize / restore windows": "विंडो छोटी करें / पुनर्स्थापित करें",
+  "Restore windows": "विंडो पुनर्स्थापित करें",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "पैनल में एक बटन दिखाएँ जो सभी विंडो को छोटा या पुनर्स्थापित करता है, और जिसे आप बार पर कहीं भी रख सकते हैं। सिस्टम ट्रे में भी उसका अपना बटन बना रहता है।",
+  "Show desktop": "डेस्कटॉप दिखाएँ"
 }

@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} nie je priečinok.",
   "“{name}” applied.": "„{name}“ použité.",
   "“{name}” deleted.": "„{name}“ odstránené.",
-  "“{name}” saved.": "„{name}“ uložené."
+  "“{name}” saved.": "„{name}“ uložené.",
+  "Minimize / restore windows": "Minimalizovať / obnoviť okná",
+  "Restore windows": "Obnoviť okná",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Zobraziť na paneli tlačidlo, ktoré minimalizuje alebo obnoví všetky okná a ktoré môžete umiestniť kdekoľvek na lištu. Oznamovacia oblasť si ponechá aj svoje vlastné tlačidlo.",
+  "Show desktop": "Zobraziť plochu"
 }

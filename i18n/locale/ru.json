@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} не является папкой.",
   "“{name}” applied.": "«{name}» применён.",
   "“{name}” deleted.": "«{name}» удалён.",
-  "“{name}” saved.": "«{name}» сохранён."
+  "“{name}” saved.": "«{name}» сохранён.",
+  "Minimize / restore windows": "Свернуть / восстановить окна",
+  "Restore windows": "Восстановить окна",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Показывать на панели кнопку, которая сворачивает или восстанавливает все окна; её можно поместить в любое место панели. В системном лотке тоже остаётся своя кнопка.",
+  "Show desktop": "Показать рабочий стол"
 }

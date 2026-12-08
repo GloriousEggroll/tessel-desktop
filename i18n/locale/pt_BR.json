@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} não é uma pasta.",
   "“{name}” applied.": "“{name}” aplicado.",
   "“{name}” deleted.": "“{name}” excluído.",
-  "“{name}” saved.": "“{name}” salvo."
+  "“{name}” saved.": "“{name}” salvo.",
+  "Minimize / restore windows": "Minimizar / restaurar janelas",
+  "Restore windows": "Restaurar janelas",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Mostrar no painel um botão que minimiza ou restaura todas as janelas, que você pode colocar em qualquer lugar da barra. A bandeja do sistema também mantém seu próprio botão.",
+  "Show desktop": "Mostrar a área de trabalho"
 }

@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "Το {path} δεν είναι φάκελος.",
   "“{name}” applied.": "Το «{name}» εφαρμόστηκε.",
   "“{name}” deleted.": "Το «{name}» διαγράφηκε.",
-  "“{name}” saved.": "Το «{name}» αποθηκεύτηκε."
+  "“{name}” saved.": "Το «{name}» αποθηκεύτηκε.",
+  "Minimize / restore windows": "Ελαχιστοποίηση / επαναφορά παραθύρων",
+  "Restore windows": "Επαναφορά παραθύρων",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Εμφάνιση ενός κουμπιού στον πίνακα που ελαχιστοποιεί ή επαναφέρει όλα τα παράθυρα και μπορείτε να το τοποθετήσετε οπουδήποτε στη γραμμή. Η περιοχή ειδοποιήσεων διατηρεί και το δικό της κουμπί.",
+  "Show desktop": "Εμφάνιση επιφάνειας εργασίας"
 }

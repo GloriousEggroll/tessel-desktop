@@ -51,7 +51,10 @@ pub const GROUPS: &[(&str, &str)] = &[
     // The Notifications applet as a button of its own, outside the system
     // tray (which then leaves it out).
     ("notifications", "Notifications"),
-    ("session", "Logout and Show Desktop"),
+    ("session", "Session manager"),
+    // Minimize / restore windows as a button of its own; unlike
+    // Notifications the system tray keeps its applet too.
+    ("showdesktop", "Minimize / restore windows"),
     ("activities", "Activities"),
     ("focused_title", "Focused window title"),
 ];
@@ -62,7 +65,7 @@ pub const LEGACY_TRAY_GROUP: &str = "system_tray";
 
 /// Groups that are off until the user turns them on. Media also stops the
 /// dock watching media players while it is off.
-pub const GROUPS_OFF_BY_DEFAULT: &[&str] = &["media", "search", "notifications"];
+pub const GROUPS_OFF_BY_DEFAULT: &[&str] = &["media", "search", "notifications", "showdesktop"];
 
 /// Whether a group is shown when the settings do not say.
 pub fn group_default_visible(name: &str) -> bool {

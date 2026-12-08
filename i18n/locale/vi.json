@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} không phải là thư mục.",
   "“{name}” applied.": "Đã áp dụng “{name}”.",
   "“{name}” deleted.": "Đã xóa “{name}”.",
-  "“{name}” saved.": "Đã lưu “{name}”."
+  "“{name}” saved.": "Đã lưu “{name}”.",
+  "Minimize / restore windows": "Thu nhỏ / khôi phục cửa sổ",
+  "Restore windows": "Khôi phục cửa sổ",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Hiện một nút trên bảng điều khiển để thu nhỏ hoặc khôi phục mọi cửa sổ, bạn có thể đặt nút này ở bất kỳ đâu trên thanh. Khay hệ thống vẫn giữ nút riêng của nó.",
+  "Show desktop": "Hiện màn hình nền"
 }

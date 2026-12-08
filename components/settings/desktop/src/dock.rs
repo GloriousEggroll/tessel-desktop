@@ -374,6 +374,9 @@ impl DockPage {
             if let Some(notifications) = c.group_switches.get("notifications") {
                 page.add_target("group_notifications", notifications);
             }
+            if let Some(showdesktop) = c.group_switches.get("showdesktop") {
+                page.add_target("group_showdesktop", showdesktop);
+            }
             if let Some(media) = c.group_switches.get("media") {
                 page.add_target("group_media", media);
             }

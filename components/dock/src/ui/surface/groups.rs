@@ -22,17 +22,17 @@ pub fn legacy_group_zones(title_mode: bool, bar_mode: bool) -> Zones {
     if title_mode {
         if bar_mode {
             return zones(&[&["app_menu", "search", "weather", "workspaces", "files", "pinned", "activities", "focused_title"], &["clock"],
-                           &["media", "service_apps", "notifications", "session"]]);
+                           &["media", "service_apps", "notifications", "session", "showdesktop"]]);
         }
         return zones(&[&["app_menu", "search", "workspaces", "files", "applications", "focused_title", "media",
-                         "service_apps", "weather", "clock", "notifications", "session"], &["pinned", "running"]]);
+                         "service_apps", "weather", "clock", "notifications", "session", "showdesktop"], &["pinned", "running"]]);
     }
     if bar_mode {
         return zones(&[&["weather", "workspaces"], &["app_menu", "search", "pinned", "running", "files"],
-                       &["media", "service_apps", "clock", "notifications", "session"]]);
+                       &["media", "service_apps", "clock", "notifications", "session", "showdesktop"]]);
     }
     zones(&[&["app_menu", "search", "pinned", "running", "files", "workspaces", "media", "service_apps", "weather", "clock",
-              "notifications", "session"]])
+              "notifications", "session", "showdesktop"]])
 }
 
 /// `_custom_layout_limits` arithmetic (sides, center) for three requests.
@@ -391,7 +391,7 @@ impl DockSurface {
         if !title_mode {
             self.move_group("applications", &end);
         }
-        for name in ["media", "service_apps", "weather", "clock", "notifications", "session"] {
+        for name in ["media", "service_apps", "weather", "clock", "notifications", "session", "showdesktop"] {
             if name != "weather" || !self.bar_mode {
                 self.move_group(name, if name == "clock" && title_mode && self.bar_mode { &groups.center_strip } else { &end });
             }
@@ -591,9 +591,9 @@ impl DockSurface {
         }));
         if let Some(scroll) = self.utility_scroll() {
             let mut utilities: Vec<&str> = if title_mode && self.bar_mode {
-                vec!["media", "service_apps", "notifications", "session"]
+                vec!["media", "service_apps", "notifications", "session", "showdesktop"]
             } else {
-                vec!["media", "service_apps", "clock", "notifications", "session"]
+                vec!["media", "service_apps", "clock", "notifications", "session", "showdesktop"]
             };
             if !self.bar_mode {
                 if title_mode { utilities.push("weather") } else { utilities.extend(["workspaces", "weather"]) }
@@ -799,6 +799,12 @@ mod tests {
         assert_eq!(legacy_group_zones(false, true)[1], vec!["app_menu", "search", "pinned", "running", "files"]);
         assert_eq!(legacy_group_zones(true, true)[1], vec!["clock"]);
         assert_eq!(legacy_group_zones(true, false)[1], vec!["pinned", "running"]);
+        // Minimize / restore windows ends the bar, after the session button.
+        for (title, bar) in [(false, false), (false, true), (true, false), (true, true)] {
+            let zones = legacy_group_zones(title, bar);
+            let zone = zones.iter().find(|zone| zone.iter().any(|name| name == "session")).unwrap();
+            assert_eq!(zone[zone.len() - 2..], ["session", "showdesktop"], "{title} {bar}");
+        }
     }
 
     #[test]

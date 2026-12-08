@@ -2961,5 +2961,9 @@
   "{path} is not a folder.": "{path} 不是資料夾。",
   "“{name}” applied.": "已套用「{name}」。",
   "“{name}” deleted.": "已刪除「{name}」。",
-  "“{name}” saved.": "已儲存「{name}」。"
+  "“{name}” saved.": "已儲存「{name}」。",
+  "Minimize / restore windows": "最小化 / 還原視窗",
+  "Restore windows": "還原視窗",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "在面板上顯示一個可最小化或還原所有視窗的按鈕，可放在列上的任何位置。系統匣也會保留自己的按鈕。",
+  "Show desktop": "顯示桌面"
 }

@@ -2961,5 +2961,9 @@
   "{path} is not a folder.": "{path}은(는) 폴더가 아닙니다.",
   "“{name}” applied.": "“{name}”을(를) 적용했습니다.",
   "“{name}” deleted.": "“{name}”을(를) 삭제했습니다.",
-  "“{name}” saved.": "“{name}”을(를) 저장했습니다."
+  "“{name}” saved.": "“{name}”을(를) 저장했습니다.",
+  "Minimize / restore windows": "창 최소화 / 복원",
+  "Restore windows": "창 복원",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "모든 창을 최소화하거나 복원하는 버튼을 패널에 표시하며, 막대의 어느 곳에나 놓을 수 있습니다. 시스템 트레이에도 자체 버튼이 그대로 남습니다.",
+  "Show desktop": "바탕 화면 보기"
 }

@@ -932,5 +932,9 @@
   "{path} is not a folder.": "{path} is not a folder.",
   "“{name}” applied.": "“{name}” applied.",
   "“{name}” deleted.": "“{name}” deleted.",
-  "“{name}” saved.": "“{name}” saved."
+  "“{name}” saved.": "“{name}” saved.",
+  "Minimize / restore windows": "Minimize / restore windows",
+  "Restore windows": "Restore windows",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.",
+  "Show desktop": "Show desktop"
 }

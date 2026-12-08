@@ -1719,6 +1719,77 @@ fn default_apps_recording_menu_holds_expansion_until_closed() -> TestResult {
     Ok(())
 }
 
+// ------------------------------------------------------------------ the showdesktop group
+
+/// Minimize / restore windows as a panel group of its own: off by default,
+/// placed with the other groups, the same click, state, size and names as the
+/// system tray's applet, which stays in the tray.
+fn showdesktop_group_button_follows_the_tray_applet() -> TestResult {
+    let app = FakeApp::new();
+    for edge in ["top", "left"] {
+        let dock = make_dock(&app, 0, "HEADLESS-1", |c| { c.mode = "bar".into(); c.edge = edge.into(); });
+        let panel = dock.panel();
+        let (group, applet) = (panel.showdesktop_group(), panel.showdesktop());
+        ensure!(group != applet, "a button of its own");
+        ensure!(group.parent() == Some(panel.widget().upcast()), "{edge}: placed as a group, not in the tray");
+        ensure!(applet.parent() == Some(panel.apps().upcast()), "{edge}: the applet stays in the tray");
+        ensure!(dock.groups.borrow().iter().any(|(name, widget, _)| name == "showdesktop" && *widget == group.clone().upcast::<gtk::Widget>()));
+        // Off by default; the tray's applet shows either way.
+        ensure!(!group.get_visible() && applet.is_mapped(), "{edge}: default");
+        dock.set_config(|c| { c.group_visibility.insert("showdesktop", true); });
+        dock.refresh_groups();
+        settle(0.2);
+        ensure!(group.is_mapped() && applet.is_mapped(), "{edge}: both shown");
+        ensure!(panel.status_visible("showdesktop") == Some(true));
+        // The same names, glyph and size as the applet.
+        for button in [&group, &applet] {
+            let tooltip = button.tooltip_text().unwrap_or_default();
+            ensure!(tooltip.starts_with("Minimize / restore windows"), "{edge}: {tooltip:?}");
+            ensure!(tessel_dock::ui::host::accessible_name_of(button).as_deref() == Some("Minimize / restore windows"), "{edge}");
+            ensure!(button.has_css_class("status-showdesktop") && button.has_css_class("regular"), "{edge}: {:?}", button.css_classes());
+        }
+        ensure!(group.tooltip_text() == applet.tooltip_text());
+        ensure!((group.width(), group.height()) == (applet.width(), applet.height()),
+                "{edge}: {}x{} vs the applet's {}x{}", group.width(), group.height(), applet.width(), applet.height());
+        // A left click toggles show desktop as the applet does; a right
+        // click does nothing on either.
+        app.history.borrow_mut().clear();
+        let (x, y) = dock.point(&group);
+        pointer_click(x, y, "left");
+        ensure!(app.last().as_deref() == Some("panel-action showdesktop"), "{edge}: {:?}", app.last());
+        let before = app.history.borrow().len();
+        pointer_click(x, y, "right");
+        let (ax, ay) = dock.point(&applet);
+        pointer_click(ax, ay, "right");
+        ensure!(app.history.borrow().len() == before, "{edge}: right click {:?}", app.last());
+        ensure!(!panel.apps_expanded(), "{edge}: no popup");
+        // Either way of toggling: both show the one state.
+        for active in [true, false, true] {
+            app.status_set("showdesktop", "classes", if active { json!(["regular", "active", "solid"]) } else { json!(["regular"]) });
+            app.status_set("showdesktop", "tooltip", json!(if active { "Restore windows" } else { "Show desktop" }));
+            panel.refresh();
+            for button in [&group, &applet] {
+                ensure!(button.has_css_class("active") == active, "{edge} active={active}: {:?}", button.css_classes());
+                let tooltip = button.tooltip_text().unwrap_or_default();
+                ensure!(tooltip.ends_with(if active { "Restore windows" } else { "Show desktop" }), "{edge}: {tooltip:?}");
+            }
+        }
+        // The tray icon size applies to it as to the applet.
+        dock.set_config(|c| c.tray_icon_size = "large".into());
+        panel.refresh();
+        settle(0.2);
+        ensure!((group.width(), group.height()) == (applet.width(), applet.height()),
+                "{edge} large: {}x{} vs {}x{}", group.width(), group.height(), applet.width(), applet.height());
+        // Hidden again: the applet stays.
+        dock.set_config(|c| { c.group_visibility.insert("showdesktop", false); });
+        dock.refresh_groups();
+        settle(0.1);
+        ensure!(!group.get_visible() && applet.is_mapped(), "{edge}: hidden again");
+        dock.destroy(&app);
+    }
+    Ok(())
+}
+
 // ------------------------------------------------------------------ indicators: clicks, record presets, capture actions
 
 fn indicators_clicks_offsets_and_record_presets() -> TestResult {
@@ -2651,6 +2722,7 @@ fn main() {
         ("default_apps_empty_and_all_selections_keep_reveal_and_tray", default_apps_empty_and_all_selections_keep_reveal_and_tray),
         ("default_apps_recording_menu_holds_expansion_until_closed", default_apps_recording_menu_holds_expansion_until_closed),
         ("indicators_clicks_offsets_and_record_presets", indicators_clicks_offsets_and_record_presets),
+        ("showdesktop_group_button_follows_the_tray_applet", showdesktop_group_button_follows_the_tray_applet),
         ("capture_controls_prepare_and_finish", capture_controls_prepare_and_finish),
         ("workspaces_and_clock", workspaces_and_clock),
         ("status_visuals_and_vpn_badge", status_visuals_and_vpn_badge),

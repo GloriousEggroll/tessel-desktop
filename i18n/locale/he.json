@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} אינו תיקייה.",
   "“{name}” applied.": "„{name}” הוחל.",
   "“{name}” deleted.": "„{name}” נמחק.",
-  "“{name}” saved.": "„{name}” נשמר."
+  "“{name}” saved.": "„{name}” נשמר.",
+  "Minimize / restore windows": "מזעור / שחזור חלונות",
+  "Restore windows": "שחזור חלונות",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "הצגת כפתור בלוח שממזער או משחזר את כל החלונות, שאפשר למקם בכל מקום בסרגל. מגש המערכת שומר גם על הכפתור שלו.",
+  "Show desktop": "הצגת שולחן העבודה"
 }

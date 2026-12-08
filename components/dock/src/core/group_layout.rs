@@ -32,6 +32,7 @@ pub const LAYOUT_GROUPS: &[(&str, &str)] = &[
     ("media", "Media"),
     ("service_apps", "System tray"),
     ("session", "Session manager"),
+    ("showdesktop", "Minimize / restore windows"),
 ];
 
 fn zones(values: [&[&str]; 3]) -> Layout {
@@ -48,13 +49,13 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
             zones([
                 &["app_menu", "search", "weather", "workspaces", "files", "pinned", "running", "activities", "focused_title"],
                 &["clock"],
-                &["media", "service_apps", "notifications", "session"],
+                &["media", "service_apps", "notifications", "session", "showdesktop"],
             ])
         } else {
             zones([
                 &["weather", "workspaces"],
                 &["app_menu", "search", "pinned", "running", "activities", "focused_title", "files"],
-                &["media", "service_apps", "clock", "notifications", "session"],
+                &["media", "service_apps", "clock", "notifications", "session", "showdesktop"],
             ])
         }
     } else if display == "title" {
@@ -62,7 +63,7 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
             &[],
             &[
                 "app_menu", "search", "workspaces", "files", "pinned", "running", "activities", "focused_title", "media",
-                "service_apps", "weather", "clock", "notifications", "session",
+                "service_apps", "weather", "clock", "notifications", "session", "showdesktop",
             ],
             &[],
         ])
@@ -71,7 +72,7 @@ pub fn default_layout(mode: &str, display: &str) -> Layout {
             &[],
             &[
                 "app_menu", "search", "pinned", "running", "activities", "focused_title", "files", "workspaces", "media",
-                "service_apps", "weather", "clock", "notifications", "session",
+                "service_apps", "weather", "clock", "notifications", "session", "showdesktop",
             ],
             &[],
         ])
@@ -192,6 +193,18 @@ pub fn validate_layouts(layouts: &Value, display: &str) -> Result<Layouts, Strin
                 }
             }
         }
+        // Minimize / restore windows as its own button, new in older custom
+        // layouts, goes after the session button (a layout without one gets
+        // both at the end of their default zone below).
+        if !seen.iter().any(|s| s == "showdesktop") {
+            for (_, names) in normalized.iter_mut() {
+                if let Some(index) = names.iter().position(|n| n == "session") {
+                    names.insert(index + 1, "showdesktop".into());
+                    seen.push("showdesktop".into());
+                    break;
+                }
+            }
+        }
         if seen.iter().any(|s| s == LEGACY_TRAY_GROUP) {
             let merged = seen.iter().any(|s| s == "service_apps");
             for (_, names) in normalized.iter_mut() {
@@ -275,8 +288,30 @@ mod tests {
     #[test]
     fn missing_groups_gain_defaults_without_reordering_saved_groups() {
         let config = DockConfig::from_value(&json!({"group_layouts": {"bar": {"start": ["session", "clock"], "center": [], "end": []}}})).unwrap();
-        assert_eq!(config.group_layouts["bar"]["start"][..2], ["session".to_string(), "clock".to_string()]);
+        // (Minimize / restore windows, new since such a layout was saved,
+        // follows the session button.)
+        assert_eq!(config.group_layouts["bar"]["start"][..3], ["session".to_string(), "showdesktop".to_string(), "clock".to_string()]);
         assert_eq!(all_names(&config.group_layouts["bar"]), layout_names());
+    }
+
+    #[test]
+    fn showdesktop_joins_older_layouts_after_the_session_button_once() {
+        // In whichever zone holds the session button, right after it.
+        let result = validate_layouts(&json!({"bar": {"start": ["app_menu"], "center": ["session", "clock"], "end": ["service_apps"]}}), "icons").unwrap();
+        assert_eq!(result["bar"]["center"][..3], ["session", "showdesktop", "clock"]);
+        assert_eq!(all_names(&result["bar"]), layout_names());
+        // No session button saved: both join the end of their default zone,
+        // the session button first.
+        let result = validate_layouts(&json!({"bar": {"start": ["app_menu"], "center": [], "end": ["service_apps", "clock"]}}), "icons").unwrap();
+        assert_eq!(result["bar"]["end"][result["bar"]["end"].len() - 2..], ["session", "showdesktop"]);
+        let result = validate_layouts(&json!({"dock": {"start": [], "center": ["app_menu", "clock"], "end": []}}), "title").unwrap();
+        assert_eq!(result["dock"]["center"][result["dock"]["center"].len() - 2..], ["session", "showdesktop"]);
+        // Once a layout has it, it stays where it was put.
+        let result = validate_layouts(&json!({"bar": {"start": ["showdesktop"], "center": [], "end": ["session"]}}), "icons").unwrap();
+        assert_eq!(result["bar"]["start"][0], "showdesktop");
+        assert!(!result["bar"]["end"].iter().any(|n| n == "showdesktop"));
+        let again = validate_layouts(&layouts_value(&result), "icons").unwrap();
+        assert_eq!(again, result);
     }
 
     #[test]

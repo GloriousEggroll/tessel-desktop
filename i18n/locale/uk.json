@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} не є текою.",
   "“{name}” applied.": "«{name}» застосовано.",
   "“{name}” deleted.": "«{name}» вилучено.",
-  "“{name}” saved.": "«{name}» збережено."
+  "“{name}” saved.": "«{name}» збережено.",
+  "Minimize / restore windows": "Згорнути / відновити вікна",
+  "Restore windows": "Відновити вікна",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Показувати на панелі кнопку, яка згортає або відновлює всі вікна; її можна розмістити будь-де на панелі. У системному лотку також залишається власна кнопка.",
+  "Show desktop": "Показати стільницю"
 }

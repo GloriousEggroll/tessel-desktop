@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} ليس مجلدًا.",
   "“{name}” applied.": "طُبّق «{name}».",
   "“{name}” deleted.": "حُذف «{name}».",
-  "“{name}” saved.": "حُفظ «{name}»."
+  "“{name}” saved.": "حُفظ «{name}».",
+  "Minimize / restore windows": "تصغير / استعادة النوافذ",
+  "Restore windows": "استعادة النوافذ",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "إظهار زر في اللوحة يصغّر جميع النوافذ أو يستعيدها، ويمكنك وضعه في أي مكان على الشريط. تحتفظ علبة النظام بزرها الخاص أيضًا.",
+  "Show desktop": "إظهار سطح المكتب"
 }

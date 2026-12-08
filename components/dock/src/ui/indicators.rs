@@ -52,7 +52,7 @@
 //! `clock_tick`, `close`, and getters for every widget (`widget`,
 //! `bar_start`/`set_bar_start`, `workspaces_box`, `workspace_button(id)`,
 //! `media`, `tray`, `always_tray`, `tray_expander`, `apps`, `apps_toggle`,
-//! `service_area`, `clock`, labels, `logout`, `showdesktop`, `button(name)`,
+//! `service_area`, `clock`, labels, `logout`, `showdesktop`, `showdesktop_group`, `button(name)`,
 //! `status_button(name)`, `record_menu`, `capture_preserved_menu`,
 //! `apps_expanded`, `status_visible`).
 
@@ -611,6 +611,9 @@ struct Inner {
     date_label: gtk::Label,
     logout: RefCell<Option<Rc<StatusButton>>>,
     notifications: RefCell<Option<Rc<StatusButton>>>,
+    /// Minimize / restore windows of the `showdesktop` group (the system
+    /// tray keeps its own applet as well).
+    showdesktop_group: RefCell<Option<Rc<StatusButton>>>,
     timer: RefCell<Option<glib::SourceId>>,
 }
 
@@ -674,6 +677,7 @@ impl DockIndicators {
             clock_content: gtk::Box::new(gtk::Orientation::Horizontal, 6),
             clock_box: gtk::Box::new(gtk::Orientation::Vertical, 0), weekday_label: gtk::Label::new(None),
             time_label: gtk::Label::new(None), date_label: gtk::Label::new(None), logout: RefCell::new(None), notifications: RefCell::new(None),
+            showdesktop_group: RefCell::new(None),
             timer: RefCell::new(None),
         };
         let panel = Self(Rc::new(inner));
@@ -836,6 +840,12 @@ impl DockIndicators {
         });
         dock.add_group("session", &inner.root, logout.button.upcast_ref(), true);
         inner.logout.replace(Some(logout));
+        // Minimize / restore windows as a button of its own (the
+        // `showdesktop` group), placed anywhere on the bar. It acts and shows
+        // its state as the system tray's applet does, which stays in the tray.
+        let showdesktop = self.make_indicator("showdesktop", applet_size);
+        dock.add_group("showdesktop", &inner.root, showdesktop.button.upcast_ref(), true);
+        inner.showdesktop_group.replace(Some(showdesktop));
         let weak = self.weak();
         let source = glib::timeout_add_seconds_local(1, move || match Self::upgrade(&weak) {
             Some(panel) if panel.clock_tick() => glib::ControlFlow::Continue,
@@ -922,6 +932,11 @@ impl DockIndicators {
     pub fn notifications(&self) -> gtk::Button { self.0.notifications.borrow().as_ref().expect("notifications").button.clone() }
     pub fn logout(&self) -> gtk::Button { self.0.logout.borrow().as_ref().expect("logout").button.clone() }
     pub fn showdesktop(&self) -> gtk::Button { self.button("showdesktop").expect("showdesktop") }
+    /// The Minimize / restore windows button of the `showdesktop` group (not
+    /// the system tray's applet, which is `showdesktop()`).
+    pub fn showdesktop_group(&self) -> gtk::Button {
+        self.0.showdesktop_group.borrow().as_ref().expect("showdesktop group").button.clone()
+    }
     pub fn weather(&self) -> gtk::Button { self.button("weather").expect("weather") }
     pub fn button(&self, name: &str) -> Option<gtk::Button> { self.status_button(name).map(|status| status.button.clone()) }
     pub fn status_button(&self, name: &str) -> Option<Rc<StatusButton>> { self.0.buttons.borrow().get(name).cloned() }
@@ -1313,6 +1328,7 @@ impl DockIndicators {
         result.insert("media", true);
         result.insert("clock", true);
         result.insert("session", true);
+        result.insert("showdesktop", visibility.get("showdesktop").copied().unwrap_or(true));
         result
     }
 
@@ -1355,7 +1371,8 @@ impl DockIndicators {
         }
         // The session button beside the tray keeps the tray's icon size.
         let buttons: Vec<Rc<StatusButton>> = INDICATORS.iter().filter_map(|name| self.status_button(name))
-            .chain(inner.popup_buttons.borrow().values().cloned()).chain(inner.logout.borrow().clone()).chain(inner.notifications.borrow().clone()).collect();
+            .chain(inner.popup_buttons.borrow().values().cloned()).chain(inner.logout.borrow().clone()).chain(inner.notifications.borrow().clone())
+            .chain(inner.showdesktop_group.borrow().clone()).collect();
         for button in buttons {
             button.tray_sized.set(layout.is_some());
             button.glyph_floor.set(status_icon_size(&config));
@@ -1581,7 +1598,8 @@ impl DockIndicators {
         let (size, applet_size) = (self.icon_size(), self.applet_icon_size());
         let buttons: Vec<(String, Rc<StatusButton>)> = self.0.buttons.borrow().iter()
             .chain(self.0.popup_buttons.borrow().iter()).map(|(name, button)| (name.clone(), button.clone()))
-            .chain(self.0.notifications.borrow().iter().map(|button| ("notifications".to_owned(), button.clone()))).collect();
+            .chain(self.0.notifications.borrow().iter().map(|button| ("notifications".to_owned(), button.clone())))
+            .chain(self.0.showdesktop_group.borrow().iter().map(|button| ("showdesktop".to_owned(), button.clone()))).collect();
         let empty = Map::new();
         for (name, button) in buttons {
             let state = status.get(&name).and_then(|value| value.as_object()).unwrap_or(&empty);

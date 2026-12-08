@@ -274,8 +274,8 @@ fn effective_monitor_config_does_not_mutate_or_alias_global_preferences() {
 fn legacy_config_defaults_fullscreen_menu_hotkey_off_and_all_groups_but_media_visible() {
     let config = from(json!({"version": 1, "pins": ["app.desktop"]}));
     assert!(!config.menu_hotkey_fullscreen);
-    assert_eq!(config.group_visibility, GROUPS.iter().map(|(n, _)| (*n, !["media", "search", "notifications"].contains(n))).collect());
-    assert!(GROUPS.iter().all(|(name, _)| config.is_group_visible(name) == !["media", "search", "notifications"].contains(name)));
+    assert_eq!(config.group_visibility, GROUPS.iter().map(|(n, _)| (*n, !["media", "search", "notifications", "showdesktop"].contains(n))).collect());
+    assert!(GROUPS.iter().all(|(name, _)| config.is_group_visible(name) == !["media", "search", "notifications", "showdesktop"].contains(name)));
     assert!(!config.media_enabled());
     assert_eq!(config.pins, s(&["app.desktop"]));
     // Python: True == 1 == 1.0.
@@ -318,7 +318,7 @@ fn the_old_tray_group_loads_into_the_system_tray() {
                              "system_tray": true, "service_apps": true, "weather": true, "clock": true, "session": true,
                              "activities": false, "focused_title": false}});
     let config = from(saved);
-    assert_eq!(config.group_layouts["bar"]["end"], s(&["media", "service_apps", "session", "activities", "focused_title"]));
+    assert_eq!(config.group_layouts["bar"]["end"], s(&["media", "service_apps", "session", "showdesktop", "activities", "focused_title"]));
     assert!(config.is_group_visible("service_apps") && config.is_group_visible("media"));
     assert!(!config.group_visibility.contains_key("system_tray"));
     assert_eq!(config.always_show_tray, s(&["id:dnf-app-center-updater", "id:steam"]));
@@ -720,7 +720,7 @@ fn bar_islands_is_off_by_default_and_only_splits_bars() {
 fn media_is_off_by_default_and_a_saved_choice_is_kept() {
     let default = DockConfig::default();
     assert!(!default.media_enabled() && !default.group_visibility["media"]);
-    assert!(GROUPS.iter().filter(|(n, _)| !["media", "search", "notifications"].contains(n)).all(|(n, _)| default.is_group_visible(n)));
+    assert!(GROUPS.iter().filter(|(n, _)| !["media", "search", "notifications", "showdesktop"].contains(n)).all(|(n, _)| default.is_group_visible(n)));
     let mut missing = DockConfig::default();
     missing.group_visibility.remove("media");
     assert!(!missing.is_group_visible("media"));
@@ -750,7 +750,7 @@ fn search_is_off_by_default_and_goes_after_the_menu_in_older_layouts() {
     assert!(!DockConfig::default().is_group_visible("notifications") && !new_user_config().is_group_visible("notifications"));
     assert!(from(json!({"group_visibility": {"notifications": true}})).is_group_visible("notifications"));
     let saved = from(json!({"group_layouts": {"bar": {"start": ["app_menu"], "center": [], "end": ["service_apps", "clock", "session"]}}}));
-    assert_eq!(saved.group_layouts["bar"]["end"], s(&["media", "service_apps", "clock", "notifications", "session"]));
+    assert_eq!(saved.group_layouts["bar"]["end"], s(&["media", "service_apps", "clock", "notifications", "session", "showdesktop"]));
     // The application menu's session buttons are on unless switched off.
     assert!(DockConfig::default().app_menu_session && !from(json!({"app_menu_session": false})).app_menu_session);
     assert!(from(json!({"group_visibility": {"search": true}})).is_group_visible("search"));
@@ -759,6 +759,38 @@ fn search_is_off_by_default_and_goes_after_the_menu_in_older_layouts() {
     let placed = from(json!({"group_layouts": {"bar": {"start": ["search"], "center": ["app_menu"], "end": []}}}));
     assert_eq!(placed.group_layouts["bar"]["start"][0], "search", "a saved place is kept");
     assert!(!placed.group_layouts["bar"]["center"].iter().any(|name| name == "search"));
+}
+
+#[test]
+fn showdesktop_group_is_off_by_default_and_goes_after_the_session_button_once() {
+    // Minimize / restore windows as its own button starts off; the applet
+    // stays among the system tray's always-visible applets either way.
+    for config in [DockConfig::default(), new_user_config()] {
+        assert!(!config.is_group_visible("showdesktop") && config.is_group_visible("session"));
+        assert!(config.always_visible_apps.iter().any(|name| name == "showdesktop"));
+    }
+    let shown = from(json!({"group_visibility": {"showdesktop": true}}));
+    assert!(shown.is_group_visible("showdesktop") && shown.always_visible_apps.iter().any(|name| name == "showdesktop"));
+    // Defaults: the very end of the bar, after the session button.
+    for display in ["icons", "title"] {
+        let (bar, dock) = (super::group_layout::default_layout("bar", display), super::group_layout::default_layout("dock", display));
+        assert_eq!(bar["end"][bar["end"].len() - 2..], s(&["session", "showdesktop"]), "{display}");
+        assert_eq!(dock["center"][dock["center"].len() - 2..], s(&["session", "showdesktop"]), "{display}");
+    }
+    // A layout saved before the group existed gets it right after the
+    // session button, wherever that is.
+    let saved = from(json!({"group_layouts": {"bar": {"start": ["session", "app_menu"], "center": [], "end": ["service_apps", "clock"]}}}));
+    assert_eq!(saved.group_layouts["bar"]["start"][..3], s(&["session", "showdesktop", "app_menu"]));
+    assert!(!saved.group_layouts["bar"]["end"].iter().any(|name| name == "showdesktop"));
+    // Without a session button both go to the end of their default zone.
+    let bare = from(json!({"group_layouts": {"bar": {"start": ["app_menu"], "center": [], "end": ["service_apps", "clock"]}}}));
+    assert_eq!(bare.group_layouts["bar"]["end"][bare.group_layouts["bar"]["end"].len() - 2..], s(&["session", "showdesktop"]));
+    // Once placed, a saved place is kept (and saved again as it is).
+    let placed = from(json!({"group_layouts": {"bar": {"start": ["showdesktop"], "center": ["app_menu"], "end": ["session"]}}}));
+    assert_eq!(placed.group_layouts["bar"]["start"][0], "showdesktop");
+    assert_eq!(placed.group_layouts["bar"]["end"].iter().filter(|name| *name == "showdesktop").count(), 0);
+    let again = from(placed.to_value());
+    assert_eq!(again.group_layouts, placed.group_layouts);
 }
 
 #[test]

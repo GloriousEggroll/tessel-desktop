@@ -2782,5 +2782,9 @@
   "{path} is not a folder.": "{path} nie jest katalogiem.",
   "“{name}” applied.": "Zastosowano „{name}”.",
   "“{name}” deleted.": "Usunięto „{name}”.",
-  "“{name}” saved.": "Zapisano „{name}”."
+  "“{name}” saved.": "Zapisano „{name}”.",
+  "Minimize / restore windows": "Minimalizuj / przywróć okna",
+  "Restore windows": "Przywróć okna",
+  "Show a button in the panel that minimizes or restores all windows, which you can place anywhere on the bar. The system tray keeps its own button too.": "Pokaż na panelu przycisk, który minimalizuje lub przywraca wszystkie okna i który można umieścić w dowolnym miejscu paska. Zasobnik systemowy również zachowuje własny przycisk.",
+  "Show desktop": "Pokaż pulpit"
 }
