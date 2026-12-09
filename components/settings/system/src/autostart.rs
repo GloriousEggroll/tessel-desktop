@@ -1152,6 +1152,39 @@ pub fn apply(ctx: &Context, action: &Action) -> Result<String, String> {
     Ok(change.id().to_owned())
 }
 
+// ------------------------------------------------------------ apps of the last session
+
+/// `$XDG_CONFIG_HOME/tessel/session-restore.json`: `{"restore": "apps"}` reopens
+/// the apps of the last session at sign-in (`tessel-session --session-apps`,
+/// components/session/src/apps.rs, issue #50); no file or `{"restore": "none"}`
+/// does not. The default is off.
+pub const RESTORE_FILE: &str = "tessel/session-restore.json";
+pub const RESTORE_APPS: &str = "apps";
+pub const RESTORE_NONE: &str = "none";
+
+impl Context {
+    /// Beside the autostart directory: both live in `$XDG_CONFIG_HOME`.
+    pub fn restore_file(&self) -> PathBuf {
+        self.user.parent().unwrap_or(Path::new(".")).join(RESTORE_FILE)
+    }
+}
+
+/// Whether the apps of the last session come back at sign-in.
+pub fn restore_apps(path: &Path) -> bool {
+    std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .is_some_and(|value| value.get("restore").and_then(serde_json::Value::as_str) == Some(RESTORE_APPS))
+}
+
+/// Save the choice; other keys in the file are kept.
+pub fn set_restore_apps(path: &Path, on: bool) -> Result<(), String> {
+    let mut value = std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .filter(serde_json::Value::is_object).unwrap_or_else(|| serde_json::json!({}));
+    value["restore"] = serde_json::Value::from(if on { RESTORE_APPS } else { RESTORE_NONE });
+    let text = serde_json::to_string_pretty(&value).unwrap_or_default() + "\n";
+    tessel_tiling::compat::atomic_write(path, text.as_bytes(), 0o644)
+        .map_err(|error| tr!("Could not save {path}: {error}", path = path.display().to_string(), error = error.to_string()))
+}
+
 #[cfg(test)]
 #[path = "autostart_tests.rs"]
 mod tests;

@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Ruang kerja {number}: {name}",
   "{app_id} · open now": "{app_id} · sedang terbuka",
   "{rule} · title contains “{title}”": "{rule} · judul berisi “{title}”",
-  "{workspace}, switches to it": "{workspace}, berpindah ke sana"
+  "{workspace}, switches to it": "{workspace}, berpindah ke sana",
+  "When you sign in": "Saat Anda masuk",
+  "Apps from the last session": "Aplikasi dari sesi terakhir",
+  "Don't restore": "Jangan pulihkan",
+  "Restore apps from last session": "Pulihkan aplikasi dari sesi terakhir",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Membuka kembali aplikasi yang terbuka saat terakhir kali Anda keluar, memulai ulang, atau mematikan komputer.",
+  "Reopen apps from the last session": "Buka kembali aplikasi dari sesi terakhir"
 }

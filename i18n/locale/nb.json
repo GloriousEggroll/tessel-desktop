@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Arbeidsområde {number}: {name}",
   "{app_id} · open now": "{app_id} · åpen nå",
   "{rule} · title contains “{title}”": "{rule} · tittelen inneholder «{title}»",
-  "{workspace}, switches to it": "{workspace}, bytter dit"
+  "{workspace}, switches to it": "{workspace}, bytter dit",
+  "When you sign in": "Når du logger på",
+  "Apps from the last session": "Apper fra forrige økt",
+  "Don't restore": "Ikke gjenopprett",
+  "Restore apps from last session": "Gjenopprett apper fra forrige økt",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Åpner appene som var åpne da du sist logget ut, startet på nytt eller slo av, på nytt.",
+  "Reopen apps from the last session": "Åpne apper fra forrige økt på nytt"
 }

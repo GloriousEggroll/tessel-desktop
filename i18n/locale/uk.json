@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Робочий простір {number}: {name}",
   "{app_id} · open now": "{app_id} · відкрито зараз",
   "{rule} · title contains “{title}”": "{rule} · заголовок містить «{title}»",
-  "{workspace}, switches to it": "{workspace}, перемикається на нього"
+  "{workspace}, switches to it": "{workspace}, перемикається на нього",
+  "When you sign in": "Під час входу",
+  "Apps from the last session": "Програми з минулого сеансу",
+  "Don't restore": "Не відновлювати",
+  "Restore apps from last session": "Відновлювати програми з минулого сеансу",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Знову відкривати програми, які були відкриті під час останнього виходу із системи, перезапуску чи вимкнення.",
+  "Reopen apps from the last session": "Знову відкрити програми з минулого сеансу"
 }

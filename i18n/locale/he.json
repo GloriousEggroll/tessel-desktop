@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "מרחב עבודה {number}: {name}",
   "{app_id} · open now": "{app_id} · פתוח כעת",
   "{rule} · title contains “{title}”": "{rule} · הכותרת מכילה „{title}”",
-  "{workspace}, switches to it": "{workspace}, עובר אליו"
+  "{workspace}, switches to it": "{workspace}, עובר אליו",
+  "When you sign in": "בעת הכניסה",
+  "Apps from the last session": "יישומים מההפעלה האחרונה",
+  "Don't restore": "לא לשחזר",
+  "Restore apps from last session": "לשחזר יישומים מההפעלה האחרונה",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "פתיחה מחדש של היישומים שהיו פתוחים כשהתנתקת, הפעלת מחדש או כיבית בפעם האחרונה.",
+  "Reopen apps from the last session": "פתיחה מחדש של יישומים מההפעלה האחרונה"
 }

@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "พื้นที่ทำงาน {number}: {name}",
   "{app_id} · open now": "{app_id} · เปิดอยู่ตอนนี้",
   "{rule} · title contains “{title}”": "{rule} · ชื่อเรื่องมี “{title}”",
-  "{workspace}, switches to it": "{workspace} และสลับไปที่นั่น"
+  "{workspace}, switches to it": "{workspace} และสลับไปที่นั่น",
+  "When you sign in": "เมื่อคุณลงชื่อเข้าใช้",
+  "Apps from the last session": "แอปจากเซสชันล่าสุด",
+  "Don't restore": "ไม่กู้คืน",
+  "Restore apps from last session": "กู้คืนแอปจากเซสชันล่าสุด",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "เปิดแอปที่เปิดอยู่เมื่อคุณออกจากระบบ รีสตาร์ท หรือปิดเครื่องครั้งล่าสุดอีกครั้ง",
+  "Reopen apps from the last session": "เปิดแอปจากเซสชันล่าสุดอีกครั้ง"
 }

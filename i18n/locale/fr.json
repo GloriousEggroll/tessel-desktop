@@ -3184,5 +3184,11 @@
   "Workspace {number}: {name}": "Espace de travail {number} : {name}",
   "{app_id} · open now": "{app_id} · ouverte",
   "{rule} · title contains “{title}”": "{rule} · le titre contient « {title} »",
-  "{workspace}, switches to it": "{workspace}, y bascule"
+  "{workspace}, switches to it": "{workspace}, y bascule",
+  "When you sign in": "À l’ouverture de session",
+  "Apps from the last session": "Applications de la dernière session",
+  "Don't restore": "Ne pas restaurer",
+  "Restore apps from last session": "Restaurer les applications de la dernière session",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Rouvre les applications qui étaient ouvertes lors de votre dernière déconnexion, du dernier redémarrage ou de la dernière extinction.",
+  "Reopen apps from the last session": "Rouvrir les applications de la dernière session"
 }

@@ -157,6 +157,8 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
     for name in ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"] {
         stub(&bin, name, &format!("#!/bin/sh\necho \"{name}|$*|$XDG_CURRENT_DESKTOP\" >> \"{}\"\n", log.display()));
     }
+    // xdg-user-dirs.service is not enabled here: the block makes the folders itself.
+    stub(&bin, "systemctl", &format!("#!/bin/sh\necho \"systemctl|$*|$XDG_CURRENT_DESKTOP\" >> \"{}\"\ncase \"$*\" in *is-enabled*) exit 1;; esac\n", log.display()));
     for optional in [false, true] {
         let _ = fs::remove_file(&log);
         let mut command = Command::new("sh");
@@ -173,15 +175,35 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         let calls: Vec<Vec<String>> = fs::read_to_string(&log).unwrap().lines().map(|l| l.split('|').map(str::to_owned).collect()).collect();
         assert_eq!(calls.iter().map(|c| c[0].as_str()).collect::<Vec<_>>(),
-                   ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"]);
+                   ["dbus-update-activation-environment", "systemctl", "systemctl", "xdg-user-dirs-update"]);
         assert_eq!(calls[0][2], "Tessel:wlroots");
         assert_eq!(calls[1][1], "--user daemon-reload");
+        assert_eq!(calls[2][1], "--user --quiet is-enabled xdg-user-dirs.service");
         // The user folders are made in the session itself, with no arguments (issue #35).
-        assert_eq!(calls[2][1], "");
+        assert_eq!(calls[3][1], "");
         for name in ["XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"].into_iter().chain(session) {
             assert_eq!(calls[0][1].split(' ').any(|w| w == name), optional, "{name}");
         }
     }
+}
+
+/// Where xdg-user-dirs.service is enabled, graphical-session-pre.target runs it
+/// (tessel-wc-session.target pulls that in, issue #43): the block leaves it to the unit.
+#[test]
+fn shell_leaves_user_folders_to_an_enabled_xdg_user_dirs_service() {
+    let root = scratch("tessel-wc-xdg-user-dirs-unit");
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let log = root.join("commands.log");
+    for name in ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"] {
+        stub(&bin, name, &format!("#!/bin/sh\necho \"{name}|$*\" >> \"{}\"\n", log.display()));
+    }
+    let output = Command::new("/bin/sh").arg("-c").arg(xdg::ENV_BLOCK).env_clear().env("PATH", &bin).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let log = fs::read_to_string(&log).unwrap();
+    assert!(log.starts_with("dbus-update-activation-environment|"), "{log}");
+    assert!(log.ends_with("\nsystemctl|--user daemon-reload\nsystemctl|--user --quiet is-enabled xdg-user-dirs.service\n"), "{log}");
+    assert!(!log.contains("xdg-user-dirs-update|"), "{log}");
 }
 
 /// Without xdg-user-dirs installed the block still succeeds and runs nothing else.
@@ -314,7 +336,9 @@ fn xdg_preview_and_install_are_idempotent_and_do_not_activate_services() {
     assert!(startup.find("existing-session-helper.service").unwrap() < startup.find(xdg::START_BEGIN).unwrap());
     let shutdown = fs::read_to_string(home.join(".config/tessel-wc/shutdown")).unwrap();
     assert!(shutdown.find("existing-session-helper.service").unwrap() < shutdown.find(xdg::STOP_BEGIN).unwrap());
-    assert!(shutdown.contains("stop tessel-xdg-autostart.target graphical-session.target"));
+    assert!(shutdown.contains("stop tessel-xdg-autostart.target tessel-wc-session.target graphical-session.target \\\n    graphical-session-pre.target\n"));
+    // The app list for the next sign-in is frozen before any window closes (issue #50).
+    assert!(shutdown.find("stop tessel-session-apps.service").unwrap() < shutdown.find("stop tessel-xdg-autostart.target").unwrap());
     assert!(shutdown.contains("unset-environment XAUTHORITY XDG_SESSION_ID"));
 }
 

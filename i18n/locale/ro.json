@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Spațiul de lucru {number}: {name}",
   "{app_id} · open now": "{app_id} · deschisă acum",
   "{rule} · title contains “{title}”": "{rule} · titlul conține „{title}”",
-  "{workspace}, switches to it": "{workspace}, comută la el"
+  "{workspace}, switches to it": "{workspace}, comută la el",
+  "When you sign in": "La conectare",
+  "Apps from the last session": "Aplicațiile din ultima sesiune",
+  "Don't restore": "Nu restaura",
+  "Restore apps from last session": "Restaurează aplicațiile din ultima sesiune",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Redeschide aplicațiile care erau deschise când v-ați deconectat, ați repornit sau ați oprit ultima dată.",
+  "Reopen apps from the last session": "Redeschide aplicațiile din ultima sesiune"
 }

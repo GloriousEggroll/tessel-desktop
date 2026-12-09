@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Không gian làm việc {number}: {name}",
   "{app_id} · open now": "{app_id} · đang mở",
   "{rule} · title contains “{title}”": "{rule} · tiêu đề chứa “{title}”",
-  "{workspace}, switches to it": "{workspace}, chuyển sang đó"
+  "{workspace}, switches to it": "{workspace}, chuyển sang đó",
+  "When you sign in": "Khi bạn đăng nhập",
+  "Apps from the last session": "Ứng dụng từ phiên trước",
+  "Don't restore": "Không khôi phục",
+  "Restore apps from last session": "Khôi phục ứng dụng từ phiên trước",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Mở lại các ứng dụng đang mở khi bạn đăng xuất, khởi động lại hoặc tắt máy lần trước.",
+  "Reopen apps from the last session": "Mở lại ứng dụng từ phiên trước"
 }

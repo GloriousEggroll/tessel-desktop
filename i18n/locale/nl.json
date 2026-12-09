@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Werkblad {number}: {name}",
   "{app_id} · open now": "{app_id} · nu geopend",
   "{rule} · title contains “{title}”": "{rule} · titel bevat ‘{title}’",
-  "{workspace}, switches to it": "{workspace}, schakelt erheen"
+  "{workspace}, switches to it": "{workspace}, schakelt erheen",
+  "When you sign in": "Bij het aanmelden",
+  "Apps from the last session": "Apps uit de vorige sessie",
+  "Don't restore": "Niet herstellen",
+  "Restore apps from last session": "Apps uit de vorige sessie herstellen",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Opent de apps opnieuw die open waren toen u zich de laatste keer afmeldde, opnieuw opstartte of afsloot.",
+  "Reopen apps from the last session": "Apps uit de vorige sessie opnieuw openen"
 }

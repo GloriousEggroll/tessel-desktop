@@ -454,7 +454,9 @@ fn the_keyring_is_started_before_the_portal_and_applications() {
     assert!(!block[keyring..].lines().next().unwrap().ends_with('&'));
     let reset = template.find("systemctl --user reset-failed 'tessel-*.service'").unwrap();
     assert!(reset < start);
-    assert_eq!(template.find("systemctl --user start").unwrap(), start + keyring);
+    // The first service started after the graphical session targets.
+    let session = template.find(session_statement(template)).unwrap() + session_statement(template).len();
+    assert_eq!(session + template[session..].find("systemctl --user start").unwrap(), start + keyring);
     // An autostart generated before the block existed has nothing personal.
     let before = format!("{}{}", &template[..start], &template[end..]);
     let (generic, additions) = session::split_autostart(&before, "");
@@ -512,4 +514,118 @@ fn files_and_settings_shortcuts_reach_existing_users() {
     assert_eq!(skipped, ["W-e"]);
     assert_eq!(own.matches("key=\"W-e\"").count(), 1);
     assert!(own.contains("key=\"W-i\""));
+}
+
+// ---- graphical session targets (issue #43) ---------------------------------------
+
+/// The session statement of the template, from its comment to the `fi`.
+fn session_statement(template: &str) -> &str {
+    let start = template.find("# Keep systemd's graphical session active for desktop portals.").expect("session statement");
+    let end = start + template[start..].find("\nfi\n").expect("end of the session statement") + "\nfi\n".len();
+    &template[start..end]
+}
+
+/// systemd.special(7): the environment is imported, then graphical-session-pre.target
+/// (through tessel-wc-session.target) is started before graphical-session.target,
+/// and before every service and application the script starts.
+#[test]
+fn the_session_target_starts_after_the_environment_and_before_every_service() {
+    let template = session::AUTOSTART_TEMPLATE.as_str();
+    let import = template.find("dbus-update-activation-environment --systemd").unwrap();
+    let start = template.find("systemctl --user start tessel-wc-session.target").expect("session target start");
+    assert!(import < start);
+    // Failed marks of a crashed session are gone before the target pulls in its services.
+    assert!(template.find("systemctl --user reset-failed 'tessel-*.service'").unwrap() < start);
+    for later in ["systemctl --user start tessel-keyring.service",
+                  "xdg-desktop-portal.service >/dev/null", "systemctl --user start tessel-dock.service",
+                  "systemctl --user --no-block start tessel-xdg-autostart.target", "--session-apps"] {
+        assert!(start < template.find(later).unwrap(), "{later}");
+    }
+    // Only one statement holds the session; the old anchor is the fallback inside it.
+    assert_eq!(template.matches("--unit=tessel-wc-graphical-session-anchor.service").count(), 1);
+    let statement = session_statement(template);
+    for property in ["Wants=graphical-session-pre.target", "After=graphical-session-pre.target", "Requires=graphical-session.target",
+                     "Before=graphical-session.target", "PartOf=graphical-session.target"] {
+        assert!(statement.contains(&format!("--property={property}")), "{property}");
+    }
+    // One shell statement, recognised as the template's own.
+    let statements: Vec<_> = session::shell_statements(statement).into_iter().filter(|(kind, _)| *kind == Kind::Code).collect();
+    assert_eq!(statements.len(), 1, "{statements:?}");
+}
+
+/// Run the session statement with a fake systemctl/systemd-run/timeout: with the target
+/// installed it is started (and waited for); without it the transient unit holds the session.
+#[test]
+fn the_session_statement_starts_the_target_or_falls_back_to_the_anchor() {
+    let template = session::AUTOSTART_TEMPLATE.as_str();
+    let statement = session_statement(template);
+    for installed in [true, false] {
+        let root = scratch("tessel-wc-session-target");
+        let bin = root.join("bin");
+        let log = root.join("commands.log");
+        let cat = if installed { 0 } else { 1 };
+        write(&bin.join("systemctl"), &format!("#!/bin/sh\necho \"systemctl $*\" >> '{}'\ncase \"$*\" in *' cat '*) exit {cat};; esac\n", log.display()));
+        write(&bin.join("systemd-run"), &format!("#!/bin/sh\necho \"systemd-run $*\" >> '{}'\n", log.display()));
+        write(&bin.join("timeout"), &format!("#!/bin/sh\necho \"timeout $1\" >> '{}'\nshift\nexec \"$@\"\n", log.display()));
+        for name in ["systemctl", "systemd-run", "timeout"] {
+            chmod(&bin.join(name), 0o755);
+        }
+        let output = Command::new("/bin/sh").arg("-c").arg(statement).env_clear().env("PATH", &bin).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let log = fs::read_to_string(&log).unwrap();
+        if installed {
+            assert_eq!(log, "systemctl --user cat tessel-wc-session.target\ntimeout 60\nsystemctl --user start tessel-wc-session.target\n");
+        } else {
+            let lines: Vec<&str> = log.lines().collect();
+            assert_eq!(lines[..2], ["systemctl --user cat tessel-wc-session.target", "timeout 60"]);
+            assert!(lines[2].starts_with("systemd-run --user --quiet --collect --unit=tessel-wc-graphical-session-anchor.service --property=Type=oneshot"), "{log}");
+            assert!(lines[2].contains("--property=Wants=graphical-session-pre.target --property=After=graphical-session-pre.target"), "{log}");
+            assert!(lines[2].ends_with(" /usr/bin/true"), "{log}");
+        }
+    }
+}
+
+/// An autostart written by an earlier template (the transient anchor alone) has
+/// nothing personal: the anchor statement is replaced, not moved to autostart.local.
+#[test]
+fn an_autostart_with_the_old_anchor_has_nothing_personal() {
+    let template = session::AUTOSTART_TEMPLATE.as_str();
+    let statement = session_statement(template);
+    let old = "# Keep systemd's graphical session active for desktop portals. The portal
+# service has Requisite=graphical-session.target, but tessel-wc is launched
+# directly rather than through a desktop-specific systemd target.
+systemd-run --user --quiet --collect \\
+  --unit=tessel-wc-graphical-session-anchor.service \\
+  --property=Type=oneshot \\
+  --property=RemainAfterExit=yes \\
+  --property=Requires=graphical-session.target \\
+  --property=Before=graphical-session.target \\
+  --property=PartOf=graphical-session.target \\
+  /usr/bin/true >/dev/null 2>&1
+";
+    let before = template.replace(statement, old);
+    assert_ne!(before, template);
+    let (generic, additions) = session::split_autostart(&before, "");
+    assert_eq!(generic, template);
+    assert_eq!(additions, "");
+    // A local file that copied it loses it too.
+    assert_eq!(session::clean_local_autostart(&format!("echo mine\n{old}")), "echo mine\n");
+    // Someone's own systemd-run line is still personal.
+    assert!(!session::is_legacy_statement("systemd-run --user --unit=my-thing.service /usr/bin/true"));
+}
+
+/// The app list watcher (issue #50) starts after the dock and the autostart target,
+/// as a unit that ends with graphical-session.target.
+#[test]
+fn the_session_apps_watcher_starts_after_the_application_autostart() {
+    let template = session::AUTOSTART_TEMPLATE.as_str();
+    let watcher = template.find("--unit=tessel-session-apps.service").expect("watcher");
+    assert!(template.find("# End tessel-wc XDG application autostart").unwrap() < watcher);
+    let line_end = watcher + template[watcher..].find("--session-apps").unwrap();
+    let statement = &template[template[..watcher].rfind("systemd-run").unwrap()..line_end];
+    assert!(statement.contains("--property=PartOf=graphical-session.target"));
+    assert!(statement.contains("--property=After=graphical-session.target"));
+    // Not backgrounded with `&`: systemd-run returns once the unit is started.
+    let line = &template[line_end..line_end + template[line_end..].find('\n').unwrap()];
+    assert_eq!(line, "--session-apps >/dev/null 2>&1");
 }

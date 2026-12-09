@@ -3032,5 +3032,11 @@
   "Workspace {number}: {name}": "작업 공간 {number}: {name}",
   "{app_id} · open now": "{app_id} · 현재 열려 있음",
   "{rule} · title contains “{title}”": "{rule} · 제목에 “{title}” 포함",
-  "{workspace}, switches to it": "{workspace}, 전환함"
+  "{workspace}, switches to it": "{workspace}, 전환함",
+  "When you sign in": "로그인할 때",
+  "Apps from the last session": "지난 세션의 앱",
+  "Don't restore": "복원하지 않음",
+  "Restore apps from last session": "지난 세션의 앱 복원",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "마지막으로 로그아웃, 다시 시작 또는 종료했을 때 열려 있던 앱을 다시 엽니다.",
+  "Reopen apps from the last session": "지난 세션의 앱 다시 열기"
 }

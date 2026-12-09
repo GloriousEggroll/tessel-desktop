@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "कार्यक्षेत्र {number}: {name}",
   "{app_id} · open now": "{app_id} · अभी खुला है",
   "{rule} · title contains “{title}”": "{rule} · शीर्षक में “{title}” है",
-  "{workspace}, switches to it": "{workspace}, उस पर जाता है"
+  "{workspace}, switches to it": "{workspace}, उस पर जाता है",
+  "When you sign in": "साइन इन करते समय",
+  "Apps from the last session": "पिछले सत्र के ऐप्स",
+  "Don't restore": "पुनर्स्थापित न करें",
+  "Restore apps from last session": "पिछले सत्र के ऐप्स पुनर्स्थापित करें",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "पिछली बार लॉग आउट, पुनः आरंभ या बंद करते समय खुले ऐप्स को फिर से खोलें।",
+  "Reopen apps from the last session": "पिछले सत्र के ऐप्स फिर से खोलें"
 }

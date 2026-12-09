@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "مساحة العمل {number}: {name}",
   "{app_id} · open now": "{app_id} · مفتوح الآن",
   "{rule} · title contains “{title}”": "{rule} · العنوان يحتوي على «{title}»",
-  "{workspace}, switches to it": "{workspace}، ينتقل إليها"
+  "{workspace}, switches to it": "{workspace}، ينتقل إليها",
+  "When you sign in": "عند تسجيل الدخول",
+  "Apps from the last session": "تطبيقات الجلسة السابقة",
+  "Don't restore": "عدم الاستعادة",
+  "Restore apps from last session": "استعادة تطبيقات الجلسة السابقة",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "إعادة فتح التطبيقات التي كانت مفتوحة عند آخر تسجيل خروج أو إعادة تشغيل أو إيقاف تشغيل.",
+  "Reopen apps from the last session": "إعادة فتح تطبيقات الجلسة السابقة"
 }

@@ -838,6 +838,8 @@ impl SessionApplication {
             popup.controller().dismiss();
         }
         if remaining_label(action).is_some() {
+            // The app list for the next sign-in stays as it is while windows close.
+            crate::apps::ending_began();
             // Hidden while closing so the apps' own save prompts stay usable.
             self.0.ending_action.replace(Some(action.into()));
             let weak = Rc::downgrade(&self.0);
@@ -890,6 +892,7 @@ impl SessionApplication {
 
     pub fn cancel_end(&self, show: bool) {
         let Some(ending) = self.0.ending.take() else { return };
+        crate::apps::ending_cancelled();
         ending.close();
         self.0.ending_action.replace(None);
         self.0.busy.set(false);
@@ -922,7 +925,11 @@ impl SessionApplication {
             this.0.busy.set(false);
             if ok {
                 this.0.app.quit();
-            } else if let Some(popup) = this.popup() {
+                return this.release();
+            }
+            // The session goes on.
+            crate::apps::ending_cancelled();
+            if let Some(popup) = this.popup() {
                 popup.status.set_text(&if error.is_empty() { tr!("The action could not be completed.") } else { error });
                 popup.controller().show();
             }

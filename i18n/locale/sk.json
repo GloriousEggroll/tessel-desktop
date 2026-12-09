@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Pracovná plocha {number}: {name}",
   "{app_id} · open now": "{app_id} · teraz otvorená",
   "{rule} · title contains “{title}”": "{rule} · názov obsahuje „{title}“",
-  "{workspace}, switches to it": "{workspace}, prepne na ňu"
+  "{workspace}, switches to it": "{workspace}, prepne na ňu",
+  "When you sign in": "Pri prihlásení",
+  "Apps from the last session": "Aplikácie z minulej relácie",
+  "Don't restore": "Neobnovovať",
+  "Restore apps from last session": "Obnoviť aplikácie z minulej relácie",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Znova otvorí aplikácie, ktoré boli otvorené pri poslednom odhlásení, reštarte alebo vypnutí.",
+  "Reopen apps from the last session": "Znova otvoriť aplikácie z minulej relácie"
 }

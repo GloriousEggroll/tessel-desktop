@@ -3,6 +3,7 @@
 //! session button and the `--menu` keyboard shortcut / power button.
 
 pub mod app;
+pub mod apps;
 pub mod args;
 pub mod backend;
 pub mod bus;

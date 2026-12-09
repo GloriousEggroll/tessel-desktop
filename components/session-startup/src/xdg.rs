@@ -42,12 +42,14 @@ dbus-update-activation-environment --systemd \
     ${XDG_SEAT+XDG_SEAT} ${XDG_VTNR+XDG_VTNR} ${DESKTOP_SESSION+DESKTOP_SESSION}
 systemctl --user daemon-reload
 # The user folders (Desktop, Documents, Downloads, Music, Pictures, ...), in the
-# session's language, as GNOME and Plasma make them at sign-in. Their
-# xdg-user-dirs.service is wanted by graphical-session-pre.target, which only
-# those desktops start, and its autostart entry says X-systemd-skip, so
-# tessel-xdg-autostart.target skips it too. Existing folders are kept, and
-# enabled=False in ~/.config/user-dirs.conf turns this off.
-if command -v xdg-user-dirs-update >/dev/null 2>&1; then
+# session's language, as GNOME and Plasma make them at sign-in. Where it is
+# enabled (Fedora's presets enable it), xdg-user-dirs.service does this: it is
+# wanted by graphical-session-pre.target, which tessel-wc-session.target starts
+# below. Otherwise it is done here; the autostart entry says X-systemd-skip.
+# Existing folders are kept, and enabled=False in ~/.config/user-dirs.conf
+# turns this off.
+if command -v xdg-user-dirs-update >/dev/null 2>&1 &&
+   ! systemctl --user --quiet is-enabled xdg-user-dirs.service 2>/dev/null; then
     xdg-user-dirs-update >/dev/null 2>&1
 fi
 # End tessel-wc XDG session environment"#;
@@ -61,9 +63,15 @@ systemctl --user start tessel-dock.service
 systemctl --user --no-block start tessel-xdg-autostart.target
 # End tessel-wc XDG application autostart";
 pub const STOP_BLOCK: &str = "# Begin tessel-wc XDG session cleanup
+# The list of open apps for the next sign-in is kept as it was before windows
+# start to close.
+systemctl --user stop tessel-session-apps.service >/dev/null 2>&1
 # Generated apps belong to graphical-session.target; stop them before the
 # compositor exits so they do not carry over into the next desktop session.
-systemctl --user stop tessel-xdg-autostart.target graphical-session.target
+# graphical-session-pre.target and tessel-wc-session.target end with it
+# (systemd.special(7)), so the next session starts them again.
+systemctl --user stop tessel-xdg-autostart.target tessel-wc-session.target graphical-session.target \\
+    graphical-session-pre.target
 # This session's X11 cookie and login identity must not reach the next one.
 systemctl --user unset-environment XAUTHORITY XDG_SESSION_ID XDG_SESSION_CLASS \
     XDG_SESSION_DESKTOP XDG_SEAT XDG_VTNR DESKTOP_SESSION

@@ -745,3 +745,29 @@ fn oracle_generator_agrees_on_what_starts() {
         assert!(!yours.iter().chain(system.iter()).any(|s| s == id), "{id} listed");
     }
 }
+
+// ---- apps of the last session (issue #50) ------------------------------------
+
+#[test]
+fn restoring_apps_is_off_until_chosen_and_the_file_keeps_other_keys() {
+    let root = scratch("autostart-restore");
+    let ctx = context(&root);
+    let path = ctx.restore_file();
+    assert_eq!(path, root.join("home/.config/tessel/session-restore.json"));
+    assert!(!restore_apps(&path), "no file: off");
+    set_restore_apps(&path, true).unwrap();
+    assert!(restore_apps(&path));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\n  \"restore\": \"apps\"\n}\n");
+    std::fs::write(&path, "{\"restore\": \"apps\", \"later\": 1}").unwrap();
+    set_restore_apps(&path, false).unwrap();
+    assert!(!restore_apps(&path));
+    let value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(value, serde_json::json!({"restore": "none", "later": 1}));
+    for damaged in ["", "[1]", "{\"restore\": true}"] {
+        std::fs::write(&path, damaged).unwrap();
+        assert!(!restore_apps(&path), "{damaged:?}");
+    }
+    // A damaged file is replaced by the choice.
+    set_restore_apps(&path, true).unwrap();
+    assert!(restore_apps(&path));
+}

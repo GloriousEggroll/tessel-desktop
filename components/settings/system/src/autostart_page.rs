@@ -357,6 +357,10 @@ pub struct AutostartPage {
     pub system: gtk::Box,
     pub yours_empty: gtk::Label,
     pub system_empty: gtk::Label,
+    /// When you sign in: "Don't restore" (0) or "Restore apps from last session" (1).
+    pub restore: gtk::DropDown,
+    /// Its card (search target).
+    pub restore_card: gtk::Box,
     pub error: gtk::Label,
     pub rows: RefCell<Vec<Row>>,
     pub chooser: RefCell<Option<Rc<AppChooser>>>,
@@ -370,6 +374,7 @@ pub struct AutostartPage {
     busy: Cell<bool>,
     loaded: Cell<bool>,
     updating: Cell<bool>,
+    restore_loading: Cell<bool>,
     me: Weak<Self>,
 }
 
@@ -377,6 +382,11 @@ impl AutostartPage {
     pub fn new(options: AutostartOptions) -> Rc<AutostartPage> {
         let page = Page::new("autostart-page", &tr!("Startup Apps"), &tr!("Choose the applications that start when you sign in."),
                              Some("system-run-symbolic"));
+        // The apps of the last session (issue #50); off by default.
+        let restore_card = page.group(Some(&tr!("When you sign in")), None, None);
+        let restore = gs_base::widgets::dropdown(&[tr!("Don't restore"), tr!("Restore apps from last session")], 0);
+        Page::row(&restore_card, &tr!("Apps from the last session"), Some(restore.upcast_ref()),
+                  Some(&tr!("Reopen the apps that were open when you last logged out, restarted or shut down.")));
         // Group title with the Add… button beside it.
         let heading = gtk::Box::builder().spacing(12).build();
         let title = label(&tr!("Your startup apps"), Some("group-title"));
@@ -411,17 +421,20 @@ impl AutostartPage {
         page.content.append(&error);
         page.content.append(&label(&tr!("Changes apply the next time you sign in."), Some("detail")));
         let this = Rc::new_cyclic(|me| AutostartPage {
-            page, add, add_application, add_command, yours, system, yours_empty, system_empty, error,
+            page, add, add_application, add_command, yours, system, yours_empty, system_empty, restore, restore_card, error,
             rows: Default::default(), chooser: Default::default(), dialog: Default::default(), revealed: Default::default(),
             scan: Default::default(), ctx: options.context(),
             applications: options.applications.clone().unwrap_or_else(|| Rc::new(installed_apps)),
             runner: options.runner.unwrap_or_default(),
-            busy: Cell::new(false), loaded: Cell::new(false), updating: Cell::new(false), me: me.clone(),
+            busy: Cell::new(false), loaded: Cell::new(false), updating: Cell::new(false), restore_loading: Cell::new(false), me: me.clone(),
         });
         let weak = Rc::downgrade(&this);
         this.add_application.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.add.popdown(); t.open_chooser(); });
         let weak = Rc::downgrade(&this);
         this.add_command.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.add.popdown(); t.open_command(None); });
+        this.load_restore();
+        let weak = Rc::downgrade(&this);
+        this.restore.connect_selected_notify(move |_| if let Some(t) = weak.upgrade() { t.restore_changed() });
         this.set_busy(true);
         this.refresh();
         this
@@ -457,8 +470,28 @@ impl AutostartPage {
         self.error.set_visible(message.is_some());
     }
 
+    /// Show the saved choice for the apps of the last session.
+    fn load_restore(&self) {
+        let on = autostart::restore_apps(&self.ctx.restore_file());
+        self.restore_loading.set(true);
+        self.restore.set_selected(on as u32);
+        self.restore_loading.set(false);
+    }
+
+    fn restore_changed(&self) {
+        if self.restore_loading.get() {
+            return;
+        }
+        let on = self.restore.selected() == 1;
+        if let Err(error) = autostart::set_restore_apps(&self.ctx.restore_file(), on) {
+            self.show_error(Some(error));
+            self.load_restore();
+        }
+    }
+
     /// Read the files again (page activation); not while a change is written.
     pub fn refresh(&self) {
+        self.load_restore();
         if self.busy.get() && self.loaded.get() {
             return;
         }
@@ -666,6 +699,7 @@ pub fn build_page_with(options: AutostartOptions) -> SettingsPage {
     page.add_target("autostart-apps", &controller.yours);
     page.add_target("autostart-add", &controller.add);
     page.add_target("autostart-system", &controller.system);
+    page.add_target("autostart-restore", &controller.restore_card);
     page.set_controller(controller);
     page
 }

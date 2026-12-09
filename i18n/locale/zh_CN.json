@@ -3032,5 +3032,11 @@
   "Workspace {number}: {name}": "工作区 {number}：{name}",
   "{app_id} · open now": "{app_id} · 当前已打开",
   "{rule} · title contains “{title}”": "{rule} · 标题包含“{title}”",
-  "{workspace}, switches to it": "{workspace}，并切换过去"
+  "{workspace}, switches to it": "{workspace}，并切换过去",
+  "When you sign in": "登录时",
+  "Apps from the last session": "上次会话的应用",
+  "Don't restore": "不恢复",
+  "Restore apps from last session": "恢复上次会话的应用",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "重新打开上次注销、重启或关机时打开的应用。",
+  "Reopen apps from the last session": "重新打开上次会话的应用"
 }

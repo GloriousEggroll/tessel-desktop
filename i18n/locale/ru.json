@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Рабочий стол {number}: {name}",
   "{app_id} · open now": "{app_id} · открыто сейчас",
   "{rule} · title contains “{title}”": "{rule} · заголовок содержит «{title}»",
-  "{workspace}, switches to it": "{workspace}, переключается на него"
+  "{workspace}, switches to it": "{workspace}, переключается на него",
+  "When you sign in": "При входе в систему",
+  "Apps from the last session": "Приложения прошлого сеанса",
+  "Don't restore": "Не восстанавливать",
+  "Restore apps from last session": "Восстанавливать приложения прошлого сеанса",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Снова открывать приложения, которые были открыты при последнем выходе из системы, перезагрузке или выключении.",
+  "Reopen apps from the last session": "Снова открыть приложения прошлого сеанса"
 }

@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Çalışma alanı {number}: {name}",
   "{app_id} · open now": "{app_id} · şu an açık",
   "{rule} · title contains “{title}”": "{rule} · başlık “{title}” içerir",
-  "{workspace}, switches to it": "{workspace}, oraya geçer"
+  "{workspace}, switches to it": "{workspace}, oraya geçer",
+  "When you sign in": "Oturum açtığınızda",
+  "Apps from the last session": "Son oturumdaki uygulamalar",
+  "Don't restore": "Geri yükleme",
+  "Restore apps from last session": "Son oturumdaki uygulamaları geri yükle",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "En son oturumu kapattığınızda, yeniden başlattığınızda veya kapattığınızda açık olan uygulamaları yeniden açar.",
+  "Reopen apps from the last session": "Son oturumdaki uygulamaları yeniden aç"
 }

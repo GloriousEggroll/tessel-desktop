@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Área de trabalho {number}: {name}",
   "{app_id} · open now": "{app_id} · aberta agora",
   "{rule} · title contains “{title}”": "{rule} · o título contém «{title}»",
-  "{workspace}, switches to it": "{workspace}, muda para ela"
+  "{workspace}, switches to it": "{workspace}, muda para ela",
+  "When you sign in": "Ao iniciar sessão",
+  "Apps from the last session": "Aplicações da última sessão",
+  "Don't restore": "Não restaurar",
+  "Restore apps from last session": "Restaurar as aplicações da última sessão",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Volta a abrir as aplicações que estavam abertas quando terminou a sessão, reiniciou ou desligou pela última vez.",
+  "Reopen apps from the last session": "Voltar a abrir as aplicações da última sessão"
 }

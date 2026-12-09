@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Työtila {number}: {name}",
   "{app_id} · open now": "{app_id} · auki nyt",
   "{rule} · title contains “{title}”": "{rule} · otsikossa on ”{title}”",
-  "{workspace}, switches to it": "{workspace}, siirtyy sinne"
+  "{workspace}, switches to it": "{workspace}, siirtyy sinne",
+  "When you sign in": "Kun kirjaudut sisään",
+  "Apps from the last session": "Edellisen istunnon sovellukset",
+  "Don't restore": "Älä palauta",
+  "Restore apps from last session": "Palauta edellisen istunnon sovellukset",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Avaa uudelleen sovellukset, jotka olivat auki, kun viimeksi kirjauduit ulos, käynnistit uudelleen tai sammutit.",
+  "Reopen apps from the last session": "Avaa edellisen istunnon sovellukset uudelleen"
 }

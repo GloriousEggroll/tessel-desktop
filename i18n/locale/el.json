@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Χώρος εργασίας {number}: {name}",
   "{app_id} · open now": "{app_id} · ανοιχτή τώρα",
   "{rule} · title contains “{title}”": "{rule} · ο τίτλος περιέχει «{title}»",
-  "{workspace}, switches to it": "{workspace}, μεταβαίνει εκεί"
+  "{workspace}, switches to it": "{workspace}, μεταβαίνει εκεί",
+  "When you sign in": "Κατά τη σύνδεση",
+  "Apps from the last session": "Εφαρμογές της προηγούμενης συνεδρίας",
+  "Don't restore": "Χωρίς επαναφορά",
+  "Restore apps from last session": "Επαναφορά εφαρμογών της προηγούμενης συνεδρίας",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Ανοίγει ξανά τις εφαρμογές που ήταν ανοιχτές την τελευταία φορά που αποσυνδεθήκατε, κάνατε επανεκκίνηση ή τερματισμό.",
+  "Reopen apps from the last session": "Επανάνοιγμα εφαρμογών της προηγούμενης συνεδρίας"
 }

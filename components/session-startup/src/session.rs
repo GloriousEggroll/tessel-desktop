@@ -20,7 +20,16 @@ pub use tessel_core::session_keys::{ACTION, BLOCK_BEGIN, BLOCK_END, CUSTOM_BEGIN
 const TILING: &str = if tessel_core::paths::PACKAGED { "/usr/bin/tessel-tiling" } else { "\"$HOME/.local/bin/tessel-tiling\"" };
 pub const TESSEL_TILING_BEGIN: &str = "<!-- Tessel Tiling keyboard begin -->";
 pub const TESSEL_TILING_END: &str = "<!-- Tessel Tiling keyboard end -->";
+/// The autostart's tessel-session command (the shell expands `$HOME`).
+const SESSION_PROGRAM: &str = if tessel_core::paths::PACKAGED { "/usr/bin/tessel-session" } else { "\"$HOME/.local/bin/tessel-session\"" };
+/// The unit that runs `tessel-session --session-apps` (issue #50); the shutdown script stops it first.
+pub const SESSION_APPS_UNIT: &str = "tessel-session-apps.service";
 pub const LOCAL_AUTOSTART: &str = "autostart.local";
+/// tessel-wc's session target (components/wc/data): BindsTo graphical-session.target,
+/// Wants and After graphical-session-pre.target (systemd.special(7)).
+pub const SESSION_TARGET: &str = "tessel-wc-session.target";
+/// The transient unit that holds graphical-session.target without [`SESSION_TARGET`].
+pub const SESSION_ANCHOR: &str = "tessel-wc-graphical-session-anchor.service";
 pub const LOCAL_ENVIRONMENT: &str = "environment.d/90-local.env";
 
 pub type Error = String;
@@ -581,23 +590,34 @@ for tessel_lib in "$HOME/.local/lib/tessel" /usr/local/lib/tessel /usr/lib/tesse
     fi
 done
 
-# Keep systemd's graphical session active for desktop portals. The portal
-# service has Requisite=graphical-session.target, but tessel-wc is launched
-# directly rather than through a desktop-specific systemd target.
-systemd-run --user --quiet --collect \
-  --unit=tessel-wc-graphical-session-anchor.service \
-  --property=Type=oneshot \
-  --property=RemainAfterExit=yes \
-  --property=Requires=graphical-session.target \
-  --property=Before=graphical-session.target \
-  --property=PartOf=graphical-session.target \
-  /usr/bin/true >/dev/null 2>&1
-
 # When the compositor ended without a clean sign-out (it crashed or was
 # killed), this desktop's services kept restarting with nothing to connect
 # to until systemd marked them failed. That mark would stop them starting
 # below, leaving a screen with only a pointer.
 systemctl --user reset-failed 'tessel-*.service' >/dev/null 2>&1
+
+# Keep systemd's graphical session active for desktop portals. As
+# systemd.special(7) describes: tessel-wc-session.target first starts
+# graphical-session-pre.target (services that prepare the session, such as
+# xdg-user-dirs.service and SSH agents) and then, bound to it,
+# graphical-session.target, which the portals and session services need. The
+# environment above is imported first; the shutdown script stops them again.
+# Without the target (a tessel-wc built without systemd), a transient unit
+# does the same.
+if systemctl --user cat {SESSION_TARGET} >/dev/null 2>&1; then
+    timeout 60 systemctl --user start {SESSION_TARGET} >/dev/null 2>&1
+else
+    timeout 60 systemd-run --user --quiet --collect \
+      --unit={SESSION_ANCHOR} \
+      --property=Type=oneshot \
+      --property=RemainAfterExit=yes \
+      --property=Wants=graphical-session-pre.target \
+      --property=After=graphical-session-pre.target \
+      --property=Requires=graphical-session.target \
+      --property=Before=graphical-session.target \
+      --property=PartOf=graphical-session.target \
+      /usr/bin/true >/dev/null 2>&1
+fi
 
 # Saved passwords (org.freedesktop.secrets). Tessel's keyring is started here,
 # before anything can ask for a password, so that it serves this session when
@@ -658,6 +678,15 @@ systemctl --user start tessel-audio-loopbacks.service >/dev/null 2>&1 &
 systemctl --user start tessel-keep-awake.service >/dev/null 2>&1 &
 
 {START_BLOCK}
+
+# Reopen the apps that were open when the last session ended, if Global
+# Settings → Startup Apps says so, and keep the list of open apps for the next
+# sign-in (tessel-session --session-apps). It ends with the session.
+systemd-run --user --quiet --collect \
+  --unit={SESSION_APPS_UNIT} \
+  --property=PartOf=graphical-session.target \
+  --property=After=graphical-session.target \
+  {SESSION_PROGRAM} --session-apps >/dev/null 2>&1
 
 # Restore optional window tiling only in the tessel-wc session.
 {TILING} --restore >/dev/null 2>&1 &
@@ -798,7 +827,9 @@ pub fn is_legacy_statement(statement: &str) -> bool {
     match statement_key(statement) {
         Key::Service(name) => LEGACY_UNITS.contains(&name.as_str()),
         // A package's template runs tiling from /usr/bin: an earlier ~/.local install's line is not personal.
+        // The graphical-session anchor of templates before tessel-wc-session.target was started (issue #43).
         Key::Code(text) => LEGACY_PROGRAMS.iter().any(|program| text.contains(program))
+            || (text.starts_with("systemd-run ") && text.contains(&format!("--unit={SESSION_ANCHOR}")))
             || (tessel_core::paths::PACKAGED && text.contains("/.local/bin/tessel-tiling")),
         Key::Block(_) => false,
     }

@@ -3032,5 +3032,11 @@
   "Workspace {number}: {name}": "工作區 {number}：{name}",
   "{app_id} · open now": "{app_id} · 目前已開啟",
   "{rule} · title contains “{title}”": "{rule} · 標題包含「{title}」",
-  "{workspace}, switches to it": "{workspace}，並切換過去"
+  "{workspace}, switches to it": "{workspace}，並切換過去",
+  "When you sign in": "登入時",
+  "Apps from the last session": "上次工作階段的應用程式",
+  "Don't restore": "不還原",
+  "Restore apps from last session": "還原上次工作階段的應用程式",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "重新開啟上次登出、重新啟動或關機時開啟的應用程式。",
+  "Reopen apps from the last session": "重新開啟上次工作階段的應用程式"
 }

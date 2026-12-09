@@ -1003,5 +1003,11 @@
   "Workspace {number}: {name}": "Workspace {number}: {name}",
   "{app_id} · open now": "{app_id} · open now",
   "{rule} · title contains “{title}”": "{rule} · title contains “{title}”",
-  "{workspace}, switches to it": "{workspace}, switches to it"
+  "{workspace}, switches to it": "{workspace}, switches to it",
+  "When you sign in": "When you sign in",
+  "Apps from the last session": "Apps from the last session",
+  "Don't restore": "Don't restore",
+  "Restore apps from last session": "Restore apps from last session",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Reopen the apps that were open when you last logged out, restarted or shut down.",
+  "Reopen apps from the last session": "Reopen apps from the last session"
 }

@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "Arbejdsområde {number}: {name}",
   "{app_id} · open now": "{app_id} · åben nu",
   "{rule} · title contains “{title}”": "{rule} · titlen indeholder “{title}”",
-  "{workspace}, switches to it": "{workspace}, skifter dertil"
+  "{workspace}, switches to it": "{workspace}, skifter dertil",
+  "When you sign in": "Når du logger ind",
+  "Apps from the last session": "Apps fra sidste session",
+  "Don't restore": "Gendan ikke",
+  "Restore apps from last session": "Gendan apps fra sidste session",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Genåbn de apps, der var åbne, da du sidst loggede ud, genstartede eller lukkede ned.",
+  "Reopen apps from the last session": "Genåbn apps fra sidste session"
 }

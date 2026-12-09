@@ -2853,5 +2853,11 @@
   "Workspace {number}: {name}": "{number}. munkaterület: {name}",
   "{app_id} · open now": "{app_id} · most nyitva",
   "{rule} · title contains “{title}”": "{rule} · a cím tartalmazza: „{title}”",
-  "{workspace}, switches to it": "{workspace}, átvált oda"
+  "{workspace}, switches to it": "{workspace}, átvált oda",
+  "When you sign in": "Bejelentkezéskor",
+  "Apps from the last session": "Az előző munkamenet alkalmazásai",
+  "Don't restore": "Ne állítsa vissza",
+  "Restore apps from last session": "Az előző munkamenet alkalmazásainak visszaállítása",
+  "Reopen the apps that were open when you last logged out, restarted or shut down.": "Újra megnyitja azokat az alkalmazásokat, amelyek a legutóbbi kijelentkezéskor, újraindításkor vagy leállításkor nyitva voltak.",
+  "Reopen apps from the last session": "Az előző munkamenet alkalmazásainak újbóli megnyitása"
 }
