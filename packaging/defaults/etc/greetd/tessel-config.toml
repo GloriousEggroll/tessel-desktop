@@ -4,7 +4,10 @@ switch = true
 
 [general]
 service = "tessel-login"
-source_profile = true
+# /etc/profile and ~/.profile are read by tessel-start-session instead: greetd
+# reads them with sh, where one broken line (a source of a file that is gone)
+# ends the session before it starts.
+source_profile = false
 runfile = "/run/tessel-login.run"
 
 [default_session]

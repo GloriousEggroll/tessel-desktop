@@ -574,11 +574,17 @@ pub static AUTOSTART_TEMPLATE: LazyLock<String> = LazyLock::new(|| {
 # Add personal startup commands to ~/.config/tessel-wc/autostart.local instead;
 # it runs at the end of this script and is never overwritten by the installers.
 
-# Import /etc/profile(.d) settings
-test -f /etc/profile && . /etc/profile
-
-# Source user-specific profiles
-test -f "$HOME/.profile" && . "$HOME/.profile"
+# Import /etc/profile(.d) settings and the user's ~/.profile. As sh, bash ends
+# the whole script when a profile sources a file that is gone (an old
+# `. "$HOME/.cargo/env"`), and nothing of the desktop would start. `command .`
+# only reports a broken line, and the rest of the session starts.
+tessel_source_profile() {{
+    [ -f "$1" ] || return 0
+    command . "$1" || echo "tessel: $1 ended with status $?; the session goes on" >&2
+    set +eu
+}}
+tessel_source_profile /etc/profile
+tessel_source_profile "$HOME/.profile"
 
 {ENV_BLOCK}
 
@@ -823,12 +829,17 @@ pub const LEGACY_UNITS: [&str; 19] = [
 ];
 pub const LEGACY_PROGRAMS: [&str; 3] = ["/.local/bin/waytile", "/.local/bin/waydock", "/waybar/scripts/"];
 
+/// How templates before the broken-profile fix read the profiles.
+pub const OLD_PROFILE_LINES: [&str; 2] = ["test -f /etc/profile && . /etc/profile", "test -f \"$HOME/.profile\" && . \"$HOME/.profile\""];
+
 pub fn is_legacy_statement(statement: &str) -> bool {
     match statement_key(statement) {
         Key::Service(name) => LEGACY_UNITS.contains(&name.as_str()),
         // A package's template runs tiling from /usr/bin: an earlier ~/.local install's line is not personal.
         // The graphical-session anchor of templates before tessel-wc-session.target was started (issue #43).
         Key::Code(text) => LEGACY_PROGRAMS.iter().any(|program| text.contains(program))
+            // Earlier templates read the profiles directly, which a broken ~/.profile line ended.
+            || OLD_PROFILE_LINES.contains(&text.as_str())
             || (text.starts_with("systemd-run ") && text.contains(&format!("--unit={SESSION_ANCHOR}")))
             || (tessel_core::paths::PACKAGED && text.contains("/.local/bin/tessel-tiling")),
         Key::Block(_) => false,

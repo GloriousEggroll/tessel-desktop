@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use common::*;
-use tessel_session_startup::xdg;
+use tessel_session_startup::{session, xdg};
 
 struct Action {
     root: PathBuf,
@@ -360,4 +360,70 @@ fn xdg_failed_validation_restores_files_and_removes_new_target() {
     let restored: std::collections::BTreeMap<_, _> =
         tree(&home).into_iter().filter(|(path, _)| !path.starts_with(".local/state/tessel/backups")).collect();
     assert_eq!(restored, before);
+}
+
+// ---- broken profiles ----------------------------------------------------------
+
+/// A home whose ~/.profile sources a file that is gone, the way a leftover rustup line does,
+/// and a stand-in for /etc/profile (the real one is not read).
+fn broken_profile_home(root: &Path) -> (PathBuf, PathBuf) {
+    let home = root.join("home");
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join(".profile"), "export BEFORE_BROKEN=1\n. \"$HOME/.cargo/env\"\nexport AFTER_BROKEN=1\n").unwrap();
+    let etc_profile = root.join("etc-profile");
+    fs::write(&etc_profile, "export FROM_ETC=1\n").unwrap();
+    (home, etc_profile)
+}
+
+fn profile_line(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).lines().find(|line| line.starts_with("profile ")).unwrap_or_default().to_owned()
+}
+
+#[test]
+fn autostart_goes_on_after_a_broken_profile() {
+    let root = scratch("broken-profile-autostart");
+    let (home, etc_profile) = broken_profile_home(&root);
+    let template = session::AUTOSTART_TEMPLATE.as_str();
+    let end = template.find("tessel_source_profile \"$HOME/.profile\"\n").expect("the template reads ~/.profile");
+    let script = template[..end].replace("/etc/profile", etc_profile.to_str().unwrap())
+        + "tessel_source_profile \"$HOME/.profile\"\necho \"profile ${FROM_ETC:-} ${BEFORE_BROKEN:-} ${AFTER_BROKEN:-}\"\n";
+    let output = Command::new("/bin/sh").arg("-c").arg(&script).env("HOME", &home).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(profile_line(&output), "profile 1 1 1");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_old_direct_profile_lines_are_not_moved_to_autostart_local() {
+    for line in session::OLD_PROFILE_LINES {
+        assert!(session::is_legacy_statement(line), "{line}");
+    }
+    let old = "# Import /etc/profile(.d) settings\ntest -f /etc/profile && . /etc/profile\n\n\
+               # Source user-specific profiles\ntest -f \"$HOME/.profile\" && . \"$HOME/.profile\"\n";
+    let (_, additions) = session::split_autostart(old, "");
+    assert_eq!(additions, "");
+}
+
+#[test]
+fn start_session_starts_the_session_after_a_broken_profile() {
+    let root = scratch("broken-profile-start-session");
+    let (home, etc_profile) = broken_profile_home(&root);
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/login/tessel-start-session");
+    let script = root.join("tessel-start-session");
+    fs::write(&script, fs::read_to_string(source).unwrap().replace("/etc/profile", etc_profile.to_str().unwrap())).unwrap();
+    // A user bus socket, so the script runs the session directly (no dbus-run-session).
+    let runtime = root.join("runtime");
+    fs::create_dir_all(&runtime).unwrap();
+    let _bus = std::os::unix::net::UnixListener::bind(runtime.join("bus")).unwrap();
+    let output = Command::new("timeout")
+        .args(["20", "/bin/sh"]).arg(&script)
+        .args(["/bin/sh", "-c", "echo \"profile ${FROM_ETC:-} ${BEFORE_BROKEN:-} ${AFTER_BROKEN:-}\""])
+        .env("HOME", &home).env("XDG_RUNTIME_DIR", &runtime)
+        // The console, not the real journal.
+        .env("TESSEL_SESSION_CONSOLE", "1")
+        .output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(profile_line(&output), "profile 1 1 1");
+    assert!(String::from_utf8_lossy(&output.stderr).contains(".cargo/env"), "the broken line is reported");
+    let _ = fs::remove_dir_all(&root);
 }

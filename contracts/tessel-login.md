@@ -134,7 +134,7 @@ Same program, same `pkexec` invocation and polkit action (`org.freedesktop.polic
 | `/usr/local/lib/tessel-login/{login_ui,login_model,login_settings_helper,login_protocol,login_transition,session_transition}.py`, `README.md`, shared/lock/OSK modules | 0644 | repo |
 | `/usr/local/lib/tessel-login/start-greeter`, `start-session`, `tessel-keyboard-input` | 0755 | repo |
 | `/etc/systemd/system/tessel-login.service` | 0644 | `Type=simple`, `ExecStart=/usr/bin/greetd --config /etc/greetd/tessel-config.toml`, Restart=always, LimitCORE=0, UMask=0077, `Alias=display-manager.service`, Conflicts getty@tty1/greetd/sddm/gdm/lightdm/plasmalogin |
-| `/etc/greetd/tessel-config.toml` | 0644 | vt=1, switch, `service="tessel-login"`, `source_profile=true`, `runfile=/run/tessel-login.run`, greeter `command=/usr/local/lib/tessel-login/start-greeter`, `user="greetd"`, `service="greetd-greeter"` |
+| `/etc/greetd/tessel-config.toml` | 0644 | vt=1, switch, `service="tessel-login"`, `source_profile=false` (start-session reads /etc/profile and ~/.profile itself with `command .`, so a broken profile line cannot end the session), `runfile=/run/tessel-login.run`, greeter `command=/usr/local/lib/tessel-login/start-greeter`, `user="greetd"`, `service="greetd-greeter"` |
 | `/etc/tessel-login/tessel-wc/rc.xml` 0644, `/etc/tessel-login/tessel-wc/autostart` 0755 | | private compositor config |
 | `/etc/polkit-1/rules.d/50-tessel-login-power.rules` | 0644 | §1 |
 | `/etc/pam.d/tessel-login`, `/etc/pam.d/tessel-lock` | 0644 | repo |

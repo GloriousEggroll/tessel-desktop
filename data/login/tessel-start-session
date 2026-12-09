@@ -2,6 +2,18 @@
 # Executed by greetd as the authenticated user, after PAM creates the runtime
 # directory. Desktop shortcuts and systemd user services must share one bus.
 unset DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_PID DBUS_SESSION_BUS_WINDOWID
+# /etc/profile and ~/.profile are read here, not by greetd (source_profile =
+# false): greetd reads them with sh, which ends at a line that sources a file
+# that is gone (an old `. "$HOME/.cargo/env"`), so the session never started.
+# Read with `command .`, a broken line is only reported and the session starts.
+tessel_source_profile() {
+    [ -f "$1" ] || return 0
+    command . "$1" || echo "tessel-start-session: $1 ended with status $?; the session goes on" >&2
+    set +eu
+}
+tessel_source_profile /etc/profile
+tessel_source_profile "$HOME/.profile"
+unset -f tessel_source_profile
 # Keep what the compositor says in the journal. On the console it is hidden
 # behind the desktop and gone after the next login, and the line a compositor
 # prints before it stops is the one that explains a crash.
