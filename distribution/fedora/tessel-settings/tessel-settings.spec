@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 1b67eade31d25b0306733f5206f730190adec621}
+%{!?commit:%global commit b01be2e3c5b9617c426714098babc0a175bd68de}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        50%{?dist}
+Release:        51%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -120,6 +120,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-51
+- Applying a desktop layout records it, so Dock Settings > Reset layout returns to it
+
 * Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-50
 - Applying a layout before the dock has run keeps App Center and the browser pinned
 

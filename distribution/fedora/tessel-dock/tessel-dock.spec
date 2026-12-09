@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 1b67eade31d25b0306733f5206f730190adec621}
+%{!?commit:%global commit b01be2e3c5b9617c426714098babc0a175bd68de}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        37%{?dist}
+Release:        38%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-38
+- Reset layout returns to the current desktop layout's group positions
+
 * Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-37
 - DNF App Center and the default browser are pinned whenever settings start from the defaults
 - Settings saved by a newer dock no longer fail to load; unreadable settings are kept as config.json.unreadable
