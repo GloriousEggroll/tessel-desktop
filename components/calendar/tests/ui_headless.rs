@@ -775,6 +775,137 @@ fn week_start_preference_and_selected_day_events() {
     let _ = std::fs::remove_dir_all(directory);
 }
 
+/// RGBA pixels of `widget` as painted by its window's renderer.
+fn render_pixels(widget: &gtk::Widget) -> (gtk::gdk::Texture, Vec<u8>, usize) {
+    let (width, height) = (widget.width(), widget.height());
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, width as f64, height as f64);
+    let node = snapshot.to_node().expect("calendar grid paints something");
+    let renderer = widget.native().and_then(|n| n.renderer()).expect("mapped window renderer");
+    let texture = renderer.render_texture(&node, Some(&gtk::graphene::Rect::new(0.0, 0.0, width as f32, height as f32)));
+    let mut downloader = gtk::gdk::TextureDownloader::new(&texture);
+    downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, stride) = downloader.download_bytes();
+    (texture, bytes.to_vec(), stride)
+}
+
+/// Pixels close to `color` where the event dot sits: the lower third of
+/// `button`, in its middle column and above its border (today's border is accent).
+fn dot_pixels(view: &CalendarView, button: &gtk::Button, pixels: &[u8], stride: usize, color: [u8; 3]) -> usize {
+    let bounds = button.compute_bounds(view.widget()).unwrap();
+    let middle = (bounds.x() + bounds.width() / 2.0) as usize;
+    let (x0, x1) = (middle - 5, middle + 5);
+    let (y0, y1) = ((bounds.y() + bounds.height() * 2.0 / 3.0) as usize, (bounds.y() + bounds.height()).floor() as usize - 2);
+    let mut count = 0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let p = &pixels[y * stride + x * 4..y * stride + x * 4 + 4];
+            let distance: i32 = (0..3).map(|i| (p[i] as i32 - color[i] as i32).abs()).sum();
+            // Adjacent-month dots are translucent; their RGB is still the accent.
+            if p[3] > 100 && distance < 30 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// Issue #45: days with events carry a visible accent dot, also under the
+/// Tessel companion theme (which clears background images on every button).
+fn event_days_show_an_accent_dot_under_the_tessel_theme() {
+    const ACCENT: [u8; 3] = [230, 120, 40];
+    const ON_ACCENT: [u8; 3] = [16, 17, 20];
+    // What a real Tessel session has: the dock's palette (companion theme)
+    // and the exported GTK colors, whose selected color is the accent.
+    let display = gtk::gdk::Display::default().unwrap();
+    let monitor = display.monitors().item(0).and_downcast::<gtk::gdk::Monitor>().unwrap();
+    let g = monitor.geometry();
+    let palette = tessel_gtk::theme::palette_path();
+    std::fs::create_dir_all(palette.parent().unwrap()).unwrap();
+    std::fs::write(&palette, serde_json::json!({"version": 1, "is_dark": true, "transparency": 0, "monitors": [
+        {"name": monitor.connector().map(|c| c.to_string()).unwrap_or_default(), "geometry": [g.x(), g.y(), g.width(), g.height()],
+         "background": [30, 32, 40], "foreground": [238, 238, 238], "accent": ACCENT}]}).to_string()).unwrap();
+    let exported = gtk::CssProvider::new();
+    exported.load_from_string("@define-color theme_selected_bg_color #e67828; @define-color theme_selected_fg_color #101114;");
+    gtk::style_context_add_provider_for_display(&display, &exported, gtk::STYLE_PROVIDER_PRIORITY_USER);
+
+    let f = Fx::new();
+    let directory = scratch("dots");
+    let ics = directory.join("dots.ics");
+    // Clock is 2026-09-18 (today, selected). Multi-day all-day 7–9, overnight
+    // 14→15, weekly 18/25/Oct 2 (adjacent row), one ending exactly at midnight (28 only).
+    std::fs::write(&ics, "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20260907\nDTEND;VALUE=DATE:20260910\n\
+        END:VEVENT\nBEGIN:VEVENT\nUID:b\nSUMMARY:Late\nDTSTART:20260914T220000\nDTEND:20260915T020000\nEND:VEVENT\n\
+        BEGIN:VEVENT\nUID:c\nSUMMARY:Weekly\nDTSTART:20260918T100000\nDTEND:20260918T110000\nRRULE:FREQ=WEEKLY;COUNT=3\nEND:VEVENT\n\
+        BEGIN:VEVENT\nUID:d\nSUMMARY:Evening\nDTSTART:20260928T230000\nDTEND:20260929T000000\nEND:VEVENT\nEND:VCALENDAR\n").unwrap();
+    let popup = f.popup();
+    f.calendar_config(serde_json::json!({"week_start": "monday",
+                                         "sources": [{"kind": "file", "location": ics.to_string_lossy(), "name": "Dots"}]}));
+    let events = f.app.events().unwrap();
+    wait_for(|| !events.loading() && !events.events().is_empty(), "calendar events loading", 5.0);
+    let window = popup.window().clone();
+    wait_for(|| tessel_gtk::theme::attach(&window, None).provider().is_some(), "companion theme", 5.0);
+    settle(0.3);
+    let view = popup.calendar_view().clone();
+    let expected = [d(2026, 9, 7), d(2026, 9, 8), d(2026, 9, 9), d(2026, 9, 14), d(2026, 9, 15), d(2026, 9, 18),
+                    d(2026, 9, 25), d(2026, 9, 28), d(2026, 10, 2)];
+    let mut marked: Vec<Date> = view.marked_days().into_iter().collect();
+    marked.sort();
+    assert_eq!(marked, expected);
+    let (_, pixels, stride) = render_pixels(view.widget().upcast_ref());
+    if let Ok(out) = std::env::var("CALENDAR_UI_SHOTS") {
+        render_pixels(window.upcast_ref()).0.save_to_png(format!("{out}/event-dots.png")).unwrap();
+    }
+    let (today, selected) = (view.today(), view.selected_date());
+    assert_eq!((today, selected), (d(2026, 9, 18), d(2026, 9, 18)));
+    let buttons = view.0.day_buttons.borrow().clone();
+    let mut report = Vec::new();
+    for (day, button) in &buttons {
+        if *day == selected {
+            let count = dot_pixels(&view, button, &pixels, stride, ON_ACCENT);
+            report.push(format!("{:?} selected on-accent={count}", day.parts()));
+            assert!(count >= 4, "selected marked day {:?} needs an on-accent dot ({count} px)", day.parts());
+            continue;
+        }
+        let count = dot_pixels(&view, button, &pixels, stride, ACCENT);
+        if expected.contains(day) {
+            report.push(format!("{:?} marked={count}", day.parts()));
+            assert!(count >= 4, "marked day {:?} shows no accent dot ({count} px)", day.parts());
+        } else {
+            assert_eq!(count, 0, "unmarked day {:?} shows accent pixels", day.parts());
+        }
+    }
+    println!("dot pixels: {}", report.join(", "));
+    // Moving the selection repaints both dots in their new colors.
+    choose(&view, d(2026, 9, 25));
+    settle(0.2);
+    let (_, pixels, stride) = render_pixels(view.widget().upcast_ref());
+    let (old, new) = (view.day_button(d(2026, 9, 18)).unwrap(), view.day_button(d(2026, 9, 25)).unwrap());
+    assert!(dot_pixels(&view, &old, &pixels, stride, ACCENT) >= 4, "today's dot turns accent once deselected");
+    assert!(dot_pixels(&view, &new, &pixels, stride, ON_ACCENT) >= 4, "the newly selected day's dot turns on-accent");
+    if let Ok(out) = std::env::var("CALENDAR_UI_SHOTS") {
+        render_pixels(window.upcast_ref()).0.save_to_png(format!("{out}/event-dots-selected-25.png")).unwrap();
+    }
+    // Browsing months recomputes the marks: October shows the 2nd only.
+    choose(&view, d(2026, 10, 12));
+    let october: Vec<Date> = { let mut v: Vec<Date> = view.marked_days().into_iter().collect(); v.sort(); v };
+    assert_eq!(october, [d(2026, 9, 28), d(2026, 10, 2)]);
+    assert_eq!(view.event_dot(d(2026, 10, 2)).unwrap().opacity(), 1.0);
+    assert_eq!(view.event_dot(d(2026, 10, 3)).unwrap().opacity(), 0.0);
+    choose(&view, d(2026, 9, 18));
+    // Events changing updates the dots: dropping the source clears them.
+    f.calendar_config(serde_json::json!({"week_start": "monday", "sources": []}));
+    wait_for(|| view.marked_days().is_empty(), "event marks cleared", 5.0);
+    settle(0.2);
+    let (_, pixels, stride) = render_pixels(view.widget().upcast_ref());
+    let button = view.day_button(d(2026, 9, 8)).unwrap();
+    assert_eq!(dot_pixels(&view, &button, &pixels, stride, ACCENT), 0, "dot remains after events were removed");
+    gtk::style_context_remove_provider_for_display(&display, &exported);
+    let _ = std::fs::remove_file(palette);
+    let _ = std::fs::remove_dir_all(directory);
+}
+
 fn calendar_settings_week_start_and_sources() {
     let f = Fx::new();
     let w = f.settings();
@@ -886,6 +1017,7 @@ fn main() {
         ("popup_settings_button_reuses_existing_window_and_backend", popup_settings_button_reuses_existing_window_and_backend),
         ("popup_without_calendars_explains_how_to_add_them", popup_without_calendars_explains_how_to_add_them),
         ("week_start_preference_and_selected_day_events", week_start_preference_and_selected_day_events),
+        ("event_days_show_an_accent_dot_under_the_tessel_theme", event_days_show_an_accent_dot_under_the_tessel_theme),
         ("calendar_settings_week_start_and_sources", calendar_settings_week_start_and_sources),
         ("remote_activation_reuses_application_and_routes_between_views", remote_activation_reuses_application_and_routes_between_views),
         ("fake_backend_preview_clock", fake_backend_preview_clock),

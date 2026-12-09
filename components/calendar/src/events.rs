@@ -933,6 +933,82 @@ mod tests {
         assert_eq!(lines[0].2, "2026folded");
     }
 
+    /// Days the month grid marks with an event dot: the keys of `expand`.
+    fn marked(ics: &str, first: (i64, i64, i64), last: (i64, i64, i64), zone: &str) -> Vec<(i64, i64, i64)> {
+        let text = format!("BEGIN:VCALENDAR\n{ics}END:VCALENDAR\n");
+        let events = parse_calendar(&text, "").unwrap();
+        let zone = if zone == "UTC" { crate::tz::Zone::utc() } else { crate::tz::zoneinfo(zone).unwrap() };
+        let (first, last) = (Date::ymd(first.0, first.1, first.2), Date::ymd(last.0, last.1, last.2));
+        expand(&events, first, last, &zone).unwrap().keys().map(|d| d.parts()).collect()
+    }
+
+    const SEPTEMBER: ((i64, i64, i64), (i64, i64, i64)) = ((2026, 8, 31), (2026, 10, 11));
+
+    #[test]
+    fn event_days_cover_multi_day_all_day_and_timed_events() {
+        let (a, b) = SEPTEMBER;
+        // All-day DTEND is exclusive; a missing DTEND is one day.
+        assert_eq!(marked("BEGIN:VEVENT\nDTSTART;VALUE=DATE:20260907\nDTEND;VALUE=DATE:20260910\nEND:VEVENT\n\
+                           BEGIN:VEVENT\nDTSTART;VALUE=DATE:20260920\nEND:VEVENT\n", a, b, "UTC"),
+                   [(2026, 9, 7), (2026, 9, 8), (2026, 9, 9), (2026, 9, 20)]);
+        // Overnight events mark both days; one ending exactly at midnight marks only its start day.
+        assert_eq!(marked("BEGIN:VEVENT\nDTSTART:20260914T220000\nDTEND:20260915T020000\nEND:VEVENT\n\
+                           BEGIN:VEVENT\nDTSTART:20260928T230000\nDTEND:20260929T000000\nEND:VEVENT\n\
+                           BEGIN:VEVENT\nDTSTART:20260922T090000\nEND:VEVENT\n", a, b, "UTC"),
+                   [(2026, 9, 14), (2026, 9, 15), (2026, 9, 22), (2026, 9, 28)]);
+        // A long event is clipped to the visible six weeks.
+        assert_eq!(marked("BEGIN:VEVENT\nDTSTART;VALUE=DATE:20260825\nDTEND;VALUE=DATE:20260903\nEND:VEVENT\n\
+                           BEGIN:VEVENT\nDTSTART:20261010T120000\nDTEND:20261013T120000\nEND:VEVENT\n", a, b, "UTC"),
+                   [(2026, 8, 31), (2026, 9, 1), (2026, 9, 2), (2026, 10, 10), (2026, 10, 11)]);
+        // Cancelled events leave no mark.
+        assert!(marked("BEGIN:VEVENT\nSTATUS:CANCELLED\nDTSTART;VALUE=DATE:20260907\nEND:VEVENT\n", a, b, "UTC").is_empty());
+    }
+
+    #[test]
+    fn event_days_follow_recurrence_exceptions_and_multi_day_repeats() {
+        let (a, b) = SEPTEMBER;
+        // Weekly with an EXDATE, continuing into the adjacent-month rows.
+        assert_eq!(marked("BEGIN:VEVENT\nUID:w\nDTSTART:20260904T100000\nDTEND:20260904T110000\nRRULE:FREQ=WEEKLY\n\
+                           EXDATE:20260918T100000\nEND:VEVENT\n", a, b, "UTC"),
+                   [(2026, 9, 4), (2026, 9, 11), (2026, 9, 25), (2026, 10, 2), (2026, 10, 9)]);
+        // A repeating two-day all-day event marks both days of every repeat,
+        // including the one that started before the visible range.
+        assert_eq!(marked("BEGIN:VEVENT\nDTSTART;VALUE=DATE:20260830\nDTEND;VALUE=DATE:20260901\nRRULE:FREQ=MONTHLY\n\
+                           END:VEVENT\n", a, b, "UTC"),
+                   [(2026, 8, 31), (2026, 9, 30), (2026, 10, 1)]);
+        // A moved occurrence (RECURRENCE-ID) marks its new day instead of the old one.
+        assert_eq!(marked("BEGIN:VEVENT\nUID:m\nDTSTART:20260907T090000\nDTEND:20260907T100000\nRRULE:FREQ=DAILY;COUNT=2\nEND:VEVENT\n\
+                           BEGIN:VEVENT\nUID:m\nRECURRENCE-ID:20260908T090000\nDTSTART:20260910T090000\nDTEND:20260910T100000\nEND:VEVENT\n",
+                          a, b, "UTC"),
+                   [(2026, 9, 7), (2026, 9, 10)]);
+    }
+
+    #[test]
+    fn event_days_use_the_local_date_of_zoned_events() {
+        let (a, b) = SEPTEMBER;
+        // 23:30–00:30 UTC: one evening in New York, the next morning in Tokyo, both days in UTC.
+        let utc = "BEGIN:VEVENT\nDTSTART:20260910T233000Z\nDTEND:20260911T003000Z\nEND:VEVENT\n";
+        assert_eq!(marked(utc, a, b, "America/New_York"), [(2026, 9, 10)]);
+        assert_eq!(marked(utc, a, b, "Asia/Tokyo"), [(2026, 9, 11)]);
+        assert_eq!(marked(utc, a, b, "UTC"), [(2026, 9, 10), (2026, 9, 11)]);
+        // A TZID event at 08:00 Tokyo is the previous evening in New York.
+        let tokyo = "BEGIN:VEVENT\nDTSTART;TZID=Asia/Tokyo:20260901T080000\nDTEND;TZID=Asia/Tokyo:20260901T090000\nEND:VEVENT\n";
+        assert_eq!(marked(tokyo, a, b, "America/New_York"), [(2026, 8, 31)]);
+        // Zone shifts at the range edges: Oct 11 23:00 UTC is Oct 12 in Tokyo, outside the grid.
+        let edge = "BEGIN:VEVENT\nDTSTART:20261011T230000Z\nDTEND:20261011T233000Z\nEND:VEVENT\n";
+        assert!(marked(edge, a, b, "Asia/Tokyo").is_empty());
+        assert_eq!(marked(edge, a, b, "America/New_York"), [(2026, 10, 11)]);
+        // All-day (floating) dates never move with the zone.
+        let day = "BEGIN:VEVENT\nDTSTART;VALUE=DATE:20260915\nEND:VEVENT\n";
+        assert_eq!(marked(day, a, b, "Asia/Tokyo"), [(2026, 9, 15)]);
+        assert_eq!(marked(day, a, b, "America/New_York"), [(2026, 9, 15)]);
+        // Weekly 23:30 New York repeats across its DST end (Nov 1): the next UTC day both times.
+        let weekly = "BEGIN:VEVENT\nUID:d\nDTSTART;TZID=America/New_York:20261026T233000\n\
+                      DTEND;TZID=America/New_York:20261026T234500\nRRULE:FREQ=WEEKLY;COUNT=2\nEND:VEVENT\n";
+        assert_eq!(marked(weekly, (2026, 10, 26), (2026, 11, 8), "UTC"), [(2026, 10, 27), (2026, 11, 3)]);
+        assert_eq!(marked(weekly, (2026, 10, 26), (2026, 11, 8), "America/New_York"), [(2026, 10, 26), (2026, 11, 2)]);
+    }
+
     #[test]
     fn durations() {
         assert_eq!(parse_duration("PT1H30M").unwrap(), Delta::seconds(5400).unwrap());

@@ -68,12 +68,11 @@ window.calendarmanager { background-color: @theme_bg_color; }
     background-color: alpha(@calendar_accent, 0.12);
 }
 .calendarmanager button.calendar-day.adjacent { color: alpha(@theme_fg_color, 0.36); }
-.calendarmanager button.calendar-day.has-events {
-    background-image: radial-gradient(circle 2px at 50% 88%, @calendar_accent 100%, transparent 100%);
-}
-.calendarmanager button.calendar-day.selected.has-events {
-    background-image: radial-gradient(circle 2px at 50% 88%, @theme_selected_fg_color 100%, transparent 100%);
-}
+/* Event-day dot: its own node, because the Tessel companion theme clears
+   every button's background-image above this stylesheet. */
+.calendarmanager .calendar-event-dot { color: @calendar_accent; }
+.calendarmanager button.calendar-day.adjacent .calendar-event-dot { color: alpha(@calendar_accent, 0.55); }
+.calendarmanager button.calendar-day.selected .calendar-event-dot { color: inherit; }
 .calendarmanager .event-list { margin-top: 2px; }
 .calendarmanager .event-row {
     background-color: @calendar_surface; border: 1px solid @calendar_line;
@@ -232,6 +231,8 @@ pub struct ViewInner {
     pub headings: Vec<gtk::Label>,
     pub selection_label: gtk::Label,
     slots: Vec<gtk::Button>,
+    slot_labels: Vec<gtk::Label>,
+    slot_dots: Vec<gtk::DrawingArea>,
     slot_dates: RefCell<Vec<Option<Date>>>,
     pub day_buttons: RefCell<HashMap<Date, gtk::Button>>,
     first_weekday: Cell<i64>,
@@ -283,14 +284,21 @@ impl CalendarView {
             grid.attach(&heading, column, 0, 1, 1);
             headings.push(heading);
         }
-        let mut slots = Vec::new();
+        let (mut slots, mut slot_labels, mut slot_dots) = (Vec::new(), Vec::new(), Vec::new());
         for position in 0..42 {
             let button = gtk::Button::new();
             button.add_css_class("calendar-day");
             button.add_css_class("flat");
             button.set_hexpand(true);
+            let (day_label, dot) = day_content();
+            let content = gtk::Overlay::new();
+            content.set_child(Some(&day_label));
+            content.add_overlay(&dot);
+            button.set_child(Some(&content));
             grid.attach(&button, position % 7, position / 7 + 1, 1, 1);
             slots.push(button);
+            slot_labels.push(day_label);
+            slot_dots.push(dot);
         }
         tessel_gtk::utils::append(&widget, &grid, false, false);
         let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -307,7 +315,7 @@ impl CalendarView {
 
         let view = CalendarView(Rc::new(ViewInner {
             widget, previous_button, next_button, today_button, month_label, grid, headings, selection_label,
-            slot_dates: RefCell::new(vec![None; 42]), slots, day_buttons: RefCell::default(),
+            slot_dates: RefCell::new(vec![None; 42]), slots, slot_labels, slot_dots, day_buttons: RefCell::default(),
             first_weekday: Cell::new(first_weekday), marker: RefCell::new(marker), marked_days: RefCell::default(),
             today_provider, on_selected: RefCell::new(on_selected), today: Cell::new(today), selected: Cell::new(selected),
             display: Cell::new((selected.year(), selected.month())),
@@ -342,6 +350,11 @@ impl CalendarView {
     pub fn display_month(&self) -> i64 { self.0.display.get().1 }
     pub fn day_button(&self, day: Date) -> Option<gtk::Button> { self.0.day_buttons.borrow().get(&day).cloned() }
     pub fn marked_days(&self) -> HashSet<Date> { self.0.marked_days.borrow().clone() }
+    /// The event dot of a visible day; shown (opacity 1) only when that day has events.
+    pub fn event_dot(&self, day: Date) -> Option<gtk::DrawingArea> {
+        let position = self.0.slot_dates.borrow().iter().position(|d| *d == Some(day))?;
+        Some(self.0.slot_dots[position].clone())
+    }
 
     pub fn set_on_selected(&self, callback: Option<Rc<dyn Fn(Date)>>) {
         self.0.on_selected.replace(callback);
@@ -404,13 +417,15 @@ impl CalendarView {
             }
             button.set_sensitive(value.is_some());
             button.set_focusable(value.is_some());
+            let (day_label, dot) = (&self.0.slot_labels[position], &self.0.slot_dots[position]);
+            dot.set_opacity(if value.is_some_and(|v| marked.contains(&v)) { 1.0 } else { 0.0 });
             let Some(value) = value else {
-                button.set_label("");
+                day_label.set_label("");
                 button.set_tooltip_text(None);
                 tessel_gtk::utils::accessible(button, &tr!("Outside calendar range"));
                 continue;
             };
-            button.set_label(&value.day().to_string());
+            day_label.set_label(&value.day().to_string());
             let mut description = format!("{}, {}", full_date(value), value.year());
             if value == today {
                 button.add_css_class("today");
@@ -509,6 +524,31 @@ impl CalendarView {
         }
         glib::Propagation::Stop
     }
+}
+
+/// Diameter of the event-day dot, in logical pixels.
+pub const EVENT_DOT_SIZE: i32 = 4;
+
+/// A day button's number and its event dot. The dot sits under the number in
+/// the label's descent space, so marked and unmarked days keep the same size,
+/// and it paints in its CSS `color` (the accent; the selection's foreground on
+/// the selected day). It is a separate node because themes reset buttons'
+/// background images, and a drawn circle stays round with square corners on.
+fn day_content() -> (gtk::Label, gtk::DrawingArea) {
+    let label = gtk::Label::new(None);
+    let dot = gtk::DrawingArea::builder().accessible_role(gtk::AccessibleRole::Presentation)
+        .content_width(EVENT_DOT_SIZE).content_height(EVENT_DOT_SIZE)
+        .halign(gtk::Align::Center).valign(gtk::Align::End).can_target(false).can_focus(false).build();
+    dot.add_css_class("calendar-event-dot");
+    dot.set_opacity(0.0);
+    dot.set_draw_func(|area, cairo, width, height| {
+        let color = area.color();
+        cairo.set_source_rgba(color.red() as f64, color.green() as f64, color.blue() as f64, color.alpha() as f64);
+        let radius = width.min(height) as f64 / 2.0;
+        cairo.arc(width as f64 / 2.0, height as f64 / 2.0, radius, 0.0, std::f64::consts::TAU);
+        let _ = cairo.fill();
+    });
+    (label, dot)
 }
 
 fn up(weak: &Weak<ViewInner>) -> Option<CalendarView> {
