@@ -257,5 +257,6 @@ except Exception as error:  # noqa: BLE001 - reported as a failure
 finally:
     for child in children:
         child.kill()
-    subprocess.run([WC, "--exit"])
+# session.sh records the exit status and then stops the compositor: calling
+# --exit here raced that record (the compositor killed session.sh first).
 sys.exit(1 if failures else 0)
