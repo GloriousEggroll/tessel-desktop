@@ -497,7 +497,9 @@ impl ShortcutList {
             visible += show as usize;
         }
         for (_, heading, card) in self.groups.borrow().iter() {
-            let shown = self.rows.borrow().iter().any(|(row, _, _)| row.is_visible() && row.parent().as_ref() == Some(card.upcast_ref()));
+            // The row's own flag: `is_visible()` is also false while the card itself is hidden,
+            // so a group hidden by one search would never come back (issue #48).
+            let shown = self.rows.borrow().iter().any(|(row, _, _)| row.get_visible() && row.parent().as_ref() == Some(card.upcast_ref()));
             heading.set_visible(shown);
             card.set_visible(shown);
         }

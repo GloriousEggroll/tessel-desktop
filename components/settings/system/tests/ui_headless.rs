@@ -374,6 +374,39 @@ fn shortcuts_listing_search_conflicts_and_rebinding(app: &gtk::Application) -> R
     Ok(())
 }
 
+/// Issue #48: a search with no result hid every group, and later searches (or
+/// clearing the box) left the list blank until the page was left.
+fn shortcuts_search_recovers_after_no_results(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "shortcuts-empty");
+    let rc = base.root.join("rc.xml");
+    std::fs::write(&rc, RC).unwrap();
+    let page = base.show(gs_system::shortcuts_page::build_page_with(Some(store(&rc))));
+    let c = page.controller::<ShortcutsPage>().unwrap();
+    let total = c.list.borrow().as_ref().unwrap().rows.borrow().len();
+    // `visible()` counts rows whose whole parent chain is shown, as the user sees them.
+    let shown = || c.list.borrow().as_ref().unwrap().visible().iter().map(|s| s.key.clone()).collect::<Vec<_>>();
+    let cards = || c.list.borrow().as_ref().unwrap().groups.borrow().iter().filter(|(_, h, card)| h.is_visible() && card.is_visible()).count();
+    let groups = c.list.borrow().as_ref().unwrap().groups.borrow().len();
+    check!(total > 2 && groups > 1 && shown().len() == total && !c.empty.is_visible());
+    for (query, expected) in [("zzzz-no-such-shortcut", vec![]), ("lock", vec!["W-l"]), ("zzzz", vec![]), ("show the desktop", vec!["W-d"]),
+                              ("lock", vec!["W-l"])] {
+        c.search.set_text(query);
+        check!(wait(|| shown() == expected, 2.0), "{query:?}: {:?}", shown());
+        check!(c.empty.is_visible() == expected.is_empty(), "{query:?}: empty label {}", c.empty.is_visible());
+        check!(cards() == expected.len(), "{query:?}: {} cards shown", cards());
+    }
+    // Clearing the search, also straight after a query with no result, brings every shortcut back.
+    for query in ["zzzz", "lock"] {
+        c.search.set_text(query);
+        settle(0.3);
+        c.search.set_text("");
+        check!(wait(|| shown().len() == total, 2.0), "cleared after {query:?}: {} of {total}", shown().len());
+        check!(cards() == groups && !c.empty.is_visible(), "cleared after {query:?}: {} of {groups} cards", cards());
+    }
+    base.keep(page);
+    Ok(())
+}
+
 fn shortcuts_add_custom_shortcuts_through_the_dialog(app: &gtk::Application) -> Result<(), String> {
     let base = Base::new(app, "shortcuts-custom");
     let rc = base.root.join("rc.xml");
@@ -600,6 +633,26 @@ fn cheat_sheet_filters_and_closes(app: &gtk::Application) -> Result<(), String> 
     sheet.search().set_text("zzzz-no-such-shortcut");
     settle(0.4);
     check!(!sheet.lists().iter().any(|c| c.parent().is_some_and(|p| p.is_visible())));
+    // A matching search afterwards shows its rows again (issue #48).
+    let rows = |column: &gtk::Box| {
+        fn walk(node: &gtk::Widget, found: &mut usize) {
+            if node.is::<gtk::ListBoxRow>() && node.is_visible() {
+                *found += 1;
+            }
+            let mut child = node.first_child();
+            while let Some(item) = child {
+                walk(&item, found);
+                child = item.next_sibling();
+            }
+        }
+        let mut found = 0;
+        walk(column.upcast_ref(), &mut found);
+        found
+    };
+    sheet.search().set_text("lock");
+    check!(wait(|| sheet.lists().iter().map(rows).sum::<usize>() == 1, 2.0), "{}", sheet.lists().iter().map(rows).sum::<usize>());
+    sheet.search().set_text("");
+    check!(wait(|| sheet.lists().iter().map(rows).sum::<usize>() > 2, 2.0), "{}", sheet.lists().iter().map(rows).sum::<usize>());
     sheet.close();
     settle(0.05);
     check!(sheet.closed());
@@ -1934,6 +1987,7 @@ fn main() {
         ("shortcuts_listing_search_conflicts_and_rebinding", shortcuts_listing_search_conflicts_and_rebinding),
         ("shortcuts_reset_one_or_all_to_the_shipped_keys", shortcuts_reset_one_or_all_to_the_shipped_keys),
         ("shortcuts_add_custom_shortcuts_through_the_dialog", shortcuts_add_custom_shortcuts_through_the_dialog),
+        ("shortcuts_search_recovers_after_no_results", shortcuts_search_recovers_after_no_results),
         ("cheat_sheet_filters_and_closes", cheat_sheet_filters_and_closes),
         ("rebind_dialog_keeps_compositor_shortcuts_from_firing", rebind_dialog_keeps_compositor_shortcuts_from_firing),
         ("about_values_copy_and_restart_command", about_values_copy_and_restart_command),
