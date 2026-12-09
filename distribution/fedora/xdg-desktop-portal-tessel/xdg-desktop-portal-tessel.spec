@@ -3,11 +3,11 @@
 # repository (xdg-desktop-portal-wlr 0.8.4); see components/portal/TESSEL.md.
 # It shares no file, bus name or configuration with xdg-desktop-portal-wlr, so
 # both can be installed side by side.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
+%{!?commit:%global commit 5a78ca8390c637dbc6f765da176683377b2df876}
 
 Name:           xdg-desktop-portal-tessel
 Version:        0.8.4
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        xdg-desktop-portal backend for the Tessel desktop
 
 License:        MIT
@@ -88,6 +88,9 @@ cd components/portal
 
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-2
+- File, app and print dialogs always use xdg-desktop-portal-gtk, also when KDE or GNOME portals are installed
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-1
 - Tessel's own portal backend: xdg-desktop-portal-wlr 0.8.4 with the changes of Nobara's 0.8.4-5, renamed
 - Bus name org.freedesktop.impl.portal.desktop.tessel, tessel.portal, tessel-portals.conf for XDG_CURRENT_DESKTOP=Tessel
