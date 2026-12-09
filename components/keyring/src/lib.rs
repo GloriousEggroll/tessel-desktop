@@ -9,13 +9,17 @@
 //! Without it (fingerprint login, password changed elsewhere) the first
 //! application that needs a secret gets one password prompt.
 
+pub mod browser_sync;
 pub mod crypto;
 pub mod dh;
 pub mod gnome_import;
+pub mod gnome_keyring_file;
 pub mod imports;
 pub mod kernel;
+pub mod kwallet_export;
 pub mod kwallet_import;
 pub mod login;
+pub mod md5;
 pub mod service;
 pub mod store;
 

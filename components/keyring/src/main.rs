@@ -73,7 +73,11 @@ fn main() {
         }
     }
     let code = match mode {
-        "login" => match login::login(config.dir, &config.kwallet_dir, &login::read_stdin(), config.kernel) {
+        "login" => match login::login(config.dir, &login::Others {
+            kwallet_dir: config.kwallet_dir.clone(),
+            kwalletrc: tessel_core::paths::config_home().join("kwalletrc"),
+            gnome_dir: config.gnome_dir.clone(),
+        }, &login::read_stdin(), config.kernel) {
             Ok(Outcome::WrongPassword) => {
                 eprintln!("tessel-keyring: the login password does not open the keyring (changed elsewhere?); \
                            it will ask once when a secret is needed");

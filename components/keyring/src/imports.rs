@@ -114,24 +114,8 @@ pub fn kwallets_at_login(dir: &Path, kwallet_dir: &Path, password: &[u8], master
     }
 }
 
-/// Pending name prefix of browser keys (see `browser_keys_at_login`).
+/// Pending name prefix of browser keys (see [`crate::browser_sync::sync`]).
 pub const BROWSER_KEYS: &str = "browser-keys";
-
-/// At every login: the browsers' Safe Storage keys of the KDE wallets that
-/// open with the login password, left pending for the daemon, which puts them
-/// in place of its own (`replace_browser_keys`). KDE keeps using its wallet,
-/// so a key a browser made there after the last Tessel session is picked up
-/// at the next one.
-pub fn browser_keys_at_login(dir: &Path, kwallet_dir: &Path, password: &[u8], master: &MasterKey) {
-    for wallet in crate::kwallet_import::wallets(kwallet_dir) {
-        let name = wallet.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if let Ok(items) = crate::kwallet_import::browser_keys_file(&wallet, password) {
-            if !items.is_empty() {
-                let _ = write_pending(dir, master, &format!("{BROWSER_KEYS}:{name}"), &items);
-            }
-        }
-    }
-}
 
 /// Put browser keys in place: an item a browser looks up by `application`
 /// (its own key under Tessel, or an older copy) gets the wallet's secret.
@@ -147,6 +131,18 @@ pub fn replace_browser_keys(collection: &mut Collection, items: Vec<Imported>) -
             .map(|i| (i.id, i.secret == item.secret)).collect();
         if same.len() == 1 && same[0].1 {
             continue;
+        }
+        // Keys being replaced are kept (under another schema, out of browsers'
+        // sight): data a browser encrypted with them is unreadable without them.
+        let mut kept: Vec<&[u8]> = Vec::new();
+        let copies: Vec<Imported> = same.iter().filter_map(|&(id, _)| collection.item(id)).filter(|i| {
+            let new = i.secret.as_slice() != item.secret.as_slice() && !kept.contains(&i.secret.as_slice());
+            kept.push(i.secret.as_slice());
+            new
+        }).map(|i| crate::browser_sync::replaced_copy(&i.label, i.attributes.get("application").map_or("", String::as_str), &i.secret))
+            .collect();
+        for copy in copies {
+            collection.store(&copy.label, copy.attributes, copy.secret, "text/plain", false);
         }
         // Change the first in place (its object path stays valid for a client
         // that found it while the keyring was locked); drop any others.
@@ -190,6 +186,14 @@ mod tests {
         let chrome = login.search(&attrs("chrome"));
         assert_eq!(chrome, [own], "changed in place, duplicates dropped");
         assert_eq!(login.item(own).unwrap().secret.as_slice(), b"kde-key");
+        let replaced = login.search(&[("xdg:schema".to_owned(), crate::browser_sync::REPLACED_SCHEMA.to_owned())].into());
+        let mut kept: Vec<Vec<u8>> = replaced.iter().map(|id| login.item(*id).unwrap().secret.to_vec()).collect();
+        kept.sort();
+        assert_eq!(kept, [b"a second one".to_vec(), b"tessel-made".to_vec()], "the replaced keys are kept");
+        assert!(replaced.iter().all(|id| login.item(*id).unwrap().attributes["application"] == "chrome"));
+        for id in replaced {
+            login.remove(id);
+        }
         let fresh = Imported { label: "Brave Safe Storage".into(), attributes: attrs("brave"), secret: Zeroizing::new(b"b".to_vec()) };
         assert_eq!(replace_browser_keys(&mut login, vec![fresh]), 1, "added when the keyring has none");
         assert_eq!(login.items().unwrap().len(), 3);

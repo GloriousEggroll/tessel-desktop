@@ -568,6 +568,17 @@ impl Daemon {
                 let _ = self.replace_browser_keys(items);
                 continue;
             }
+            if name.starts_with(&format!("{}:", crate::browser_sync::KEPT)) {
+                // Kept once: a key already saved this way is not added again.
+                let known: Vec<Zeroizing<Vec<u8>>> = self.keyring.borrow().collection(LOGIN).and_then(|c| c.items()).unwrap_or(&[])
+                    .iter().filter(|i| i.attributes.get("xdg:schema").map(String::as_str) == Some(crate::browser_sync::REPLACED_SCHEMA))
+                    .map(|i| i.secret.clone()).collect();
+                let new: Vec<_> = items.into_iter().filter(|i| !known.contains(&i.secret)).collect();
+                if !new.is_empty() {
+                    let _ = self.add_to_login(new);
+                }
+                continue;
+            }
             if let Ok((added, _)) = self.add_to_login(items) {
                 if let Some((kind, file)) = name.split_once(':') {
                     let _ = imports::mark(&self.config.dir, kind, file, added);

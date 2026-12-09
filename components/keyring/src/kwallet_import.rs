@@ -9,7 +9,6 @@
 //! attributes applications search for.
 use crate::gnome_import::Imported;
 use blowfish::cipher::{BlockDecrypt, KeyInit};
-use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
@@ -151,7 +150,7 @@ pub fn read(wallet: &[u8], salt: Option<&[u8]>, password: &[u8]) -> Result<Vec<E
         return Err(Error::WrongPassword);
     }
     let stream = &plain[12..12 + size];
-    if Sha1::digest(stream).as_slice() != &plain[plain.len() - 20..] {
+    if crate::kwallet_export::kwallet_sha1(stream).as_slice() != &plain[plain.len() - 20..] {
         return Err(Error::WrongPassword);
     }
     let mut data = Reader { data: stream, at: 0 };
@@ -330,7 +329,7 @@ pub(crate) mod tests {
         let mut plain = vec![9u8; 8];
         plain.extend((stream.len() as u32).to_be_bytes());
         plain.extend(&stream);
-        let hash = Sha1::digest(&stream);
+        let hash = crate::kwallet_export::kwallet_sha1(&stream);
         while (plain.len() + 20) % 8 != 0 {
             plain.push(0);
         }
