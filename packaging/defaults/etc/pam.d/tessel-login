@@ -3,11 +3,18 @@
 auth required pam_succeed_if.so user != root quiet
 auth substack tessel-login-auth
 -auth optional pam_tessel_keyring.so
+# Hand the password to the other desktops' keyrings too, like SDDM and GDM do:
+# without these, Plasma or GNOME started from this login screen found its
+# wallet or keyring locked (a KWallet password prompt, browsers signed out).
+-auth optional pam_gnome_keyring.so
+-auth optional pam_kwallet5.so
+-auth optional pam_kwallet.so
 account required pam_sepermit.so
 account required pam_nologin.so
 account required pam_faillock.so conf=/etc/security/tessel-login-faillock.conf
 account include system-auth
 password include system-auth
+-password optional pam_gnome_keyring.so use_authtok
 session required pam_selinux.so close
 session required pam_loginuid.so
 session required pam_selinux.so open

@@ -137,7 +137,7 @@ Same program, same `pkexec` invocation and polkit action (`org.freedesktop.polic
 | `/etc/greetd/tessel-config.toml` | 0644 | vt=1, switch, `service="tessel-login"`, `source_profile=false` (start-session reads /etc/profile and ~/.profile itself with `command .`, so a broken profile line cannot end the session), `runfile=/run/tessel-login.run`, greeter `command=/usr/local/lib/tessel-login/start-greeter`, `user="greetd"`, `service="greetd-greeter"` |
 | `/etc/tessel-login/tessel-wc/rc.xml` 0644, `/etc/tessel-login/tessel-wc/autostart` 0755 | | private compositor config |
 | `/etc/polkit-1/rules.d/50-tessel-login-power.rules` | 0644 | §1 |
-| `/etc/pam.d/tessel-login`, `/etc/pam.d/tessel-lock` | 0644 | repo |
+| `/etc/pam.d/tessel-login`, `/etc/pam.d/tessel-lock` | 0644 | repo; tessel-login passes the password to `pam_tessel_keyring`, `pam_gnome_keyring` and `pam_kwallet5`/`pam_kwallet` in auth (all `-` optional) and starts them in session, so Plasma or GNOME sessions started from it find their wallet/keyring unlocked |
 | `/etc/pam.d/tessel-login-auth` | 0644 | generated from `/etc/pam.d/system-auth` (validated) |
 | `/etc/pam.d/tessel-lock-password`, `tessel-lock-fingerprint` | 0644 | generated when applicable |
 | `/etc/tessel-login/appearance.json`, `/etc/security/tessel-login-faillock.conf` | 0644 | only if absent |
