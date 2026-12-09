@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 5054d106450cd8eddfba2bcbd49a4475036751af}
+%{!?commit:%global commit 7fd2b7c5c3e42f49da3f7b252a3a300117377d79}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        39%{?dist}
+Release:        40%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-40
+- Bar islands follow Rounded corners; changing Layout mode no longer previews the other mode's corners and floating (#46)
+
 * Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-39
 - Notification popups follow the Notifications applet: the dock announces popup placement changes
 

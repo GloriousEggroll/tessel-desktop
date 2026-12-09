@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit 7fd2b7c5c3e42f49da3f7b252a3a300117377d79}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-calendar
 Version:        0.1.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Tessel calendar and clock
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -68,6 +68,9 @@ ln -s ../lib/tessel/tessel-calendar %{buildroot}%{_bindir}/tessel-calendar
 %{_bindir}/tessel-calendar
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
+- Days with events show a dot under the date (#45)
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
 

@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit 7fd2b7c5c3e42f49da3f7b252a3a300117377d79}
+%{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-session
 Version:        0.1.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Tessel session menu
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -70,6 +70,9 @@ ln -s ../lib/tessel/tessel-session %{buildroot}%{_bindir}/tessel-session
 %{_bindir}/tessel-session
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
+- Optionally reopen the apps of the last session at sign-in (#50)
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
 

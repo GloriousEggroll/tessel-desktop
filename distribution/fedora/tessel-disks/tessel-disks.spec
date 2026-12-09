@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit aa997386c436f4b70de199f933f9ffbdd3deeb96}
+%{!?commit:%global commit 7fd2b7c5c3e42f49da3f7b252a3a300117377d79}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-disks
 Version:        0.1.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Tessel disk and partition editor
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -94,5 +94,8 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Disks.desktop
 %{_datadir}/applications/org.tessel.Disks.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-2
+- Mount, unmount, lock, unlock and power off work again (#42)
+
 * Sat Dec 05 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-1
 - First package
