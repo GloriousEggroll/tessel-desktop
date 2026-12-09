@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit b66cc36121eb28ca669b48fdd30d0a970ee4b212}
+%{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-hdr-calibration
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Tessel HDR calibration
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -63,6 +63,8 @@ cargo build --release --offline --locked -p tessel-hdr-calibration
 export CARGO_TARGET_DIR=%{tessel_cargo_target_dir}
 install -d %{buildroot}%{tessel_libdir} %{buildroot}%{_bindir}
 install -m755 "$CARGO_TARGET_DIR/release/tessel-hdr-calibration" %{buildroot}%{tessel_libdir}/tessel-hdr-calibration
+# The test pattern client the window runs from beside itself ("Show pattern").
+install -m755 "$CARGO_TARGET_DIR/release/hdr-pattern" %{buildroot}%{tessel_libdir}/hdr-pattern
 ln -s ../lib/tessel/tessel-hdr-calibration %{buildroot}%{_bindir}/tessel-hdr-calibration
 install -d %{buildroot}%{_datadir}/applications
 sed -e 's|@LIBDIR@|%{tessel_libdir}|g' -e 's#^\(Exec\|TryExec\)=tessel-#\1=%{tessel_libdir}/tessel-#' data/applications/org.tessel.HDRCalibration.desktop > %{buildroot}%{_datadir}/applications/org.tessel.HDRCalibration.desktop
@@ -70,10 +72,14 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.HDRCalibration.desktop
 
 %files
 %{tessel_libdir}/tessel-hdr-calibration
+%{tessel_libdir}/hdr-pattern
 %{_bindir}/tessel-hdr-calibration
 %{_datadir}/applications/org.tessel.HDRCalibration.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- Install the hdr-pattern helper: "Show pattern" no longer fails with Errno 2
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
 
