@@ -1,11 +1,14 @@
 //! The parts of tessel-dock/app_catalog.py that tessel-shell uses: the desktop-entry
 //! index, `get`, `resolve` (switcher card names/icons) and `default_browser`.
 //! Launching lives in `desktop::launch` (systemd-run, tessel-wc environment).
-//! Candidate to share with the tessel-dock port.
+//! Windows without an entry of their own (Steam games, Wine programs) are
+//! matched by Exec and described through `tessel_core::app_identity`, the
+//! same code the dock uses.
 
 use gio::prelude::*;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use tessel_core::app_identity::{command_launches, Identities, Identity};
 
 #[derive(Clone, Debug)]
 pub struct AppEntry {
@@ -29,6 +32,8 @@ pub struct InfoRecord {
     pub filename: String,
     pub hidden: bool,
     pub visible: bool,
+    /// The Exec line (only matched for Steam game and `.exe` app ids).
+    pub commandline: String,
     pub info: Option<gio::AppInfo>,
 }
 
@@ -46,6 +51,7 @@ impl InfoRecord {
             filename: desktop.and_then(|d| d.filename()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             hidden: desktop.map(|d| d.is_hidden()).unwrap_or(false),
             visible: info.should_show(),
+            commandline: info.commandline().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             info: Some(info.clone()),
             id,
         })
@@ -65,6 +71,9 @@ pub struct AppCatalog {
     exact: Index,
     classes: Index,
     basenames: Index,
+    /// Exec lines in discovery order.
+    commands: Vec<(String, String)>,
+    identities: Identities,
 }
 
 fn casefold(value: &str) -> String {
@@ -103,6 +112,7 @@ impl AppCatalog {
         };
         let mut apps = HashMap::new();
         let mut order = Vec::new();
+        let mut commands: HashMap<String, String> = HashMap::new();
         for record in records {
             if record.id.is_empty() || !record.id.ends_with(".desktop") || record.hidden {
                 continue;
@@ -111,6 +121,7 @@ impl AppCatalog {
             if !apps.contains_key(&record.id) {
                 order.push(record.id.clone());
             }
+            commands.insert(record.id.clone(), record.commandline.clone());
             apps.insert(record.id.clone(), AppEntry {
                 id: record.id.clone(), name: record.name.clone(), icon,
                 startup_wm_class: record.startup_wm_class.clone(), filename: record.filename.clone(),
@@ -128,7 +139,20 @@ impl AppCatalog {
             let base = stem(&app.id).rsplit('.').next().unwrap_or("");
             index(&mut self.basenames, base, id);
         }
+        self.commands = order.iter().map(|id| (id.clone(), commands.remove(id).unwrap_or_default())).collect();
         self.apps = apps;
+        self.identities.clear();
+    }
+
+    /// Name and icon for a window `resolve` found no entry for: Steam's
+    /// metadata, else a readable fallback.
+    pub fn describe(&self, app_id: &str, title: &str) -> Identity {
+        self.identities.describe(app_id, title)
+    }
+
+    /// Read Steam folders and icons under `home`/`icon_dirs` (tests).
+    pub fn set_identity_paths(&mut self, home: PathBuf, icon_dirs: Vec<PathBuf>) {
+        self.identities = Identities::with_paths(home, icon_dirs);
     }
 
     pub fn get(&self, desktop_id: &str) -> Option<&AppEntry> {
@@ -172,6 +196,14 @@ impl AppCatalog {
                 }
             }
         }
+        // Steam's game entries (`steam://rungameid/<id>`) and Wine's (`….exe`).
+        for value in &values {
+            let mut launching = self.commands.iter().filter(|(_, c)| command_launches(value, c)).filter_map(|(id, _)| self.apps.get(id));
+            let first = launching.next();
+            if let Some(found) = first.filter(|a| a.visible).or_else(|| launching.find(|a| a.visible)).or(first) {
+                return Some(found);
+            }
+        }
         None
     }
 }
@@ -201,5 +233,33 @@ mod tests {
         // ambiguous basename
         assert!(catalog.resolve(Some("editor"), None).is_none());
         assert!(catalog.resolve(Some("  "), None).is_none());
+    }
+
+    #[test]
+    fn resolve_steam_games_and_wine_programs_by_exec() {
+        let exec = |id: &str, name: &str, command: &str, visible: bool| InfoRecord {
+            commandline: command.into(), visible, ..record(id, name, "")
+        };
+        let catalog = AppCatalog::with_infos(vec![
+            exec("Brotato.desktop", "Brotato", "flatpak run com.valvesoftware.Steam steam://rungameid/1942280", true),
+            exec("hidden-copy.desktop", "Slow Roads (hidden)", "steam steam://rungameid/3431300", false),
+            exec("Slow Roads.desktop", "Slow Roads", "steam steam://rungameid/3431300", true),
+            exec("wine-wow.desktop", "World of Warcraft", "env WINEPREFIX=/p wine C:\\\\Games\\\\Wow.exe", true),
+            record("other.desktop", "Other", ""),
+        ]);
+        assert_eq!(catalog.resolve(Some("steam_app_1942280"), None).unwrap().name, "Brotato");
+        assert_eq!(catalog.resolve(Some("steam_app_3431300"), None).unwrap().name, "Slow Roads");
+        assert_eq!(catalog.resolve(Some("wow.exe"), None).unwrap().name, "World of Warcraft");
+        assert!(catalog.resolve(Some("steam_app_194228"), None).is_none());
+        assert!(catalog.resolve(Some("other.exe"), None).is_none());
+    }
+
+    #[test]
+    fn describe_falls_back_to_readable_names() {
+        let mut catalog = AppCatalog::with_infos(Vec::new());
+        catalog.set_identity_paths(PathBuf::from("/nonexistent-tessel-home"), Vec::new());
+        assert_eq!(catalog.describe("steam_app_1942280", "Brotato").name, "Brotato");
+        assert_eq!(catalog.describe("pro.tuxcore.Lightforge", "").name, "Lightforge");
+        assert_eq!(catalog.describe("wow.exe", "").name, "Wow");
     }
 }

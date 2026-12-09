@@ -425,3 +425,38 @@ fn uri_metadata_and_missing_title() {
     assert_eq!(utility(&utilities, "trash").count(), 1);
     assert_eq!(utility(&utilities, "home").count(), 1);
 }
+
+#[test]
+fn windows_without_entries_get_described_names_and_icons() {
+    use super::app_catalog::{AppCatalog, AppInfoData};
+    use tessel_core::app_identity::IconSource;
+    let home = super::testutil::TempDir::new();
+    let steam = home.path().join(".local/share/Steam");
+    std::fs::create_dir_all(steam.join("steamapps")).unwrap();
+    std::fs::write(steam.join("steamapps/appmanifest_1942280.acf"), "\"AppState\" { \"name\" \"Brotato\" }").unwrap();
+    let mut slow = AppInfoData::fake("Slow Roads.desktop", "Slow Roads");
+    slow.commandline = Some("steam steam://rungameid/3431300".into());
+    let mut catalog = AppCatalog::from_infos(vec![slow]);
+    catalog.set_identity_paths(home.path().to_path_buf(), Vec::new());
+    let windows = vec![
+        titled("1", "steam_app_1942280", "Brotato"),
+        titled("2", "steam_app_3431300", "Slow Roads"),
+        titled("3", "steam_app_42", "Some Game"),
+        titled("4", "pro.tuxcore.Lightforge", "Lightforge 2"),
+        titled("5", "", "Untitled tool"),
+    ];
+    let mut model = DockModel::new();
+    let items = model.update(&[], &windows, &catalog).to_vec();
+    let by_id = |id: &str| items.iter().find(|i| i.id == id).unwrap_or_else(|| panic!("{id}: {items:?}"));
+    assert_eq!(by_id("app:steam_app_1942280").name, "Brotato");
+    assert_eq!(by_id("app:steam_app_1942280").fallback_icon,
+               Some(IconSource::themed(&["steam_icon_1942280", "steam", "application-x-executable"])));
+    // Steam's own entry for the game: a real, pinnable app.
+    let slow = by_id("Slow Roads.desktop");
+    assert_eq!((slow.name.as_str(), slow.desktop_id().as_str(), slow.fallback_icon.is_none()), ("Slow Roads", "Slow Roads.desktop", true));
+    assert_eq!(by_id("app:steam_app_42").name, "Some Game");
+    assert_eq!(by_id("app:pro.tuxcore.Lightforge").name, "Lightforge");
+    assert_eq!(by_id("app:pro.tuxcore.Lightforge").desktop_id(), "");
+    assert!(by_id("app:pro.tuxcore.Lightforge").icon().is_some());
+    assert_eq!((by_id("window:5").name.as_str(), by_id("window:5").fallback_icon.is_none()), ("Untitled tool", true));
+}

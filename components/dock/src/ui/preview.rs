@@ -438,7 +438,9 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
                     row
                 }
             };
-            let entry = item.app.as_ref().map(|app| (app.id.clone(), app.icon.clone()));
+            let entry = item.app.as_ref().map(|app| app.id.clone())
+                .or_else(|| item.fallback_icon.is_some().then(|| item.id.clone()))
+                .map(|id| (id, item.icon()));
             let same = match (&*row.app_entry.borrow(), &entry) {
                 (None, None) => true,
                 (Some((a, ai)), Some((b, bi))) => a == b && ai.as_ref().map(|i| i.to_string()) == bi.as_ref().map(|i| i.to_string()),

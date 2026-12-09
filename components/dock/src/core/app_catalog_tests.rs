@@ -642,3 +642,36 @@ fn fake_systemd_run_receives_unit_env_names_and_values_via_environment() {
 
 // ---- Python parity ----
 
+
+#[test]
+fn steam_games_and_wine_programs_resolve_through_exec() {
+    let exec = |id: &str, name: &str, command: &str| AppInfoData { commandline: Some(command.into()), ..info(id, name) };
+    let catalog = AppCatalog::from_infos(vec![
+        exec("Brotato.desktop", "Brotato", "/usr/bin/flatpak run com.valvesoftware.Steam steam://rungameid/1942280"),
+        AppInfoData { should_show: false, ..exec("old-copy.desktop", "Slow Roads (old)", "steam steam://rungameid/3431300") },
+        exec("Slow Roads.desktop", "Slow Roads", "steam steam://rungameid/3431300"),
+        exec("wine-wow.desktop", "World of Warcraft", "env WINEPREFIX=/p wine C:\\\\Games\\\\Wow.exe"),
+        exec("plain.desktop", "Plain", "plain steam://rungameid/1"),
+    ]);
+    assert_eq!(catalog.resolve("steam_app_1942280", None).unwrap().id, "Brotato.desktop");
+    // A shown entry beats a hidden one for the same game.
+    assert_eq!(catalog.resolve("steam_app_3431300", None).unwrap().id, "Slow Roads.desktop");
+    assert_eq!(catalog.resolve("WOW.exe", None).unwrap().id, "wine-wow.desktop");
+    assert!(catalog.resolve("steam_app_19422", None).is_none());
+    assert!(catalog.resolve("other.exe", None).is_none());
+    // Only Steam and .exe ids match by Exec.
+    assert!(catalog.resolve("steam", None).is_none());
+}
+
+#[test]
+fn describe_reads_steam_metadata_under_the_given_home() {
+    let home = TempDir::new();
+    let steam = home.path().join(".local/share/Steam/steamapps");
+    std::fs::create_dir_all(&steam).unwrap();
+    std::fs::write(steam.join("appmanifest_1942280.acf"), "\"AppState\" { \"appid\" \"1942280\" \"name\" \"Brotato\" }").unwrap();
+    let mut catalog = AppCatalog::from_infos(vec![info("files.desktop", "Files")]);
+    catalog.set_identity_paths(home.path().to_path_buf(), Vec::new());
+    assert_eq!(catalog.describe("steam_app_1942280", "").name, "Brotato");
+    assert_eq!(catalog.describe("steam_app_3431300", "Slow Roads").name, "Slow Roads");
+    assert_eq!(catalog.describe("pro.tuxcore.Lightforge", "").name, "Lightforge");
+}

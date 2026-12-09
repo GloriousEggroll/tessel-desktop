@@ -195,7 +195,7 @@ impl DockSurface {
             }
             let item = self.utility_items.borrow().get(&utility_id(role)).cloned();
             let item = item.unwrap_or_else(|| crate::core::model::DockItem {
-                id: utility_id(role), app: None, app_id: String::new(), name: String::new(), pinned: false, windows: Vec::new() });
+                id: utility_id(role), app: None, app_id: String::new(), name: String::new(), pinned: false, windows: Vec::new(), fallback_icon: None });
             let button = self.new_item_button(&item, Some(icon));
             utility.push(button.button.clone().upcast::<gtk::Widget>());
             self.utility_buttons.borrow_mut().insert(role.to_owned(), button);

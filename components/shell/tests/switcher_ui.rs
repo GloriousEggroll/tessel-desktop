@@ -461,6 +461,104 @@ fn real_daemon_starts_switcher_and_forwards_socket_commands(ui: &mut Ui) {
     check!(socket.exists());
 }
 
+// ---- names and icons of windows without desktop entries (issue #52) ----------
+
+struct FakeWindows(RefCell<Vec<tessel_shell::switcher::backend::WinInfo>>);
+
+impl tessel_shell::switcher::backend::Backend for FakeWindows {
+    fn start(&self) {}
+    fn ready(&self) -> bool { true }
+    fn can_activate(&self) -> bool { true }
+    fn error(&self) -> String { String::new() }
+    fn windows(&self) -> Vec<tessel_shell::switcher::backend::WinInfo> { self.0.borrow().clone() }
+    fn activate(&self, _: &str) -> bool { true }
+    fn close_window(&self, _: &str) -> bool { false }
+    fn close(&self) {}
+}
+
+struct Silent;
+
+impl tessel_shell::switcher::audio::Audio for Silent {
+    fn start(&self) {}
+    fn state(&self, _: &str) -> (bool, bool) { (false, false) }
+    fn toggle(&self, _: &str) -> bool { false }
+    fn close(&self) {}
+}
+
+/// A private home with a native Steam (Brotato's manifest and cached icon)
+/// and a non-Steam shortcut naming wow.exe.
+fn steam_home() -> std::path::PathBuf {
+    use tessel_core::app_identity::{binary_vdf, Vdf};
+    let home = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap()).join("steam-home");
+    let _ = std::fs::remove_dir_all(&home);
+    let steam = home.join(".local/share/Steam");
+    std::fs::create_dir_all(steam.join("steamapps")).unwrap();
+    std::fs::write(steam.join("steamapps/appmanifest_1942280.acf"), "\"AppState\"\n{\n\t\"appid\"\t\"1942280\"\n\t\"name\"\t\"Brotato\"\n}\n").unwrap();
+    std::fs::create_dir_all(steam.join("appcache/librarycache")).unwrap();
+    std::fs::write(steam.join("appcache/librarycache/1942280_icon.jpg"), b"not decoded by this test").unwrap();
+    let shortcut = Vdf::Map(vec![
+        ("appid".into(), Vdf::Int(3_000_000_001)),
+        ("AppName".into(), Vdf::Str("World of Warcraft: Forever".into())),
+        ("Exe".into(), Vdf::Str("\"/games/wow/Wow.exe\"".into())),
+        ("icon".into(), Vdf::Str(String::new())),
+    ]);
+    let shortcuts = Vdf::Map(vec![("shortcuts".into(), Vdf::Map(vec![("0".into(), shortcut)]))]);
+    std::fs::create_dir_all(steam.join("userdata/1/config")).unwrap();
+    std::fs::write(steam.join("userdata/1/config/shortcuts.vdf"), binary_vdf(&shortcuts)).unwrap();
+    home
+}
+
+fn unknown_app_ids_get_steam_names_and_new_entries_appear(ui: &mut Ui) {
+    use tessel_shell::switcher::{backend::WinInfo, WindowSwitcher};
+    let home = steam_home();
+    let applications = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("applications");
+    std::fs::create_dir_all(&applications).unwrap();
+    let entry = applications.join("tessel-test-lightforge.desktop");
+    let _ = std::fs::remove_file(&entry);
+    let mut catalog = tessel_shell::app_catalog::AppCatalog::new();
+    catalog.set_identity_paths(home.clone(), Vec::new());
+    let window = |id: &str, app_id: &str, title: &str| WinInfo { id: id.into(), app_id: app_id.into(), title: title.into(), ..Default::default() };
+    let backend = Rc::new(FakeWindows(RefCell::new(vec![
+        window("1:1", "steam_app_1942280", "Brotato"),
+        window("1:2", "steam_app_3431300", "Slow Roads"),
+        window("1:3", "wow.exe", "World of Warcraft"),
+        window("1:4", "pro.tuxcore.Lightforge", "Lightforge 2.1"),
+    ])));
+    let factory_backend = backend.clone();
+    let factory: tessel_shell::switcher::BackendFactory = Box::new(move |_, _| factory_backend as Rc<dyn tessel_shell::switcher::backend::Backend>);
+    let audio: tessel_shell::switcher::AudioFactory = Rc::new(|_| Rc::new(Silent) as Rc<dyn tessel_shell::switcher::audio::Audio>);
+    let switcher = WindowSwitcher::new(&ui.app, Some(factory), Some(audio), WindowSwitcher::default_view_factory(Rc::new(|_| None)), Some(catalog));
+    check!(switcher.show_activities(Some(&Value::from("HEADLESS-1"))));
+    settle(0.2);
+    let view = switcher.view.borrow().clone().expect("view");
+    let shown = |id: &str| -> (String, String) {
+        let cards = view.cards.borrow();
+        let card = &cards[id];
+        (card.name.text().to_string(), card.image.gicon().map(|i| IconExt::to_string(&i).map(|s| s.to_string()).unwrap_or_default()).unwrap_or_default())
+    };
+    let brotato = shown("1:1");
+    check!(brotato.0 == "Brotato", "{brotato:?}");
+    check!(brotato.1.ends_with("appcache/librarycache/1942280_icon.jpg"), "{brotato:?}");
+    check!(shown("1:2").0 == "Slow Roads", "{:?}", shown("1:2"));
+    check!(shown("1:2").1.contains("steam_icon_3431300"), "{:?}", shown("1:2"));
+    check!(shown("1:3").0 == "World of Warcraft: Forever", "{:?}", shown("1:3"));
+    check!(shown("1:4").0 == "Lightforge", "{:?}", shown("1:4"));
+    println!("switcher cards: {:?}", ["1:1", "1:2", "1:3", "1:4"].map(shown));
+    // A desktop entry installed while the switcher is open shows up without a restart.
+    std::fs::write(&entry, "[Desktop Entry]\nType=Application\nName=Lightforge Studio\nExec=true\nIcon=tessel-test-lightforge\n\
+                            StartupWMClass=pro.tuxcore.Lightforge\nNoDisplay=true\n").unwrap();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) && shown("1:4").0 != "Lightforge Studio" {
+        settle(0.05);
+    }
+    check!(shown("1:4").0 == "Lightforge Studio", "catalog never refreshed: {:?}", shown("1:4"));
+    check!(shown("1:4").1.contains("tessel-test-lightforge"), "{:?}", shown("1:4"));
+    println!("catalog_refresh_ms={}", start.elapsed().as_millis());
+    switcher.close();
+    let _ = std::fs::remove_file(&entry);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with("--")).collect();
     if std::env::var("TESSEL_DOCK_TEST_ISOLATED").as_deref() != Ok("1") {
@@ -479,6 +577,7 @@ fn main() {
         ("real_window_capture_and_overview_cleanup", real_window_capture_and_overview_cleanup),
         ("overview_visual_layout", overview_visual_layout),
         ("real_daemon_starts_switcher_and_forwards_socket_commands", real_daemon_starts_switcher_and_forwards_socket_commands),
+        ("unknown_app_ids_get_steam_names_and_new_entries_appear", unknown_app_ids_get_steam_names_and_new_entries_appear),
     ];
     let mut failed = 0;
     for (i, (name, test)) in tests.iter().enumerate() {

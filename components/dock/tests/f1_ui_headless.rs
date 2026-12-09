@@ -1789,6 +1789,59 @@ fi
     Ok(())
 }
 
+/// Issue #52: Proton games, Wine programs and AppImages without entries get
+/// Steam's names and icons (or readable fallbacks) in items and previews.
+fn preview_names_windows_without_entries(monitor: &gdk::Monitor) -> Result<(), String> {
+    use tessel_core::app_identity::{binary_vdf, Vdf};
+    let home = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap()).join("steam-home");
+    let _ = std::fs::remove_dir_all(&home);
+    let steam = home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam");
+    std::fs::create_dir_all(steam.join("steamapps")).unwrap();
+    std::fs::write(steam.join("steamapps/appmanifest_1942280.acf"), "\"AppState\"\n{\n\t\"name\"\t\"Brotato\"\n}\n").unwrap();
+    std::fs::create_dir_all(steam.join("appcache/librarycache")).unwrap();
+    let icon = steam.join("appcache/librarycache/1942280_icon.jpg");
+    std::fs::write(&icon, b"not decoded by this test").unwrap();
+    let shortcut = Vdf::Map(vec![
+        ("appid".into(), Vdf::Int(3_000_000_001)),
+        ("AppName".into(), Vdf::Str("World of Warcraft: Forever".into())),
+        ("Exe".into(), Vdf::Str("\"/games/wow/Wow.exe\"".into())),
+    ]);
+    std::fs::create_dir_all(steam.join("userdata/1/config")).unwrap();
+    std::fs::write(steam.join("userdata/1/config/shortcuts.vdf"),
+                   binary_vdf(&Vdf::Map(vec![("shortcuts".into(), Vdf::Map(vec![("0".into(), shortcut)]))]))).unwrap();
+    let mut infos = base_catalog();
+    let mut slow = info("Slow Roads.desktop", "Slow Roads", "Game;", "");
+    slow.commandline = Some("steam steam://rungameid/3431300".into());
+    infos.push(slow);
+    let fake = fake(monitor, infos);
+    fake.catalog.borrow_mut().set_identity_paths(home.clone(), Vec::new());
+    for (id, app_id, title) in [("g1", "steam_app_1942280", "Brotato"), ("g2", "steam_app_3431300", "Slow Roads"),
+                                ("g3", "wow.exe", "World of Warcraft"), ("g4", "pro.tuxcore.Lightforge", "Lightforge 2.1")] {
+        fake.windows.borrow_mut().insert(id.into(), WindowData::new(id, app_id, title));
+    }
+    let names: Vec<(String, String)> = fake.items().into_iter().map(|i| (i.id.clone(), i.name.clone())).collect();
+    println!("dock items: {names:?}");
+    let named = |id: &str, name: &str| names.iter().any(|(i, n)| i == id && n == name);
+    ensure!(named("app:steam_app_1942280", "Brotato"), "{names:?}");
+    ensure!(named("Slow Roads.desktop", "Slow Roads"), "{names:?}");
+    ensure!(named("app:wow.exe", "World of Warcraft: Forever"), "{names:?}");
+    ensure!(named("app:pro.tuxcore.Lightforge", "Lightforge"), "{names:?}");
+    let preview = fake.preview();
+    preview.show(&fake.item("app:steam_app_1942280"));
+    settle(0.05);
+    let row = preview.row("g1").ok_or("no row")?;
+    let shown = row.app_image.gicon().and_then(|i| IconExt::to_string(&i)).map(|s| s.to_string()).unwrap_or_default();
+    ensure!(shown == icon.display().to_string() || shown.ends_with("1942280_icon.jpg"), "{shown}");
+    preview.show(&fake.item("app:pro.tuxcore.Lightforge"));
+    settle(0.05);
+    let row = preview.row("g4").ok_or("no row")?;
+    let shown = row.app_image.gicon().and_then(|i| IconExt::to_string(&i)).map(|s| s.to_string()).unwrap_or_default();
+    ensure!(shown.contains("pro.tuxcore.Lightforge"), "{shown}");
+    preview.close();
+    let _ = std::fs::remove_dir_all(&home);
+    Ok(())
+}
+
 fn main() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
     if std::env::var("TESSEL_DOCK_F1_HEADLESS").as_deref() != Ok("1") || runtime == "/run/user/1000" || std::env::var("WAYLAND_DISPLAY").is_err() {
@@ -1832,6 +1885,7 @@ fn main() {
         ("preview_tile_menu_move_to_workspace", Box::new({ let m = m.clone(); move || preview_tile_menu_move_to_workspace(&m) })),
         ("preview_tile_menu_actions", Box::new({ let m = m.clone(); move || preview_tile_menu_actions(&m) })),
         ("preview_tile_menu_move", Box::new({ let m = m.clone(); move || preview_tile_menu_move(&m) })),
+        ("preview_names_windows_without_entries", Box::new({ let m = m.clone(); move || preview_names_windows_without_entries(&m) })),
     ];
     let mut failed = 0;
     let mut ran = 0;

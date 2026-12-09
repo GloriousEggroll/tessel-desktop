@@ -40,6 +40,9 @@ pub struct WindowSwitcher {
     keyboard: RefCell<Option<(gdk::Device, glib::SignalHandlerId)>>,
     display: gdk::Display,
     seat_handler: RefCell<Option<glib::SignalHandlerId>>,
+    /// Desktop entries changed: refresh the catalog (like the dock).
+    catalog_monitor: RefCell<Option<(gio::AppInfoMonitor, glib::SignalHandlerId)>>,
+    catalog_timer: RefCell<Option<glib::SourceId>>,
     /// Theme refresh hook (`application._tessel_dock_theme.refresh()`).
     pub refresh_theme: RefCell<Option<Rc<dyn Fn()>>>,
     me: RefCell<Weak<WindowSwitcher>>,
@@ -71,7 +74,7 @@ impl WindowSwitcher {
             view_factory, backend, closed: Cell::new(false), mode: Cell::new(Mode::Hidden), alt_check: RefCell::new(None),
             modifiers_idle: RefCell::new(None), gesture_closed: Cell::new(false), last_alt: Cell::new(false),
             keyboard: RefCell::new(None), display: display.clone(), seat_handler: RefCell::new(None),
-            refresh_theme: RefCell::new(None), me: RefCell::new(Weak::new()),
+            catalog_monitor: RefCell::new(None), catalog_timer: RefCell::new(None), refresh_theme: RefCell::new(None), me: RefCell::new(Weak::new()),
         });
         *switcher.me.borrow_mut() = Rc::downgrade(&switcher);
         *cell.borrow_mut() = Rc::downgrade(&switcher);
@@ -82,6 +85,10 @@ impl WindowSwitcher {
             }
         });
         *switcher.seat_handler.borrow_mut() = Some(handler);
+        let monitor = gio::AppInfoMonitor::get();
+        let weak = Rc::downgrade(&switcher);
+        let handler = monitor.connect_changed(move |_| if let Some(s) = weak.upgrade() { s.catalog_changed() });
+        *switcher.catalog_monitor.borrow_mut() = Some((monitor, handler));
         switcher.bind_keyboard();
         switcher.backend.start();
         switcher
@@ -190,6 +197,30 @@ impl WindowSwitcher {
         } else if active && !now_active {
             self.cancel();
         } else if now_active {
+            self.render();
+        }
+    }
+
+    /// Debounced like the dock (Gio reports one install as several changes).
+    fn catalog_changed(&self) {
+        if self.closed.get() || self.catalog_timer.borrow().is_some() {
+            return;
+        }
+        let weak = self.weak();
+        let source = glib::timeout_add_local_once(std::time::Duration::from_millis(350), move || {
+            let Some(s) = weak.upgrade() else { return };
+            s.catalog_timer.replace(None);
+            s.refresh_catalog();
+        });
+        self.catalog_timer.replace(Some(source));
+    }
+
+    /// Re-read desktop entries (and forget Steam lookups); redraw if shown.
+    pub fn refresh_catalog(&self) {
+        if let Some(catalog) = self.catalog.borrow_mut().as_mut() {
+            catalog.refresh();
+        }
+        if self.mode.get() != Mode::Hidden {
             self.render();
         }
     }
@@ -390,12 +421,19 @@ impl WindowSwitcher {
             for ident in self.model.borrow().ordered_ids() {
                 let Some(window) = windows.iter().find(|w| w.id == ident) else { continue };
                 let app = catalog.resolve(Some(&window.app_id), None);
+                // No entry (Steam games, Wine programs, AppImages): Steam's metadata or a readable name.
+                let described = match app {
+                    None if !window.app_id.trim().is_empty() => Some(catalog.describe(&window.app_id, &window.title)),
+                    _ => None,
+                };
                 let (available, muted) = audio.as_ref().map(|a| a.state(&window.app_id)).unwrap_or((false, false));
                 items.push(Item {
                     id: ident.clone(),
-                    name: app.map(|a| a.name.clone()).unwrap_or_else(|| if window.app_id.is_empty() { "Application".into() } else { window.app_id.clone() }),
+                    name: app.map(|a| a.name.clone())
+                        .or_else(|| described.as_ref().map(|d| d.name.clone()))
+                        .unwrap_or_else(|| "Application".into()),
                     title: if window.title.is_empty() { "Untitled window".into() } else { window.title.clone() },
-                    icon: app.and_then(|a| a.icon.clone()),
+                    icon: app.and_then(|a| a.icon.clone()).or_else(|| described.as_ref().map(|d| d.icon.gicon())),
                     minimized: window.minimized, app_id: window.app_id.clone(), audio_available: available, muted,
                 });
             }
@@ -527,6 +565,12 @@ impl WindowSwitcher {
         }
         if let Some(handler) = self.seat_handler.borrow_mut().take() {
             self.display.disconnect(handler);
+        }
+        if let Some((monitor, handler)) = self.catalog_monitor.borrow_mut().take() {
+            monitor.disconnect(handler);
+        }
+        if let Some(source) = self.catalog_timer.borrow_mut().take() {
+            source.remove();
         }
         if let Some(view) = self.view.borrow_mut().take() {
             view.close();

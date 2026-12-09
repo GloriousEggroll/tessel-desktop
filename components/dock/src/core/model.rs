@@ -16,6 +16,8 @@ use std::collections::{HashMap, HashSet};
 
 use tessel_core::pyjson::{casefold, py_strip};
 
+use tessel_core::app_identity::{IconSource, Identity};
+
 use super::app_catalog::{AppCatalog, AppEntry};
 
 /// A window as the dock model sees it (Python accepted records or dicts).
@@ -81,6 +83,11 @@ impl WindowRecord for WindowData {
 pub trait CatalogLookup {
     fn get(&self, desktop_id: &str) -> Option<AppEntry>;
     fn resolve(&self, value: &str) -> Option<AppEntry>;
+    /// Name and icon of a running app `resolve` found no entry for (Steam
+    /// metadata, readable fallbacks). `None` shows the raw app id.
+    fn describe(&self, _app_id: &str, _title: &str) -> Option<Identity> {
+        None
+    }
 }
 
 impl CatalogLookup for AppCatalog {
@@ -89,6 +96,9 @@ impl CatalogLookup for AppCatalog {
     }
     fn resolve(&self, value: &str) -> Option<AppEntry> {
         AppCatalog::resolve(self, value, None).cloned()
+    }
+    fn describe(&self, app_id: &str, title: &str) -> Option<Identity> {
+        Some(AppCatalog::describe(self, app_id, title))
     }
 }
 
@@ -100,6 +110,8 @@ pub struct DockItem<W> {
     pub name: String,
     pub pinned: bool,
     pub windows: Vec<W>,
+    /// The icon of a running app without a desktop entry (`app` is `None`).
+    pub fallback_icon: Option<IconSource>,
 }
 
 impl<W: WindowRecord> DockItem<W> {
@@ -111,6 +123,10 @@ impl<W: WindowRecord> DockItem<W> {
     }
     pub fn focused(&self) -> bool {
         self.windows.iter().any(|w| w.activated() && !w.minimized())
+    }
+    /// The entry's icon, else the fallback icon of an app without one.
+    pub fn icon(&self) -> Option<gio::Icon> {
+        self.app.as_ref().and_then(|app| app.icon.clone()).or_else(|| self.fallback_icon.as_ref().map(IconSource::gicon))
     }
     /// A pinnable desktop ID, or `""` for an unknown app.
     pub fn desktop_id(&self) -> String {
@@ -178,7 +194,7 @@ pub fn utility_partition<W: WindowRecord>(items: &[DockItem<W>], options: &Utili
         vec![("home".into(), "Home folder".into()), ("settings".into(), "Global Settings".into()), ("trash".into(), "Trash".into())]
     });
     let name_of = |role: &str| names.iter().find(|(r, _)| r == role).map(|(_, n)| n.clone()).unwrap_or_default();
-    let placeholder = |role: &str| DockItem { id: utility_id(role), app: None, app_id: String::new(), name: name_of(role), pinned: true, windows: Vec::new() };
+    let placeholder = |role: &str| DockItem { id: utility_id(role), app: None, app_id: String::new(), name: name_of(role), pinned: true, windows: Vec::new(), fallback_icon: None };
     let mut roles: Utilities<W> = UTILITY_ROLES.iter().map(|r| (r.to_string(), placeholder(r))).collect();
     if !options.enabled {
         return (items.to_vec(), roles);
@@ -390,8 +406,16 @@ impl<W: WindowRecord> DockModel<W> {
             let app = apps.get(&key).cloned().flatten();
             let group_windows = grouped.iter().find(|(k, _)| *k == key).map(|(_, w)| w.clone()).unwrap_or_default();
             let app_id = app_ids.get(&key).cloned().unwrap_or_default();
+            let described = if app.is_none() && !app_id.is_empty() {
+                catalog.describe(&app_id, &group_windows.first().map(|w| w.title()).unwrap_or_default())
+            } else {
+                None
+            };
+            let fallback_icon = described.as_ref().map(|d| d.icon.clone());
             let name = if let Some(app) = &app {
                 app.name.clone()
+            } else if let Some(described) = described {
+                described.name
             } else if !app_id.is_empty() {
                 app_id.clone()
             } else if let Some(first) = group_windows.first() {
@@ -401,7 +425,7 @@ impl<W: WindowRecord> DockModel<W> {
                 key.strip_suffix(".desktop").unwrap_or(&key).to_owned()
             };
             let pinned_flag = is_pinned(&key);
-            result.push(DockItem { id: key, app, app_id, name, pinned: pinned_flag, windows: group_windows });
+            result.push(DockItem { id: key, app, app_id, name, pinned: pinned_flag, windows: group_windows, fallback_icon });
         }
         self.items = result;
         &self.items

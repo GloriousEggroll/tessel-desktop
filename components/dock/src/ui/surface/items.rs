@@ -160,7 +160,7 @@ impl DockSurface {
         let signature = format!("{:?}", (
             title_mode, self.custom_group_zones(), enabled, &restore_id,
             items.iter().chain(utilities.iter().map(|(_, i)| i)).map(|i| (
-                &i.id, i.pinned, &i.name, i.focused(),
+                &i.id, i.pinned, &i.name, &i.fallback_icon, i.focused(),
                 i.windows.iter().map(|w| (&w.id, &w.title, w.activated, w.minimized)).collect::<Vec<_>>(),
             )).collect::<Vec<_>>(),
         ));
@@ -267,7 +267,7 @@ impl DockSurface {
         let overlay = gtk::Overlay::new();
         let gicon: Option<gio::Icon> = match icon {
             Some(name) => Some(gio::ThemedIcon::new(name).upcast()),
-            None => item.app.as_ref().and_then(|app| app.icon.clone()),
+            None => item.icon(),
         };
         let app_image = crate::ui::app_menu::popup::icon_image(gicon.as_ref(), self.item_icon_size());
         overlay.set_child(Some(&app_image));
@@ -342,11 +342,10 @@ impl DockSurface {
 
     pub(super) fn update_item_button(&self, entry: &ItemButton, item: &Item) {
         let previous = entry.dock_item.replace(Some(item.clone()));
-        if previous.as_ref().is_none_or(|p| !same_app(&p.app, &item.app)) {
+        if previous.as_ref().is_none_or(|p| !same_app(&p.app, &item.app) || p.fallback_icon != item.fallback_icon) {
             let gicon: gio::Icon = match entry.icon_override.borrow().as_deref() {
                 Some(name) => gio::ThemedIcon::new(name).upcast(),
-                None => item.app.as_ref().and_then(|a| a.icon.clone())
-                    .unwrap_or_else(|| gio::ThemedIcon::new("application-x-executable").upcast()),
+                None => item.icon().unwrap_or_else(|| gio::ThemedIcon::new("application-x-executable").upcast()),
             };
             entry.app_image.set_from_gicon(&gicon);
         }

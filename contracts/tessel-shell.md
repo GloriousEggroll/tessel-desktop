@@ -187,7 +187,8 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
 | Path | Format | Writers | Readers |
 |---|---|---|---|
 | `~/.config/tessel-shell/wallpapers.json` | JSON, indent=2. `{"<connector>": {"file_path": str\|null, "mode": "Fill\|Fit\|Stretch\|Center\|Tile\|Color Only", "color": "rgb(r,g,b)"\|"rgba(...)"}, "_view_prefs": {"hide_icons": bool, "show_hidden": bool}}`. The colour is `Gdk.RGBA.to_string()`. `file_path` is null for Color Only. The writer merges with the existing file (read, update keys, rewrite, non-atomic). | daemon (tessel-shell:4328, 1430, 461) | `tessel-settings/desktop_pages.py:295` (read only; writes go via the socket), `tessel-dock/wallpaper_palette.py:339` (palette from the wallpaper, file-monitored), `tessel-lock/lock_config.py:119` (`file_path` for images). `apply-json` treats `_view_prefs` as an unknown monitor and skips it. |
-| `~/.config/tessel-shell/desktop_view_order.json` (`GLib.get_user_config_dir()`) | JSON, compact. `{"<filename in ~/Desktop>": [global_x, global_y]}`. Coordinates are global compositor pixels. Example: `{"computer.desktop":[12,22],"user-home.desktop":[12,150]}`. | daemon only. `save_all_positions` skips the write when the content is unchanged, to avoid waking file monitors (tessel-shell:2732). | daemon |
+| `~/.config/tessel/shell/desktop_icons.json` | JSON, compact. `{"version": 1, "monitors": {"<monitor id>": {"connector": "<last connector>", "icons": {"<filename in ~/Desktop>": [x, y]}}}}`. Each icon lives on exactly one monitor; `x, y` are logical pixels from that monitor's top-left corner. The monitor id is the output description without its ` (<connector>)` suffix (make, model, serial: `"LG Electronics 27GN950 102NTGY1G887"`), else manufacturer + model, else the connector; identical screens without a serial keep the suffix. A saved monitor that no screen matches by id is matched to a screen on its last connector (and renamed). Icons of a monitor that is not connected show on the leftmost screen in free cells but stay saved on their own monitor until moved. Names no longer in ~/Desktop are dropped. Empty monitors are left out. | daemon only. Rewritten (temp file + rename) only when the content changes, to avoid waking file monitors. | daemon |
+| `~/.config/tessel/shell/desktop_view_order.json` (legacy) | JSON, compact. `{"<filename in ~/Desktop>": [global_x, global_y]}` in global compositor pixels. Every monitor showed the icons whose point lay on it, so overlapping outputs showed (and moved) the same icons on both. | none now: read once to migrate when `desktop_icons.json` does not exist (each icon goes to the monitor holding its point, the first if outputs overlap, else the nearest), then left unchanged so an older shell still finds its layout. | daemon (migration only) |
 | `~/Desktop/` | directory, watched with `Gio.FileMonitor` | user/daemon | |
 | `$XDG_CACHE_HOME/tessel-dock/palette.json` | Written by tessel-dock. Validated (tessel_shell_theme.py:13): ≤128 KiB, `version==1`, `is_dark` bool, `apps_transparency` int 0–100 (default 5), `apps_transparency_enabled` (default False), `apps_frost_strength` 0–100, `apps_frosted`, `apps_rounded_corners` (default True), `monitors[1..64]` each with `name`, `geometry[4 ints, w,h>0]` and `background/foreground/accent` [3 × 0–255]. Malformed input means plain GTK theme. Watched with a file monitor (WATCH_MOVES, rate limit 100 ms). | tessel-dock | tessel-shell daemon, prompt, capture picker |
 | `~/.config/tessel-wc/environment` and `environment.d/*.env` (sorted) | tessel-wc env syntax | tessel-session-startup | `labwc_launch_environment()` (tessel-shell:110-185): `$VAR` and `${VAR}` expansion, **every `~` replaced with HOME**, values >1024 bytes skipped, names with NUL skipped. A fresh environment is built for every launch. |
@@ -298,8 +299,16 @@ asynchronously (tessel-shell:1757). Paste prefers the gnome format.
   - Tab, ISO_Left_Tab and arrows move the selection. Up/Down move by one row (`columns` steps). Shift or
     Left/Up reverse.
   - Alt+Tab while in activities switches to keyboard mode.
-- Card tooltip: `"{name}\n{title}"` plus `"\nMinimized"`. Fallbacks: name → `app_id` or `"Application"`; title →
-  `"Untitled window"`; icon → `application-x-executable`.
+- Card tooltip: `"{name}\n{title}"` plus `"\nMinimized"`. Fallbacks: name → `"Application"` for an empty app_id;
+  title → `"Untitled window"`; icon → `application-x-executable`.
+- Card names and icons come from the shared catalog rules (same as tessel-dock, `tessel_core::app_identity`): desktop id,
+  StartupWMClass, unique basename, then an entry whose Exec runs `steam://rungameid/<id>` (for `steam_app_<id>`) or names
+  the `.exe` (Wine). Without an entry: Steam's `appmanifest_<id>.acf` name (all `libraryfolders.vdf` libraries of native
+  `~/.local/share/Steam`, `~/.steam/steam` and Flatpak `~/.var/app/*steam*/` installs) and icon (`steam_icon_<id>` theme
+  icon, else `appcache/librarycache`), or a non-Steam shortcut (`userdata/*/config/shortcuts.vdf`) by appid or exe; else
+  the window title for `steam_app_*`/`*.exe` ids and the title-cased last part of any other id. Nothing is written.
+- The catalog refreshes on Gio `AppInfoMonitor` changes (350 ms debounce) and redraws an open switcher, so new desktop
+  entries show without a restart.
 
 ### Theme (`tessel_shell_theme.py`)
 `TesselShellTheme` watches every GTK toplevel. Per window it:

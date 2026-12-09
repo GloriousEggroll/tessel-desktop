@@ -2,6 +2,7 @@
 //!
 //! Start every binary with [`i18n::initialize`] before GTK initializes.
 
+pub mod app_identity;
 pub mod base64;
 pub mod bus;
 pub mod clock;

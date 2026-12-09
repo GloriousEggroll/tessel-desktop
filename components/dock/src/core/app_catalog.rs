@@ -11,7 +11,9 @@
 //! - [`AppCatalog`]: `new()` (all installed apps), `from_infos`, `with_source`,
 //!   `refresh`, `apps`, `get`, `menu_apps`, `menu_categories`,
 //!   `apps_in_category`, `search` (ranked + typo tolerant), `resolve(app_id,
-//!   wm_class)`, `default_browser`, `launch(&Launcher, …)`; implements
+//!   wm_class)` (last step: Exec of Steam game / Wine entries), `describe`
+//!   (name and icon for windows without an entry, Steam metadata via
+//!   `tessel_core::app_identity`), `default_browser`, `launch(&Launcher, …)`; implements
 //!   `config::PinCatalog` and `model::CatalogLookup`.
 //! - [`LaunchHistory`] (`launch-counts.json`, Frequent row).
 //! - Launching: [`launch_command`] (exact systemd-run argv), [`SERVICE_ENV`],
@@ -31,6 +33,7 @@ use std::rc::Rc;
 use glib::translate::{from_glib, from_glib_full, ToGlibPtr};
 use gio::prelude::*;
 use serde_json::Value;
+use tessel_core::app_identity::{command_launches, Identities, Identity};
 use tessel_core::pyjson::casefold;
 
 use super::ordered::OrderedMap;
@@ -201,6 +204,8 @@ pub struct AppInfoData {
     pub keywords: Vec<String>,
     pub generic_name: Option<String>,
     pub executable: Option<String>,
+    /// The Exec line (only matched for Steam game and `.exe` app ids).
+    pub commandline: Option<String>,
     pub hidden: bool,
     pub info: Option<gio::AppInfo>,
 }
@@ -210,11 +215,12 @@ impl AppInfoData {
         // gio-rs asserts non-NULL for some getters that desktop entries may
         // leave NULL (e.g. no Exec), so read those through the C API.
         let raw: *mut gio::ffi::GAppInfo = info.to_glib_none().0;
-        let (display_name, name, executable) = unsafe {
+        let (display_name, name, executable, commandline) = unsafe {
             (
                 optional_text(gio::ffi::g_app_info_get_display_name(raw)),
                 optional_text(gio::ffi::g_app_info_get_name(raw)),
                 optional_text(gio::ffi::g_app_info_get_executable(raw)),
+                optional_text(gio::ffi::g_app_info_get_commandline(raw)),
             )
         };
         let mut data = AppInfoData {
@@ -225,6 +231,7 @@ impl AppInfoData {
             should_show: info.should_show(),
             description: info.description().map(|s| s.to_string()),
             executable,
+            commandline,
             info: Some(info.clone()),
             ..Default::default()
         };
@@ -426,6 +433,10 @@ pub struct AppCatalog {
     exact: std::collections::HashMap<String, Vec<usize>>,
     classes: std::collections::HashMap<String, Vec<usize>>,
     basenames: std::collections::HashMap<String, Vec<usize>>,
+    /// Exec lines, parallel to `apps`.
+    commands: Vec<String>,
+    /// Steam metadata and readable fallbacks for windows without an entry.
+    identities: Identities,
     /// `Gio.AppInfo.get_default_for_uri_scheme("https"/"http")` id lookup.
     pub browser_lookup: Box<dyn Fn() -> Option<String>>,
 }
@@ -460,6 +471,8 @@ impl AppCatalog {
             exact: Default::default(),
             classes: Default::default(),
             basenames: Default::default(),
+            commands: Vec::new(),
+            identities: Identities::new(),
             browser_lookup: Box::new(gio_browser),
         };
         catalog.refresh();
@@ -477,6 +490,7 @@ impl AppCatalog {
 
     pub fn refresh(&mut self) -> &[AppEntry] {
         let mut apps: Vec<AppEntry> = Vec::new();
+        let mut commands: Vec<String> = Vec::new();
         let mut by_id = std::collections::HashMap::new();
         for info in (self.source)() {
             let Some(desktop_id) = info.id.clone().filter(|id| !id.is_empty() && id.ends_with(".desktop")) else { continue };
@@ -484,11 +498,16 @@ impl AppCatalog {
                 continue;
             }
             let entry = info.entry(&desktop_id);
+            let command = info.commandline.clone().unwrap_or_default();
             match by_id.get(&desktop_id) {
-                Some(&index) => apps[index] = entry,
+                Some(&index) => {
+                    apps[index] = entry;
+                    commands[index] = command;
+                }
                 None => {
                     by_id.insert(desktop_id, apps.len());
                     apps.push(entry);
+                    commands.push(command);
                 }
             }
         }
@@ -502,7 +521,9 @@ impl AppCatalog {
             Self::index(&mut self.basenames, stem(&app.id).rsplit('.').next().unwrap_or(""), index);
         }
         self.apps = apps;
+        self.commands = commands;
         self.by_id = by_id;
+        self.identities.clear();
         &self.apps
     }
 
@@ -633,7 +654,26 @@ impl AppCatalog {
                 }
             }
         }
+        // Steam's game entries (`steam://rungameid/<id>`) and Wine's (`….exe`).
+        for value in &values {
+            let mut launching = self.commands.iter().enumerate().filter(|(_, c)| command_launches(value, c)).map(|(i, _)| &self.apps[i]);
+            let first = launching.next();
+            if let Some(found) = first.filter(|a| a.visible).or_else(|| launching.find(|a| a.visible)).or(first) {
+                return Some(found);
+            }
+        }
         None
+    }
+
+    /// Name and icon for a window `resolve` found no entry for: Steam's
+    /// metadata, else a readable fallback (see `tessel_core::app_identity`).
+    pub fn describe(&self, app_id: &str, title: &str) -> Identity {
+        self.identities.describe(app_id, title)
+    }
+
+    /// Read Steam folders and icons under `home`/`icon_dirs` (tests).
+    pub fn set_identity_paths(&mut self, home: PathBuf, icon_dirs: Vec<PathBuf>) {
+        self.identities = Identities::with_paths(home, icon_dirs);
     }
 
     /// `catalog.launch(desktop_id, context, on_done)`.
