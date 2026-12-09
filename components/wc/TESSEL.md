@@ -157,6 +157,16 @@ Every reply has `"send_window_supported":true`; each entry of the `windows` repl
 `"workspace"`, the name of the window's workspace. Refusals, in `error`: `No such window.`,
 `No such workspace.`, `The session is locked.`.
 
+## Snapping at an edge between two displays
+
+While a floating window is moved, relative pointer motion stops at an edge shared with another
+output (on its last pixel, inside the inner snap range), so letting go there snaps the window to
+that display. Pushing on adds up; after `<snapping><barrier>` px (default 100, `0` turns it off)
+the pointer and window cross. The count resets when the pointer moves more than the inner range
+away from the edge. Not applied to absolute pointers, to windows Tessel tiling arranges, or to
+"snap to output" moves (`interactive_edge_barrier()` in `src/interactive.c`, called from
+`handle_motion()`). Stock labwc ignores the extra element.
+
 ## Taking a new upstream release
 
 Diff the new labwc (and wlroots) release against the one imported in commit 1 and apply that diff

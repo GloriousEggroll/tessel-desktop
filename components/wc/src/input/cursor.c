@@ -1009,8 +1009,10 @@ handle_motion(struct wl_listener *listener, void *data)
 			event->delta_x, event->delta_y, event->unaccel_dx,
 			event->unaccel_dy);
 
+		double dx = event->delta_x, dy = event->delta_y;
+		interactive_edge_barrier(&dx, &dy);
 		preprocess_cursor_motion(seat, event->pointer,
-			event->time_msec, event->delta_x, event->delta_y);
+			event->time_msec, dx, dy);
 	}
 }
 

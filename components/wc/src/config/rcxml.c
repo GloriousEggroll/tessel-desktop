@@ -1415,6 +1415,8 @@ entry(xmlNode *node, char *nodename, char *content)
 		rc.snap_edge_range_outer = atoi(content);
 	} else if (!strcasecmp(nodename, "cornerRange.snapping")) {
 		rc.snap_edge_corner_range = atoi(content);
+	} else if (!strcasecmp(nodename, "barrier.snapping")) {
+		rc.snap_edge_barrier = MAX(atoi(content), 0);
 	} else if (!strcasecmp(nodename, "enabled.overlay.snapping")) {
 		set_bool(content, &rc.snap_overlay_enabled);
 	} else if (!strcasecmp(nodename, "inner.delay.overlay.snapping")) {
@@ -1738,6 +1740,7 @@ rcxml_init(void)
 	rc.snap_edge_range_inner = 10;
 	rc.snap_edge_range_outer = 10;
 	rc.snap_edge_corner_range = 50;
+	rc.snap_edge_barrier = 100;
 	rc.snap_overlay_enabled = true;
 	rc.snap_overlay_delay_inner = 500;
 	rc.snap_overlay_delay_outer = 500;

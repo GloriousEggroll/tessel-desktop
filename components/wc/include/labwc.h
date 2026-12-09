@@ -463,6 +463,12 @@ void interactive_finish(struct view *view);
 void interactive_cancel(struct view *view);
 
 /*
+ * Holds the pointer at an edge shared with another output while a window
+ * is moved (<snapping><barrier>): adjusts a relative motion (dx, dy).
+ */
+void interactive_edge_barrier(double *dx, double *dy);
+
+/*
  * Ends a sticky move (see seat->sticky_move): restore=false drops the
  * window where it is (as a button release would), restore=true puts it
  * back where it was when the move began. No-op if no sticky move.

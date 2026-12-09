@@ -188,6 +188,8 @@
     <!-- Set inner and outer range to 0 to disable window snapping completely -->
     <range inner="10" outer="10" />
     <cornerRange>50</cornerRange>
+    <!-- Pixels of push before the pointer crosses an edge shared with another output while moving a window; 0 disables -->
+    <barrier>100</barrier>
     <overlay enabled="yes">
       <delay inner="500" outer="500" />
     </overlay>

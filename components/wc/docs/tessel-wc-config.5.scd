@@ -645,6 +645,15 @@ extending outward from the snapped edge.
 	If *inner* and *outer* is 0, snapping is disabled. Default is 10 for
 	*<range><inner>* and *<range><outer>*, and 50 for *<cornerRange>*.
 
+*<snapping><barrier>*
+	While a window is moved, the pointer stops at an edge shared with
+	another output, inside the *inner* snapping range, so that releasing
+	the window there snaps it instead of dropping it on the next output.
+	Pushing the pointer this many pixels further takes it (and the window)
+	across. Applies to relative pointer motion (mice, touchpads) when
+	*<range><inner>* is not 0, and not to windows that Tessel tiling
+	arranges. 0 turns the barrier off. Default is 100. (Tessel)
+
 *<snapping><overlay><enabled>* [yes|no]
 	Show an overlay when snapping a window to an output edge.
 	Default is yes.

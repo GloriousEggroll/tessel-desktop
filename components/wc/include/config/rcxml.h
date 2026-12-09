@@ -195,6 +195,7 @@ struct rcxml {
 	int snap_edge_range_inner;
 	int snap_edge_range_outer;
 	int snap_edge_corner_range;
+	int snap_edge_barrier;
 	bool snap_overlay_enabled;
 	int snap_overlay_delay_inner;
 	int snap_overlay_delay_outer;

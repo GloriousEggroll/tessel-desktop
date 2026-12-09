@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "tiling.h"
 #include <assert.h>
+#include <math.h>
 #include <string.h>
 #include <time.h>
 #include <wlr/types/wlr_cursor.h>
@@ -339,6 +340,87 @@ edge_from_cursor(struct seat *seat, struct output **dest_output,
 	return true;
 }
 
+/*
+ * Tessel: pointer barrier at an edge shared with another output while a
+ * window is moved. Without it the pointer crosses into the next output, so
+ * the <snapping><range inner=""> zone (a few pixels each side of the edge)
+ * is nearly impossible to hit. The motion that reaches the edge stops there;
+ * after <snapping><barrier> more pixels of push the pointer goes through, so
+ * moving a window to the other output still takes one continuous drag.
+ */
+static struct {
+	struct wlr_output *output; /* output the pointer is held on */
+	bool vertical;             /* held at a top/bottom edge */
+	double line;               /* held coordinate (x, or y if vertical) */
+	double push;               /* motion pushed past the edge so far */
+} barrier;
+
+static void
+edge_barrier_reset(void)
+{
+	barrier.output = NULL;
+	barrier.push = 0;
+}
+
+void
+interactive_edge_barrier(double *dx, double *dy)
+{
+	struct view *view = server.grabbed_view;
+	if (server.input_mode != LAB_INPUT_STATE_MOVE || !view
+			|| server.grabbed_view_snap_to_output
+			|| rc.snap_edge_barrier <= 0
+			|| rc.snap_edge_range_inner <= 0
+			|| !view_is_floating(view) || tiling_is_managed(view)) {
+		edge_barrier_reset();
+		return;
+	}
+
+	struct wlr_cursor *cursor = server.seat.cursor;
+	double cx = cursor->x, cy = cursor->y;
+	double tx = cx + *dx, ty = cy + *dy;
+	struct wlr_output *here = wlr_output_layout_output_at(
+		server.output_layout, cx, cy);
+	struct wlr_output *there = wlr_output_layout_output_at(
+		server.output_layout, tx, ty);
+
+	if (!here || !there || there == here) {
+		/* Not crossing: forget the push once the pointer leaves the edge */
+		if (barrier.output && (there != barrier.output
+				|| fabs((barrier.vertical ? ty : tx) - barrier.line)
+					> rc.snap_edge_range_inner)) {
+			edge_barrier_reset();
+		}
+		return;
+	}
+
+	struct wlr_box box;
+	wlr_output_layout_get_box(server.output_layout, here, &box);
+	double nx = fmin(fmax(tx, box.x), box.x + box.width - 1);
+	double ny = fmin(fmax(ty, box.y), box.y + box.height - 1);
+	bool vertical = fabs(ty - ny) > fabs(tx - nx);
+	double line = vertical ? ny : nx;
+	double over = vertical ? fabs(ty - ny) : fabs(tx - nx);
+
+	if (barrier.output == here && barrier.vertical == vertical
+			&& barrier.line == line
+			&& fabs((vertical ? cy : cx) - line) < 0.01) {
+		/* Already held at this edge: count the push */
+		barrier.push += over;
+		if (barrier.push >= rc.snap_edge_barrier) {
+			edge_barrier_reset();
+			return;
+		}
+	} else {
+		/* Reaching the edge: stop there, the push starts now */
+		barrier.output = here;
+		barrier.vertical = vertical;
+		barrier.line = line;
+		barrier.push = 0;
+	}
+	*dx = nx - cx;
+	*dy = ny - cy;
+}
+
 /* Returns true if view was snapped to any edge */
 static bool
 snap_to_edge(struct view *view)
@@ -425,6 +507,7 @@ interactive_cancel(struct view *view)
 	}
 
 	tiling_schedule();
+	edge_barrier_reset();
 	server.grabbed_view = NULL;
 	server.grabbed_view_snap_to_output = false;
 	server.seat.sticky_move = false;
