@@ -459,6 +459,54 @@ fn mode_settings_remember_separate_appearance_and_preserve_placement(app: &Rc<Fa
     Ok(())
 }
 
+/// Issue #46: the running dock keeps its saved layout mode until Apply, so a
+/// pending switch of Layout mode must not preview the other mode's corners
+/// and floating on it. Toggles in the running mode still preview, and Cancel
+/// restores the saved state.
+fn mode_switch_previews_only_the_running_mode_appearance(app: &Rc<FakeApp>) -> R {
+    {
+        let mut config = app.config.borrow_mut();
+        config.mode = "bar".into();
+        config.bar_islands = true;
+        config.bar_rounded_corners = false;
+        config.bar_float_mode = false;
+        config.rounded_corners = true;
+        config.float_mode = true;
+    }
+    let window = appearance_settings(app);
+    let c = window.controls();
+    ensure_eq!(active_id(&c.mode), "bar");
+    c.transparency.set_value(40.0);
+    settle(0.05);
+    ensure_eq!(*app.preview_values.borrow(), Some((40, false, false, false)));
+    c.mode.set_active_id(Some("dock"));
+    settle(0.05);
+    // The page shows the dock's own corners and floating ...
+    ensure!(c.rounded_corners.is_active() && c.float_mode.is_active(), "dock values shown");
+    // ... but the running bar keeps the bar's.
+    ensure_eq!(*app.preview_values.borrow(), Some((40, false, false, false)));
+    c.float_mode.set_active(false);
+    settle(0.05);
+    ensure_eq!(*app.preview_values.borrow(), Some((40, false, false, false)));
+    c.mode.set_active_id(Some("bar"));
+    settle(0.05);
+    ensure!(!c.rounded_corners.is_active() && !c.float_mode.is_active(), "bar values shown");
+    c.rounded_corners.set_active(true);
+    settle(0.05);
+    ensure_eq!(*app.preview_values.borrow(), Some((40, false, true, false)));
+    // The bar's pending corners stay previewed while the page shows the dock.
+    c.mode.set_active_id(Some("dock"));
+    settle(0.05);
+    ensure!(c.rounded_corners.is_active() && !c.float_mode.is_active(), "dock edits remembered");
+    ensure_eq!(*app.preview_values.borrow(), Some((40, false, true, false)));
+    click(&window, "Cancel");
+    ensure_eq!(*app.preview_values.borrow(), None);
+    ensure!(!app.saved(), "saved on cancel");
+    let stored = app.load();
+    ensure!(stored.mode == "bar" && !stored.bar_rounded_corners && !stored.bar_float_mode, "stored {stored:?}");
+    Ok(())
+}
+
 fn hot_corner_settings_keep_corner_names_readable_with_long_monitor_labels(app: &Rc<FakeApp>) -> R {
     let original = appearance_settings(app);
     original.destroy();
@@ -1078,6 +1126,7 @@ fn main() {
         ("dock_transparency_toggle_keeps_level_and_app_preferences", dock_transparency_toggle_keeps_level_and_app_preferences),
         ("dock_frosted_preview_and_save_preserve_app_choices", dock_frosted_preview_and_save_preserve_app_choices),
         ("mode_settings_remember_separate_appearance_and_preserve_placement", mode_settings_remember_separate_appearance_and_preserve_placement),
+        ("mode_switch_previews_only_the_running_mode_appearance", mode_switch_previews_only_the_running_mode_appearance),
         ("hot_corner_settings_keep_corner_names_readable_with_long_monitor_labels", hot_corner_settings_keep_corner_names_readable_with_long_monitor_labels),
         ("cancel_keeps_visibility_and_hotkey_unchanged", cancel_keeps_visibility_and_hotkey_unchanged),
         ("apply_persists_each_group_and_hotkey_and_reopens_consistently", apply_persists_each_group_and_hotkey_and_reopens_consistently),

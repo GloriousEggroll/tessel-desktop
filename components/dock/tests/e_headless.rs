@@ -550,6 +550,40 @@ fn bar_islands_show_the_desktop_between_them_and_join_under_a_maximized_window()
     Ok(())
 }
 
+/// Issue #46: islands never run the full length of the bar, so Rounded
+/// corners rounds each of them even when the bar does not float (and leaves
+/// them square when it is off); a maximized window joins them into one
+/// square bar.
+fn bar_islands_follow_rounded_corners_without_floating() -> Result<(), String> {
+    let bar = |p: [u8; 3]| p[1] > 100 && p[1] as i32 > p[0] as i32 + 60 && p[1] as i32 > p[2] as i32 + 60;
+    for rounded in [true, false] {
+        let dock = Dock::start(&format!("island-corners-{rounded}"), serde_json::json!({
+            "mode": "bar", "edge": "top", "bar_float_mode": false, "bar_rounded_corners": rounded, "bar_islands": true,
+            "match_wallpaper": false, "background_color": "#00aa00", "transparency_enabled": false, "frosted": false,
+            "group_layouts": {"bar": {"start": ["app_menu"], "center": ["clock"],
+                "end": ["session", "pinned", "running", "files", "workspaces", "media", "service_apps", "weather",
+                        "activities", "focused_title"]}},
+            "group_visibility": {"pinned": false, "running": false, "files": false, "workspaces": false, "media": false,
+                "service_apps": false, "weather": false}}))?;
+        pointer(400, 400);
+        settle(0.5);
+        // The islands sit on the screen edge, with the desktop between them.
+        let height = (0..80).take_while(|y| bar(pixel(11, *y))).count() as i32;
+        ensure!(height > 20, "start island height {height}");
+        ensure!(!bar(pixel(320, height / 2)), "bar drawn between islands: {:?}", pixel(320, height / 2));
+        // The center island's left edge.
+        let left = (0..640).rev().find(|x| !bar(pixel(*x, height / 2))).map(|x| x + 1).unwrap_or(0);
+        ensure!(left > 400, "center island at {left}");
+        let corners = [(0, 0), (0, height - 1), (left, 0), (left, height - 1), (1279, 0), (1279, height - 1)];
+        for (x, y) in corners {
+            let painted = bar(pixel(x, y));
+            ensure!(painted != rounded, "rounded={rounded}: island corner {x},{y} painted={painted} {:?}", pixel(x, y));
+        }
+        dock.stop()?;
+    }
+    Ok(())
+}
+
 fn workareas_changed_is_emitted_only_on_change() -> Result<(), String> {
     let signals: Rc<RefCell<Vec<String>>> = Rc::default();
     let sink = signals.clone();
@@ -1403,6 +1437,7 @@ fn main() {
         ("maximized_window_drops_float_gap_per_monitor", maximized_window_drops_float_gap_per_monitor),
         ("bar_islands_show_the_desktop_between_them_and_join_under_a_maximized_window",
          bar_islands_show_the_desktop_between_them_and_join_under_a_maximized_window),
+        ("bar_islands_follow_rounded_corners_without_floating", bar_islands_follow_rounded_corners_without_floating),
         ("a_bar_avoiding_the_camera_notch_keeps_its_middle_clear", a_bar_avoiding_the_camera_notch_keeps_its_middle_clear),
         ("floating_bar_takes_clicks_at_the_screen_edge", floating_bar_takes_clicks_at_the_screen_edge),
         ("workareas_changed_is_emitted_only_on_change", workareas_changed_is_emitted_only_on_change),

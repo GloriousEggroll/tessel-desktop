@@ -83,8 +83,10 @@ impl DockSurface {
 
     /// `_effective_rounding(requested)`: full-length surfaces meet the
     /// screen edges when not floating; maximized windows square the bar.
+    /// Islands never run the full length, so they keep the requested corners
+    /// (a maximized window joins them back into one square bar).
     pub fn effective_rounding(&self, requested: bool) -> bool {
-        requested && !self.has_maximized.get() && (!self.bar_mode || self.float_mode.get())
+        requested && !self.has_maximized.get() && (!self.bar_mode || self.float_mode.get() || self.islands_active())
     }
 
     /// `_set_popup_blur(popup)` for layer-surface popups (menu or preview).

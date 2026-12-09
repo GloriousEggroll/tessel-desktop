@@ -1585,11 +1585,21 @@ impl Inner {
         }
         let c = &self.c;
         let floating = c.float_mode.is_active();
-        {
+        // Corners and floating are kept per layout mode, but the running dock
+        // keeps its saved mode until Apply: preview that mode's own values, not
+        // the ones the page swapped in for a layout mode it cannot show yet.
+        let base = self.app.config();
+        let live_mode = base.mode.as_str();
+        let (live_rounded, live_floating) = {
             let mut state = self.state.borrow_mut();
             let displayed = state.displayed_mode.clone();
             state.mode_appearance.insert(displayed, (c.rounded_corners.is_active(), floating));
-        }
+            state.mode_appearance.get(live_mode).copied().unwrap_or(if live_mode == "bar" {
+                (base.bar_rounded_corners, base.bar_float_mode)
+            } else {
+                (base.rounded_corners, base.float_mode)
+            })
+        };
         c.gap.set_sensitive(floating);
         c.gap_control.set_sensitive(floating);
         let enabled = c.transparency_enabled.is_active();
@@ -1600,8 +1610,8 @@ impl Inner {
         let preview = AppearancePreview {
             transparency: py_round(c.transparency.value()),
             match_wallpaper: c.match_wallpaper.is_active(),
-            rounded_corners: c.rounded_corners.is_active(),
-            float_mode: floating,
+            rounded_corners: live_rounded,
+            float_mode: live_floating,
             transparency_enabled: enabled,
             frosted: c.frosted.is_active(),
             frost_strength: py_round(c.frost_strength.value()),
