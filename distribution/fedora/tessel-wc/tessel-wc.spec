@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 84b95a2cac140b3650f158b8416f4bed2a5cf66f}
+%{!?commit:%global commit 16b1b33ec266c6341adc9025e6a4d91816ad9c10}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        9%{?dist}
+Release:        10%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,10 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-10
+- New send-window-output control request and Super+Ctrl+Shift+Left/Right: move windows to another display keeping fullscreen, maximized, tiled and floating state
+- X11 windows lose X focus while the Alt+Tab switcher has the keyboard, so games no longer keep Alt held after Alt+Tab
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-9
 - X11 programs' XTEST input (Steam Input's desktop mouse, xdotool) moves the real cursor and reaches Wayland windows (#51)
 
