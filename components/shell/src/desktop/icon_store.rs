@@ -1,0 +1,556 @@
+//! Per-monitor desktop icon layout.
+//!
+//! Every icon lives on exactly one monitor and is saved there, in logical
+//! pixels from that monitor's top-left corner. Monitors are known by a stable
+//! identity (make, model and serial from the output description), so an icon
+//! stays on its monitor when outputs overlap, move, swap ports or get a new
+//! mode. The previous layout saved one global point per icon and showed an
+//! icon on every monitor whose rectangle held that point: overlapping outputs
+//! showed the same icons, and moving one on a monitor moved it on the other.
+//!
+//! File (`desktop_icons.json`):
+//! `{"version": 1, "monitors": {"<id>": {"connector": "DP-1", "icons": {"<name>": [x, y]}}}}`
+
+use super::icon_layout::{cells, clamp_point, clamp_to_cells, constrain_positions, contains_sized, overlaps, point_of, point_value, Point, Positions, Rect};
+use serde_json::{Map, Value};
+use std::collections::{HashMap, HashSet};
+
+pub const VERSION: i64 = 1;
+
+/// One monitor's icons, as saved.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Section {
+    /// The connector the monitor was last seen on (a fallback match).
+    pub connector: String,
+    /// File name -> monitor-local point.
+    pub icons: Positions,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Store {
+    /// (monitor id, icons), in file order.
+    pub monitors: Vec<(String, Section)>,
+}
+
+/// A monitor shown now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screen {
+    pub id: String,
+    pub connector: String,
+    /// Global geometry.
+    pub geometry: Rect,
+    /// Usable icon area (inset), global.
+    pub area: Rect,
+}
+
+impl Screen {
+    pub fn local_geometry(&self) -> Rect {
+        (0, 0, self.geometry.2, self.geometry.3)
+    }
+
+    pub fn local_area(&self) -> Rect {
+        (self.area.0 - self.geometry.0, self.area.1 - self.geometry.1, self.area.2, self.area.3)
+    }
+}
+
+/// What a GDK monitor tells about itself.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MonitorInfo {
+    pub connector: String,
+    pub description: Option<String>,
+    pub manufacturer: Option<String>,
+    pub model: Option<String>,
+}
+
+/// Stable ids for the monitors shown now, in the same order. The output
+/// description ("LG Electronics 27GN950 102NTGY1G887 (DP-2)") without its
+/// connector suffix, else make and model, else the connector. Two monitors
+/// with the same id (identical screens without a serial) keep their connector.
+pub fn monitor_ids(monitors: &[MonitorInfo]) -> Vec<String> {
+    let base: Vec<String> = monitors
+        .iter()
+        .map(|m| {
+            let clean = |s: &Option<String>| s.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+            let described = clean(&m.description).map(|d| {
+                let suffix = format!("({})", m.connector);
+                match d.strip_suffix(&suffix) {
+                    Some(rest) if !m.connector.is_empty() => rest.trim_end().to_owned(),
+                    _ => d,
+                }
+            });
+            let made = || {
+                let parts: Vec<String> = [clean(&m.manufacturer), clean(&m.model)].into_iter().flatten().collect();
+                (!parts.is_empty()).then(|| parts.join(" "))
+            };
+            described.filter(|d| !d.is_empty()).or_else(made).unwrap_or_else(|| m.connector.clone())
+        })
+        .collect();
+    base.iter()
+        .zip(monitors)
+        .map(|(id, m)| if base.iter().filter(|other| *other == id).count() > 1 && *id != m.connector { format!("{id} ({})", m.connector) } else { id.clone() })
+        .collect()
+}
+
+impl Store {
+    pub fn from_value(value: &Value) -> Store {
+        let mut store = Store::default();
+        let Some(monitors) = value.get("monitors").and_then(Value::as_object) else { return store };
+        for (id, section) in monitors {
+            let connector = section.get("connector").and_then(Value::as_str).unwrap_or_default().to_owned();
+            let icons: Positions = section.get("icons").and_then(Value::as_object).map(|icons| icons.iter().filter(|(_, v)| point_of(v).is_some()).map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+            if store.monitors.iter().all(|(known, _)| known != id) {
+                store.monitors.push((id.clone(), Section { connector, icons }));
+            }
+        }
+        // A name saved twice keeps its first place.
+        let mut seen = HashSet::new();
+        for (_, section) in &mut store.monitors {
+            section.icons.retain(|name, _| seen.insert(name.clone()));
+        }
+        store
+    }
+
+    /// Empty monitors are left out.
+    pub fn to_value(&self) -> Value {
+        let mut monitors = Map::new();
+        for (id, section) in self.monitors.iter().filter(|(_, s)| !s.icons.is_empty()) {
+            let mut entry = Map::new();
+            entry.insert("connector".into(), Value::String(section.connector.clone()));
+            entry.insert("icons".into(), Value::Object(section.icons.clone()));
+            monitors.insert(id.clone(), Value::Object(entry));
+        }
+        let mut root = Map::new();
+        root.insert("version".into(), VERSION.into());
+        root.insert("monitors".into(), Value::Object(monitors));
+        Value::Object(root)
+    }
+
+    /// The monitor id and local point of a name.
+    pub fn find(&self, name: &str) -> Option<(&str, Point)> {
+        self.monitors.iter().find_map(|(id, s)| s.icons.get(name).and_then(point_of).map(|p| (id.as_str(), p)))
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.monitors.iter().any(|(_, s)| s.icons.contains_key(name))
+    }
+
+    pub fn remove(&mut self, name: &str) -> bool {
+        let mut removed = false;
+        for (_, section) in &mut self.monitors {
+            removed |= section.icons.shift_remove(name).is_some();
+        }
+        removed
+    }
+
+    fn section_mut(&mut self, id: &str, connector: &str) -> &mut Section {
+        let index = match self.monitors.iter().position(|(known, _)| known == id) {
+            Some(index) => index,
+            None => {
+                self.monitors.push((id.to_owned(), Section::default()));
+                self.monitors.len() - 1
+            }
+        };
+        let section = &mut self.monitors[index].1;
+        if !connector.is_empty() {
+            section.connector = connector.to_owned();
+        }
+        section
+    }
+
+    /// Put a name on a monitor (and off every other one).
+    pub fn set(&mut self, id: &str, connector: &str, name: &str, point: Point) {
+        for (known, section) in &mut self.monitors {
+            if known != id {
+                section.icons.shift_remove(name);
+            }
+        }
+        self.section_mut(id, connector).icons.insert(name.to_owned(), point_value(point));
+    }
+
+    /// Give `new` the place of `old` (a rename in progress), unless it has one.
+    pub fn reserve(&mut self, old: &str, new: &str) -> bool {
+        if self.contains(new) {
+            return false;
+        }
+        for (_, section) in &mut self.monitors {
+            if let Some(value) = section.icons.get(old).cloned() {
+                section.icons.insert(new.to_owned(), value);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Forget files that are gone from the desktop folder.
+    pub fn retain(&mut self, existing: &HashSet<String>) {
+        for (_, section) in &mut self.monitors {
+            section.icons.retain(|name, _| existing.contains(name));
+        }
+    }
+
+    /// Move one monitor's icons (a bar changed edges there).
+    pub fn shift(&mut self, id: &str, (dx, dy): (i64, i64)) {
+        if let Some((_, section)) = self.monitors.iter_mut().find(|(known, _)| known == id) {
+            for value in section.icons.values_mut() {
+                if let Some((x, y)) = point_of(value) {
+                    *value = point_value((x + dx, y + dy));
+                }
+            }
+        }
+    }
+
+    /// The old layout (`desktop_view_order.json`, one global point per name):
+    /// each icon goes to the monitor that holds its point (the first, if
+    /// outputs overlap), else to the nearest one.
+    pub fn migrate(legacy: &Positions, screens: &[Screen]) -> Store {
+        let mut store = Store::default();
+        if screens.is_empty() {
+            return store;
+        }
+        for (name, value) in legacy {
+            let Some(point) = point_of(value) else { continue };
+            let screen = screens.iter().find(|s| contains_sized(s.geometry, point, (1, 1))).unwrap_or_else(|| {
+                let distance = |s: &Screen| {
+                    let clamped = clamp_point(point, s.geometry);
+                    (point.0 - clamped.0).pow(2) + (point.1 - clamped.1).pow(2)
+                };
+                screens.iter().min_by_key(|s| distance(s)).unwrap()
+            });
+            store.set(&screen.id, &screen.connector, name, (point.0 - screen.geometry.0, point.1 - screen.geometry.1));
+        }
+        store
+    }
+
+    /// For each screen, the index of its saved monitor: same id, else (a
+    /// monitor whose description changed, or the old layout) a saved monitor
+    /// that no screen claims, last seen on the same connector.
+    pub fn resolve(&self, screens: &[Screen]) -> Vec<Option<usize>> {
+        let mut result: Vec<Option<usize>> = screens.iter().map(|s| self.monitors.iter().position(|(id, _)| *id == s.id)).collect();
+        for (index, screen) in screens.iter().enumerate() {
+            if result[index].is_some() || screen.connector.is_empty() {
+                continue;
+            }
+            result[index] = (0..self.monitors.len()).find(|&k| !result.contains(&Some(k)) && self.monitors[k].1.connector == screen.connector && !screens.iter().any(|s| s.id == self.monitors[k].0));
+        }
+        result
+    }
+}
+
+/// The first free cell, monitor by monitor in `order`; on a full desktop, the
+/// last cell of the last monitor (still reachable).
+pub fn next_free(screens: &[Screen], occupied: &[Vec<Point>], order: &[usize]) -> Option<(usize, Point)> {
+    for &index in order {
+        if let Some(point) = cells(screens[index].local_area()).find(|point| !overlaps(*point, &occupied[index])) {
+            return Some((index, point));
+        }
+    }
+    let &last = order.last()?;
+    let area = screens[last].local_area();
+    Some((last, clamp_point((area.0 + area.2, area.1 + area.3), area)))
+}
+
+/// Where icons show now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Arrangement {
+    /// The store to save: saved monitors matched to their screen ids,
+    /// obscured icons moved back into their monitor, new files placed.
+    pub store: Store,
+    /// Name -> (screen index, local point), for the names listed.
+    pub shown: HashMap<String, (usize, Point)>,
+}
+
+/// Lay out the `listed` desktop files (in order) on `screens` (sorted
+/// left to right, then top to bottom: the first places new files first).
+/// `existing` is every name in the folder: the others are forgotten.
+/// Icons of a monitor that is not connected are shown on the first screen
+/// for now, but stay saved on their own monitor until they are moved.
+pub fn arrange(store: &Store, screens: &[Screen], listed: &[String], existing: &HashSet<String>) -> Arrangement {
+    let mut store = store.clone();
+    store.retain(existing);
+    let mut shown = HashMap::new();
+    if screens.is_empty() {
+        return Arrangement { store, shown };
+    }
+    let matched = store.resolve(screens);
+    for (index, section) in matched.iter().enumerate() {
+        if let Some(k) = *section {
+            store.monitors[k].0 = screens[index].id.clone();
+            store.monitors[k].1.connector = screens[index].connector.clone();
+        }
+    }
+    let mut occupied: Vec<Vec<Point>> = vec![Vec::new(); screens.len()];
+    for (index, section) in matched.iter().enumerate() {
+        let Some(k) = *section else { continue };
+        let screen = &screens[index];
+        let icons = constrain_positions(&store.monitors[k].1.icons, &[(screen.local_geometry(), screen.local_area())]);
+        occupied[index] = icons.values().filter_map(point_of).collect();
+        store.monitors[k].1.icons = icons;
+    }
+    let owner: HashMap<&str, usize> = matched.iter().enumerate().filter_map(|(index, k)| k.map(|k| (store.monitors[k].0.as_str(), index))).collect();
+    let all: Vec<usize> = (0..screens.len()).collect();
+    let mut placed_new = Vec::new();
+    for name in listed {
+        match store.find(name) {
+            Some((id, point)) => match owner.get(id) {
+                Some(&index) => {
+                    shown.insert(name.clone(), (index, point));
+                }
+                None => {
+                    // A monitor not connected now: borrow the first screen's free cell.
+                    let area = screens[0].local_area();
+                    let candidate = clamp_to_cells(point, area);
+                    let (index, point) = if overlaps(candidate, &occupied[0]) { next_free(screens, &occupied, &all).unwrap() } else { (0, candidate) };
+                    occupied[index].push(point);
+                    shown.insert(name.clone(), (index, point));
+                }
+            },
+            None => {
+                let (index, point) = next_free(screens, &occupied, &all).unwrap();
+                occupied[index].push(point);
+                shown.insert(name.clone(), (index, point));
+                placed_new.push((name.clone(), index, point));
+            }
+        }
+    }
+    for (name, index, point) in placed_new {
+        store.set(&screens[index].id, &screens[index].connector, &name, point);
+    }
+    Arrangement { store, shown }
+}
+
+/// Sort: the names fill the screens in order, column by column, from scratch.
+pub fn fill(names: &[String], screens: &[Screen]) -> Store {
+    let mut store = Store::default();
+    let mut occupied: Vec<Vec<Point>> = vec![Vec::new(); screens.len()];
+    let all: Vec<usize> = (0..screens.len()).collect();
+    for name in names {
+        let Some((index, point)) = next_free(screens, &occupied, &all) else { break };
+        occupied[index].push(point);
+        store.set(&screens[index].id, &screens[index].connector, name, point);
+    }
+    store
+}
+
+/// New names (a paste or drop) get the next free cells; known ones keep theirs.
+pub fn place_new(store: &mut Store, screens: &[Screen], names: &[String]) -> bool {
+    let matched = store.resolve(screens);
+    let mut occupied: Vec<Vec<Point>> = matched.iter().map(|k| k.map(|k| store.monitors[k].1.icons.values().filter_map(point_of).collect()).unwrap_or_default()).collect();
+    let all: Vec<usize> = (0..screens.len()).collect();
+    let mut changed = false;
+    for name in names {
+        if store.contains(name) {
+            continue;
+        }
+        let Some((index, point)) = next_free(screens, &occupied, &all) else { break };
+        occupied[index].push(point);
+        store.set(&screens[index].id, &screens[index].connector, name, point);
+        changed = true;
+    }
+    changed
+}
+
+/// Saved icons in global pixels for the screens shown now (tests, tools).
+pub fn global_points(store: &Store, screens: &[Screen]) -> Positions {
+    let matched = store.resolve(screens);
+    let mut out = Positions::new();
+    for (index, k) in matched.iter().enumerate() {
+        let Some(k) = *k else { continue };
+        let (gx, gy) = (screens[index].geometry.0, screens[index].geometry.1);
+        for (name, value) in &store.monitors[k].1.icons {
+            if let Some((x, y)) = point_of(value) {
+                out.insert(name.clone(), point_value((x + gx, y + gy)));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn screen(id: &str, connector: &str, geometry: Rect) -> Screen {
+        let area = super::super::icon_layout::inset(geometry);
+        Screen { id: id.into(), connector: connector.into(), geometry, area }
+    }
+
+    fn info(connector: &str, description: Option<&str>) -> MonitorInfo {
+        MonitorInfo { connector: connector.into(), description: description.map(str::to_owned), ..Default::default() }
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn set_of(list: &[&str]) -> HashSet<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn ids_come_from_make_model_and_serial() {
+        let ids = monitor_ids(&[
+            info("DP-2", Some("LG Electronics 27GN950 102NTGY1G887 (DP-2)")),
+            info("DP-3", Some("Microstep MAG321UX OLED")),
+            MonitorInfo { connector: "HDMI-A-1".into(), manufacturer: Some("Dell".into()), model: Some("U2720Q".into()), ..Default::default() },
+            info("eDP-1", None),
+            info("DP-4", Some("  ")),
+        ]);
+        assert_eq!(ids, ["LG Electronics 27GN950 102NTGY1G887", "Microstep MAG321UX OLED", "Dell U2720Q", "eDP-1", "DP-4"]);
+        // Two identical screens without a serial keep apart by connector.
+        let twins = monitor_ids(&[info("DP-1", Some("Acme Panel (DP-1)")), info("DP-2", Some("Acme Panel (DP-2)"))]);
+        assert_eq!(twins, ["Acme Panel (DP-1)", "Acme Panel (DP-2)"]);
+    }
+
+    #[test]
+    fn file_round_trip_drops_bad_values_and_duplicates() {
+        let value = json!({"version": 1, "monitors": {
+            "A": {"connector": "DP-1", "icons": {"a": [12, 12], "bad": "x", "twice": [140, 12]}},
+            "B": {"connector": "DP-2", "icons": {"twice": [12, 140], "b": [12, 12]}},
+            "Empty": {"connector": "DP-3", "icons": {}}
+        }});
+        let store = Store::from_value(&value);
+        assert_eq!(store.find("twice"), Some(("A", (140, 12))));
+        assert_eq!(store.find("bad"), None);
+        assert_eq!(store.to_value(), json!({"version": 1, "monitors": {
+            "A": {"connector": "DP-1", "icons": {"a": [12, 12], "twice": [140, 12]}},
+            "B": {"connector": "DP-2", "icons": {"b": [12, 12]}}
+        }}));
+        assert_eq!(Store::from_value(&json!({"a": [1, 2]})), Store::default(), "the old format is not this file");
+    }
+
+    #[test]
+    fn overlapping_screens_never_share_an_icon() {
+        // The report: two outputs at the same place showed the same icons.
+        let screens = [screen("Left", "DP-1", (0, 0, 1280, 720)), screen("Right", "DP-2", (0, 0, 1280, 720))];
+        let mut store = Store::default();
+        store.set("Left", "DP-1", "left.txt", (268, 140));
+        store.set("Right", "DP-2", "right.txt", (140, 268));
+        let all = names(&["left.txt", "right.txt"]);
+        let result = arrange(&store, &screens, &all, &set_of(&["left.txt", "right.txt"]));
+        assert_eq!(result.shown["left.txt"], (0, (268, 140)));
+        assert_eq!(result.shown["right.txt"], (1, (140, 268)));
+        assert_eq!(result.store, store, "nothing to save");
+        // A move on the left monitor changes only the left monitor.
+        store.set("Left", "DP-1", "left.txt", (396, 268));
+        let result = arrange(&store, &screens, &all, &set_of(&["left.txt", "right.txt"]));
+        assert_eq!(result.shown["left.txt"], (0, (396, 268)));
+        assert_eq!(result.shown["right.txt"], (1, (140, 268)));
+        // A drag to the other monitor moves it there.
+        store.set("Right", "DP-2", "left.txt", (12, 12));
+        assert_eq!(store.find("left.txt"), Some(("Right", (12, 12))));
+        assert!(store.monitors[0].1.icons.is_empty());
+    }
+
+    #[test]
+    fn monitors_follow_their_identity_not_the_connector() {
+        let mut store = Store::default();
+        store.set("LG", "DP-1", "a", (12, 12));
+        store.set("Dell", "DP-2", "b", (140, 12));
+        // Cables swapped and the layout flipped.
+        let screens = [screen("Dell", "DP-1", (0, 0, 1920, 1080)), screen("LG", "DP-2", (1920, 0, 2560, 1440))];
+        let result = arrange(&store, &screens, &names(&["a", "b"]), &set_of(&["a", "b"]));
+        assert_eq!(result.shown["a"], (1, (12, 12)));
+        assert_eq!(result.shown["b"], (0, (140, 12)));
+        assert_eq!(result.store.monitors[0], ("LG".into(), Section { connector: "DP-2".into(), icons: [("a".to_string(), json!([12, 12]))].into_iter().collect() }));
+    }
+
+    #[test]
+    fn a_new_description_on_the_same_connector_keeps_the_icons() {
+        let mut store = Store::default();
+        store.set("DP-1", "DP-1", "a", (140, 140));
+        let screens = [screen("Acme Panel", "DP-1", (0, 0, 1280, 720))];
+        let result = arrange(&store, &screens, &names(&["a"]), &set_of(&["a"]));
+        assert_eq!(result.shown["a"], (0, (140, 140)));
+        assert_eq!(result.store.monitors[0].0, "Acme Panel", "saved under the new id");
+        // A connector match never takes the place of a monitor that is shown.
+        let mut store = Store::default();
+        store.set("Old", "DP-1", "x", (12, 12));
+        store.set("Other", "DP-1", "y", (12, 140));
+        let screens = [screen("Other", "DP-2", (0, 0, 1280, 720)), screen("New", "DP-1", (1280, 0, 1280, 720))];
+        assert_eq!(store.resolve(&screens), [Some(1), Some(0)]);
+    }
+
+    #[test]
+    fn icons_of_a_missing_monitor_show_on_the_first_and_stay_saved_there() {
+        let mut store = Store::default();
+        store.set("Laptop", "eDP-1", "mine", (12, 12));
+        store.set("TV", "HDMI-A-1", "tv", (12, 12));
+        store.set("TV", "HDMI-A-1", "tv2", (140, 12));
+        let laptop = [screen("Laptop", "eDP-1", (0, 0, 1280, 720))];
+        let all = names(&["mine", "tv", "tv2"]);
+        let result = arrange(&store, &laptop, &all, &set_of(&["mine", "tv", "tv2"]));
+        assert_eq!(result.shown["mine"], (0, (12, 12)));
+        let tv = result.shown["tv"].1;
+        assert_ne!(tv, (12, 12), "a borrowed icon takes a free cell");
+        assert_eq!(result.shown["tv2"], (0, (140, 12)));
+        assert_eq!(result.store, store, "borrowed icons are not saved on the laptop");
+        // The TV comes back: its icons are home again.
+        let both = [laptop[0].clone(), screen("TV", "HDMI-A-1", (1280, 0, 1920, 1080))];
+        let result = arrange(&store, &both, &all, &set_of(&["mine", "tv", "tv2"]));
+        assert_eq!(result.shown["tv"], (1, (12, 12)));
+        assert_eq!(result.shown["tv2"], (1, (140, 12)));
+    }
+
+    #[test]
+    fn new_files_fill_the_first_screen_and_deleted_ones_are_forgotten() {
+        let mut store = Store::default();
+        store.set("B", "DP-2", "gone", (12, 12));
+        store.set("A", "DP-1", "kept", (12, 12));
+        let screens = [screen("A", "DP-1", (0, 0, 1280, 720)), screen("B", "DP-2", (1280, 0, 1280, 720))];
+        let result = arrange(&store, &screens, &names(&["kept", "new", ".hidden"]), &set_of(&["kept", "new", ".hidden"]));
+        assert_eq!(result.shown["new"], (0, (12, 140)));
+        assert_eq!(result.store.find("new"), Some(("A", (12, 140))));
+        assert!(!result.store.contains("gone"));
+        assert_eq!(result.store.find(".hidden"), Some(("A", (12, 268))), "listed names get a place");
+        let hidden = arrange(&result.store, &screens, &names(&["kept"]), &set_of(&["kept", "new", ".hidden"]));
+        assert!(hidden.store.contains(".hidden") && !hidden.shown.contains_key(".hidden"), "unlisted but present: kept, not shown");
+    }
+
+    #[test]
+    fn obscured_icons_move_back_inside_their_own_monitor() {
+        let mut store = Store::default();
+        store.set("A", "DP-1", "off", (5000, 5000));
+        store.set("B", "DP-2", "b", (12, 12));
+        let screens = [screen("A", "DP-1", (0, 0, 1280, 720)), screen("B", "DP-2", (0, 0, 1280, 720))];
+        let result = arrange(&store, &screens, &names(&["off", "b"]), &set_of(&["off", "b"]));
+        let (index, point) = result.shown["off"];
+        assert_eq!(index, 0);
+        assert!(super::super::icon_layout::contains(screens[0].local_area(), point), "{point:?}");
+    }
+
+    #[test]
+    fn old_global_layout_migrates_to_the_monitor_holding_each_icon() {
+        let legacy: Positions = json!({"a": [140, 12], "b": [1292, 140], "lost": [9000, 12], "bad": "x"}).as_object().unwrap().clone();
+        let screens = [screen("A", "DP-1", (0, 0, 1280, 720)), screen("B", "DP-2", (1280, 0, 1280, 720))];
+        let store = Store::migrate(&legacy, &screens);
+        assert_eq!(store.find("a"), Some(("A", (140, 12))));
+        assert_eq!(store.find("b"), Some(("B", (12, 140))));
+        assert_eq!(store.find("lost"), Some(("B", (7720, 12))), "nearest monitor; arrange pulls it inside");
+        assert!(!store.contains("bad"));
+        assert_eq!(global_points(&store, &screens), json!({"a": [140, 12], "b": [1292, 140], "lost": [9000, 12]}).as_object().unwrap().clone());
+        assert_eq!(Store::migrate(&legacy, &[]), Store::default());
+    }
+
+    #[test]
+    fn sort_fill_reserve_and_shift() {
+        let screens = [screen("A", "DP-1", (0, 0, 300, 300)), screen("B", "DP-2", (300, 0, 300, 300))];
+        // 2x2 cells per screen.
+        let store = fill(&names(&["1", "2", "3", "4", "5"]), &screens);
+        assert_eq!(store.find("1"), Some(("A", (12, 12))));
+        assert_eq!(store.find("4"), Some(("A", (140, 140))));
+        assert_eq!(store.find("5"), Some(("B", (12, 12))));
+        let mut store = store;
+        assert!(store.reserve("5", "five"));
+        assert!(!store.reserve("1", "five"));
+        assert_eq!(store.find("five"), Some(("B", (12, 12))));
+        store.shift("A", (10, -2));
+        assert_eq!(store.find("1"), Some(("A", (22, 10))));
+        assert_eq!(store.find("five"), Some(("B", (12, 12))));
+        let mut fresh = Store::default();
+        fresh.set("A", "DP-1", "x", (12, 12));
+        assert!(place_new(&mut fresh, &screens, &names(&["x", "y"])));
+        assert_eq!(fresh.find("y"), Some(("A", (12, 140))));
+        assert!(!place_new(&mut fresh, &screens, &names(&["x"])));
+    }
+}

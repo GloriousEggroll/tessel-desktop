@@ -14,7 +14,7 @@ Source: `~/tessel-bluetooth/tessel-shell/tessel-shell` DesktopView (194-3748) + 
 | Workarea parser (64 KiB chars, version int 1, ≤128 monitors, names, int rects ≤2^30, w/h, containment) | done | unit `workarea::tests::rejects_malformed_payloads` |
 | Workarea client: DO_NOT_AUTO_START\|DO_NOT_LOAD_PROPERTIES, GetWorkareas 2000 ms NO_AUTO_START, owner tracking, owner-only signals, serial rule, owner loss clears | done | unit `serial_owner_and_sender_rules`; bus `workarea_client_follows_the_owner_on_a_private_bus` |
 | Icons avoid per-monitor panels, bar moving edges shifts arrangement (known areas only), cross-monitor drop target from unsnapped point, clamp per target workarea, removing reservation keeps placements | done | headless (port of test_desktop_workarea) |
-| desktop_view_order.json: Python `json.dump` default separators, skip-unchanged writes, global coords | done | unit `byte_formats_match_python_json_dump`; headless efficiency (mtime unchanged after 100 refreshes) |
+| desktop_view_order.json: Python `json.dump` default separators, skip-unchanged writes, global coords | replaced: read once to migrate into desktop_icons.json (per-monitor positions, keyed by monitor identity), never written | unit `byte_formats_match_python_json_dump`; headless efficiency (mtime unchanged after 100 refreshes) |
 | wallpapers.json indent=2 merge-write keeping `_view_prefs` + unknown keys, colour `RGBA.to_string()`, Color Only → null | done | headless `wallpapers_and_mpvpaper` (byte-exact), settings window |
 | Texture cache (realpath, ino, size, mtime_ns), weak, shared, released on destroy; one CSS provider per view | done | headless efficiency |
 | Fit map + centering | done | unit `fit_map_and_video_detection`, headless |

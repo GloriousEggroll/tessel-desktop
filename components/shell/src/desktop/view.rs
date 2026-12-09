@@ -2,7 +2,8 @@
 //! wallpaper picture, the icon grid and the drag-ghost layer.
 
 use super::config;
-use super::icon_layout::{self, clamp_point, constrain_positions, inset, point_of, Point, Rect};
+use super::icon_layout::{self, clamp_point, inset, Point, Rect};
+use super::icon_store;
 use super::launch;
 use super::wallpaper;
 use super::DesktopsInner;
@@ -685,7 +686,8 @@ impl DesktopView {
                 rectangle = source.rectangle(self.connector().as_deref(), rectangle);
             }
         }
-        inset((rectangle.0 - self.origin.0, rectangle.1 - self.origin.1, rectangle.2, rectangle.3))
+        // The window covers the monitor: local is from the monitor's corner.
+        inset((rectangle.0 - g.x() as i64, rectangle.1 - g.y() as i64, rectangle.2, rectangle.3))
     }
 
     /// Snap inside the monitor's current usable desktop area.
@@ -697,10 +699,13 @@ impl DesktopView {
         icon_layout::clamp_to_cells(point, (ax, ay, width, height))
     }
 
-    /// `save_icon_position`: persist global coordinates.
+    /// `save_icon_position`: the icon now lives on this monitor, at this
+    /// window-local point (clamped into the usable area).
     pub fn save_icon_position(&self, name: &str, x: i64, y: i64) {
-        let (x, y) = clamp_point((x, y), self.icon_workarea());
-        config::store_position(name, (x + self.origin.0, y + self.origin.1));
+        let point = clamp_point((x, y), self.icon_workarea());
+        if let Some(d) = self.desktops() {
+            d.save_icon_on(&self.monitor, name, point);
+        }
     }
 
     fn widget_size(widget: &impl IsA<gtk::Widget>) -> (i32, i32) {
@@ -866,7 +871,6 @@ impl DesktopView {
             return;
         }
         let Some(desktops) = self.desktops() else { return };
-        let positions = config::load_positions();
         let desktop = config::desktop_dir();
         let Ok(entries) = std::fs::read_dir(&desktop) else { return };
         let mut files: Vec<(String, Signature)> = Vec::new();
@@ -881,24 +885,21 @@ impl DesktopView {
             let Ok(info) = std::fs::symlink_metadata(entry.path()) else { continue };
             files.push((name, (info.ino(), info.mtime() as i128 * 1_000_000_000 + info.mtime_nsec() as i128, info.size(), info.mode())));
         }
-        let positions: icon_layout::Positions = positions.into_iter().filter(|(k, _)| existing.contains(k)).collect();
-        let mut positions = constrain_positions(&positions, &desktops.icon_regions());
-        let primary = desktops.primary_grid().is_some_and(|p| Rc::ptr_eq(&p, self));
+        // Every icon lives on one monitor (icon_store): outputs that overlap
+        // or move never show one icon twice.
+        let screens = desktops.screens();
+        let key = desktops.monitors().into_iter().find(|(_, m)| *m == self.monitor).map(|(key, _)| key);
+        let me = key.and_then(|key| screens.iter().position(|s| s.connector == key));
+        let listed: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
+        let arrangement = icon_store::arrange(&desktops.icon_store(), &screens, &listed, &existing);
         let mut desired = BTreeSet::new();
         for (name, signature) in files {
-            if !positions.contains_key(&name) {
-                if !primary {
-                    continue;
-                }
-                let slot = desktops.next_global_slot(&positions);
-                positions.insert(name.clone(), icon_layout::point_value(slot));
-            }
-            let Some((gx, gy)) = point_of(&positions[&name]) else { continue };
-            if !self.owns_global_point(gx, gy) {
+            let Some(&(index, (x, y))) = arrangement.shown.get(&name) else { continue };
+            if Some(index) != me {
                 continue;
             }
             desired.insert(name.clone());
-            let local = ((gx - self.origin.0) as f64, (gy - self.origin.1) as f64);
+            let local = (x as f64, y as f64);
             let existing_item = self.item(&name);
             let reuse = existing_item.as_ref().filter(|item| item.signature == signature).cloned();
             if let Some(stale) = existing_item.as_ref().filter(|item| item.signature != signature) {
@@ -946,7 +947,9 @@ impl DesktopView {
             s.selection_anchor = None;
         }
         self.apply_selection_visuals();
-        config::save_all_positions(&positions);
+        if !screens.is_empty() {
+            config::save_store(&arrangement.store);
+        }
     }
 
     pub fn update_trash_status(&self, count: u32) {
@@ -1595,20 +1598,9 @@ impl DesktopView {
 
     fn transfer_finished(self: &Rc<Self>, result: TransferResult, mode: Mode) {
         self.transfer.replace(None);
-        // New items get a free global slot; replaced ones keep their place.
-        let mut positions = config::load_positions();
-        let mut changed = false;
+        // New items get a free cell; replaced ones keep their place.
         if let Some(d) = self.desktops() {
-            for name in &result.placed {
-                if !positions.contains_key(name) {
-                    let slot = d.next_global_slot(&positions);
-                    positions.insert(name.clone(), icon_layout::point_value(slot));
-                    changed = true;
-                }
-            }
-        }
-        if changed {
-            config::save_all_positions(&positions);
+            d.place_new_icons(&result.placed);
         }
         self.refresh_desktop_icons();
         if result.errors.is_empty() {
@@ -1962,12 +1954,8 @@ impl DesktopView {
             } else {
                 // Reserve the old position under the new name first: the folder
                 // monitor may reload icons before the rename callback runs.
-                let mut positions = config::load_positions();
-                if let Some(old) = positions.get(&base).cloned() {
-                    if !positions.contains_key(&new_name) {
-                        positions.insert(new_name.clone(), old);
-                        config::save_all_positions(&positions);
-                    }
+                if let Some(d) = self.desktops() {
+                    d.reserve_icon(&base, &new_name);
                 }
                 let (weak, label, old, reserved) = (Rc::downgrade(self), item.label.clone(), old_text.clone(), new_name.clone());
                 fileops::rename_async(Path::new(&path), &new_name, move |result| {
@@ -1983,10 +1971,10 @@ impl DesktopView {
                             if view.as_ref().is_some_and(|v| !v.closed.get()) {
                                 label.set_text(&old);
                             }
-                            let mut positions = config::load_positions();
-                            if positions.contains_key(&reserved) && std::fs::symlink_metadata(config::desktop_dir().join(&reserved)).is_err() {
-                                positions.remove(&reserved);
-                                config::save_all_positions(&positions);
+                            if std::fs::symlink_metadata(config::desktop_dir().join(&reserved)).is_err() {
+                                if let Some(d) = view.as_ref().and_then(|v| v.desktops()) {
+                                    d.forget_icon(&reserved);
+                                }
                             }
                         }
                     }
@@ -2111,7 +2099,7 @@ impl DesktopView {
             let Some(source) = self.item(&name) else { continue };
             let (bx, by) = base.iter().find(|(n, _)| *n == name).map(|(_, p)| *p).unwrap_or((0, 0));
             let (gx, gy) = (self.origin.0 + bx + dx, self.origin.1 + by + dy);
-            let Some(target) = d.find_grid_for_point(gx, gy) else { continue };
+            let Some(target) = d.grid_for_point_from(self, gx, gy) else { continue };
             if std::ptr::eq(Rc::as_ptr(&target), self) {
                 continue;
             }
@@ -2226,7 +2214,7 @@ impl DesktopView {
         let d = self.desktops();
         let save = |name: &str, (bx, by): (i64, i64)| {
             let (gx, gy) = (bx + dx + self.origin.0, by + dy + self.origin.1);
-            let target = d.as_ref().and_then(|d| d.find_grid_for_point(gx, gy)).unwrap_or_else(|| self.clone());
+            let target = d.as_ref().and_then(|d| d.grid_for_point_from(self, gx, gy)).unwrap_or_else(|| self.clone());
             let (mut tx, mut ty) = (gx - target.origin.0, gy - target.origin.1);
             if target.state.borrow().align_to_grid {
                 (tx, ty) = target.snap_to_grid(tx, ty);

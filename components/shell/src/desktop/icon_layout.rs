@@ -1,7 +1,8 @@
 //! Port of `desktop_icon_layout.py`: place desktop icon cells inside each
-//! monitor's available workspace. Positions are global compositor pixels
-//! keyed by file name, kept as a `serde_json::Map` (insertion order = Python
-//! dict order) so the positions file is rewritten exactly like Python.
+//! monitor's available workspace. Positions are keyed by file name, kept as a
+//! `serde_json::Map` (insertion order = Python dict order). The desktop now
+//! saves them per monitor in monitor-local pixels (`icon_store`); these
+//! helpers work on any one coordinate space.
 
 use serde_json::{Map, Value};
 

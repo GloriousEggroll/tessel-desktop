@@ -5,11 +5,13 @@
 # the test itself under TMPDIR. Never touches the live session.
 set -eu
 R=/run/user/1000/cbt/rust-${AGENT:-wsdesk}/n
-mkdir -p "$R/rt" "$R/cfg" "$R/tmp"; chmod 700 "$R/rt"
+mkdir -p "$R/rt" "$R/cfg" "$R/tmp" "$R/home"; chmod 700 "$R/rt"
 # No standard service dirs: the private bus must never D-Bus-activate a real portal, gvfs or other session service.
 sed -e "s|<listen>.*</listen>|<listen>unix:tmpdir=$R</listen>|" -e "/<standard_session_servicedirs/d" /usr/share/dbus-1/session.conf > "$R/d.conf"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-BIN=$(cd "$ROOT" && TMPDIR=/run/user/1000/cbt/rust-${AGENT:-ws-desk} cargo test -p tessel-shell --test desktop_headless --no-run --message-format=json 2>/dev/null \
+# BIN: a test binary built elsewhere (the mock chroot); otherwise build it here.
+BIN=${BIN:-}
+[ -n "$BIN" ] || BIN=$(cd "$ROOT" && TMPDIR=/run/user/1000/cbt/rust-${AGENT:-ws-desk} cargo test -p tessel-shell --test desktop_headless --no-run --message-format=json 2>/dev/null \
       | python3 -c 'import json,sys
 for line in sys.stdin:
     m=json.loads(line)
@@ -26,7 +28,7 @@ tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
 env -i GDK_DEBUG=no-portals GIO_USE_VFS=local GTK_USE_PORTAL=0 \
-  HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 \
+  HOME="$R/home" XDG_CONFIG_HOME="$R/home/.config" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 \
   WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" \
   > "$R/tessel-wc.log" 2>&1 || true
 cat "$R/log"

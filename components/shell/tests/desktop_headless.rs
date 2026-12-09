@@ -44,13 +44,18 @@ fn wait_until(mut predicate: impl FnMut() -> bool, timeout: f64) -> bool {
     predicate()
 }
 
+/// The saved icons in global pixels (they are saved per monitor).
 fn positions() -> Map<String, Value> {
-    serde_json::from_str::<Value>(&std::fs::read_to_string(config::order_config()).unwrap()).unwrap().as_object().unwrap().clone()
+    assert!(config::icon_store_file().exists(), "the per-monitor layout is saved");
+    tessel_shell::desktop::saved_global_positions()
 }
 
+/// Write global positions the old way (`desktop_view_order.json`): the next
+/// load migrates them onto the monitors.
 fn write_positions(value: Value) {
     std::fs::create_dir_all(config::order_config().parent().unwrap()).unwrap();
     std::fs::write(config::order_config(), value.to_string()).unwrap();
+    let _ = std::fs::remove_file(config::icon_store_file());
 }
 
 fn desktop() -> PathBuf {
@@ -64,6 +69,7 @@ fn reset_desktop(files: &[&str]) {
         std::fs::write(desktop().join(name), name).unwrap();
     }
     let _ = std::fs::remove_file(config::order_config());
+    let _ = std::fs::remove_file(config::icon_store_file());
     let _ = std::fs::remove_file(config::config_file());
 }
 
@@ -469,7 +475,7 @@ fn efficiency(env: &Env, app: &gtk::Application) {
     // Unchanged refresh: same widgets, same selection, positions not rewritten.
     let items: Vec<_> = view.items.borrow().clone();
     view.set_selected_names(["file-00.txt".to_string()]);
-    let before = std::fs::metadata(config::order_config()).unwrap().modified().unwrap();
+    let before = std::fs::metadata(config::icon_store_file()).unwrap().modified().unwrap();
     std::thread::sleep(Duration::from_millis(20));
     for _ in 0..100 {
         view.load_icons();
@@ -477,7 +483,7 @@ fn efficiency(env: &Env, app: &gtk::Application) {
     assert!(view.items.borrow().iter().zip(&items).all(|(a, b)| Rc::ptr_eq(a, b)));
     assert_eq!(view.selected_names(), ["file-00.txt".to_string()].into());
     assert!(view.item("file-00.txt").unwrap().highlight.has_css_class("selected"));
-    assert_eq!(std::fs::metadata(config::order_config()).unwrap().modified().unwrap(), before);
+    assert_eq!(std::fs::metadata(config::icon_store_file()).unwrap().modified().unwrap(), before);
 
     // Removed or changed icons are released; others survive.
     let old0 = Rc::downgrade(&view.item("file-00.txt").unwrap());
@@ -1021,6 +1027,114 @@ fn programs(env: &Env, app: &gtk::Application) {
     inner.shutdown();
 }
 
+// ------------------------------------------------- overlapping outputs
+
+/// Place outputs in one configuration. tessel-wc moves only an output whose
+/// position changes; the others stay placed automatically (and make way).
+fn randr_pos(outputs: &[(&str, (i64, i64))]) {
+    let mut args = Vec::new();
+    for (connector, (x, y)) in outputs {
+        args.extend(["--output".to_string(), connector.to_string(), "--pos".into(), format!("{x},{y}")]);
+    }
+    let status = std::process::Command::new("wlr-randr").args(&args).status().expect("wlr-randr");
+    assert!(status.success(), "wlr-randr {args:?}");
+}
+
+type Shown = Vec<Vec<(String, (i64, i64))>>;
+
+/// Per view: the icons it shows and their window-local cells.
+fn shown_on(views: &[Rc<DesktopView>]) -> Shown {
+    views
+        .iter()
+        .map(|view| {
+            let mut names = view.item_names();
+            names.sort();
+            names.into_iter().map(|name| {
+                let (x, y) = view.item_position(&name).unwrap();
+                (name, (x as i64, y as i64))
+            }).collect()
+        })
+        .collect()
+}
+
+/// Discord report: "desktop icons are mirrored: if I move them on my main
+/// monitor I move them on my second monitor as well". Icons were saved in
+/// global layout pixels and every monitor showed the icons whose point lay on
+/// it, so outputs that overlap (a larger mode next to a saved position, or a
+/// layout putting both at the origin) showed the same icons, and a move on one
+/// moved both. Each icon now lives on one monitor, saved per monitor.
+fn overlapping_outputs(app: &gtk::Application) {
+    if std::process::Command::new("wlr-randr").arg("--help").output().is_err() {
+        eprintln!("overlapping_outputs: skipped (wlr-randr is not installed)");
+        return;
+    }
+    reset_desktop(&["left.txt", "right.txt"]);
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(Rc::new(Fixture::default())));
+    desktops.start();
+    settle(0.3);
+    let monitors = monitors_sorted();
+    let left_conn = monitors[0].connector().unwrap().to_string();
+    let right_conn = monitors[1].connector().unwrap().to_string();
+    let home = geometry(&monitors[1]);
+    let grid = |conn: &str| desktops.monitor_desktop(conn).unwrap();
+    let views = || vec![grid(&left_conn), grid(&right_conn)];
+    grid(&left_conn).save_icon_position("left.txt", M + 256, M + 128);
+    grid(&right_conn).save_icon_position("right.txt", M + 128, M + 256);
+    for view in views() {
+        view.load_icons();
+    }
+    let mut expected: Shown = vec![vec![("left.txt".into(), (M + 256, M + 128))], vec![("right.txt".into(), (M + 128, M + 256))]];
+    assert_eq!(shown_on(&views()), expected, "side by side");
+
+    // Pin the left output first: one placed automatically would make way.
+    let left_home = geometry(&monitors[0]);
+    randr_pos(&[(&left_conn, (left_home.0, left_home.1 + 1))]);
+    assert!(wait_until(|| geometry(&monitors[0]).1 == left_home.1 + 1, 5.0));
+    for pos in [(0, 0), (home.2 / 2, 0)] {
+        randr_pos(&[(&left_conn, (left_home.0, left_home.1)), (&right_conn, pos)]);
+        // The hotplug watcher rebuilds the desktops once the geometry settles.
+        assert!(wait_until(|| geometry(&monitors[1]).0 == pos.0 && grid(&right_conn).origin == pos, 5.0), "rebuilt at {pos:?}");
+        assert_eq!(geometry(&monitors[0]), left_home, "the outputs overlap");
+        settle(0.3);
+        assert_eq!(shown_on(&views()), expected, "each icon stays on its own monitor, output at {pos:?}");
+        // Any later refresh (a file or workarea change) keeps it so.
+        desktops.workareas_changed();
+        assert_eq!(shown_on(&views()), expected, "after a refresh, output at {pos:?}");
+    }
+
+    // A move on the left output moves the icon there only.
+    let left = grid(&left_conn);
+    left.set_drag_state(false, vec![("left.txt".into(), (M + 256, M + 128))], (128, 128));
+    left.drag_end(&desktop().join("left.txt").to_string_lossy());
+    settle(0.3);
+    expected[0] = vec![("left.txt".into(), (M + 384, M + 256))];
+    assert_eq!(shown_on(&views()), expected, "moved on the left output only");
+    let right = grid(&right_conn);
+    right.set_drag_state(false, vec![("right.txt".into(), (M + 128, M + 256))], (0, -128));
+    right.drag_end(&desktop().join("right.txt").to_string_lossy());
+    settle(0.3);
+    expected[1] = vec![("right.txt".into(), (M + 128, M + 128))];
+    assert_eq!(shown_on(&views()), expected, "moved on the right output only");
+
+    // Back side by side: both layouts are kept.
+    randr_pos(&[(&right_conn, (home.0, home.1))]);
+    assert!(wait_until(|| geometry(&monitors[1]) == home && grid(&right_conn).origin == (home.0, home.1), 5.0));
+    settle(0.3);
+    assert_eq!(shown_on(&views()), expected, "side by side again");
+    // Saved per monitor, by the monitor's identity (its description), not its connector.
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(config::icon_store_file()).unwrap()).unwrap();
+    for (monitor, name) in monitors.iter().zip(["left.txt", "right.txt"]) {
+        let connector = monitor.connector().unwrap().to_string();
+        let id = monitor.description().map(|d| d.to_string()).filter(|d| !d.is_empty()).unwrap_or_else(|| connector.clone());
+        let id = id.strip_suffix(&format!("({connector})")).map(|d| d.trim_end().to_owned()).unwrap_or(id);
+        assert_eq!(saved["monitors"][&id]["connector"], json!(connector), "{saved}");
+        assert!(saved["monitors"][&id]["icons"].get(name).is_some(), "{saved}");
+    }
+    desktops.shutdown();
+    settle(0.1);
+}
+
 #[test]
 fn desktop_headless() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
@@ -1039,7 +1153,7 @@ fn desktop_headless() {
     std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
     std::env::set_var("XDG_CACHE_HOME", home.join(".cache"));
     std::env::set_var("PATH", format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default()));
-    assert!(config::config_file().starts_with(&home) && config::order_config().starts_with(&home) && config::desktop_dir().starts_with(&home));
+    assert!(config::config_file().starts_with(&home) && config::order_config().starts_with(&home) && config::icon_store_file().starts_with(&home) && config::desktop_dir().starts_with(&home));
     fake(&bin, "systemd-run", "exit 0");
     launch::set_systemd_run_path(Some(bin.join("systemd-run")));
     let notes: Rc<RefCell<Vec<(String, String)>>> = Rc::default();
@@ -1054,6 +1168,7 @@ fn desktop_headless() {
     interaction(&env, &app);
     similar_names(&app);
     programs(&env, &app);
+    overlapping_outputs(&app);
     println!("desktop_headless: all scenarios passed");
     let _ = std::fs::remove_dir_all(&root);
 }

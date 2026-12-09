@@ -4,6 +4,7 @@
 pub mod chooser;
 pub mod config;
 pub mod icon_layout;
+pub mod icon_store;
 pub mod launch;
 pub mod menus;
 pub mod settings;
@@ -15,7 +16,8 @@ use gio::prelude::*;
 use gtk::gdk;
 use gtk::prelude::*;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use icon_layout::{inset, next_slot, Point, Positions, Rect, Region};
+use icon_layout::{inset, Point, Positions, Rect, Region};
+use icon_store::{MonitorInfo, Screen, Store};
 use std::cell::{Cell, RefCell};
 use std::ops::Deref;
 use std::rc::{Rc, Weak};
@@ -93,6 +95,43 @@ pub struct DesktopsInner {
 
 fn connector_key(monitor: &gdk::Monitor, index: u32) -> String {
     monitor.connector().map(|c| c.to_string()).filter(|c| !c.is_empty()).unwrap_or_else(|| format!("Monitor-{}", index + 1))
+}
+
+/// The GDK monitors as icon screens (see `DesktopsInner::screens`).
+pub fn screens_with(source: Option<&Rc<dyn WorkareaSource>>) -> Vec<Screen> {
+    let monitors = gdk::Display::default().map(|d| crate::monitors::monitors_by_key(&d)).unwrap_or_default();
+    let infos: Vec<MonitorInfo> = monitors
+        .iter()
+        .map(|(key, monitor)| MonitorInfo {
+            connector: key.clone(),
+            description: monitor.description().map(|d| d.to_string()),
+            manufacturer: monitor.manufacturer().map(|d| d.to_string()),
+            model: monitor.model().map(|d| d.to_string()),
+        })
+        .collect();
+    let ids = icon_store::monitor_ids(&infos);
+    let mut screens: Vec<Screen> = monitors
+        .iter()
+        .zip(ids)
+        .map(|((key, monitor), id)| {
+            let geometry = rect_of(monitor);
+            let connector = monitor.connector().map(|c| c.to_string());
+            let usable = match source {
+                Some(s) => s.rectangle(connector.as_deref(), geometry),
+                None => geometry,
+            };
+            Screen { id, connector: key.clone(), geometry, area: inset(usable) }
+        })
+        .collect();
+    screens.sort_by_key(|s| (s.geometry.0, s.geometry.1));
+    screens
+}
+
+/// The saved icons in global pixels on the monitors shown now (tests, tools).
+pub fn saved_global_positions() -> Positions {
+    let screens = screens_with(None);
+    let store = config::load_store().unwrap_or_else(|| Store::migrate(&config::load_legacy_positions(), &screens));
+    icon_store::global_points(&store, &screens)
 }
 
 fn rect_of(monitor: &gdk::Monitor) -> Rect {
@@ -412,9 +451,65 @@ impl DesktopsInner {
         regions
     }
 
-    /// Fill actual monitor workspaces, never panel strips or screen gaps.
-    pub fn next_global_slot(&self, positions: &Positions) -> Point {
-        next_slot(positions, &self.icon_regions())
+    /// The monitors shown now with their stable ids and usable icon areas,
+    /// left to right, then top to bottom (the first places new files).
+    pub fn screens(&self) -> Vec<Screen> {
+        screens_with(self.workarea_source().as_ref())
+    }
+
+    /// The screen a desktop window is on.
+    pub fn screen_of(&self, monitor: &gdk::Monitor) -> Option<Screen> {
+        let key = self.monitors().into_iter().find(|(_, m)| m == monitor).map(|(key, _)| key)?;
+        self.screens().into_iter().find(|s| s.connector == key)
+    }
+
+    /// The saved per-monitor layout, or the old global one moved onto the
+    /// monitors shown now (saved by the next load).
+    pub fn icon_store(&self) -> Store {
+        config::load_store().unwrap_or_else(|| Store::migrate(&config::load_legacy_positions(), &self.screens()))
+    }
+
+    /// Save one icon on one monitor, at a point local to that monitor.
+    pub fn save_icon_on(&self, monitor: &gdk::Monitor, name: &str, point: Point) {
+        let Some(screen) = self.screen_of(monitor) else { return };
+        let mut store = self.icon_store();
+        store.set(&screen.id, &screen.connector, name, point);
+        config::save_store(&store);
+    }
+
+    /// New items (a paste or drop) get free cells; known ones keep theirs.
+    pub fn place_new_icons(&self, names: &[String]) {
+        let mut store = self.icon_store();
+        if icon_store::place_new(&mut store, &self.screens(), names) {
+            config::save_store(&store);
+        }
+    }
+
+    /// Reserve the old place under the new name before a rename finishes.
+    pub fn reserve_icon(&self, old: &str, new: &str) {
+        let mut store = self.icon_store();
+        if store.reserve(old, new) {
+            config::save_store(&store);
+        }
+    }
+
+    /// Drop a reservation whose file never appeared.
+    pub fn forget_icon(&self, name: &str) {
+        let mut store = self.icon_store();
+        if store.remove(name) {
+            config::save_store(&store);
+        }
+    }
+
+    /// The grid under a global point. Outputs may overlap: the grid the
+    /// drag started on keeps it when it holds the point too.
+    pub fn grid_for_point_from(&self, from: &DesktopView, gx: i64, gy: i64) -> Option<Rc<DesktopView>> {
+        if let Some(own) = self.grid_views().into_iter().find(|v| std::ptr::eq(Rc::as_ptr(v), from)) {
+            if own.owns_global_point(gx, gy) {
+                return Some(own);
+            }
+        }
+        self.find_grid_for_point(gx, gy)
     }
 
     pub fn find_grid_for_point(&self, gx: i64, gy: i64) -> Option<Rc<DesktopView>> {
@@ -459,21 +554,36 @@ impl DesktopsInner {
     fn follow_workarea_moves(&self) {
         let known = self.workarea_source().map(|s| s.known()).unwrap_or_default();
         let previous = self.icon_workareas.borrow().clone();
-        let moves: Vec<(Rect, (i64, i64))> = known
+        let moves: Vec<(String, Rect, (i64, i64))> = known
             .iter()
             .filter_map(|(name, (geometry, area))| {
                 let (pg, pa) = previous.get(name)?;
-                (pg == geometry && (pa.0, pa.1) != (area.0, area.1)).then(|| (*geometry, (area.0 - pa.0, area.1 - pa.1)))
+                (pg == geometry && (pa.0, pa.1) != (area.0, area.1)).then(|| (name.clone(), *geometry, (area.0 - pa.0, area.1 - pa.1)))
             })
             .collect();
         let mut merged = previous;
         merged.extend(known);
         self.icon_workareas.replace(merged);
-        if !moves.is_empty() && !self.grids.borrow().is_empty() {
-            let positions = config::load_positions();
-            if !positions.is_empty() {
-                config::save_all_positions(&icon_layout::shift_positions(&positions, &moves));
+        if moves.is_empty() || self.grids.borrow().is_empty() {
+            return;
+        }
+        // Per monitor: the icons of the output whose bar moved. By name, or
+        // by geometry when only one output has it (outputs may overlap).
+        let screens = self.screens();
+        let mut store = self.icon_store();
+        let matched = store.resolve(&screens);
+        let mut changed = false;
+        for (name, geometry, delta) in &moves {
+            let by_geometry: Vec<usize> = (0..screens.len()).filter(|&i| screens[i].geometry == *geometry).collect();
+            let index = screens.iter().position(|s| s.connector == *name && s.geometry == *geometry).or_else(|| (by_geometry.len() == 1).then(|| by_geometry[0]));
+            if let Some(k) = index.and_then(|i| matched[i]) {
+                let id = store.monitors[k].0.clone();
+                store.shift(&id, *delta);
+                changed = true;
             }
+        }
+        if changed {
+            config::save_store(&store);
         }
     }
 
@@ -651,13 +761,11 @@ impl DesktopsInner {
     }
 
     fn write_positions_vertical_fill(&self, sorted: &[String]) {
-        let regions = self.icon_regions();
-        let mut positions = Positions::new();
-        for name in sorted {
-            let slot = next_slot(&positions, &regions);
-            positions.insert(name.clone(), icon_layout::point_value(slot));
+        let screens = self.screens();
+        if screens.is_empty() {
+            return;
         }
-        config::write_all_positions(&positions);
+        config::save_store(&icon_store::fill(sorted, &screens));
         for view in self.grid_views() {
             view.load_icons();
         }

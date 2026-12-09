@@ -3,7 +3,8 @@
 //! (ORDER_CONFIG). Byte format matches Python's `json.dump`: indent=2 for the
 //! wallpapers file, default separators (`", "`, `": "`) for positions.
 
-use super::icon_layout::{Point, Positions};
+use super::icon_layout::Positions;
+use super::icon_store::Store;
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 use tessel_core::pyfmt::{json_dumps, JsonStyle};
@@ -147,43 +148,45 @@ pub fn set_icons_shown(show: bool) -> std::io::Result<()> {
 
 // ---------------------------------------------------------------- positions
 
-/// `load_saved_positions`: `{}` on any error (or non-object content).
-pub fn load_positions() -> Positions {
+/// Icon positions per monitor (`icon_store`). Replaces `desktop_view_order.json`,
+/// which is read once to migrate and then left as it was (an older shell
+/// still finds its own layout there).
+pub fn icon_store_file() -> PathBuf {
+    tessel_core::paths::component_config_dir("shell").join("desktop_icons.json")
+}
+
+/// The saved per-monitor layout; `None` when there is none yet (migrate the
+/// old file). An unreadable file counts as empty, like the old one did.
+pub fn load_store() -> Option<Store> {
+    let bytes = std::fs::read(icon_store_file()).ok()?;
+    Some(serde_json::from_slice::<Value>(&bytes).map(|v| Store::from_value(&v)).unwrap_or_default())
+}
+
+/// Write the layout unless the file already says the same (file monitors
+/// must not wake for unchanged snapshots). True when written.
+pub fn save_store(store: &Store) -> bool {
+    let value = store.to_value();
+    let path = icon_store_file();
+    if let Some(current) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+        if current == value {
+            return false;
+        }
+    }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    // Write and rename: a reader never sees half a file.
+    let temporary = path.with_extension("json.tmp");
+    std::fs::write(&temporary, json_dumps(&value, &JsonStyle::DEFAULT)).and_then(|_| std::fs::rename(&temporary, &path)).is_ok()
+}
+
+/// The old global layout (`desktop_view_order.json`), read only to migrate:
+/// `{}` on any error (or non-object content).
+pub fn load_legacy_positions() -> Positions {
     match std::fs::read(order_config()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
         Some(Value::Object(map)) => map,
         _ => Positions::new(),
     }
-}
-
-fn write_positions(positions: &Positions) -> std::io::Result<()> {
-    let path = order_config();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(&path, json_dumps(&Value::Object(positions.clone()), &JsonStyle::DEFAULT))
-}
-
-/// `save_all_positions`: file monitors must not be woken for unchanged
-/// placement snapshots. Returns true when the file was written.
-pub fn save_all_positions(positions: &Positions) -> bool {
-    if let Some(current) = std::fs::read(order_config()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
-        if current == Value::Object(positions.clone()) {
-            return false;
-        }
-    }
-    write_positions(positions).is_ok()
-}
-
-/// `save_icon_position` after clamping: always rewrites.
-pub fn store_position(name: &str, point: Point) {
-    let mut positions = load_positions();
-    positions.insert(name.to_owned(), super::icon_layout::point_value(point));
-    let _ = write_positions(&positions);
-}
-
-/// `_write_positions_vertical_fill` persistence (always rewrites).
-pub fn write_all_positions(positions: &Positions) {
-    let _ = write_positions(positions);
 }
 
 #[cfg(test)]
