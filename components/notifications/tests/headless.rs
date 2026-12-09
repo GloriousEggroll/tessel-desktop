@@ -967,6 +967,116 @@ fn popup_size_applies_live_and_bounds_images(case: &DaemonCase) {
     model.set_settings(&json!({"popup_size": "medium"})).unwrap();
 }
 
+/// A stand-in for Tessel Dock's Settings object on the private bus.
+struct FakeDock {
+    connection: gio::DBusConnection,
+    registration: Option<gio::RegistrationId>,
+    reply: Rc<RefCell<String>>,
+    groups: Rc<RefCell<Vec<String>>>,
+}
+
+const FAKE_DOCK_XML: &str = r#"<node><interface name="org.tessel.Dock.Settings">
+<method name="GetPopupPlacement"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
+<signal name="WorkareasChanged"><arg type="s"/></signal>
+<signal name="PopupPlacementChanged"/>
+</interface></node>"#;
+
+impl FakeDock {
+    fn start(reply: &str) -> Self {
+        let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap();
+        let connection = gio::DBusConnection::for_address_sync(&address,
+            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+            None, None::<&gio::Cancellable>).unwrap();
+        let reply = Rc::new(RefCell::new(reply.to_owned()));
+        let groups: Rc<RefCell<Vec<String>>> = Rc::default();
+        let info = gio::DBusNodeInfo::for_xml(FAKE_DOCK_XML).unwrap().lookup_interface("org.tessel.Dock.Settings").unwrap();
+        let (answer, asked) = (reply.clone(), groups.clone());
+        let registration = connection.register_object("/org/tessel/Dock/Settings", &info)
+            .method_call(move |_, _, _, _, _, params, invocation| {
+                asked.borrow_mut().push(params.child_value(1).get::<String>().unwrap_or_default());
+                invocation.return_value(Some(&(answer.borrow().clone(),).to_variant()));
+            }).build().unwrap();
+        connection.call_sync(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+                             Some(&("org.tessel.Dock", 4u32).to_variant()), None, gio::DBusCallFlags::NONE, 2000,
+                             None::<&gio::Cancellable>).unwrap();
+        Self { connection, registration: Some(registration), reply, groups }
+    }
+
+    fn emit(&self, signal: &str) {
+        let payload = (signal == "WorkareasChanged").then(|| ("{}",).to_variant());
+        self.connection.emit_signal(None, "/org/tessel/Dock/Settings", "org.tessel.Dock.Settings", signal, payload.as_ref()).unwrap();
+    }
+}
+
+impl Drop for FakeDock {
+    fn drop(&mut self) {
+        if let Some(registration) = self.registration.take() {
+            let _ = self.connection.unregister_object(registration);
+        }
+        let _ = self.connection.close_sync(None::<&gio::Cancellable>);
+        settle(0.1);
+    }
+}
+
+fn anchored(stack: &ToastStack) -> Vec<Edge> {
+    [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right].into_iter().filter(|e| stack.window().is_anchor(*e)).collect()
+}
+
+fn toasts_follow_the_notifications_applet_when_the_dock_starts_and_changes(case: &DaemonCase) {
+    let model = case.model();
+    model.clear_history();
+    for (_, stack) in case.daemon.toast_stacks() {
+        stack.destroy();
+    }
+    case.daemon.0.toast_stacks.borrow_mut().clear();
+    // No dock yet: the built-in top-right corner.
+    let first = case.simple("Before the dock");
+    assert!(settle_until(|| case.shown().contains(&first), 3.0));
+    let stack = case.daemon.toasts().unwrap();
+    assert!(stack.placement().is_none());
+    assert_eq!(anchored(&stack), vec![Edge::Top, Edge::Right]);
+    // The dock starts later (and the stack is hidden meanwhile): it announces
+    // itself and the stack moves beside the applet, which it asks for by name.
+    model.close(first, 2);
+    assert!(settle_until(|| !stack.window().get_visible(), 3.0));
+    let dock = FakeDock::start(r#"{"edge": "bottom", "offset": 62, "align": "end"}"#);
+    dock.emit("PopupPlacementChanged");
+    assert!(settle_until(|| stack.placement().is_some_and(|p| p.edge == "bottom"), 3.0), "placed after the dock started");
+    assert_eq!(dock.groups.borrow().last().map(String::as_str), Some("notifications"));
+    assert_eq!(anchored(&stack), vec![Edge::Bottom, Edge::Right]);
+    assert_eq!(stack.window().margin(Edge::Bottom), 62);
+    assert_eq!(stack.window().margin(Edge::Right), 12);
+    let second = case.simple("Beside the applet");
+    assert!(settle_until(|| case.shown().contains(&second), 3.0));
+    assert!(Rc::ptr_eq(&stack.0, &case.daemon.toasts().unwrap().0), "the same stack");
+    // A layout or edge change moves a visible stack (older docks only send WorkareasChanged).
+    dock.reply.replace(r#"{"edge": "top", "offset": 40, "align": "start"}"#.into());
+    dock.emit("WorkareasChanged");
+    assert!(settle_until(|| stack.placement().is_some_and(|p| p.edge == "top"), 3.0), "follows the moved applet");
+    assert_eq!(anchored(&stack), vec![Edge::Top, Edge::Left]);
+    assert_eq!(stack.window().margin(Edge::Top), 40);
+    assert!(stack.window().get_visible());
+    // A change the stack missed is picked up when it shows again.
+    model.close(second, 2);
+    assert!(settle_until(|| !stack.window().get_visible(), 3.0));
+    dock.reply.replace(r#"{"edge": "bottom", "offset": 70, "align": "center"}"#.into());
+    let asked = dock.groups.borrow().len();
+    let third = case.simple("Applet in the center");
+    assert!(settle_until(|| stack.placement().is_some_and(|p| p.align == "center"), 3.0), "asks again when shown");
+    assert!(dock.groups.borrow().len() > asked);
+    assert_eq!(anchored(&stack), vec![Edge::Bottom], "centered only because the applet is");
+    assert!(case.shown().contains(&third));
+    // The dock going away keeps the last placement instead of jumping to a corner.
+    drop(dock);
+    model.close(third, 2);
+    assert!(settle_until(|| !stack.window().get_visible(), 3.0));
+    let fourth = case.simple("Dock gone");
+    assert!(settle_until(|| case.shown().contains(&fourth), 3.0));
+    settle(0.7);
+    assert_eq!(anchored(&stack), vec![Edge::Bottom]);
+    model.close(fourth, 2);
+}
+
 type DaemonTest = fn(&DaemonCase);
 
 fn run_daemon() -> Vec<&'static str> {
@@ -976,6 +1086,8 @@ fn run_daemon() -> Vec<&'static str> {
         ("fullscreen_history_no_backlog_timeout_center_and_headless_cli", fullscreen_history_no_backlog_timeout_center_and_headless_cli),
         ("borderless_probe_holds_replacement_and_preserves_history", borderless_probe_holds_replacement_and_preserves_history),
         ("popup_size_applies_live_and_bounds_images", popup_size_applies_live_and_bounds_images),
+        ("toasts_follow_the_notifications_applet_when_the_dock_starts_and_changes",
+         toasts_follow_the_notifications_applet_when_the_dock_starts_and_changes),
     ];
     let daemon = Daemon::new();
     let failed = Rc::new(RefCell::new(Vec::new()));

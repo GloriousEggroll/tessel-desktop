@@ -18,6 +18,7 @@ use std::rc::{Rc, Weak};
 use tessel_core::tr;
 use tessel_gtk::popup::{header_button, install_popup_css, popup_footer, popup_header, set_popup_width, HeaderAction,
                        PopupController, POPUP_PADDING};
+use tessel_gtk::placement::Placement;
 use tessel_gtk::theme::{self, WindowTheme};
 use tessel_gtk::utils::{accessible, add_css, children, headerbar, image, remove_css, set_margins, PRIORITY_APPLICATION};
 
@@ -844,6 +845,10 @@ pub struct ToastInner {
     pub monitor: Option<gdk::Monitor>,
     pub workspace: bool,
     placement_ready: Cell<bool>,
+    /// Bumped per dock lookup: only the newest reply is applied.
+    placement_serial: Cell<u64>,
+    /// The dock placement in use (`None`: the built-in top-right corner).
+    placement: RefCell<Option<Placement>>,
     wants_visible: Cell<bool>,
     dismiss: Dismiss,
     activate: Activate,
@@ -852,6 +857,20 @@ pub struct ToastInner {
     pub container: gtk::Box,
     pub theme: WindowTheme,
     size: Cell<PopupSize>,
+}
+
+/// The dock group whose button toasts and the history popup belong to. The
+/// dock answers with the system tray while Notifications has no button of
+/// its own, so toasts sit beside the applet wherever it is.
+pub const PLACEMENT_GROUP: &str = "notifications";
+
+/// Where a toast stack sits along the dock's edge: beside the applet, except
+/// workspace notifications, which keep to the far corner of their output.
+pub fn toast_align(placement: &Placement, workspace: bool) -> String {
+    if workspace {
+        return if matches!(placement.edge.as_str(), "top" | "left") { "end".into() } else { "start".into() };
+    }
+    placement.align.clone()
 }
 
 /// The popup width for a size, clamped to the monitor.
@@ -902,7 +921,7 @@ impl ToastStack {
         let theme = theme::attach(&window, None);
         let stack = Self(Rc::new(ToastInner {
             window, css, destroyed: Cell::new(false), monitor: monitor.cloned(), workspace,
-            placement_ready: Cell::new(!supported), wants_visible: Cell::new(false), dismiss, activate, hover,
+            placement_ready: Cell::new(!supported), placement_serial: Cell::new(0), placement: RefCell::new(None), wants_visible: Cell::new(false), dismiss, activate, hover,
             cards: RefCell::new(indexmap::IndexMap::new()), container, theme, size: Cell::new(PopupSize::Medium),
         }));
         stack.position();
@@ -935,25 +954,34 @@ impl ToastStack {
         }
     }
 
+    /// The dock placement in use (`None` until the dock answered).
+    pub fn placement(&self) -> Option<Placement> { self.0.placement.borrow().clone() }
+
+    /// Ask the dock where the Notifications applet is and anchor there. Called
+    /// at creation, whenever a hidden stack shows again, and when the dock
+    /// announces a layout, edge or size change or (re)starts. Without an
+    /// answer the last placement stays.
     pub fn position(&self) {
-        if !gtk4_layer_shell::is_supported() {
+        if !gtk4_layer_shell::is_supported() || self.0.destroyed.get() {
             return;
         }
+        let serial = self.0.placement_serial.get().wrapping_add(1);
+        self.0.placement_serial.set(serial);
         let weak = Rc::downgrade(&self.0);
-        tessel_gtk::placement::dock_placement(self.0.monitor.as_ref(), "service_apps", move |value| {
+        tessel_gtk::placement::dock_placement(self.0.monitor.as_ref(), PLACEMENT_GROUP, move |value| {
             let Some(inner) = weak.upgrade() else { return };
-            if inner.destroyed.get() {
+            if inner.destroyed.get() || inner.placement_serial.get() != serial {
                 return;
             }
             // Position against the physical output so the panel offset is
             // counted once, including floating gaps and dock-mode overlays.
             if let Some(value) = value {
-                inner.window.set_exclusive_zone(-1);
-                let mut align = value.align.clone();
-                if inner.workspace {
-                    align = if matches!(value.edge.as_str(), "top" | "left") { "end".into() } else { "start".into() };
+                if inner.placement.borrow().as_ref() != Some(&value) {
+                    inner.window.set_exclusive_zone(-1);
+                    let align = toast_align(&value, inner.workspace);
+                    tessel_gtk::placement::anchor_popup(&inner.window, &value.edge, value.offset, &align);
+                    inner.placement.replace(Some(value));
                 }
-                tessel_gtk::placement::anchor_popup(&inner.window, &value.edge, value.offset, &align);
             }
             inner.placement_ready.set(true);
             inner.window.set_visible(inner.wants_visible.get());
@@ -996,7 +1024,12 @@ impl ToastStack {
             previous = Some(card.widget().clone().upcast());
         }
         // set_visible, not present: do not generate an activation request.
+        let showing_again = !self.0.wants_visible.get() && !ids.is_empty() && self.0.placement_ready.get();
         self.0.wants_visible.set(!ids.is_empty());
+        if showing_again {
+            // The stack outlives its toasts: check the applet has not moved.
+            self.position();
+        }
         self.0.window.set_visible(self.0.wants_visible.get() && self.0.placement_ready.get());
     }
 
@@ -1148,7 +1181,7 @@ impl NotificationCenter {
             if let Some(inner) = weak.upgrade() {
                 NotificationCenter(inner).refresh();
             }
-        }, edge, offset, "service_apps");
+        }, edge, offset, PLACEMENT_GROUP);
         center.0.controller.replace(Some(controller));
         center.refresh();
         center
@@ -1638,5 +1671,24 @@ impl NotificationSettings {
             self.0.theme.close();
             self.0.window.destroy();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn placement(edge: &str, align: &str) -> Placement { Placement { edge: edge.into(), align: align.into(), offset: 60 } }
+
+    #[test]
+    fn toasts_sit_beside_the_applet_and_workspace_toasts_in_the_far_corner() {
+        assert_eq!(PLACEMENT_GROUP, "notifications");
+        for align in ["start", "center", "end"] {
+            assert_eq!(toast_align(&placement("bottom", align), false), align);
+        }
+        assert_eq!(toast_align(&placement("bottom", "end"), true), "start");
+        assert_eq!(toast_align(&placement("right", "center"), true), "start");
+        assert_eq!(toast_align(&placement("top", "start"), true), "end");
+        assert_eq!(toast_align(&placement("left", "end"), true), "end");
     }
 }

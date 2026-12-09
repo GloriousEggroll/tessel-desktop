@@ -42,6 +42,8 @@ pub struct Inner {
     pub dnd_source: RefCell<Option<glib::SourceId>>,
     monitors: RefCell<Option<gio::ListModel>>,
     monitor_signal: RefCell<Option<glib::SignalHandlerId>>,
+    dock_watch: RefCell<Option<tessel_gtk::placement::DockPlacementWatch>>,
+    reposition_source: RefCell<Option<glib::SourceId>>,
 }
 
 #[derive(Clone)]
@@ -86,7 +88,8 @@ impl Daemon {
             toast_stacks: RefCell::new(Vec::new()), pending: RefCell::new(BTreeSet::new()), eligible: RefCell::new(BTreeSet::new()),
             sources: RefCell::new(Vec::new()), failure: RefCell::new(String::new()), focus_signature: RefCell::new(None),
             presentation_hold: Cell::new(true), expiry_source: RefCell::new(None), dnd_source: RefCell::new(None),
-            monitors: RefCell::new(None), monitor_signal: RefCell::new(None),
+            monitors: RefCell::new(None), monitor_signal: RefCell::new(None), dock_watch: RefCell::new(None),
+            reposition_source: RefCell::new(None),
         }));
         let weak = daemon.weak();
         app.connect_startup(move |_| if let Some(d) = upgrade(&weak) { d.startup() });
@@ -178,6 +181,15 @@ impl Daemon {
         let signal = monitors.connect_items_changed(move |_, _, _, _| if let Some(d) = upgrade(&weak) { d.outputs_changed() });
         self.0.monitors.replace(Some(monitors));
         self.0.monitor_signal.replace(Some(signal));
+        // Toast stacks outlive their toasts: follow the dock when it starts
+        // after us, restarts, or moves the Notifications applet.
+        if let Ok(connection) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) {
+            let weak = self.weak();
+            let watch = tessel_gtk::placement::DockPlacementWatch::new(&connection, move || {
+                if let Some(d) = upgrade(&weak) { d.queue_reposition() }
+            });
+            self.0.dock_watch.replace(Some(watch));
+        }
         for signum in [libc::SIGINT, libc::SIGTERM] {
             let weak = self.weak();
             let id = tessel_core::glib_compat::unix_signal_add_local(signum, move || {
@@ -448,6 +460,23 @@ impl Daemon {
         }
     }
 
+    /// Ask the dock again for every stack, once per burst of dock signals.
+    pub fn queue_reposition(&self) {
+        if self.0.reposition_source.borrow().is_some() {
+            return;
+        }
+        let weak = self.weak();
+        let id = glib::timeout_add_local_once(Duration::from_millis(50), move || {
+            if let Some(d) = upgrade(&weak) {
+                d.0.reposition_source.replace(None);
+                for (_, stack) in d.toast_stacks() {
+                    stack.position();
+                }
+            }
+        });
+        self.0.reposition_source.replace(Some(id));
+    }
+
     fn outputs_changed(&self) {
         let stacks = std::mem::take(&mut *self.0.toast_stacks.borrow_mut());
         for (_, stack) in stacks {
@@ -522,7 +551,8 @@ impl Daemon {
         for source in self.0.sources.take() {
             source.remove();
         }
-        for source in [self.0.expiry_source.take(), self.0.dnd_source.take()].into_iter().flatten() {
+        self.0.dock_watch.take();
+        for source in [self.0.expiry_source.take(), self.0.dnd_source.take(), self.0.reposition_source.take()].into_iter().flatten() {
             source.remove();
         }
         if let Some(guard) = self.0.guard.take() {

@@ -5,7 +5,9 @@
 //! Methods: `Read() -> s`, `Apply(s) -> s`, `Preview(s)`, `Restore()`,
 //! `GetWorkareas() -> s`, `GetPopupPlacement(ss) -> s`, `GetTrayApps() -> s`,
 //! signal `WorkareasChanged(s)` (idle-coalesced, only when the payload
-//! changes). Errors: `org.tessel.Dock.Settings.Error` with Python's messages. The
+//! changes), signal `PopupPlacementChanged()` (same idle, whenever any
+//! `GetPopupPlacement` answer changes: layout, edge, mode, bar size, dock
+//! (re)start). Errors: `org.tessel.Dock.Settings.Error` with Python's messages. The
 //! preview is restored when its owner's unique name vanishes and on close.
 //!
 //! API: implement [`SettingsHost`] in the application, then
@@ -17,7 +19,7 @@
 //! [`dock_fields`], [`settings_fields`]).
 
 use crate::core::config::{field_names, DockConfig};
-use crate::core::group_layout::{default_layout, APP_DOCK_GROUPS, LAYOUT_GROUPS};
+use crate::core::group_layout::{default_layout, Layout, APP_DOCK_GROUPS, LAYOUT_GROUPS};
 use gio::prelude::*;
 use glib::Variant;
 use serde_json::{json, Map, Value};
@@ -56,6 +58,7 @@ pub const XML: &str = r#"<node><interface name="org.tessel.Dock.Settings">
 <method name="GetPopupPlacement"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
 <method name="GetTrayApps"><arg type="s" direction="out"/></method>
 <signal name="WorkareasChanged"><arg type="s"/></signal>
+<signal name="PopupPlacementChanged"/>
 </interface></node>"#;
 
 /// `DOCK_FIELDS` (+ `separate_app_dock`, every `app_dock_*`, the border fields).
@@ -224,12 +227,66 @@ pub trait SettingsHost {
     fn docks(&self) -> Vec<DockInfo>;
 }
 
+/// The group whose button a popup opens from. Notifications sits in the
+/// system tray while its own button is hidden or missing from the layout
+/// (see `ui::indicators::in_tray`).
+pub fn effective_popup_group<'a>(config: &DockConfig, layout: &Layout, group: &'a str) -> &'a str {
+    let in_layout = |name: &str| layout.iter().any(|(_, groups)| groups.iter().any(|g| g == name));
+    if group == "notifications" && !(config.is_group_visible("notifications") && in_layout("notifications")) {
+        "service_apps"
+    } else {
+        group
+    }
+}
+
+/// `GetPopupPlacement` from the live docks (`config`: the saved settings, used
+/// when no dock is on `monitor`).
+pub fn popup_placement_in(docks: &[DockInfo], config: &DockConfig, monitor: &str, group: &str) -> Result<Value, String> {
+    // The old tray group is now part of the system tray (`service_apps`).
+    let group = if group == crate::core::config::LEGACY_TRAY_GROUP { "service_apps" } else { group };
+    if !LAYOUT_GROUPS.iter().any(|(name, _)| *name == group) {
+        return Err("Unknown popup group".into());
+    }
+    let candidates: Vec<&DockInfo> = docks.iter().filter(|d| d.monitor_name == monitor).collect();
+    let dock = candidates.iter().find(|d| d.is_app_dock && APP_DOCK_GROUPS.contains(&group)).or(candidates.first()).copied();
+    let config = match dock { Some(dock) => dock.config.clone(), None => config.for_monitor(monitor) };
+    let layout = config.group_layouts.get(&config.mode).filter(|layout| !layout.is_empty()).cloned()
+        .unwrap_or_else(|| default_layout(&config.mode, &config.application_display));
+    let group = effective_popup_group(&config, &layout, group);
+    let align = layout.iter().find(|(_, groups)| groups.iter().any(|g| g == group)).map(|(position, _)| position.to_owned())
+        .unwrap_or_else(|| "end".into());
+    let mut offset = 12;
+    if let Some(dock) = dock {
+        let (width, height) = dock.dimensions;
+        offset = (if dock.horizontal { height } else { width }) + dock.edge_gap + dock.headroom + 8;
+    }
+    Ok(json!({"edge": config.edge, "offset": offset.clamp(12, 4096), "align": align}))
+}
+
+/// Every answer `GetPopupPlacement` would give (each monitor, each group):
+/// `PopupPlacementChanged` is emitted when this changes.
+pub fn placement_signature(docks: &[DockInfo], config: &DockConfig, monitors: &[String]) -> String {
+    let mut names: Vec<&str> = monitors.iter().map(String::as_str).chain(docks.iter().map(|d| d.monitor_name.as_str())).collect();
+    names.push("");
+    names.sort_unstable();
+    names.dedup();
+    let mut parts = Vec::new();
+    for name in names {
+        for (group, _) in LAYOUT_GROUPS {
+            let answer = popup_placement_in(docks, config, name, group).map(|v| v.to_string()).unwrap_or_default();
+            parts.push(format!("{name}\t{group}\t{answer}"));
+        }
+    }
+    parts.join("\n")
+}
+
 struct Inner {
     connection: gio::DBusConnection,
     host: Rc<dyn SettingsHost>,
     preview_owner: RefCell<Option<String>>,
     workarea_source: RefCell<Option<glib::Source>>,
     last_workareas: RefCell<Option<String>>,
+    last_placements: RefCell<Option<String>>,
     workareas_override: RefCell<Option<Box<dyn Fn() -> String>>>,
     closed: Cell<bool>,
     registration: RefCell<Option<gio::RegistrationId>>,
@@ -273,7 +330,7 @@ impl SettingsApi {
     pub fn new(connection: &gio::DBusConnection, host: Rc<dyn SettingsHost>) -> Result<Self, glib::Error> {
         let api = Self(Rc::new(Inner {
             connection: connection.clone(), host, preview_owner: RefCell::new(None), workarea_source: RefCell::new(None),
-            last_workareas: RefCell::new(None), workareas_override: RefCell::new(None), closed: Cell::new(false),
+            last_workareas: RefCell::new(None), last_placements: RefCell::new(None), workareas_override: RefCell::new(None), closed: Cell::new(false),
             registration: RefCell::new(None), subscription: RefCell::new(None),
         }));
         let info = gio::DBusNodeInfo::for_xml(XML)?.lookup_interface(INTERFACE).expect("settings interface");
@@ -326,25 +383,13 @@ impl SettingsApi {
     }
 
     pub fn popup_placement(&self, monitor: &str, group: &str) -> Result<Value, String> {
-        // The old tray group is now part of the system tray (`service_apps`).
-        let group = if group == crate::core::config::LEGACY_TRAY_GROUP { "service_apps" } else { group };
-        if !LAYOUT_GROUPS.iter().any(|(name, _)| *name == group) {
-            return Err("Unknown popup group".into());
-        }
-        let docks = self.0.host.docks();
-        let candidates: Vec<&DockInfo> = docks.iter().filter(|d| d.monitor_name == monitor).collect();
-        let dock = candidates.iter().find(|d| d.is_app_dock && APP_DOCK_GROUPS.contains(&group)).or(candidates.first()).copied();
-        let config = match dock { Some(dock) => dock.config.clone(), None => self.0.host.config().for_monitor(monitor) };
-        let layout = config.group_layouts.get(&config.mode).filter(|layout| !layout.is_empty()).cloned()
-            .unwrap_or_else(|| default_layout(&config.mode, &config.application_display));
-        let align = layout.iter().find(|(_, groups)| groups.iter().any(|g| g == group)).map(|(position, _)| position.to_owned())
-            .unwrap_or_else(|| "end".into());
-        let mut offset = 12;
-        if let Some(dock) = dock {
-            let (width, height) = dock.dimensions;
-            offset = (if dock.horizontal { height } else { width }) + dock.edge_gap + dock.headroom + 8;
-        }
-        Ok(json!({"edge": config.edge, "offset": offset.clamp(12, 4096), "align": align}))
+        popup_placement_in(&self.0.host.docks(), &self.0.host.config(), monitor, group)
+    }
+
+    /// Every `GetPopupPlacement` answer, for `PopupPlacementChanged`.
+    pub fn placements(&self) -> String {
+        let monitors: Vec<String> = self.0.host.monitors().into_iter().map(|m| m.name).collect();
+        placement_signature(&self.0.host.docks(), &self.0.host.config(), &monitors)
     }
 
     /// Geometry can settle over multiple GTK allocations: coalesce in an idle
@@ -366,6 +411,14 @@ impl SettingsApi {
         if self.0.last_workareas.borrow().as_deref() != Some(payload.as_str()) {
             self.0.last_workareas.replace(Some(payload.clone()));
             let _ = self.0.connection.emit_signal(None, OBJECT_PATH, INTERFACE, "WorkareasChanged", Some(&(payload,).to_variant()));
+        }
+        // Popups placed against the dock (notification toasts, applet popups)
+        // follow layout, edge, mode and bar-size changes, and a dock that
+        // started after them: the first publish always announces.
+        let placements = self.placements();
+        if self.0.last_placements.borrow().as_deref() != Some(placements.as_str()) {
+            self.0.last_placements.replace(Some(placements));
+            let _ = self.0.connection.emit_signal(None, OBJECT_PATH, INTERFACE, "PopupPlacementChanged", None);
         }
     }
 
@@ -619,5 +672,64 @@ mod tests {
         assert!(!fields.contains("pins"));
         assert!(fields.contains("app_dock_group_layout") && fields.contains("separate_app_dock") && fields.contains("edge"));
         assert!(field_names().iter().all(|name| *name == "pins" || fields.contains(name)), "every other field is patchable");
+    }
+
+    fn bar_dock(monitor: &str, config: DockConfig) -> DockInfo {
+        DockInfo { monitor_name: monitor.into(), is_app_dock: false, bar_mode: config.mode == "bar", config, dimensions: (1920, 48),
+                   horizontal: true, edge_gap: 6, headroom: 0, exclusive_zone: 54 }
+    }
+
+    fn align(docks: &[DockInfo], config: &DockConfig, group: &str) -> String {
+        popup_placement_in(docks, config, "DP-2", group).unwrap()["align"].as_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn notifications_popups_follow_the_applet_or_the_tray_that_holds_it() {
+        // Tessel's bar: Notifications hidden, so its applet is in the system tray at the end.
+        let tessel = config(json!({"mode": "bar", "edge": "bottom", "group_visibility": {"notifications": false},
+            "group_layouts": {"bar": {"start": ["session", "workspaces"], "center": ["app_menu", "pinned", "running"],
+                                      "end": ["media", "service_apps", "clock", "notifications", "showdesktop"]}}}));
+        let docks = [bar_dock("DP-2", tessel.clone())];
+        let placement = popup_placement_in(&docks, &tessel, "DP-2", "notifications").unwrap();
+        assert_eq!(placement, json!({"edge": "bottom", "offset": 62, "align": "end"}));
+        // Its own button moved to the start, but hidden: still the tray.
+        let mut moved = tessel.clone();
+        moved.group_layouts = config(json!({"group_layouts": {"bar": {"start": ["notifications"], "center": ["app_menu"],
+                                                                      "end": ["service_apps"]}}})).group_layouts;
+        assert_eq!(align(&[bar_dock("DP-2", moved.clone())], &moved, "notifications"), "end");
+        // Shown: the button itself.
+        moved.group_visibility.insert("notifications", true);
+        assert_eq!(align(&[bar_dock("DP-2", moved.clone())], &moved, "notifications"), "start");
+        assert_eq!(align(&[bar_dock("DP-2", moved.clone())], &moved, "service_apps"), "end");
+        // Shown but missing from the layout: the tray.
+        let mut layout = Layout::new();
+        layout.insert("start", vec!["service_apps".to_owned()]);
+        assert_eq!(effective_popup_group(&moved, &layout, "notifications"), "service_apps");
+        layout.insert("end", vec!["notifications".to_owned()]);
+        assert_eq!(effective_popup_group(&moved, &layout, "notifications"), "notifications");
+        assert_eq!(effective_popup_group(&moved, &layout, "clock"), "clock");
+        // A centered dock really holds everything in the center.
+        let dock = config(json!({"mode": "dock", "edge": "bottom"}));
+        assert_eq!(align(&[bar_dock("DP-2", dock.clone())], &dock, "notifications"), "center");
+        // No dock on that monitor: the saved settings, default offset.
+        assert_eq!(popup_placement_in(&[], &tessel, "DP-2", "notifications").unwrap(),
+                   json!({"edge": "bottom", "offset": 12, "align": "end"}));
+    }
+
+    #[test]
+    fn placement_signature_changes_with_layout_edge_and_bar_size() {
+        let bar = config(json!({"mode": "bar", "edge": "bottom"}));
+        let monitors = vec!["DP-2".to_owned(), "DP-3".to_owned()];
+        let base = placement_signature(&[bar_dock("DP-2", bar.clone())], &bar, &monitors);
+        assert_eq!(base, placement_signature(&[bar_dock("DP-2", bar.clone())], &bar, &monitors));
+        assert!(base.contains("DP-3\tnotifications\t") && base.contains("\tservice_apps\t"));
+        let dock = config(json!({"mode": "dock", "edge": "bottom"}));
+        assert_ne!(base, placement_signature(&[bar_dock("DP-2", dock.clone())], &dock, &monitors));
+        let top = config(json!({"mode": "bar", "edge": "top"}));
+        assert_ne!(base, placement_signature(&[bar_dock("DP-2", top.clone())], &top, &monitors));
+        let mut taller = bar_dock("DP-2", bar.clone());
+        taller.dimensions = (1920, 64);
+        assert_ne!(base, placement_signature(&[taller], &bar, &monitors));
+        assert_ne!(base, placement_signature(&[], &bar, &monitors), "a dock appearing changes the answers");
     }
 }

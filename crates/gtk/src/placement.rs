@@ -62,13 +62,46 @@ pub fn anchor_popup(window: &impl IsA<gtk::Window>, edge: &str, offset: i32, ali
     }
 }
 
+pub const DOCK_BUS_NAME: &str = "org.tessel.Dock";
+pub const DOCK_SETTINGS_PATH: &str = "/org/tessel/Dock/Settings";
+pub const DOCK_SETTINGS_INTERFACE: &str = "org.tessel.Dock.Settings";
+/// Dock signals after which placements fetched earlier may be stale:
+/// `PopupPlacementChanged` (layout, edge, mode, bar size, a dock that
+/// started) and `WorkareasChanged` (also sent by docks without the former).
+pub const PLACEMENT_SIGNALS: [&str; 2] = ["PopupPlacementChanged", "WorkareasChanged"];
+
+/// Whether a signal from the dock's Settings object invalidates placements.
+pub fn invalidates_placement(object_path: &str, interface: &str, member: &str) -> bool {
+    object_path == DOCK_SETTINGS_PATH && interface == DOCK_SETTINGS_INTERFACE && PLACEMENT_SIGNALS.contains(&member)
+}
+
+/// Calls `changed` when popups placed against Tessel Dock should ask
+/// [`dock_placement`] again. Signals are matched by object and interface, not
+/// by sender: they only trigger a new lookup, which goes to the dock's name.
+/// Stops when dropped.
+pub struct DockPlacementWatch {
+    _subscription: gio::SignalSubscription,
+}
+
+impl DockPlacementWatch {
+    pub fn new(connection: &gio::DBusConnection, changed: impl Fn() + 'static) -> Self {
+        let subscription = connection.subscribe_to_signal(None, Some(DOCK_SETTINGS_INTERFACE), None, Some(DOCK_SETTINGS_PATH), None,
+            gio::DBusSignalFlags::NONE, move |signal| {
+                if invalidates_placement(signal.object_path, signal.interface_name, signal.signal_name) {
+                    changed();
+                }
+            });
+        Self { _subscription: subscription }
+    }
+}
+
 /// Asynchronous, bounded (500 ms) lookup; standalone applets still work without the dock.
 pub fn dock_placement(monitor: Option<&gdk::Monitor>, group: &str, callback: impl FnOnce(Option<Placement>) + 'static) {
     let connector = monitor.and_then(|m| m.connector()).map(String::from).unwrap_or_default();
     let group = group.to_owned();
     gio::bus_get(gio::BusType::Session, None::<&gio::Cancellable>, move |bus| {
         let Ok(bus) = bus else { return callback(None) };
-        bus.call(Some("org.tessel.Dock"), "/org/tessel/Dock/Settings", "org.tessel.Dock.Settings", "GetPopupPlacement",
+        bus.call(Some(DOCK_BUS_NAME), DOCK_SETTINGS_PATH, DOCK_SETTINGS_INTERFACE, "GetPopupPlacement",
                  Some(&(connector, group).to_variant()), Some(glib::VariantTy::new("(s)").unwrap()),
                  gio::DBusCallFlags::NO_AUTO_START, 500, None::<&gio::Cancellable>, move |reply| {
                      let text = reply.ok().and_then(|v| v.get::<(String,)>()).map(|v| v.0);
@@ -212,5 +245,15 @@ mod tests {
                         "[]", "nope"] {
             assert_eq!(Placement::from_json(invalid), None, "{invalid}");
         }
+    }
+
+    #[test]
+    fn placement_signals_from_the_dock_settings_object_only() {
+        for member in ["PopupPlacementChanged", "WorkareasChanged"] {
+            assert!(invalidates_placement("/org/tessel/Dock/Settings", "org.tessel.Dock.Settings", member));
+        }
+        assert!(!invalidates_placement("/org/tessel/Dock/Settings", "org.tessel.Dock.Settings", "Changed"));
+        assert!(!invalidates_placement("/org/tessel/Dock", "org.tessel.Dock.Settings", "WorkareasChanged"));
+        assert!(!invalidates_placement("/org/tessel/Dock/Settings", "org.example.Other", "WorkareasChanged"));
     }
 }
