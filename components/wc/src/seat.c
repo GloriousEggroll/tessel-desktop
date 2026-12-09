@@ -30,6 +30,9 @@
 #include "output.h"
 #include "session-lock.h"
 #include "view.h"
+#if HAVE_XWAYLAND
+#include <wlr/xwayland.h>
+#endif
 
 #if WLR_HAS_LIBINPUT_BACKEND
 	#include <wlr/backend/libinput.h>
@@ -644,6 +647,23 @@ handle_focus_change(struct wl_listener *listener, void *data)
 	 * or xwayland-unmanaged) from updating view state
 	 */
 	if (surface && !view) {
+#if HAVE_XWAYLAND
+		/*
+		 * Xwayland updates its key state silently on wl_keyboard
+		 * leave/enter: X11 clients only learn that the keyboard left
+		 * them, and that keys were released meanwhile, from X focus
+		 * events. Park the X focus on the root while a non-X11 surface
+		 * such as the Alt+Tab switcher has the keyboard, or a game
+		 * keeps the Alt of Alt+Tab pressed. The view stays active.
+		 * Override-redirect X11 surfaces (menus) are left alone.
+		 */
+		struct view *active = server.active_view;
+		if (active && active->type == LAB_XWAYLAND_VIEW
+				&& !wlr_xwayland_surface_try_from_wlr_surface(surface)) {
+			active->impl->set_activated(active, false);
+			seat->x11_focus_parked = true;
+		}
+#endif
 		return;
 	}
 
@@ -664,7 +684,16 @@ handle_focus_change(struct wl_listener *listener, void *data)
 			tablet_pad_enter_surface(seat, surface);
 		}
 		server.active_view = view;
+#if HAVE_XWAYLAND
+	} else if (view && seat->x11_focus_parked
+			&& view->type == LAB_XWAYLAND_VIEW) {
+		/* The keyboard is back on the X11 view: so is the X focus */
+		view->impl->set_activated(view, true);
+#endif
 	}
+#if HAVE_XWAYLAND
+	seat->x11_focus_parked = false;
+#endif
 }
 
 void

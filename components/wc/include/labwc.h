@@ -30,6 +30,13 @@ struct seat {
 	struct wl_list touch_points; /* struct touch_point.link */
 
 	/*
+	 * The active X11 view lost the X focus to the root while a non-X11
+	 * surface (layer-shell, lock screen) has the keyboard; see
+	 * handle_focus_change().
+	 */
+	bool x11_focus_parked;
+
+	/*
 	 * Enum of most recent server-side cursor image.  Set by
 	 * cursor_set().  Cleared when a client surface is entered
 	 * (in that case the client is expected to set its own cursor image).
