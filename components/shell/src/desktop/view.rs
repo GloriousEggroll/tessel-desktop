@@ -2212,19 +2212,21 @@ impl DesktopView {
             widget.set_opacity(1.0);
         }
         let d = self.desktops();
-        let save = |name: &str, (bx, by): (i64, i64)| {
+        // Every dropped icon: its target monitor and cell (#54: never on another icon).
+        let target_of = |name: &str, (bx, by): (i64, i64)| {
             let (gx, gy) = (bx + dx + self.origin.0, by + dy + self.origin.1);
             let target = d.as_ref().and_then(|d| d.grid_for_point_from(self, gx, gy)).unwrap_or_else(|| self.clone());
             let (mut tx, mut ty) = (gx - target.origin.0, gy - target.origin.1);
             if target.state.borrow().align_to_grid {
                 (tx, ty) = target.snap_to_grid(tx, ty);
             }
-            target.save_icon_position(name, tx, ty);
+            (name.to_owned(), target.monitor.clone(), clamp_point((tx, ty), target.icon_workarea()))
         };
+        let mut moves = Vec::new();
         if multi && !base.is_empty() {
             for (name, origin) in &base {
                 if self.item(name).is_some() {
-                    save(name, *origin);
+                    moves.push(target_of(name, *origin));
                 }
             }
         } else {
@@ -2233,7 +2235,10 @@ impl DesktopView {
                 let (x, y) = current;
                 (x as i64, y as i64)
             });
-            save(&key, origin);
+            moves.push(target_of(&key, origin));
+        }
+        if let Some(d) = &d {
+            d.drop_icons(&moves);
         }
         self.reset_drag();
         let weak = self.desktops.clone();

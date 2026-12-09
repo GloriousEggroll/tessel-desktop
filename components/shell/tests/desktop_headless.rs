@@ -1135,6 +1135,88 @@ fn overlapping_outputs(app: &gtk::Application) {
     settle(0.1);
 }
 
+// ----------------------------------------------------- stacked icons (#54)
+
+/// No two icons a view shows share (or overlap) a cell.
+fn assert_unstacked(views: &[Rc<DesktopView>], what: &str) {
+    for view in views {
+        let shown: Vec<(String, (f64, f64))> = view.item_names().into_iter().map(|n| { let p = view.item_position(&n).unwrap(); (n, p) }).collect();
+        for (i, (a, pa)) in shown.iter().enumerate() {
+            for (b, pb) in &shown[i + 1..] {
+                assert!((pa.0 - pb.0).abs() >= 128.0 || (pa.1 - pb.1).abs() >= 128.0, "{what}: {a} {pa:?} and {b} {pb:?} stacked on {:?}", view.connector());
+            }
+        }
+    }
+}
+
+fn local_of(view: &DesktopView, name: &str) -> (i64, i64) {
+    let (x, y) = view.item_position(name).unwrap();
+    (x as i64, y as i64)
+}
+
+/// #54: an icon dropped on another one stacked on it.
+fn stacked_icons(app: &gtk::Application) {
+    reset_desktop(&["a.txt", "b.txt", "c.txt", "d.txt"]);
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(Rc::new(Fixture::default())));
+    desktops.start();
+    settle(0.3);
+    let monitors = monitors_sorted();
+    let conn = monitors[0].connector().unwrap().to_string();
+    let view = desktops.monitor_desktop(&conn).unwrap();
+    let views = desktops.grid_views();
+    let first = geometry(&monitors[0]);
+    let mut layout = Map::new();
+    for (name, cell) in [("a.txt", (M, M)), ("b.txt", (M + 128, M)), ("c.txt", (M + 256, M)), ("d.txt", (M, M + 128))] {
+        layout.insert(name.into(), json!([first.0 + cell.0, first.1 + cell.1]));
+    }
+    write_positions(Value::Object(layout));
+    desktops.workareas_changed();
+    assert_eq!(local_of(&view, "a.txt"), (M, M));
+    assert_eq!(local_of(&view, "c.txt"), (M + 256, M));
+    let path = |name: &str| desktop().join(name).to_string_lossy().into_owned();
+
+    // One icon dropped on another goes to the nearest free cell of that monitor.
+    view.set_drag_state(false, vec![("a.txt".into(), (M, M))], (256, 0));
+    view.drag_end(&path("a.txt"));
+    settle(0.3);
+    assert_unstacked(&views, "single drop");
+    assert_eq!(local_of(&view, "c.txt"), (M + 256, M), "the icon already there stays");
+    assert_eq!(local_of(&view, "a.txt"), (M + 256, M + 128), "nearest free cell: {:?}", shown_on(&views));
+    assert!(desktops.grid_views().iter().filter(|v| v.item("a.txt").is_some()).count() == 1);
+
+    // A group keeps its arrangement where the cells are free...
+    view.set_drag_state(true, vec![("b.txt".into(), (M + 128, M)), ("c.txt".into(), (M + 256, M))], (0, 384));
+    view.drag_end(&path("b.txt"));
+    settle(0.3);
+    assert_eq!((local_of(&view, "b.txt"), local_of(&view, "c.txt")), ((M + 128, M + 384), (M + 256, M + 384)));
+    // ...and never lands on others where they are not.
+    view.set_drag_state(true, vec![("b.txt".into(), (M + 128, M + 384)), ("c.txt".into(), (M + 256, M + 384))], (-128, -256));
+    view.drag_end(&path("b.txt"));
+    settle(0.3);
+    assert_unstacked(&views, "group drop");
+    assert_eq!(local_of(&view, "c.txt"), (M + 128, M + 128), "a free target is kept");
+    assert_eq!(local_of(&view, "b.txt"), (M, M), "a taken one goes to the nearest free cell");
+    assert_eq!(local_of(&view, "d.txt"), (M, M + 128), "the icon already there stays");
+
+    // A saved layout with icons on one cell (the old bug, or the old file) is spread out.
+    let mut saved: Value = serde_json::from_str(&std::fs::read_to_string(config::icon_store_file()).unwrap()).unwrap();
+    let id = saved["monitors"].as_object().unwrap().iter().find(|(_, s)| s["icons"].get("a.txt").is_some()).map(|(k, _)| k.clone()).unwrap();
+    for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+        saved["monitors"][&id]["icons"][name] = json!([M, M]);
+    }
+    std::fs::write(config::icon_store_file(), saved.to_string()).unwrap();
+    desktops.workareas_changed();
+    assert_unstacked(&views, "stacked file");
+    assert_eq!(views.iter().map(|v| v.item_names().len()).sum::<usize>(), 4);
+    write_positions(json!({"a.txt": [first.0 + M, first.1 + M], "b.txt": [first.0 + M, first.1 + M], "c.txt": [first.0 + M + 5, first.1 + M], "d.txt": [first.0 + M, first.1 + M]}));
+    desktops.workareas_changed();
+    assert_unstacked(&views, "stacked old file");
+    assert_eq!(views.iter().map(|v| v.item_names().len()).sum::<usize>(), 4);
+    desktops.shutdown();
+    settle(0.1);
+}
+
 #[test]
 fn desktop_headless() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
@@ -1168,6 +1250,7 @@ fn desktop_headless() {
     interaction(&env, &app);
     similar_names(&app);
     programs(&env, &app);
+    stacked_icons(&app);
     overlapping_outputs(&app);
     println!("desktop_headless: all scenarios passed");
     let _ = std::fs::remove_dir_all(&root);

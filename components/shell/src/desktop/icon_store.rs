@@ -11,7 +11,7 @@
 //! File (`desktop_icons.json`):
 //! `{"version": 1, "monitors": {"<id>": {"connector": "DP-1", "icons": {"<name>": [x, y]}}}}`
 
-use super::icon_layout::{cells, clamp_point, clamp_to_cells, constrain_positions, contains_sized, overlaps, point_of, point_value, Point, Positions, Rect};
+use super::icon_layout::{cells, clamp_point, clamp_to_cells, constrain_positions, contains, contains_sized, overlaps, point_of, point_value, Point, Positions, Rect};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -249,6 +249,68 @@ pub fn next_free(screens: &[Screen], occupied: &[Vec<Point>], order: &[usize]) -
     Some((last, clamp_point((area.0 + area.2, area.1 + area.3), area)))
 }
 
+/// The free cell nearest to `point` in `area`: the point itself when it is
+/// inside and free, else the closest grid cell no icon overlaps (the first in
+/// column order among equals). A full monitor keeps the point.
+pub fn nearest_free(point: Point, area: Rect, occupied: &[Point]) -> Point {
+    if contains(area, point) && !overlaps(point, occupied) {
+        return point;
+    }
+    let distance = |cell: Point| (cell.0 - point.0).pow(2) + (cell.1 - point.1).pow(2);
+    cells(area).filter(|cell| !overlaps(*cell, occupied)).min_by_key(|cell| distance(*cell)).unwrap_or_else(|| clamp_point(point, area))
+}
+
+/// Icons that share or overlap a cell (#54: dropped on one another, or saved
+/// that way) are spread out: the first keeps its place, the next ones take
+/// the nearest free cells.
+pub fn spread(icons: &Positions, area: Rect) -> Positions {
+    let mut kept: Vec<Point> = Vec::new();
+    let mut out = Positions::new();
+    for (name, value) in icons {
+        let Some(point) = point_of(value) else { continue };
+        if overlaps(point, &kept) {
+            let moved = nearest_free(point, area, &kept);
+            kept.push(moved);
+            out.insert(name.clone(), point_value(moved));
+        } else {
+            kept.push(point);
+            out.insert(name.clone(), value.clone());
+        }
+    }
+    out
+}
+
+/// Dropped icons: `(name, screen index, local point)`, points inside their
+/// screen's area. Targets that are free are kept (a group keeps its shape);
+/// a target another icon holds becomes the nearest free cell on that same
+/// monitor. Icons never share a cell.
+pub fn drop_icons(store: &mut Store, screens: &[Screen], moves: &[(String, usize, Point)]) {
+    let dragged: HashSet<&str> = moves.iter().map(|(name, _, _)| name.as_str()).collect();
+    let matched = store.resolve(screens);
+    let mut occupied: Vec<Vec<Point>> = matched
+        .iter()
+        .map(|k| k.map(|k| store.monitors[k].1.icons.iter().filter(|(name, _)| !dragged.contains(name.as_str())).filter_map(|(_, v)| point_of(v)).collect()).unwrap_or_default())
+        .collect();
+    let mut placed: Vec<Option<Point>> = vec![None; moves.len()];
+    for (slot, (_, index, point)) in placed.iter_mut().zip(moves) {
+        if !overlaps(*point, &occupied[*index]) {
+            occupied[*index].push(*point);
+            *slot = Some(*point);
+        }
+    }
+    for (slot, (_, index, point)) in placed.iter_mut().zip(moves) {
+        if slot.is_none() {
+            let free = nearest_free(*point, screens[*index].local_area(), &occupied[*index]);
+            occupied[*index].push(free);
+            *slot = Some(free);
+        }
+    }
+    for ((name, index, _), point) in moves.iter().zip(placed) {
+        let screen = &screens[*index];
+        store.set(&screen.id, &screen.connector, name, point.unwrap());
+    }
+}
+
 /// Where icons show now.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Arrangement {
@@ -283,6 +345,7 @@ pub fn arrange(store: &Store, screens: &[Screen], listed: &[String], existing: &
         let Some(k) = *section else { continue };
         let screen = &screens[index];
         let icons = constrain_positions(&store.monitors[k].1.icons, &[(screen.local_geometry(), screen.local_area())]);
+        let icons = spread(&icons, screen.local_area());
         occupied[index] = icons.values().filter_map(point_of).collect();
         store.monitors[k].1.icons = icons;
     }
@@ -530,6 +593,64 @@ mod tests {
         assert!(!store.contains("bad"));
         assert_eq!(global_points(&store, &screens), json!({"a": [140, 12], "b": [1292, 140], "lost": [9000, 12]}).as_object().unwrap().clone());
         assert_eq!(Store::migrate(&legacy, &[]), Store::default());
+    }
+
+    #[test]
+    fn dropped_icons_never_share_a_cell() {
+        // #54: a.txt dropped on c.txt.
+        let screens = [screen("A", "DP-1", (0, 0, 1280, 720)), screen("B", "DP-2", (1280, 0, 1280, 720))];
+        let mut store = Store::default();
+        for (name, cell) in [("a", (12, 12)), ("b", (140, 12)), ("c", (268, 12)), ("d", (12, 140))] {
+            store.set("A", "DP-1", name, cell);
+        }
+        store.set("B", "DP-2", "far", (12, 12));
+        drop_icons(&mut store, &screens, &[("a".into(), 0, (268, 12))]);
+        assert_eq!(store.find("c"), Some(("A", (268, 12))), "the icon already there stays");
+        assert_eq!(store.find("a"), Some(("A", (268, 140))), "nearest free cell");
+        // Free placement (no grid) that only partly covers another icon moves too.
+        drop_icons(&mut store, &screens, &[("a".into(), 0, (300, 40))]);
+        assert_eq!(store.find("a"), Some(("A", (396, 12))));
+        // A group: free targets kept, taken ones to the nearest free cell.
+        drop_icons(&mut store, &screens, &[("b".into(), 0, (12, 140)), ("c".into(), 0, (140, 140))]);
+        assert_eq!(store.find("c"), Some(("A", (140, 140))));
+        assert_eq!(store.find("b"), Some(("A", (12, 12))));
+        // The same cell on another monitor is a different cell.
+        drop_icons(&mut store, &screens, &[("d".into(), 1, (140, 12))]);
+        assert_eq!(store.find("d"), Some(("B", (140, 12))));
+        drop_icons(&mut store, &screens, &[("b".into(), 1, (12, 12))]);
+        assert_eq!(store.find("far"), Some(("B", (12, 12))));
+        assert_eq!(store.find("b"), Some(("B", (12, 140))));
+        // A full monitor still takes the icon (it cannot vanish).
+        let tiny = [screen("T", "X-1", (0, 0, 152, 152))];
+        let mut full = Store::default();
+        full.set("T", "X-1", "one", (12, 12));
+        drop_icons(&mut full, &tiny, &[("two".into(), 0, (12, 12))]);
+        assert_eq!(full.find("two"), Some(("T", (12, 12))));
+    }
+
+    #[test]
+    fn stacked_saved_icons_are_spread_out() {
+        let screens = [screen("A", "DP-1", (0, 0, 1280, 720))];
+        let mut store = Store::default();
+        for name in ["a", "b", "c"] {
+            store.set("A", "DP-1", name, (12, 12));
+        }
+        store.set("A", "DP-1", "near", (20, 30));
+        let all = names(&["a", "b", "c", "near"]);
+        let result = arrange(&store, &screens, &all, &set_of(&["a", "b", "c", "near"]));
+        assert_eq!(result.shown["a"], (0, (12, 12)), "the first keeps its place");
+        let points: Vec<Point> = all.iter().map(|n| result.shown[n].1).collect();
+        for (i, p) in points.iter().enumerate() {
+            assert!(!overlaps(*p, &points[i + 1..]), "{points:?}");
+        }
+        assert_eq!(result.shown["b"], (0, (12, 140)));
+        let again = arrange(&result.store, &screens, &all, &set_of(&["a", "b", "c", "near"]));
+        assert_eq!(again.store, result.store, "saved spread out: stable");
+        // The old global file, stacked, the same.
+        let legacy: Positions = json!({"x": [12, 12], "y": [12, 12]}).as_object().unwrap().clone();
+        let migrated = Store::migrate(&legacy, &screens);
+        let result = arrange(&migrated, &screens, &names(&["x", "y"]), &set_of(&["x", "y"]));
+        assert_ne!(result.shown["x"].1, result.shown["y"].1);
     }
 
     #[test]

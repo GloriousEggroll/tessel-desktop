@@ -469,11 +469,30 @@ impl DesktopsInner {
         config::load_store().unwrap_or_else(|| Store::migrate(&config::load_legacy_positions(), &self.screens()))
     }
 
-    /// Save one icon on one monitor, at a point local to that monitor.
+    /// Save one icon on one monitor, at a point local to that monitor (or
+    /// the nearest free cell there when another icon has it).
     pub fn save_icon_on(&self, monitor: &gdk::Monitor, name: &str, point: Point) {
-        let Some(screen) = self.screen_of(monitor) else { return };
+        self.drop_icons(&[(name.to_owned(), monitor.clone(), point)]);
+    }
+
+    /// Dropped icons, each on a monitor at a local point: free targets are
+    /// kept, taken ones go to the nearest free cell there (#54).
+    pub fn drop_icons(&self, moves: &[(String, gdk::Monitor, Point)]) {
+        let screens = self.screens();
+        let keys = self.monitors();
+        let moves: Vec<(String, usize, Point)> = moves
+            .iter()
+            .filter_map(|(name, monitor, point)| {
+                let key = keys.iter().find(|(_, m)| m == monitor).map(|(key, _)| key)?;
+                let index = screens.iter().position(|s| s.connector == *key)?;
+                Some((name.clone(), index, *point))
+            })
+            .collect();
+        if moves.is_empty() {
+            return;
+        }
         let mut store = self.icon_store();
-        store.set(&screen.id, &screen.connector, name, point);
+        icon_store::drop_icons(&mut store, &screens, &moves);
         config::save_store(&store);
     }
 
