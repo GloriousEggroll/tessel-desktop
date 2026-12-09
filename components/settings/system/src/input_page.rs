@@ -138,6 +138,15 @@ pub struct InputControls {
     pub window_drag_error: RefCell<String>,
     /// The mode chosen and not applied yet.
     pub window_drag_pending: RefCell<Option<String>>,
+    /// The stable display border resistance row box, inside the window
+    /// dragging card (search target `snapBarrier`).
+    pub snap_barrier_root: gtk::Box,
+    /// rc.xml's `<snapping><barrier>` in pixels; global, shown with Mouse defaults.
+    pub snap_barrier: RefCell<Option<i64>>,
+    /// Why the display border resistance could not be read.
+    pub snap_barrier_error: RefCell<String>,
+    /// The resistance chosen and not applied yet.
+    pub snap_barrier_pending: RefCell<Option<i64>>,
     pub devices: RefCell<Vec<InputDevice>>,
     /// `(name, kind, label)`.
     pub profiles: RefCell<Vec<(String, String, String)>>,
@@ -230,7 +239,9 @@ impl InputControls {
             widget, backend: RefCell::new(backend), device_loader: device_loader.unwrap_or_else(|| Arc::new(discover)), polling_backend,
             polling_card: RefCell::new(None), polling_root, gesture_root, state: RefCell::new(None), gestures: RefCell::new(None),
             gesture_error: Default::default(), gesture_pending: Default::default(), window_drag_root, window_drag: RefCell::new(None),
-            window_drag_error: Default::default(), window_drag_pending: RefCell::new(None), devices: Default::default(), profiles: Default::default(),
+            window_drag_error: Default::default(), window_drag_pending: RefCell::new(None),
+            snap_barrier_root: gtk::Box::new(gtk::Orientation::Vertical, 0), snap_barrier: RefCell::new(None),
+            snap_barrier_error: Default::default(), snap_barrier_pending: RefCell::new(None), devices: Default::default(), profiles: Default::default(),
             pending: Default::default(), selected: RefCell::new(("non-touch".into(), "non-touch".into())), controls: Default::default(), rows,
             closed: Rc::new(Cell::new(false)), busy: Cell::new(false), discovering: Cell::new(false), rendering: Cell::new(false), provider,
             selector, refresh_button, device_detail, body, scroll, status, shared_button, reset_button, discard_button, apply_button,
@@ -268,6 +279,7 @@ impl InputControls {
 
     pub fn has_pending(&self) -> bool {
         !self.pending.borrow().is_empty() || !self.gesture_pending.borrow().is_empty() || self.window_drag_pending.borrow().is_some()
+            || self.snap_barrier_pending.borrow().is_some()
     }
 
     pub fn reload(self: &Rc<Self>) {
@@ -294,6 +306,7 @@ impl InputControls {
         }
         self.load_gestures();
         self.load_window_drag();
+        self.load_snap_barrier();
         self.profiles_changed();
     }
 
@@ -312,6 +325,78 @@ impl InputControls {
             }
             None => *self.window_drag.borrow_mut() = None,
         }
+    }
+
+    /// Read the display border resistance again, dropping its unapplied edit.
+    fn load_snap_barrier(&self) {
+        self.snap_barrier_pending.borrow_mut().take();
+        let result = self.backend.borrow().as_ref().map(|b| b.load_snap_barrier());
+        match result {
+            Some(Ok(pixels)) => {
+                *self.snap_barrier.borrow_mut() = Some(pixels);
+                self.snap_barrier_error.borrow_mut().clear();
+            }
+            Some(Err(error)) => {
+                *self.snap_barrier.borrow_mut() = None;
+                *self.snap_barrier_error.borrow_mut() = error.message().to_owned();
+            }
+            None => *self.snap_barrier.borrow_mut() = None,
+        }
+    }
+
+    /// The display border resistance with its unapplied edit.
+    pub fn snap_barrier_value(&self) -> Option<i64> {
+        self.snap_barrier_pending.borrow().or(*self.snap_barrier.borrow())
+    }
+
+    pub fn snap_barrier_changed(&self, pixels: i64) {
+        if self.rendering.get() {
+            return;
+        }
+        let Some(original) = *self.snap_barrier.borrow() else { return };
+        *self.snap_barrier_pending.borrow_mut() = (pixels != original).then_some(pixels);
+        self.buttons();
+        self.status.set_text(&if self.has_pending() { tr!("Changes are not saved. Press Apply to use them.") } else { String::new() });
+    }
+
+    /// The display border resistance row, last in the window dragging card.
+    fn snap_barrier_row(self: &Rc<Self>) {
+        remove_children(&self.snap_barrier_root);
+        let title = "Resistance at display borders";
+        let Some(pixels) = self.snap_barrier_value() else {
+            let error = detail_label("");
+            error.set_text(&format!("{}: {}", tr!(title), self.snap_barrier_error.borrow()));
+            error.set_selectable(true);
+            self.snap_barrier_root.append(&error);
+            return;
+        };
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        row.add_css_class("gs-row");
+        let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).valign(gtk::Align::Center).build();
+        let label = gtk::Label::builder().label(tr!(title)).xalign(0.0).wrap(true).max_width_chars(28).build();
+        label.add_css_class("gs-row-title");
+        text.append(&label);
+        text.append(&detail_label("While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display."));
+        row.append(&text);
+        // A value set by hand in rc.xml is shown as one more choice.
+        let mut values: Vec<(i64, String)> = window_drag_config::BARRIER_CHOICES.iter().map(|(p, l)| (*p, tr!(*l))).collect();
+        if !values.iter().any(|(p, _)| *p == pixels) {
+            values.push((pixels, format!("{pixels} px")));
+        }
+        let names: Vec<&str> = values.iter().map(|(_, l)| l.as_str()).collect();
+        let control = gtk::DropDown::from_strings(&names);
+        control.set_selected(values.iter().position(|(p, _)| *p == pixels).unwrap_or(0) as u32);
+        control.set_valign(gtk::Align::Center);
+        accessible(&control, &tr!(title));
+        let weak = Rc::downgrade(self);
+        control.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() {
+            if let Some((pixels, _)) = values.get(w.selected() as usize) {
+                t.snap_barrier_changed(*pixels);
+            }
+        });
+        row.append(&control);
+        self.snap_barrier_root.append(&row);
+        self.controls.borrow_mut().insert("snapBarrier".to_owned(), Control::Choice(control));
     }
 
     /// The window drag mode with its unapplied edit.
@@ -368,6 +453,8 @@ impl InputControls {
                 self.controls.borrow_mut().insert("windowDrag".to_owned(), Control::Choice(control));
             }
         }
+        self.snap_barrier_row();
+        self.window_drag_root.append(&self.snap_barrier_root);
         self.body.append(&self.window_drag_root);
     }
 
@@ -978,12 +1065,15 @@ impl InputControls {
         let gestures_expected = self.gestures.borrow().clone().unwrap_or_default();
         let window_drag = self.window_drag_pending.borrow().clone();
         let window_drag_expected = self.window_drag.borrow().clone().unwrap_or_else(|| tessel_core::session_keys::WINDOW_DRAG_DEFAULT.into());
+        let snap_barrier = self.snap_barrier_pending.borrow().map(|pixels| {
+            (pixels, self.snap_barrier.borrow().unwrap_or(window_drag_config::BARRIER_DEFAULT))
+        });
         self.status.set_text(&tr!("Applying input settings…"));
         let backend = self.backend.borrow().clone();
         let weak = Rc::downgrade(self);
         run_in_thread(self.closed.clone(), move || {
             let backend = backend.ok_or_else(|| "Input settings require a running tessel-wc session.".to_string())?;
-            backend.save_all(&updates, &expected, &gestures, &gestures_expected, window_drag.as_deref(), &window_drag_expected)
+            backend.save_all(&updates, &expected, &gestures, &gestures_expected, window_drag.as_deref(), &window_drag_expected, snap_barrier)
                 .map_err(|e| e.to_string())
         }, move |result| if let Some(t) = weak.upgrade() { t.applied(result) });
     }
@@ -1005,6 +1095,7 @@ impl InputControls {
                 self.pending.borrow_mut().clear();
                 self.load_gestures();
                 self.load_window_drag();
+                self.load_snap_barrier();
                 self.render();
                 self.status.set_text(&tr!("Input settings applied and saved."));
             }
@@ -1044,7 +1135,7 @@ impl InputControls {
                 self.selector.set_selected(index as u32);
             }
         }
-        if setting.target == "windowDrag" && selected.0 != "non-touch" {
+        if (setting.target == "windowDrag" || setting.target == "snapBarrier") && selected.0 != "non-touch" {
             if let Some(index) = self.profiles.borrow().iter().position(|(n, _, _)| n == "non-touch") {
                 self.selector.set_selected(index as u32);
             }
@@ -1086,6 +1177,7 @@ pub fn build_page_with(host: &Host, backend: Option<InputConfig>, loader: Option
     page.add_target("pollingRate", &controller.polling_root);
     page.add_target("touchpadGestures", &controller.gesture_root);
     page.add_target("windowDrag", &controller.window_drag_root);
+    page.add_target("snapBarrier", &controller.snap_barrier_root);
     page.set_controller(controller);
     page
 }

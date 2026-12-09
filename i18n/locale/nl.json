@@ -2859,5 +2859,9 @@
   "Don't restore": "Niet herstellen",
   "Restore apps from last session": "Apps uit de vorige sessie herstellen",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Opent de apps opnieuw die open waren toen u zich de laatste keer afmeldde, opnieuw opstartte of afsloot.",
-  "Reopen apps from the last session": "Apps uit de vorige sessie opnieuw openen"
+  "Reopen apps from the last session": "Apps uit de vorige sessie opnieuw openen",
+  "Resistance at display borders": "Weerstand bij schermranden",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Tijdens het slepen van een venster stopt de aanwijzer bij de grens tussen twee schermen, zodat het venster aan die rand kan vastklikken. Blijf duwen om het naar het andere scherm te verplaatsen.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "De aanwijzer stoppen bij de grens tussen twee schermen tijdens het slepen van een venster, zodat het venster aan die rand vastklikt.",
+  "Low": "Laag"
 }

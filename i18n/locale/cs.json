@@ -2859,5 +2859,9 @@
   "Don't restore": "Neobnovovat",
   "Restore apps from last session": "Obnovit aplikace z minulé relace",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Znovu otevře aplikace, které byly otevřené při posledním odhlášení, restartu nebo vypnutí.",
-  "Reopen apps from the last session": "Znovu otevřít aplikace z minulé relace"
+  "Reopen apps from the last session": "Znovu otevřít aplikace z minulé relace",
+  "Resistance at display borders": "Odpor na hranicích displejů",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Při přetahování okna se ukazatel zastaví na hranici mezi dvěma displeji, aby se okno mohlo přichytit k tomuto okraji. Pokračujte v tlačení a přesunete ho na druhý displej.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Zastavit ukazatel na hranici mezi dvěma displeji při přetahování okna, aby se okno přichytilo k tomuto okraji.",
+  "Low": "Nízký"
 }

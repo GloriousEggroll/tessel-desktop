@@ -2859,5 +2859,9 @@
   "Don't restore": "Không khôi phục",
   "Restore apps from last session": "Khôi phục ứng dụng từ phiên trước",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Mở lại các ứng dụng đang mở khi bạn đăng xuất, khởi động lại hoặc tắt máy lần trước.",
-  "Reopen apps from the last session": "Mở lại ứng dụng từ phiên trước"
+  "Reopen apps from the last session": "Mở lại ứng dụng từ phiên trước",
+  "Resistance at display borders": "Lực cản ở ranh giới màn hình",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Khi bạn kéo một cửa sổ, con trỏ dừng ở ranh giới giữa hai màn hình để cửa sổ có thể bám vào cạnh đó. Tiếp tục đẩy để chuyển nó sang màn hình kia.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Dừng con trỏ ở ranh giới giữa hai màn hình khi kéo cửa sổ, để cửa sổ bám vào cạnh đó.",
+  "Low": "Thấp"
 }

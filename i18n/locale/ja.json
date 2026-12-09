@@ -3038,5 +3038,9 @@
   "Don't restore": "復元しない",
   "Restore apps from last session": "前回のセッションのアプリを復元",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "前回ログアウト、再起動、またはシャットダウンしたときに開いていたアプリを再び開きます。",
-  "Reopen apps from the last session": "前回のセッションのアプリを再び開く"
+  "Reopen apps from the last session": "前回のセッションのアプリを再び開く",
+  "Resistance at display borders": "ディスプレイ境界での抵抗",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "ウィンドウをドラッグ中、ポインターが2つのディスプレイの境界で止まり、ウィンドウをその端にスナップできます。押し続けるともう一方のディスプレイへ移動します。",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "ウィンドウのドラッグ中にポインターを2つのディスプレイの境界で止め、ウィンドウをその端にスナップさせます。",
+  "Low": "低"
 }

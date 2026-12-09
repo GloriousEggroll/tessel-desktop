@@ -2859,5 +2859,9 @@
   "Don't restore": "पुनर्स्थापित न करें",
   "Restore apps from last session": "पिछले सत्र के ऐप्स पुनर्स्थापित करें",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "पिछली बार लॉग आउट, पुनः आरंभ या बंद करते समय खुले ऐप्स को फिर से खोलें।",
-  "Reopen apps from the last session": "पिछले सत्र के ऐप्स फिर से खोलें"
+  "Reopen apps from the last session": "पिछले सत्र के ऐप्स फिर से खोलें",
+  "Resistance at display borders": "डिस्प्ले की सीमाओं पर प्रतिरोध",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "विंडो खींचते समय पॉइंटर दो डिस्प्ले के बीच की सीमा पर रुक जाता है, ताकि विंडो उस किनारे पर स्नैप हो सके। उसे दूसरे डिस्प्ले पर ले जाने के लिए धकेलते रहें।",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "विंडो खींचते समय पॉइंटर को दो डिस्प्ले के बीच की सीमा पर रोकें, ताकि विंडो उस किनारे पर स्नैप हो जाए।",
+  "Low": "कम"
 }

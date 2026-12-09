@@ -2859,5 +2859,9 @@
   "Don't restore": "Nu restaura",
   "Restore apps from last session": "Restaurează aplicațiile din ultima sesiune",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Redeschide aplicațiile care erau deschise când v-ați deconectat, ați repornit sau ați oprit ultima dată.",
-  "Reopen apps from the last session": "Redeschide aplicațiile din ultima sesiune"
+  "Reopen apps from the last session": "Redeschide aplicațiile din ultima sesiune",
+  "Resistance at display borders": "Rezistență la marginile dintre ecrane",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Când trageți o fereastră, indicatorul se oprește la granița dintre două ecrane, ca fereastra să se poată alinia la acea margine. Continuați să împingeți pentru a o muta pe celălalt ecran.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Oprește indicatorul la granița dintre două ecrane când trageți o fereastră, ca fereastra să se alinieze la acea margine.",
+  "Low": "Scăzută"
 }

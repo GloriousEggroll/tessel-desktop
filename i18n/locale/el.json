@@ -2859,5 +2859,9 @@
   "Don't restore": "Χωρίς επαναφορά",
   "Restore apps from last session": "Επαναφορά εφαρμογών της προηγούμενης συνεδρίας",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Ανοίγει ξανά τις εφαρμογές που ήταν ανοιχτές την τελευταία φορά που αποσυνδεθήκατε, κάνατε επανεκκίνηση ή τερματισμό.",
-  "Reopen apps from the last session": "Επανάνοιγμα εφαρμογών της προηγούμενης συνεδρίας"
+  "Reopen apps from the last session": "Επανάνοιγμα εφαρμογών της προηγούμενης συνεδρίας",
+  "Resistance at display borders": "Αντίσταση στα όρια οθονών",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Καθώς σύρετε ένα παράθυρο, ο δείκτης σταματά στο όριο μεταξύ δύο οθονών ώστε το παράθυρο να προσκολληθεί σε εκείνη την άκρη. Συνεχίστε να σπρώχνετε για να το μετακινήσετε στην άλλη οθόνη.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Διακοπή του δείκτη στο όριο μεταξύ δύο οθονών κατά τη μεταφορά παραθύρου, ώστε το παράθυρο να προσκολλάται σε εκείνη την άκρη.",
+  "Low": "Χαμηλή"
 }

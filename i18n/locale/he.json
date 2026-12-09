@@ -2859,5 +2859,9 @@
   "Don't restore": "לא לשחזר",
   "Restore apps from last session": "לשחזר יישומים מההפעלה האחרונה",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "פתיחה מחדש של היישומים שהיו פתוחים כשהתנתקת, הפעלת מחדש או כיבית בפעם האחרונה.",
-  "Reopen apps from the last session": "פתיחה מחדש של יישומים מההפעלה האחרונה"
+  "Reopen apps from the last session": "פתיחה מחדש של יישומים מההפעלה האחרונה",
+  "Resistance at display borders": "התנגדות בגבולות בין מסכים",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "בזמן גרירת חלון, המצביע נעצר בגבול בין שני מסכים כדי שהחלון יוכל להיצמד לקצה הזה. המשיכו לדחוף כדי להעביר אותו למסך השני.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "עצירת המצביע בגבול בין שני מסכים בזמן גרירת חלון, כדי שהחלון ייצמד לקצה הזה.",
+  "Low": "נמוכה"
 }

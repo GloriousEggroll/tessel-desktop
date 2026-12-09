@@ -2859,5 +2859,9 @@
   "Don't restore": "Återställ inte",
   "Restore apps from last session": "Återställ appar från förra sessionen",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Öppnar de appar igen som var öppna när du senast loggade ut, startade om eller stängde av.",
-  "Reopen apps from the last session": "Öppna appar från förra sessionen igen"
+  "Reopen apps from the last session": "Öppna appar från förra sessionen igen",
+  "Resistance at display borders": "Motstånd vid skärmkanter",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "När du drar ett fönster stannar pekaren vid gränsen mellan två skärmar så att fönstret kan fästas mot den kanten. Fortsätt att trycka för att flytta det till den andra skärmen.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Stoppa pekaren vid gränsen mellan två skärmar när ett fönster dras, så att fönstret fästs mot den kanten.",
+  "Low": "Låg"
 }

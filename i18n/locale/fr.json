@@ -3190,5 +3190,9 @@
   "Don't restore": "Ne pas restaurer",
   "Restore apps from last session": "Restaurer les applications de la dernière session",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Rouvre les applications qui étaient ouvertes lors de votre dernière déconnexion, du dernier redémarrage ou de la dernière extinction.",
-  "Reopen apps from the last session": "Rouvrir les applications de la dernière session"
+  "Reopen apps from the last session": "Rouvrir les applications de la dernière session",
+  "Resistance at display borders": "Résistance aux bords entre écrans",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Lorsque vous faites glisser une fenêtre, le pointeur s'arrête à la limite entre deux écrans pour que la fenêtre puisse s'aimanter à ce bord. Continuez à pousser pour la déplacer vers l'autre écran.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Arrêter le pointeur à la limite entre deux écrans pendant le déplacement d'une fenêtre, pour qu'elle s'aimante à ce bord.",
+  "Low": "Faible"
 }

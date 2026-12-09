@@ -1641,6 +1641,124 @@ fn input_window_drag_card_applies_with_the_page(app: &gtk::Application) -> Resul
     Ok(())
 }
 
+fn snapping_input() -> String {
+    INPUT.replace("  <hdrOutputs>", "  <snapping>\n    <range inner=\"20\" outer=\"10\"/>\n    <cornerRange>40</cornerRange>\n  </snapping>\n  <hdrOutputs>")
+}
+
+fn input_snap_barrier_applies_with_the_page(app: &gtk::Application) -> Result<(), String> {
+    let f = InputFixture::new(app, "input-snap-barrier");
+    let original = snapping_input();
+    std::fs::write(&f.path, &original).unwrap();
+    f.controller.reload();
+    settle(0.1);
+    let barrier = |c: &InputControls| c.control("snapBarrier").and_then(|c| c.dropdown().cloned());
+    f.select("touchpad");
+    check!(barrier(&f.controller).is_none(), "the resistance is shown with Mouse defaults");
+    f.controller.reveal_setting(&setting("snapBarrier"));
+    settle(0.1);
+    check!(f.controller.selected.borrow().0 == "non-touch");
+    check!(f.controller.snap_barrier_root.is_mapped());
+    let shown = texts(&f.controller.window_drag_root);
+    check!(shown.iter().any(|t| t == "Resistance at display borders"), "{shown:?}");
+    let control = barrier(&f.controller).ok_or("no resistance control")?;
+    check!(names(&control) == ["Off", "Low", "Medium", "High"], "{:?}", names(&control));
+    check!(control.selected() == 2 && !f.controller.apply_button.is_sensitive(), "Medium is the default");
+    // Pick and pick back: no edit. Discard: nothing written.
+    control.set_selected(3);
+    check!(f.controller.has_pending());
+    control.set_selected(2);
+    check!(!f.controller.has_pending());
+    control.set_selected(0);
+    f.controller.discard_button.emit_clicked();
+    settle(0.1);
+    check!(read(&f.path) == original && barrier(&f.controller).unwrap().selected() == 2);
+    // High with a window drag edit: one write, one reload, the other snapping children kept.
+    barrier(&f.controller).unwrap().set_selected(3);
+    f.controller.control("windowDrag").and_then(|c| c.dropdown().cloned()).unwrap().set_selected(1);
+    f.controller.apply_button.emit_clicked();
+    check!(wait(|| !f.controller.busy.get(), 2.0));
+    settle(0.1);
+    let text = read(&f.path);
+    check!(f.reload_count() == 1 && !f.controller.has_pending());
+    check!(text.contains("<snapping>\n    <range inner=\"20\" outer=\"10\"/>\n    <cornerRange>40</cornerRange>\n    <barrier>200</barrier>\n  </snapping>"), "{text}");
+    check!(f.backend.load_snap_barrier().unwrap() == 200 && f.backend.load_window_drag().unwrap() == "both");
+    check!(barrier(&f.controller).unwrap().selected() == 3, "the page shows what was saved");
+    // Off, then back to Medium, the default: the element goes again.
+    barrier(&f.controller).unwrap().set_selected(0);
+    f.controller.apply_button.emit_clicked();
+    check!(wait(|| !f.controller.busy.get(), 2.0));
+    settle(0.1);
+    check!(read(&f.path).contains("<cornerRange>40</cornerRange>\n    <barrier>0</barrier>\n  </snapping>"), "{}", read(&f.path));
+    barrier(&f.controller).unwrap().set_selected(2);
+    f.controller.control("windowDrag").and_then(|c| c.dropdown().cloned()).unwrap().set_selected(0);
+    f.controller.apply_button.emit_clicked();
+    check!(wait(|| !f.controller.busy.get(), 2.0));
+    settle(0.1);
+    check!(read(&f.path) == original, "{}", read(&f.path));
+    check!(f.reload_count() == 3);
+    // A value set by hand is one more choice; a malformed one is reported, device settings still work.
+    std::fs::write(&f.path, original.replace("<cornerRange>", "<barrier>75</barrier><cornerRange>")).unwrap();
+    f.controller.reload();
+    settle(0.1);
+    let control = barrier(&f.controller).ok_or("no resistance control")?;
+    check!(names(&control).last().map(String::as_str) == Some("75 px") && control.selected() == 4, "{:?}", names(&control));
+    std::fs::write(&f.path, original.replace("<cornerRange>", "<barrier>soft</barrier><cornerRange>")).unwrap();
+    f.controller.reload();
+    settle(0.1);
+    check!(barrier(&f.controller).is_none() && f.controller.snap_barrier.borrow().is_none());
+    check!(texts(&f.controller.window_drag_root).iter().any(|t| t.contains("not a number of pixels")));
+    check!(f.controller.state.borrow().is_some() && barrier(&f.controller).is_none() && f.controller.control("windowDrag").is_some());
+    Ok(())
+}
+
+/// The real nested compositor reads `<snapping><barrier>` after Apply: its
+/// `tessel-wc --reconfigure` makes it read rc.xml again, and every read of a
+/// deprecated `<snapping><range>` logs a line to its log.
+fn input_snap_barrier_reconfigures_the_private_compositor(app: &gtk::Application) -> Result<(), String> {
+    let root = PathBuf::from(std::env::var("GS_ROOT").unwrap());
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
+    check!(runtime.starts_with(root.to_str().unwrap()), "not a private session: {runtime}");
+    let backend = InputConfig::new(None, None, None, Some(root.join("tmp/snap-backup"))).map_err(|e| e.to_string())?;
+    check!(backend.path().starts_with(&root), "{:?}", backend.path());
+    let config_before = backend.read().map_err(|e| e.to_string())?;
+    let rc = INPUT.replace("  <hdrOutputs>", "  <snapping><range>10</range><cornerRange>40</cornerRange></snapping>\n  <hdrOutputs>");
+    std::fs::write(backend.path(), &rc).unwrap();
+    // The fake on PATH logs the call, then runs the private compositor's own binary.
+    let fake = root.join("bin/tessel-wc");
+    let saved_fake = std::fs::read(&fake).unwrap();
+    std::fs::write(&fake, format!("#!/bin/sh\nprintf '%s\\n' \"tessel-wc $*\" >> '{0}/tmp/calls.log'\n\
+        case \"$XDG_RUNTIME_DIR\" in '{0}'/*) ;; *) exit 1;; esac\n\
+        [ \"$*\" = --reconfigure ] && exec \"$(readlink /proc/$TESSEL_WC_PID/exe)\" --reconfigure\nexit 0\n", root.display())).unwrap();
+    let log = root.join("tessel-wc.log");
+    let reads = || read(&log).matches("<snapping><range> is deprecated").count();
+    let before = reads();
+    let base = Base::new(app, "input-snap-reconfigure");
+    let controller = InputControls::new(Some(backend.clone()), Some(Arc::new(|| (parse_devices(LAPTOP), String::new()))),
+                                        Some(FakePolling::new()));
+    base.window.set_child(Some(&controller.widget));
+    settle(0.2);
+    controller.reveal_setting(&setting("snapBarrier"));
+    settle(0.1);
+    let result: Result<(), String> = (|| {
+        let control = controller.control("snapBarrier").and_then(|c| c.dropdown().cloned()).ok_or("no resistance control")?;
+        control.set_selected(1);
+        controller.apply_button.emit_clicked();
+        check!(wait(|| !controller.busy.get(), 6.0));
+        settle(0.1);
+        check!(controller.status.text() == "Input settings applied and saved.", "{}", controller.status.text());
+        let text = read(backend.path());
+        check!(text.contains("<snapping><range>10</range><cornerRange>40</cornerRange>\n    <barrier>50</barrier></snapping>"), "{text}");
+        let calls = read(&root.join("tmp/calls.log"));
+        check!(calls.lines().filter(|l| *l == "tessel-wc --reconfigure").count() >= 1, "{calls}");
+        check!(wait(|| reads() == before + 1, 3.0), "the compositor read rc.xml {} times after Apply", reads() - before);
+        Ok(())
+    })();
+    controller.close();
+    std::fs::write(&fake, saved_fake).unwrap();
+    std::fs::write(backend.path(), config_before).unwrap();
+    result
+}
+
 // ---- workspaces ------------------------------------------------------------
 
 fn workspace_controls_load_apply_and_report_errors(app: &gtk::Application) -> Result<(), String> {
@@ -1960,7 +2078,7 @@ fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<()
                                                         Some(FakePolling::new()));
     for key in ["pointerSpeed", "pollingRate", "accelProfile", "leftHanded", "middleEmulation", "naturalScroll", "scrollFactor",
                 "scrollMethod", "tap", "clickMethod", "tapAndDrag", "threeFingerDrag", "disableWhileTyping", "sendEventsMode",
-                "touchpadGestures", "gesture-swipe-3-left", "gesture-swipe-4-left", "gesture-pinch-4-in", "windowDrag"] {
+                "touchpadGestures", "gesture-swipe-3-left", "gesture-swipe-4-left", "gesture-pinch-4-in", "windowDrag", "snapBarrier"] {
         check!(input.search_targets.borrow().contains_key(key), "input: missing {key}");
     }
     input.close();
@@ -2013,6 +2131,8 @@ fn main() {
         ("input_gesture_card_shows_rc_and_applies_with_the_page", input_gesture_card_shows_rc_and_applies_with_the_page),
         ("input_gestures_without_a_section_and_search", input_gestures_without_a_section_and_search),
         ("input_window_drag_card_applies_with_the_page", input_window_drag_card_applies_with_the_page),
+        ("input_snap_barrier_applies_with_the_page", input_snap_barrier_applies_with_the_page),
+        ("input_snap_barrier_reconfigures_the_private_compositor", input_snap_barrier_reconfigures_the_private_compositor),
         ("workspace_controls_load_apply_and_report_errors", workspace_controls_load_apply_and_report_errors),
         ("every_section_builds_with_search_targets", every_section_builds_with_search_targets),
     ];

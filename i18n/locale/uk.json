@@ -2859,5 +2859,9 @@
   "Don't restore": "Не відновлювати",
   "Restore apps from last session": "Відновлювати програми з минулого сеансу",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Знову відкривати програми, які були відкриті під час останнього виходу із системи, перезапуску чи вимкнення.",
-  "Reopen apps from the last session": "Знову відкрити програми з минулого сеансу"
+  "Reopen apps from the last session": "Знову відкрити програми з минулого сеансу",
+  "Resistance at display borders": "Опір на межах дисплеїв",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Під час перетягування вікна вказівник зупиняється на межі між двома дисплеями, щоб вікно могло прилипнути до цього краю. Продовжуйте штовхати, щоб перемістити його на інший дисплей.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Зупиняти вказівник на межі між двома дисплеями під час перетягування вікна, щоб вікно прилипало до цього краю.",
+  "Low": "Низький"
 }

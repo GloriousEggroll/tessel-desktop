@@ -2859,5 +2859,9 @@
   "Don't restore": "Gendan ikke",
   "Restore apps from last session": "Gendan apps fra sidste session",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Genåbn de apps, der var åbne, da du sidst loggede ud, genstartede eller lukkede ned.",
-  "Reopen apps from the last session": "Genåbn apps fra sidste session"
+  "Reopen apps from the last session": "Genåbn apps fra sidste session",
+  "Resistance at display borders": "Modstand ved skærmkanter",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Når du trækker et vindue, stopper markøren ved grænsen mellem to skærme, så vinduet kan fastgøres til den kant. Bliv ved med at skubbe for at flytte det til den anden skærm.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Stop markøren ved grænsen mellem to skærme, når et vindue trækkes, så vinduet fastgøres til den kant.",
+  "Low": "Lav"
 }

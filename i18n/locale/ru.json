@@ -2859,5 +2859,9 @@
   "Don't restore": "Не восстанавливать",
   "Restore apps from last session": "Восстанавливать приложения прошлого сеанса",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Снова открывать приложения, которые были открыты при последнем выходе из системы, перезагрузке или выключении.",
-  "Reopen apps from the last session": "Снова открыть приложения прошлого сеанса"
+  "Reopen apps from the last session": "Снова открыть приложения прошлого сеанса",
+  "Resistance at display borders": "Сопротивление на границах дисплеев",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "При перетаскивании окна указатель останавливается на границе между двумя дисплеями, чтобы окно можно было прикрепить к этому краю. Продолжайте толкать, чтобы переместить его на другой дисплей.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Останавливать указатель на границе между двумя дисплеями при перетаскивании окна, чтобы окно прикреплялось к этому краю.",
+  "Low": "Низкое"
 }

@@ -2859,5 +2859,9 @@
   "Don't restore": "Jangan pulihkan",
   "Restore apps from last session": "Pulihkan aplikasi dari sesi terakhir",
   "Reopen the apps that were open when you last logged out, restarted or shut down.": "Membuka kembali aplikasi yang terbuka saat terakhir kali Anda keluar, memulai ulang, atau mematikan komputer.",
-  "Reopen apps from the last session": "Buka kembali aplikasi dari sesi terakhir"
+  "Reopen apps from the last session": "Buka kembali aplikasi dari sesi terakhir",
+  "Resistance at display borders": "Hambatan di batas layar",
+  "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Saat Anda menyeret jendela, penunjuk berhenti di batas antara dua layar agar jendela dapat menempel ke tepi tersebut. Terus dorong untuk memindahkannya ke layar lain.",
+  "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Hentikan penunjuk di batas antara dua layar saat menyeret jendela, agar jendela menempel ke tepi tersebut.",
+  "Low": "Rendah"
 }
