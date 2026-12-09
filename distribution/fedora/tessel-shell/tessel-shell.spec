@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 84b95a2cac140b3650f158b8416f4bed2a5cf66f}
+%{!?commit:%global commit 3a7eb7d9b26ef27ffc5a0c653b1992411dae0e86}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-shell
 Version:        0.1.0
-Release:        13%{?dist}
+Release:        14%{?dist}
 Summary:        Tessel Shell: desktop, window switcher, overview and prompts
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -91,6 +91,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-shell.service
 %{_userunitdir}/tessel-shell.service
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-14
+- A desktop icon dropped on another goes to the nearest free spot; stacked icons are spread out (#54)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-13
 - Desktop icons stay on their own monitor and are saved per monitor
 - Alt+Tab names Steam games, Wine programs and AppImages without desktop entries, and refreshes when entries change (#52)
