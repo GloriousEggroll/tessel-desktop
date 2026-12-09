@@ -1237,3 +1237,29 @@ fn row_and_column_files_load_and_save_as_before() {
         assert_eq!(daemon_positions(&after, &mut four_heads()), placed, "{file}: the same places after Apply");
     }
 }
+
+#[test]
+fn apply_saves_a_mode_only_when_it_is_not_the_best_one() {
+    // A 240 Hz monitor that calls 60 Hz its preferred mode.
+    let modes = json!([{"WIDTH": 2560, "HEIGHT": 1440, "REFRESH_MHZ": 59951}, {"WIDTH": 2560, "HEIGHT": 1440, "REFRESH_MHZ": 239970},
+                       {"WIDTH": 1920, "HEIGHT": 1080, "REFRESH_MHZ": 60000}]);
+    let heads = [json!({"NAME": "DP-1", "DESCRIPTION": "A", "MODES": modes, "MODE_PREFERRED": modes[0]})];
+    assert_eq!(model::best_mode_of(&heads[0]), Some((2560, 1440, 239970)));
+    let at = |width: i32, height: i32, mhz: i32| DesiredState { width: json!(width), height: json!(height), refresh: json!(mhz), ..state("A", "DP-1") };
+
+    // The best mode: nothing saved, and an earlier entry (such as 60 Hz saved
+    // by an Apply that only changed the scale) is removed.
+    let saved = json!({"MODE": {"A": {"WIDTH": 2560, "HEIGHT": 1440, "HZ": 59.951}}});
+    let plan = model::save_plan(Some(&saved), &[Some(at(2560, 1440, 239970))], "", None, &BTreeMap::new(), &heads);
+    assert_eq!(plan.cfg["MODE"], json!({}));
+    assert_eq!(plan.del_cfg["MODE"], json!({"A": {"WIDTH": 2560, "HEIGHT": 1440, "HZ": 59.951}}));
+    let plan = model::save_plan(None, &[Some(at(2560, 1440, 239970))], "", None, &BTreeMap::new(), &heads);
+    assert_eq!(plan.cfg["MODE"], json!({}));
+    assert!(plan.del_cfg.get("MODE").is_none());
+
+    // Any other mode is the user's choice and is saved.
+    let plan = model::save_plan(None, &[Some(at(2560, 1440, 59951))], "", None, &BTreeMap::new(), &heads);
+    assert_eq!(plan.cfg["MODE"]["A"], json!({"WIDTH": 2560, "HEIGHT": 1440, "HZ": 59.951}));
+    let plan = model::save_plan(None, &[Some(at(1920, 1080, 60000))], "", None, &BTreeMap::new(), &heads);
+    assert_eq!(plan.cfg["MODE"]["A"], json!({"WIDTH": 1920, "HEIGHT": 1080, "HZ": 60.0}));
+}

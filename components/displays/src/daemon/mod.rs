@@ -18,7 +18,8 @@
 //! `tessel_locking::login_displays`), and it writes nothing: no socket, lock
 //! file, cfg.yaml, rc.xml or environment block, and it never runs a callback.
 //! It applies the layout at start and when a monitor is plugged in or removed,
-//! and exits with the compositor.
+//! and exits with the compositor. Without FILE it applies the defaults, so the
+//! login screen's screens run at their best modes too.
 
 pub mod config;
 pub mod layout;
@@ -871,9 +872,13 @@ pub fn login_screen_cfg(text: &str) -> Result<Cfg, String> {
 }
 
 /// `tessel-displays --login-screen FILE`. Returns the process exit code.
+/// Without FILE (no layout chosen for the login screen) the defaults apply:
+/// every screen at its best mode (`layout::best_mode`), not the compositor's
+/// preferred one.
 pub fn run_login_screen(path: &Path) -> i32 {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => {
             eprintln!("tessel-displays: could not read {}: {error}", path.display());
             return 1;
@@ -1169,7 +1174,8 @@ mod tests {
         // An identical second monitor on DP-2 takes the entries back: no guessing for twins.
         connect(&mut daemon, 3, "DP-2");
         layout::desire(&daemon.cfg, &mut daemon.heads, None);
-        assert_eq!((daemon.heads[0].des.mode, daemon.heads[0].des.scale, daemon.heads[1].des.scale), (Some(20), 256, 384));
+        // (The twin has no entries of its own: its best mode, 240 Hz, and scale 1.)
+        assert_eq!((daemon.heads[0].des.mode, daemon.heads[0].des.scale, daemon.heads[1].des.scale), (Some(21), 256, 384));
         assert_eq!(daemon.head_value(&daemon.heads[0])["VRR_MODE"], json!("auto"));
         assert_eq!(daemon.file_text, file, "nothing is written by itself");
     }

@@ -249,7 +249,7 @@ fn greatest_first(modes: &[Mode]) -> Vec<Mode> {
 }
 
 /// The mode a head should use: its MODE setting if a mode satisfies it, else
-/// the preferred mode, else the largest. `None` when it has no modes at all.
+/// the best one (`best_mode`). `None` when it has no modes at all.
 pub fn find_mode(cfg: &Cfg, head: &Head, heads: &[Head]) -> Option<u32> {
     let preferred = head.preferred.and_then(|id| head.modes.iter().find(|mode| mode.id == id));
     let sorted = greatest_first(&head.modes);
@@ -265,10 +265,20 @@ pub fn find_mode(cfg: &Cfg, head: &Head, heads: &[Head]) -> Option<u32> {
             }).copied())
         }
     });
-    chosen.or(preferred.copied()).or_else(|| {
-        // Largest area, then the highest refresh at that size.
-        head.modes.iter().copied().max_by_key(|mode| (i64::from(mode.width) * i64::from(mode.height), mode.mhz))
-    }).map(|mode| mode.id)
+    chosen.or_else(|| best_mode(head)).map(|mode| mode.id)
+}
+
+/// A screen with no saved mode runs at its largest resolution and the highest
+/// refresh rate there, not at the mode it calls preferred (usually 60 Hz on a
+/// 144 Hz or 240 Hz monitor). Sizes that cannot reach the preferred mode's
+/// refresh rate are passed over: a TV's 4096x2160 at 24 Hz beside its
+/// 3840x2160 at 60 Hz is a cinema format, not its best picture.
+pub fn best_mode(head: &Head) -> Option<Mode> {
+    let preferred = head.preferred.and_then(|id| head.modes.iter().find(|mode| mode.id == id));
+    let floor = preferred.map_or(0, |mode| mode.hz());
+    let area = |mode: &Mode| i64::from(mode.width) * i64::from(mode.height);
+    let fast_enough = head.modes.iter().copied().filter(|mode| mode.hz() >= floor).max_by_key(|mode| (area(mode), mode.mhz));
+    fast_enough.or_else(|| head.modes.iter().copied().max_by_key(|mode| (area(mode), mode.mhz)))
 }
 
 fn scaled_length(cfg: &Cfg, scale: i32, length: i32) -> i32 {
@@ -847,10 +857,10 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_mode_wins_then_the_preferred_one() {
+    fn a_saved_mode_wins_then_the_best_one() {
         let heads = pair();
         let mut cfg = Cfg::default();
-        assert_eq!(find_mode(&cfg, &heads[1], &[]), Some(20), "preferred");
+        assert_eq!(find_mode(&cfg, &heads[1], &[]), Some(20), "best");
         cfg.modes = vec![("DP-2".into(), ModeChoice::Size { width: 3840, height: 2160, mhz: Some(60000) })];
         assert_eq!(find_mode(&cfg, &heads[1], &[]), Some(21), "exact refresh");
         cfg.modes = vec![("DP-2".into(), ModeChoice::Size { width: 3840, height: 2160, mhz: Some(239_900) })];
@@ -858,7 +868,7 @@ mod tests {
         cfg.modes = vec![("DP-2".into(), ModeChoice::Size { width: 3840, height: 2160, mhz: None })];
         assert_eq!(find_mode(&cfg, &heads[1], &[]), Some(20), "highest refresh at that size");
         cfg.modes = vec![("DP-2".into(), ModeChoice::Size { width: 1, height: 1, mhz: None })];
-        assert_eq!(find_mode(&cfg, &heads[1], &[]), Some(20), "a missing mode falls back to preferred");
+        assert_eq!(find_mode(&cfg, &heads[1], &[]), Some(20), "a missing mode falls back to the best one");
         cfg.modes = vec![("HDMI".into(), ModeChoice::Max)];
         assert_eq!(find_mode(&cfg, &heads[0], &[]), Some(11));
         let mut none = heads[0].clone();
@@ -866,6 +876,33 @@ mod tests {
         assert_eq!(find_mode(&Cfg::default(), &none, &[]), Some(11), "largest without a preferred mode");
         none.modes.clear();
         assert_eq!(find_mode(&Cfg::default(), &none, &[]), None);
+    }
+
+    #[test]
+    fn without_a_saved_mode_the_largest_size_at_its_highest_refresh_is_used() {
+        // A 240 Hz monitor that calls 60 Hz its preferred mode.
+        let monitor = head(1, "DP-1", "Monitor", vec![mode(10, 2560, 1440, 59951), mode(11, 2560, 1440, 143912), mode(12, 2560, 1440, 239970),
+                                                      mode(13, 1920, 1080, 280000)], 10);
+        assert_eq!(find_mode(&Cfg::default(), &monitor, &[]), Some(12));
+        // A TV whose cinema 4096x2160 runs at 24 Hz only: its 3840x2160 at 120 Hz is used.
+        let tv = head(2, "HDMI-A-1", "TV", vec![mode(20, 3840, 2160, 60000), mode(21, 3840, 2160, 120000), mode(22, 4096, 2160, 24000),
+                                                mode(23, 1920, 1080, 120000)], 20);
+        assert_eq!(find_mode(&Cfg::default(), &tv, &[]), Some(21));
+        // A preferred mode that is not the largest still loses to a larger one at that refresh.
+        let small_preferred = head(3, "DP-2", "Monitor", vec![mode(30, 1920, 1080, 60000), mode(31, 2560, 1440, 60000)], 30);
+        assert_eq!(find_mode(&Cfg::default(), &small_preferred, &[]), Some(31));
+        // Nothing reaches the preferred refresh (it is missing): the largest mode.
+        let mut odd = head(4, "DP-3", "Monitor", vec![mode(40, 1280, 720, 30000), mode(41, 1920, 1080, 30000)], 99);
+        assert_eq!(find_mode(&Cfg::default(), &odd, &[]), Some(41));
+        odd.preferred = Some(40);
+        assert_eq!(find_mode(&Cfg::default(), &odd, &[]), Some(41));
+    }
+
+    #[test]
+    fn a_saved_mode_is_kept_even_when_it_is_not_the_best() {
+        let heads = pair();
+        let cfg = Cfg { modes: vec![("DP-2".into(), ModeChoice::Size { width: 3840, height: 2160, mhz: Some(60000) })], ..Cfg::default() };
+        assert_eq!(find_mode(&cfg, &heads[1], &[]), Some(21));
     }
 
     #[test]
@@ -1166,7 +1203,7 @@ VRR_OFF:
             let heads = at(dp, hdmi);
             assert_eq!(find_mode(&cfg, &heads[0], &heads), Some(11), "{dp}: 239.97 Hz, not the preferred 144 Hz");
             assert_eq!(find_mode(&cfg, &heads[1], &heads), Some(22), "{hdmi}: 1080p");
-            assert_eq!(find_mode(&Cfg::default(), &heads[0], &heads), Some(10));
+            assert_eq!(find_mode(&Cfg::default(), &heads[0], &heads), Some(11), "unsaved: the best mode, not the preferred");
         }
         let mut cfg = cfg;
         cfg.modes[3].1 = ModeChoice::Size { width: 2560, height: 1440, mhz: Some(143_999) };

@@ -26,6 +26,21 @@ pub fn screens(heads: &[Value]) -> Vec<Head> {
     heads.iter().map(screen).collect()
 }
 
+/// The mode the daemon gives a head of its state with no MODE entry
+/// (`layout::best_mode`), as (width, height, refresh in mHz).
+pub fn best_mode_of(head: &Value) -> Option<(i32, i32, i32)> {
+    let mode = |value: &Value| -> Option<(i32, i32, i32)> {
+        let number = |key: &str| value.get(key).and_then(Value::as_i64).map(|n| n as i32);
+        Some((number("WIDTH")?, number("HEIGHT")?, number("REFRESH_MHZ")?))
+    };
+    let modes: Vec<layout::Mode> = head.get("MODES").and_then(Value::as_array)?.iter().filter_map(mode).enumerate()
+        .map(|(id, (width, height, mhz))| layout::Mode { id: id as u32, width, height, mhz }).collect();
+    let preferred = head.get("MODE_PREFERRED").and_then(mode)
+        .and_then(|(w, h, mhz)| modes.iter().find(|m| (m.width, m.height, m.mhz) == (w, h, mhz)).map(|m| m.id));
+    let best = layout::best_mode(&Head { modes, preferred, ..Default::default() })?;
+    Some((best.width, best.height, best.mhz))
+}
+
 /// `STATE.HEADS` of the daemon's answer.
 pub fn state_heads(data: &Value) -> Vec<Value> {
     data.get("STATE").and_then(|s| s.get("HEADS")).and_then(Value::as_array).cloned().unwrap_or_default()
@@ -746,11 +761,23 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
                 hdr_changed.push(index);
             }
         }
-        mode_overrides.insert(desc.clone(), json!({
-            "WIDTH": int_of(Some(&state.width), 0),
-            "HEIGHT": int_of(Some(&state.height), 0),
-            "HZ": hz,
-        }));
+        // The best mode is the one a screen gets with no entry: saving it would
+        // keep the screen at it after a better one appears (a new cable or
+        // driver), so its entry goes instead. Only a mode chosen over the best
+        // one is saved.
+        let chosen = (int_of(Some(&state.width), 0) as i32, int_of(Some(&state.height), 0) as i32, float_of(Some(&state.refresh), 0.0).round() as i32);
+        let best = heads.iter().find(|head| field(head, "DESCRIPTION") == desc).and_then(best_mode_of);
+        if best == Some(chosen) {
+            if let Some(value) = mode_overrides.shift_remove(&desc) {
+                modes_to_delete.insert(desc.clone(), value);
+            }
+        } else {
+            mode_overrides.insert(desc.clone(), json!({
+                "WIDTH": int_of(Some(&state.width), 0),
+                "HEIGHT": int_of(Some(&state.height), 0),
+                "HZ": hz,
+            }));
+        }
         if state.vrr_changed {
             // Saved by description; an entry by connector name is removed too.
             let mut keys = vec![desc.clone()];

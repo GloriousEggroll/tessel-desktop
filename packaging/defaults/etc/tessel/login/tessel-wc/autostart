@@ -2,8 +2,10 @@
 # The greeter is the compositor's --session child. No desktop autostart here.
 # The display layout chosen in Global Settings > Login Screen ("Use my display
 # layout"): rotation, positions, scale and modes, applied by tessel-displays
-# until the login screen ends. It writes no file. Without displays.json the
-# compositor arranges the screens itself, as before.
-if [ -f /etc/tessel/login/displays.json ] && [ -x /usr/bin/tessel-displays ]; then
+# until the login screen ends. It writes no file. Without displays.json it
+# applies its defaults: every screen at its largest resolution and highest
+# refresh rate there (the compositor alone would use the monitor's preferred
+# mode, usually 60 Hz).
+if [ -x /usr/bin/tessel-displays ]; then
     /usr/bin/tessel-displays --login-screen /etc/tessel/login/displays.json &
 fi
