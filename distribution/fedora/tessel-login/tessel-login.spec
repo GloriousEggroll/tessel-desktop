@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 2070c8c9a03d200d4fd39566a63f44105e75defd}
+%{!?commit:%global commit c82f4ffc5cfe7cf8c5b5a8faa11c87c5a58a6071}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-login
 Version:        0.1.0
-Release:        12%{?dist}
+Release:        13%{?dist}
 Summary:        Tessel login screen (greetd greeter)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -143,6 +143,9 @@ fi
 %{_unitdir}/tessel-login.service
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-13
+- A broken line in ~/.profile (such as a leftover rustup line) no longer stops the session from starting
+
 * Sun Dec 06 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-12
 - The login screen can use the display layout and primary display chosen in Global Settings
 

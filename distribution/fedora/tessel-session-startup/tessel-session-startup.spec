@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 7fd2b7c5c3e42f49da3f7b252a3a300117377d79}
+%{!?commit:%global commit c82f4ffc5cfe7cf8c5b5a8faa11c87c5a58a6071}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        21%{?dist}
+Release:        22%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -132,6 +132,9 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-22
+- The autostart reads /etc/profile and ~/.profile so that a broken line no longer stops the desktop
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-21
 - Sign-in starts graphical-session-pre.target before graphical-session.target (#43); apps of the last session can be reopened (#50)
 
