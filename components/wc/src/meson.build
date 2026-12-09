@@ -43,6 +43,9 @@ if have_xwayland
     'xwayland.c',
     'xwayland-unmanaged.c',
   )
+  if have_libeis
+    labwc_sources += files('xwayland-eis.c')
+  endif
 endif
 
 if have_libsfdo

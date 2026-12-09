@@ -41,6 +41,14 @@ struct wlr_xwayland_server {
 	 * runs without one).
 	 */
 	char xauthority[128];
+	/**
+	 * A file descriptor Xwayland inherits and reaches the compositor's EIS
+	 * (libei) server through, as LIBEI_SOCKET=/proc/self/fd/<fd>: XTEST
+	 * input of X clients then goes through the compositor. -1 (the
+	 * default) for none. The compositor owns the descriptor; set it before
+	 * Xwayland starts (it is reused when a lazy Xwayland restarts).
+	 */
+	int libei_socket_fd;
 	int x_fd[2];
 	struct wl_event_source *x_fd_read_event[2];
 	struct wlr_xwayland_server_options options;

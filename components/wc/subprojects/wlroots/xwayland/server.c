@@ -39,6 +39,17 @@ noreturn static void exec_xwayland(struct wlr_xwayland_server *server,
 		_exit(EXIT_FAILURE);
 	}
 
+	char libei_socket[32];
+	if (server->libei_socket_fd >= 0) {
+		if (!set_cloexec(server->libei_socket_fd, false)) {
+			wlr_log(WLR_ERROR, "Failed to unset CLOEXEC on FD");
+			_exit(EXIT_FAILURE);
+		}
+		snprintf(libei_socket, sizeof(libei_socket), "/proc/self/fd/%d",
+			server->libei_socket_fd);
+		setenv("LIBEI_SOCKET", libei_socket, true);
+	}
+
 	char *argv[64] = {0};
 	size_t i = 0;
 
@@ -586,6 +597,7 @@ struct wlr_xwayland_server *wlr_xwayland_server_create(
 	server->x_fd[0] = server->x_fd[1] = -1;
 	server->wl_fd[0] = server->wl_fd[1] = -1;
 	server->wm_fd[0] = server->wm_fd[1] = -1;
+	server->libei_socket_fd = -1;
 
 	wl_signal_init(&server->events.start);
 	wl_signal_init(&server->events.ready);

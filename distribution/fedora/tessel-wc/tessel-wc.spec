@@ -63,6 +63,8 @@ BuildRequires:  pkgconfig(xcb-ewmh)
 BuildRequires:  pkgconfig(xcb-icccm)
 BuildRequires:  pkgconfig(xkbcommon) >= 1.8.0
 BuildRequires:  pkgconfig(xwayland) >= 21.1.9
+# XTEST input of X11 clients (Steam Input) through the compositor
+BuildRequires:  pkgconfig(libeis-1.0)
 
 Provides:       bundled(labwc) = 0.20.2
 Provides:       bundled(wlroots) = 0.20.2

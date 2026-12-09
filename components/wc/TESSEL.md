@@ -121,6 +121,24 @@ nested headless session with a 3840x2160 output at scale 1.5, checks `xrandr`, `
 `xrdb -query`, an X11 GTK window's X11 and layout geometry and the X11 coordinates of a virtual
 pointer click, then changes the scale to 2 and 1 with the window open.
 
+## XTEST input of X11 programs (issue #51; not in upstream labwc)
+
+Steam Input's desktop mouse, xdotool and other X11 programs send synthetic input through XTEST.
+Xwayland (built with libei) sends that input to an EIS server, the one in `LIBEI_SOCKET` (or the
+RemoteDesktop portal's with `-enable-ei-portal`), and when there is none it handles XTEST on its
+own: only X11 windows see the input, the cursor stays put and Wayland windows get nothing.
+
+`src/xwayland-eis.c` is an EIS server (libeis) only Xwayland can reach: its socket's path is
+unlinked as soon as it is opened, and wlroots hands Xwayland an `O_PATH` descriptor of it as
+`LIBEI_SOCKET=/proc/self/fd/<n>` (`wlr_xwayland_server.libei_socket_fd`, `xwayland/server.c`),
+as KWin does. No portal and no permission prompt are involved; X11 programs could already send
+each other input through XTEST. Each XTEST client gets a relative pointer, an absolute pointer
+(one region per output, in X11 coordinates, see XWayland native scaling) and a keyboard, fed into
+a `wlr_pointer` and `wlr_keyboard` the seat treats as virtual devices. The meson option
+`xwayland-eis` (auto) needs `libeis-1.0`. `t/xtest/run.sh` (meson test `xwayland-xtest`, skipped
+without Xwayland) checks in a headless session that XTEST motion, clicks, a wheel step and a key
+reach a native Wayland window.
+
 ## Moving a window without holding a button
 
 The tiling socket request `move-window <id>` (`id` from the `windows` reply; every reply has

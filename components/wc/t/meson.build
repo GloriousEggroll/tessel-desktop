@@ -53,3 +53,34 @@ test(
   ),
   is_parallel: false,
 )
+
+# Issue #51: XTEST input of an X11 client reaches Wayland windows through
+# the compositor (xwayland-eis.c). Run in a private headless tessel-wc; the
+# test is skipped when Xwayland is not installed. See xtest/run.sh.
+xtest_x11 = dependency('x11', required: false)
+xtest_xtst = dependency('xtst', required: false)
+xtest_wayland_client = dependency('wayland-client', required: false)
+have_xtest_test = have_libeis and xtest_x11.found() and xtest_xtst.found() \
+  and xtest_wayland_client.found()
+if have_xtest_test
+  xtest_xdg_shell = wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml'
+  xtest_wl_input_log = executable(
+    'wl-input-log',
+    sources: [
+      'xtest/wl-input-log.c',
+      custom_target('xtest_xdg_shell_c', input: xtest_xdg_shell,
+        output: '@BASENAME@-protocol.c',
+        command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@']),
+      custom_target('xtest_xdg_shell_h', input: xtest_xdg_shell,
+        output: '@BASENAME@-client-protocol.h',
+        command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+    ],
+    dependencies: [xtest_wayland_client],
+  )
+  xtest_send = executable(
+    'xtest-send',
+    sources: 'xtest/xtest-send.c',
+    dependencies: [xtest_x11, xtest_xtst],
+  )
+  xtest_run = find_program('xtest/run.sh')
+endif

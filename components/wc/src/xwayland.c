@@ -31,6 +31,7 @@
 #include "view-impl-common.h"
 #include "window-rules.h"
 #include "workspaces.h"
+#include "xwayland-eis.h"
 
 static void set_surface(struct view *view, struct wlr_surface *surface);
 static void handle_map(struct wl_listener *listener, void *data);
@@ -1241,6 +1242,8 @@ xwayland_server_init(struct wlr_compositor *compositor)
 		unsetenv("XAUTHORITY");
 		return;
 	}
+	/* Before Xwayland starts (lazily, or on the next idle) */
+	server.xwayland->server->libei_socket_fd = xwayland_eis_init();
 	server.xwayland_new_surface.notify = handle_new_surface;
 	wl_signal_add(&server.xwayland->events.new_surface,
 		&server.xwayland_new_surface);
@@ -1313,6 +1316,7 @@ xwayland_server_finish(void)
 	 */
 	server.xwayland = NULL;
 	wlr_xwayland_destroy(xwayland);
+	xwayland_eis_finish();
 }
 
 static bool
@@ -1546,6 +1550,7 @@ xwayland_update_scale(void)
 	set_xft_dpi(/* new_server */ false);
 	set_workarea();
 	cursor_update_focus();
+	xwayland_eis_update_regions();
 }
 
 void

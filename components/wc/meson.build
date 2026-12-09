@@ -118,6 +118,16 @@ endif
 conf_data = configuration_data()
 conf_data.set10('HAVE_XWAYLAND', have_xwayland)
 
+# XTEST input of X11 clients through the compositor (xwayland-eis.c)
+if have_xwayland
+  libeis = dependency('libeis-1.0', version: '>=1.0.0',
+    required: get_option('xwayland-eis'))
+else
+  libeis = dependency('', required: false)
+endif
+have_libeis = have_xwayland and libeis.found()
+conf_data.set10('HAVE_LIBEIS', have_libeis)
+
 if get_option('svg').disabled()
   have_rsvg = false
 else
@@ -177,6 +187,11 @@ labwc_deps = [
   math,
   png,
 ]
+if have_libeis
+  labwc_deps += [
+    libeis,
+  ]
+endif
 if have_rsvg
   labwc_deps += [
     svg,
@@ -200,7 +215,7 @@ if dep_cmocka.found()
   subdir('t')
 endif
 
-executable(
+labwc_exe = executable(
   meson.project_name(),
   labwc_sources,
   include_directories: [labwc_inc],
@@ -208,6 +223,12 @@ executable(
   install: true,
   link_args: link_args,
 )
+
+if dep_cmocka.found() and have_xtest_test
+  test('xwayland-xtest', xtest_run,
+    args: [labwc_exe, xtest_wl_input_log, xtest_send],
+    is_parallel: false, timeout: 90)
+endif
 
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry
 # and xdg-desktop-portal-tessel provide them.

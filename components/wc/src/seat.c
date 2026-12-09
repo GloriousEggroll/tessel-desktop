@@ -614,6 +614,23 @@ handle_new_virtual_keyboard(struct wl_listener *listener, void *data)
 	seat_add_device(seat, input);
 }
 
+void
+seat_add_virtual_device(struct seat *seat, struct wlr_input_device *device)
+{
+	struct input *input;
+	switch (device->type) {
+	case WLR_INPUT_DEVICE_POINTER:
+		input = new_pointer(seat, device);
+		break;
+	case WLR_INPUT_DEVICE_KEYBOARD:
+		input = new_keyboard(seat, device, /* is_virtual */ true);
+		break;
+	default:
+		return;
+	}
+	seat_add_device(seat, input);
+}
+
 static void
 handle_focus_change(struct wl_listener *listener, void *data)
 {

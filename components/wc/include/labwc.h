@@ -417,6 +417,8 @@ void desktop_focus_topmost_view(void);
 void seat_init(void);
 void seat_finish(void);
 void seat_reconfigure(void);
+/* A pointer or keyboard of the compositor's own, input as a virtual one */
+void seat_add_virtual_device(struct seat *seat, struct wlr_input_device *device);
 void seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface);
 void seat_focus_surface(struct seat *seat, struct wlr_surface *surface);
 
