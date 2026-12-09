@@ -232,6 +232,10 @@ pub struct DockConfig {
     pub hover_style: String,
     /// One of [`MAGNIFICATION_SPREADS`].
     pub magnification_spread: String,
+    /// The Desktop Layout preset applied last (its file name without
+    /// `.layout`, e.g. `tessel`); "" when none was. Reset layout returns to
+    /// that preset's group placement.
+    pub layout_preset: String,
 }
 
 const FIELD_NAMES: &[&str] = &[
@@ -246,7 +250,7 @@ const FIELD_NAMES: &[&str] = &[
     "accent_color", "apps_background_color", "rounded_corners", "float_mode", "bar_rounded_corners", "bar_float_mode", "bar_border_enabled", "bar_border_sides",
     "bar_border_color", "hide_on_fullscreen", "menu_hotkey_fullscreen", "app_menu_session", "group_visibility", "hot_corners",
     "hot_corner_delay_ms", "auto_hide", "reveal_delay_ms", "hide_delay_ms", "reveal_at_edge", "reserve_space", "hover_style",
-    "magnification_spread",
+    "magnification_spread", "layout_preset",
 ];
 
 /// `DockConfig.__dataclass_fields__` in declaration order.
@@ -335,6 +339,7 @@ impl Default for DockConfig {
             reserve_space: true,
             hover_style: DEFAULT_HOVER_STYLE.into(),
             magnification_spread: DEFAULT_MAGNIFICATION_SPREAD.into(),
+            layout_preset: String::new(),
         }
     }
 }
@@ -575,6 +580,7 @@ impl DockConfig {
         put("reserve_space", Value::from(self.reserve_space));
         put("hover_style", Value::from(self.hover_style.clone()));
         put("magnification_spread", Value::from(self.magnification_spread.clone()));
+        put("layout_preset", Value::from(self.layout_preset.clone()));
         Value::Object(map)
     }
 
@@ -845,6 +851,11 @@ impl DockConfig {
         if !str_in(&c["magnification_spread"], &spreads) {
             return Err("Choose Wide, Narrow or Hovered icon only for the magnification spread.".into());
         }
+        if !c["layout_preset"].as_str().is_some_and(|name| {
+            name.len() <= 64 && name.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_')
+        }) {
+            return Err("Invalid desktop layout name.".into());
+        }
         let flag = |name: &str| c[name].as_bool().unwrap_or_default();
         let int = |name: &str| c[name].as_i64().unwrap_or_default();
         Ok(DockConfig {
@@ -926,6 +937,7 @@ impl DockConfig {
             reserve_space: flag("reserve_space"),
             hover_style: text(&c["hover_style"]),
             magnification_spread: text(&c["magnification_spread"]),
+            layout_preset: text(&c["layout_preset"]),
         })
     }
 }
@@ -1148,6 +1160,23 @@ pub struct ConfigStore {
 /// The Tessel layout of Global Settings > Desktop Layout, which a new user starts on.
 const NEW_USER_LAYOUT: &str = include_str!("../../../settings/desktop/layouts/tessel.layout");
 
+/// The built-in Desktop Layout presets (Global Settings > Desktop Layout).
+const PRESET_LAYOUTS: &[(&str, &str)] = &[
+    ("gnome", include_str!("../../../settings/desktop/layouts/gnome.layout")),
+    ("gnome-ubuntu", include_str!("../../../settings/desktop/layouts/gnome-ubuntu.layout")),
+    ("kde", include_str!("../../../settings/desktop/layouts/kde.layout")),
+    ("mac", include_str!("../../../settings/desktop/layouts/mac.layout")),
+    ("tessel", NEW_USER_LAYOUT),
+    ("win", include_str!("../../../settings/desktop/layouts/win.layout")),
+];
+
+/// The dock settings of the built-in preset `name` ([`DockConfig::layout_preset`]),
+/// or of the Tessel layout new users start on when `name` is none of them.
+pub fn preset_dock_settings(name: &str) -> Map<String, Value> {
+    let text = PRESET_LAYOUTS.iter().find(|(key, _)| *key == name).map_or(NEW_USER_LAYOUT, |(_, text)| *text);
+    serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("dock").and_then(Value::as_object).cloned()).unwrap_or_default()
+}
+
 /// The default settings with [`NEW_USER_LAYOUT`] applied.
 pub fn new_user_config() -> DockConfig {
     let layout: Value = serde_json::from_str(NEW_USER_LAYOUT).unwrap_or_default();
@@ -1155,7 +1184,8 @@ pub fn new_user_config() -> DockConfig {
     if let (Some(values), Some(dock)) = (values.as_object_mut(), layout["dock"].as_object()) {
         values.extend(dock.iter().map(|(key, value)| (key.clone(), value.clone())));
     }
-    DockConfig::from_value(&values).unwrap_or_default()
+    let config = DockConfig::from_value(&values).unwrap_or_default();
+    DockConfig { layout_preset: "tessel".into(), ..config }
 }
 
 impl Default for ConfigStore {

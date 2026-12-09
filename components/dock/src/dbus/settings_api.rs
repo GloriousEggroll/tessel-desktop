@@ -43,7 +43,7 @@ const DOCK_BASE_FIELDS: &[&str] = &["mode", "application_display", "monitor", "m
 pub const DESKTOP_FIELDS: &[&str] = &["menu_hotkey_fullscreen", "hot_corners", "hot_corner_delay_ms"];
 /// Desktop Layout presets also set the global placement and timing that no
 /// single page edits. Pinned applications are personal and never part of one.
-pub const LAYOUT_FIELDS: &[&str] = &["edge", "alignment", "hide_delay_ms", "reveal_delay_ms"];
+pub const LAYOUT_FIELDS: &[&str] = &["edge", "alignment", "hide_delay_ms", "reveal_delay_ms", "layout_preset"];
 const PREVIEW_REQUIRED: &[&str] = &["transparency", "match_wallpaper", "rounded_corners", "float_mode"];
 const PREVIEW_OPTIONAL: &[&str] = &["transparency_enabled", "frosted", "frost_strength"];
 

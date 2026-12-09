@@ -31,8 +31,11 @@ use std::rc::{Rc, Weak};
 use gtk::prelude::*;
 use tessel_core::tr;
 
-use crate::core::config::DockConfig;
-use crate::core::group_layout::{default_app_dock_layout, default_layout, Layout, Layouts, APP_DOCK_GROUPS, LAYOUT_GROUPS, POSITIONS};
+use serde_json::{Map, Value};
+
+use crate::core::config::{preset_dock_settings, DockConfig};
+use crate::core::group_layout::{default_app_dock_layout, default_layout, validate_app_dock_layout, validate_layouts, Layout, Layouts,
+                                APP_DOCK_GROUPS, LAYOUT_GROUPS, POSITIONS};
 
 fn accessible_name(widget: &impl IsA<gtk::Accessible>, text: &str) {
     widget.update_property(&[gtk::accessible::Property::Label(text)]);
@@ -58,6 +61,8 @@ pub struct GroupLayoutControls {
     zones: Vec<(String, gtk::Box)>,
     caption: gtk::Label,
     updating: Cell<bool>,
+    /// The current Desktop Layout preset's dock settings (Reset layout).
+    preset: Map<String, Value>,
 }
 
 impl GroupLayoutControls {
@@ -81,7 +86,7 @@ impl GroupLayoutControls {
         header.append(&caption);
         let reset = gtk::Button::with_label(&tr!("Reset layout"));
         reset.set_valign(gtk::Align::Start);
-        reset.set_tooltip_text(Some(&tr!("Restore the default group positions for this mode")));
+        reset.set_tooltip_text(Some(&tr!("Return to the group positions of the current desktop layout")));
         header.append(&reset);
         root.append(&header);
         let mut zones = Vec::new();
@@ -135,6 +140,7 @@ impl GroupLayoutControls {
             zones,
             caption,
             updating: Cell::new(false),
+            preset: preset_dock_settings(&config.layout_preset),
         });
         let weak = Rc::downgrade(&controls);
         reset.connect_clicked(move |_| {
@@ -313,9 +319,28 @@ impl GroupLayoutControls {
         self.refresh();
     }
 
+    /// Back to the current desktop layout's placement for this mode (the
+    /// built-in default when that layout does not place this mode).
     pub fn reset(&self) {
         let mode = self.mode.borrow().clone();
-        self.layouts.borrow_mut().remove(&mode);
+        match self.preset_layout(&mode) {
+            Some(layout) => {
+                self.layouts.borrow_mut().insert(mode, layout);
+            }
+            None => {
+                self.layouts.borrow_mut().remove(&mode);
+            }
+        }
         self.refresh();
+    }
+
+    fn preset_layout(&self, mode: &str) -> Option<Layout> {
+        if self.app_dock {
+            let value = self.preset.get("app_dock_group_layout")?;
+            return validate_app_dock_layout(value, self.expanded.get()).ok().filter(|layout| !layout.is_empty());
+        }
+        let layout = self.preset.get("group_layouts")?.get(mode)?;
+        let wrapped = Value::Object(Map::from_iter([(mode.to_owned(), layout.clone())]));
+        validate_layouts(&wrapped, &self.display.borrow()).ok()?.remove(mode)
     }
 }

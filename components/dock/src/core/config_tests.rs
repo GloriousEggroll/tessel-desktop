@@ -703,7 +703,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 73);
+    assert_eq!(field_names().len(), 74);
 }
 
 #[test]
@@ -930,4 +930,20 @@ fn unreadable_settings_are_copied_aside_and_the_defaults_have_the_default_pins()
     store.save(&config).unwrap();
     assert!(copy.exists());
     assert_eq!(store.load(Some(&catalog), None).pins, s(&["org.dnf.AppCenter.desktop"]));
+}
+
+#[test]
+fn the_applied_desktop_layout_is_remembered_and_new_users_start_on_tessel() {
+    assert_eq!(DockConfig::default().layout_preset, "");
+    assert_eq!(new_user_config().layout_preset, "tessel");
+    assert_eq!(from(json!({"layout_preset": "gnome-ubuntu"})).layout_preset, "gnome-ubuntu");
+    for bad in [json!("../x"), json!("Tessel"), json!(3), json!("a b")] {
+        assert_eq!(DockConfig::from_value(&json!({"layout_preset": bad})).unwrap_err(), "Invalid desktop layout name.");
+    }
+    // Every built-in layout is known to the dock; anything else is Tessel's.
+    for name in ["gnome", "gnome-ubuntu", "kde", "mac", "tessel", "win"] {
+        assert!(preset_dock_settings(name).contains_key("group_layouts"), "{name}");
+    }
+    assert_eq!(preset_dock_settings("my-own"), preset_dock_settings("tessel"));
+    assert_ne!(preset_dock_settings("kde"), preset_dock_settings("tessel"));
 }

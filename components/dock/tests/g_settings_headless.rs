@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use tessel_dock::core::config::{ConfigStore, DockConfig, ALWAYS_VISIBLE_APPS, CORNERS, GROUPS, GROUPS_OFF_BY_DEFAULT};
-use tessel_dock::core::group_layout::{default_app_dock_layout, default_layout, Layout, APP_DOCK_GROUPS, LAYOUT_GROUPS};
+use tessel_dock::core::config::{preset_dock_settings, ConfigStore, DockConfig, ALWAYS_VISIBLE_APPS, CORNERS, GROUPS, GROUPS_OFF_BY_DEFAULT};
+use tessel_dock::core::group_layout::{default_layout, validate_app_dock_layout, validate_layouts, Layout, APP_DOCK_GROUPS, LAYOUT_GROUPS};
 use tessel_dock::core::ordered::OrderedMap;
 use tessel_dock::core::tray_prefs::TrayEntry;
 use tessel_dock::ui::settings::{show_settings, AppearancePreview, ExtraControls, SettingsApp, SettingsOptions, SettingsWindow};
@@ -662,6 +662,41 @@ fn settings_buttons_modes_apply_and_cancel(app: &Rc<FakeApp>) -> R {
     Ok(())
 }
 
+/// The placement of the bar in desktop layout `name`.
+fn preset_bar(name: &str, display: &str) -> Layout {
+    let bar = preset_dock_settings(name)["group_layouts"]["bar"].clone();
+    validate_layouts(&serde_json::json!({"bar": bar}), display).unwrap().remove("bar").unwrap()
+}
+
+fn reset_layout_returns_to_the_current_desktop_layout(app: &Rc<FakeApp>) -> R {
+    {
+        let mut config = app.config.borrow_mut();
+        config.mode = "bar".into();
+        config.application_display = "icons".into();
+        let mut custom = preset_bar("tessel", "icons");
+        for (_, names) in custom.iter_mut() {
+            names.retain(|n| n != "weather" && n != "session");
+        }
+        custom["start"].insert(0, "weather".into());
+        custom["end"].push("session".into());
+        config.group_layouts.insert("bar", custom);
+    }
+    for preset in ["tessel", "kde", ""] {
+        app.config.borrow_mut().layout_preset = preset.into();
+        let window = appearance_settings(app);
+        let controls = window.controls().layout_controls.clone();
+        ensure_eq!(controls.current()["start"][0], "weather");
+        controls.reset();
+        // No preset recorded (settings from before presets were recorded): Tessel.
+        let expected = preset_bar(if preset.is_empty() { "tessel" } else { preset }, "icons");
+        ensure_eq!(controls.current(), expected);
+        window.destroy();
+        settle(0.05);
+    }
+    ensure_eq!(preset_bar("tessel", "icons")["start"][0], "session");
+    Ok(())
+}
+
 fn position_dropdown_can_move_its_own_row(app: &Rc<FakeApp>) -> R {
     let window = appearance_settings(app);
     let selector = window.controls().layout_controls.controls("app_menu").unwrap().0;
@@ -740,13 +775,15 @@ fn separate_layout_settings_order_apply_reset_and_disable_preserve_bar(app: &Rc<
     reopened.apply();
     ensure_eq!(app.load().app_dock_group_layout, expected);
     ensure_eq!(app.load().group_layouts["bar"], bar_layout);
-    // Reset is scoped to the app dock and waits for Apply.
+    // Reset is scoped to the app dock, returns to the current desktop
+    // layout's placement (Tessel when none was applied) and waits for Apply.
     r.separate_app_dock.set_active(true);
     r.app_dock_layout_controls.reset();
-    ensure_eq!(r.app_dock_layout_controls.current(), default_app_dock_layout(false));
+    let tessel = validate_app_dock_layout(&preset_dock_settings("tessel")["app_dock_group_layout"], false).unwrap();
+    ensure_eq!(r.app_dock_layout_controls.current(), tessel);
     ensure_eq!(app.load().app_dock_group_layout, expected);
     reopened.apply();
-    ensure!(app.load().app_dock_group_layout.is_empty(), "reset not saved");
+    ensure_eq!(app.load().app_dock_group_layout, tessel);
     ensure_eq!(app.load().group_layouts["bar"], bar_layout);
     reopened.destroy();
     Ok(())
@@ -1049,6 +1086,7 @@ fn main() {
         ("hot_corner_apply_preserves_disconnected_monitors_and_other_preferences", hot_corner_apply_preserves_disconnected_monitors_and_other_preferences),
         ("settings_buttons_modes_apply_and_cancel", settings_buttons_modes_apply_and_cancel),
         ("position_dropdown_can_move_its_own_row", position_dropdown_can_move_its_own_row),
+        ("reset_layout_returns_to_the_current_desktop_layout", reset_layout_returns_to_the_current_desktop_layout),
         ("separate_layout_settings_order_apply_reset_and_disable_preserve_bar", separate_layout_settings_order_apply_reset_and_disable_preserve_bar),
         ("settings_enable_only_on_top_bars_and_save_independent_values", settings_enable_only_on_top_bars_and_save_independent_values),
         ("default_apps_settings_save_cancel_and_reopen", default_apps_settings_save_cancel_and_reopen),

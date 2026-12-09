@@ -9,7 +9,9 @@ export TMPDIR=/run/user/1000/cbt/rust-tessel-dock/${AGENT:-g}
 mkdir -p "$TMPDIR"
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-BIN=$(cd "$ROOT" && cargo test -p tessel-dock --test g_settings_headless --no-run --message-format=json 2>/dev/null \
+# TESSEL_DOCK_G_BIN: a prebuilt g_settings_headless binary (e.g. built in a build chroot).
+BIN=${TESSEL_DOCK_G_BIN:-}
+[ -n "$BIN" ] || BIN=$(cd "$ROOT" && cargo test -p tessel-dock --test g_settings_headless --no-run --message-format=json 2>/dev/null \
       | python3 -I -c 'import json,sys
 for line in sys.stdin:
     m=json.loads(line)

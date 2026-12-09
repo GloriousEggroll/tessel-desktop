@@ -224,7 +224,14 @@ pub fn capture(config: &DockConfig, workspaces: Option<i64>, gapless: Option<boo
 }
 
 pub fn desired_config(preset: &Preset, config: &DockConfig) -> Result<DockConfig, String> {
-    merged_config(config, &preset.dock)
+    let mut desired = merged_config(config, &preset.dock)?;
+    // Reset layout in Dock Settings returns to this preset's placement.
+    if !preset.dock.contains_key("layout_preset") {
+        let named = preset.key.len() <= 64
+            && preset.key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+        desired.layout_preset = if named { preset.key.clone() } else { String::new() };
+    }
+    Ok(desired)
 }
 
 fn clock_value(clock: &ClockPreferences, key: &str) -> Value {

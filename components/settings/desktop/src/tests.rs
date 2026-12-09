@@ -763,3 +763,18 @@ mod window_positions {
         assert_eq!(app_label(&catalog, "unknown.app").name, "unknown.app");
     }
 }
+
+#[test]
+fn applying_a_layout_records_it_for_reset_layout() {
+    let (presets, problems) = load_presets();
+    assert!(problems.is_empty(), "{problems:?}");
+    for preset in &presets {
+        let desired = desired_config(preset, &DockConfig::default()).unwrap();
+        assert_eq!(desired.layout_preset, preset.key);
+        // Recording it does not make a preset look unapplied.
+        assert!(matches(preset, &desired, None, None, None, None), "{}", preset.key);
+    }
+    let mut custom = presets[0].clone();
+    custom.key = "My Layout".into();
+    assert_eq!(desired_config(&custom, &DockConfig::default()).unwrap().layout_preset, "");
+}
