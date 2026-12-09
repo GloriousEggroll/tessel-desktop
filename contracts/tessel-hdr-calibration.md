@@ -83,4 +83,4 @@ apply restores + 2 SIGHUPs; success requires committed values), `test_sdr_worksp
 rejections; presets separate; correction must be committed / reset; mutated import cannot apply; report records
 "not performed"/unverified), `test_gui.py` (private tessel-wc: selection, saved modes, presets, method provenance,
 apply via mock, SDR gating, correction kept, unknown active correction blocks, old compositor gating, `--smoke-test`),
-`test_patterns.py` (hdr-pattern against tessel-wc-color's wlroots test server — C helper only).
+`tests/run_pattern_server.sh` (hdr-pattern against tessel-wc's wlroots test-hdr-pattern-server: accept, adjust, cancel, SDR references, HDR turned off, monitor removed, unknown monitor). hdr-pattern is now Rust (`src/bin/hdr-pattern.rs`).

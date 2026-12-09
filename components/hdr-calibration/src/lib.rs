@@ -5,6 +5,7 @@ pub mod args;
 pub mod calibration;
 pub mod compat;
 pub mod correction;
+pub mod pattern;
 pub mod ui;
 
 #[cfg(test)]

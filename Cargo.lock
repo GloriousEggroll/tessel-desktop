@@ -2646,6 +2646,8 @@ dependencies = [
  "tessel-core",
  "tessel-displays",
  "tessel-gtk",
+ "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]

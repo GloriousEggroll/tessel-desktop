@@ -3,7 +3,7 @@ name = "tessel-hdr-calibration"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "HDR Calibration: per-monitor HDR limits and SDR white via tessel-wc's managed rc.xml block. Uses the C hdr-pattern helper."
+description = "HDR Calibration: per-monitor HDR limits and SDR white via tessel-wc's managed rc.xml block. Shows its test patterns with the hdr-pattern helper."
 
 [lib]
 name = "tessel_hdr_calibration"
@@ -12,6 +12,10 @@ path = "src/lib.rs"
 [[bin]]
 name = "tessel-hdr-calibration"
 path = "src/main.rs"
+
+[[bin]]
+name = "hdr-pattern"
+path = "src/bin/hdr-pattern.rs"
 
 [dependencies]
 tessel-core.workspace = true
@@ -24,6 +28,8 @@ libc.workspace = true
 regex.workspace = true
 roxmltree = "0.20"
 tessel-displays = { path = "../displays" }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [[test]]
 name = "ui_headless"

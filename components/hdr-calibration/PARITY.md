@@ -3,9 +3,8 @@
 Crate `components/hdr-calibration`, binary `tessel-hdr-calibration` (GApplication `org.desktop.HDRCalibration`,
 NON_UNIQUE). Ports hdr_calibration.py, calibration.py and correction.py. Depends on the tessel-displays lib
 crate by path for `color_config` (status keyfile, `parse_colors`, `atomic_write`, `rollback`, `Transaction`)
-and `style::style_window`. **`hdr-pattern` stays the C helper** (hdr-pattern.c, built by `build.py`): it is a
-raw Wayland client using the staging color-management-v1 protocol with XRGB2101010 shm buffers, not a trivial
-port; the Rust binary runs `<exe dir>/hdr-pattern`, else `<exe dir>/build/hdr-pattern` (same lookup as Python),
+and `style::style_window`. **`hdr-pattern` is this crate's second binary** (a raw Wayland client using the
+staging color-management-v1 protocol with XRGB2101010 shm buffers; it replaces the lost hdr-pattern.c); the window runs `<exe dir>/hdr-pattern`, else `<exe dir>/build/hdr-pattern` (same lookup as Python),
 with a Rust-only `HDR_CALIBRATION_PATTERN` override for development runs.
 
 Tests: `env -u TMPDIR cargo test -p tessel-hdr-calibration` (19 unit tests incl. compat::etree), `tests/run_headless.sh`
@@ -59,5 +58,5 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 4. The apply worker runs on GLib's blocking pool; closing is refused while it runs (as in Python), so it is never cut off.
 
 ## Gaps ❌
-- hdr-pattern is not ported (C helper kept; installer must keep building/installing it next to the binary).
+- hdr-pattern is the Rust `hdr-pattern` binary of this crate (src/bin/hdr-pattern.rs, pictures in src/pattern.rs); the C source was lost and never packaged, so "Show pattern" failed with Errno 2. The package installs it beside tessel-hdr-calibration. tests/run_pattern_server.sh drives it against the wlroots test-hdr-pattern-server.
 - Installer/swap step not part of the crate.
