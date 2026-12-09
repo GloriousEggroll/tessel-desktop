@@ -1083,6 +1083,48 @@ pub fn initial_pins(catalog: &dyn PinCatalog, cairo_dir: Option<&Path>) -> Vec<S
     dedupe(defaults)
 }
 
+/// Leaves out group names a newer dock saved and this one does not know, so
+/// going back to an older dock keeps the rest of the settings. Only for the
+/// saved file: settings requests still reject unknown groups.
+fn drop_unknown_groups(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for (key, item) in map.iter_mut() {
+                match key.as_str() {
+                    "group_layouts" => {
+                        if let Some(modes) = item.as_object_mut() {
+                            for layout in modes.values_mut() {
+                                retain_group_names(layout, |name| {
+                                    name == LEGACY_TRAY_GROUP || group_layout::LAYOUT_GROUPS.iter().any(|(g, _)| *g == name)
+                                });
+                            }
+                        }
+                    }
+                    "app_dock_group_layout" => retain_group_names(item, |name| group_layout::APP_DOCK_GROUPS.contains(&name)),
+                    "group_visibility" => {
+                        if let Some(visibility) = item.as_object_mut() {
+                            visibility.retain(|name, _| name == LEGACY_TRAY_GROUP || GROUPS.iter().any(|(g, _)| g == name));
+                        }
+                    }
+                    _ => drop_unknown_groups(item),
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(drop_unknown_groups),
+        _ => {}
+    }
+}
+
+fn retain_group_names(layout: &mut Value, known: impl Fn(&str) -> bool) {
+    if let Some(positions) = layout.as_object_mut() {
+        for names in positions.values_mut() {
+            if let Some(names) = names.as_array_mut() {
+                names.retain(|name| name.as_str().is_none_or(&known));
+            }
+        }
+    }
+}
+
 /// `~/.config/tessel/dock/config.json`.
 pub fn default_path() -> PathBuf {
     tessel_core::paths::component_config_dir("dock").join("config.json")
@@ -1139,10 +1181,20 @@ impl ConfigStore {
                 DockConfig { pins: catalog.map(|c| initial_pins(c, cairo_dir)).unwrap_or_default(), ..start }
             }
             Err(Some(error)) => {
+                // Keep what could not be read: the next save replaces it.
+                let _ = std::fs::copy(&self.path, self.unreadable_copy_path());
                 self.error = error;
-                DockConfig::default()
+                // Default settings come with the default pins.
+                DockConfig { pins: catalog.map(|c| initial_pins(c, None)).unwrap_or_default(), ..DockConfig::default() }
             }
         }
+    }
+
+    /// `config.json.unreadable` beside the settings file.
+    pub fn unreadable_copy_path(&self) -> PathBuf {
+        let mut name = self.path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+        name.push(".unreadable");
+        self.path.with_file_name(name)
     }
 
     /// `Err(None)` = FileNotFoundError.
@@ -1162,7 +1214,8 @@ impl ConfigStore {
         let text = super::pyjson_loads::decode_utf8(&bytes).map_err(Some)?;
         // Path.read_text uses universal newlines.
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
-        let value: Value = super::pyjson_loads::loads(&text).map_err(Some)?;
+        let mut value: Value = super::pyjson_loads::loads(&text).map_err(Some)?;
+        drop_unknown_groups(&mut value);
         DockConfig::from_value(&value).map_err(Some)
     }
 

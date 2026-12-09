@@ -315,8 +315,52 @@ fn settings_api_accepts_every_preset_field() {
 /// An offline bridge core (Python's OfflineBridge: `_running()` is False, no bus).
 fn offline_core(store: &Path, fields: BTreeSet<String>) -> crate::bridge::DockSettingsBridge {
     let options = bridge::BridgeOptions { fields, bus: None, store: Some(ConfigStore::new(store)), read: false,
-                                          running: Some(Arc::new(|| false)) };
+                                          running: Some(Arc::new(|| false)), pin_catalog: Some(Arc::new(|| apps(&[], None))) };
     crate::bridge::DockSettingsBridge::new_without_display(None, options).unwrap()
+}
+
+/// Installed applications for a bridge test: `ids`, and `browser` as the default browser.
+fn apps(ids: &[&str], browser: Option<&str>) -> Box<dyn tessel_dock::core::config::PinCatalog> {
+    struct Apps(Vec<String>, Option<String>);
+    impl tessel_dock::core::config::PinCatalog for Apps {
+        fn get_id(&self, id: &str) -> Option<String> { self.0.iter().find(|a| *a == id).cloned() }
+        fn default_browser_id(&self) -> Option<String> { self.1.clone() }
+    }
+    Box::new(Apps(ids.iter().map(|s| s.to_string()).collect(), browser.map(str::to_owned)))
+}
+
+#[test]
+fn a_dock_config_first_written_by_settings_pins_app_center_and_the_browser() {
+    let installed = || apps(&["org.dnf.AppCenter.desktop", "org.mozilla.firefox.desktop"], Some("org.mozilla.firefox.desktop"));
+    let (presets, problems) = load_presets();
+    assert!(problems.is_empty() && presets.len() >= 6, "{problems:?}");
+    for preset in presets {
+        let layout = preset.key.clone();
+        let dir = scratch(&format!("first-pins-{layout}"));
+        let path = dir.join("tessel-dock/config.json");
+        let options = bridge::BridgeOptions { fields: bridge::settings_fields(), bus: None, store: Some(ConfigStore::new(&path)),
+                                              read: false, running: Some(Arc::new(|| false)), pin_catalog: Some(Arc::new(installed)) };
+        let bridge = crate::bridge::DockSettingsBridge::new_without_display(None, options).unwrap();
+        let mut desired = bridge.config();
+        let values = desired.to_value();
+        let mut values = values.as_object().cloned().unwrap();
+        values.extend(preset.dock.iter().map(|(k, v)| (k.clone(), v.clone())));
+        desired = DockConfig::from_value(&Value::Object(values)).unwrap();
+        assert!(bridge.core().save(&desired).is_ok(), "{layout}: {}", bridge.error());
+        let saved = ConfigStore::new(&path).load(None, None);
+        assert_eq!(saved.pins, ["org.dnf.AppCenter.desktop", "org.mozilla.firefox.desktop"], "{layout}");
+    }
+    // Pins a user removed stay removed once the file exists.
+    let dir = scratch("first-pins-kept");
+    let path = dir.join("tessel-dock/config.json");
+    ConfigStore::new(&path).save(&DockConfig::default()).unwrap();
+    let options = bridge::BridgeOptions { fields: bridge::appearance_fields(), bus: None, store: Some(ConfigStore::new(&path)),
+                                          read: false, running: Some(Arc::new(|| false)), pin_catalog: Some(Arc::new(installed)) };
+    let bridge = crate::bridge::DockSettingsBridge::new_without_display(None, options).unwrap();
+    let mut desired = bridge.config();
+    desired.transparency = 50;
+    assert!(bridge.core().save(&desired).is_ok());
+    assert!(ConfigStore::new(&path).load(None, None).pins.is_empty());
 }
 
 #[test]
@@ -363,7 +407,7 @@ fn offline_bridge_reports_a_malformed_store() {
     let path = dir.join("config.json");
     std::fs::write(&path, "{").unwrap();
     let options = bridge::BridgeOptions { fields: bridge::appearance_fields(), bus: None, store: Some(ConfigStore::new(&path)),
-                                          read: false, running: Some(Arc::new(|| false)) };
+                                          read: false, running: Some(Arc::new(|| false)), pin_catalog: None };
     assert!(crate::bridge::DockSettingsBridge::new_without_display(None, options).is_err());
 }
 

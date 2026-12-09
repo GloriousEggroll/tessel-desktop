@@ -765,10 +765,11 @@ fn search_is_off_by_default_and_goes_after_the_menu_in_older_layouts() {
 fn showdesktop_group_is_off_by_default_and_goes_after_the_session_button_once() {
     // Minimize / restore windows as its own button starts off; the applet
     // stays among the system tray's always-visible applets either way.
-    for config in [DockConfig::default(), new_user_config()] {
-        assert!(!config.is_group_visible("showdesktop") && config.is_group_visible("session"));
-        assert!(config.always_visible_apps.iter().any(|name| name == "showdesktop"));
-    }
+    let config = DockConfig::default();
+    assert!(!config.is_group_visible("showdesktop") && config.is_group_visible("session"));
+    assert!(config.always_visible_apps.iter().any(|name| name == "showdesktop"));
+    // The Tessel layout a new user starts on ends the bar with it.
+    assert!(new_user_config().is_group_visible("showdesktop") && new_user_config().is_group_visible("session"));
     let shown = from(json!({"group_visibility": {"showdesktop": true}}));
     assert!(shown.is_group_visible("showdesktop") && shown.always_visible_apps.iter().any(|name| name == "showdesktop"));
     // Defaults: the very end of the bar, after the session button.
@@ -891,4 +892,42 @@ fn reveal_reservation_and_hover_choices_round_trip_and_reject_bad_values() {
     for name in ["reveal_at_edge", "reserve_space"] {
         assert_eq!(DockConfig::from_value(&json!({name: "yes"})).unwrap_err(), format!("Invalid dock setting: {name}."));
     }
+}
+
+#[test]
+fn groups_from_a_newer_dock_are_left_out_instead_of_failing_the_file() {
+    let dir = TempDir::new();
+    let mut store = store(&dir);
+    std::fs::write(&store.path, serde_json::to_string(&json!({
+        "pins": ["org.example.App.desktop"],
+        "group_visibility": {"clock": false, "future_group": true},
+        "group_layouts": {"bar": {"start": ["future_group", "session"], "center": ["clock"], "end": []}},
+        "app_dock_group_layout": {"start": ["future_group", "pinned"], "center": [], "end": []},
+    })).unwrap()).unwrap();
+    let config = store.load(None, None);
+    assert_eq!(store.error, "");
+    assert_eq!(config.pins, s(&["org.example.App.desktop"]));
+    assert!(!config.is_group_visible("clock"));
+    assert!(!config.group_layouts["bar"].values().flatten().any(|n| n == "future_group"));
+    assert_eq!(config.group_layouts["bar"]["start"][0], "session");
+    // Settings requests still refuse names the dock does not know.
+    assert!(DockConfig::from_value(&json!({"group_visibility": {"future_group": true}})).is_err());
+}
+
+#[test]
+fn unreadable_settings_are_copied_aside_and_the_defaults_have_the_default_pins() {
+    let dir = TempDir::new();
+    let mut store = store(&dir);
+    std::fs::write(&store.path, "{\"version\": 2, \"pins\": [\"mine.desktop\"]}").unwrap();
+    let catalog = FakeCatalog(vec!["org.dnf.AppCenter.desktop"]);
+    let config = store.load(Some(&catalog), None);
+    assert_eq!(config.pins, s(&["org.dnf.AppCenter.desktop"]));
+    let copy = store.unreadable_copy_path();
+    assert_eq!(copy, dir.join("config.json.unreadable"));
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), "{\"version\": 2, \"pins\": [\"mine.desktop\"]}");
+    assert_eq!(store.error, "This dock settings version is not supported.");
+    // Saving the defaults replaces the file; the copy stays.
+    store.save(&config).unwrap();
+    assert!(copy.exists());
+    assert_eq!(store.load(Some(&catalog), None).pins, s(&["org.dnf.AppCenter.desktop"]));
 }

@@ -21,7 +21,8 @@ use glib::Variant;
 use serde_json::{Map, Value};
 use tessel_core::pyerr::python_error_text;
 use tessel_core::pyfmt::{json_dumps, JsonStyle};
-use tessel_dock::core::config::{ConfigStore, DockConfig};
+use tessel_dock::core::app_catalog::AppCatalog;
+use tessel_dock::core::config::{ConfigStore, DockConfig, PinCatalog};
 use tessel_dock::core::monitors::monitor_label;
 use tessel_dock::core::tray_prefs::TrayEntry;
 use tessel_dock::dbus::settings_api::{self, apply_patch, py_value_eq, BUS_NAME, INTERFACE, OBJECT_PATH};
@@ -29,6 +30,14 @@ use tessel_dock::ui::settings::{AppearancePreview, SettingsApp};
 
 /// `(name, label)` of one output, as the dock reports it.
 pub type MonitorEntry = (String, String);
+
+/// Builds the catalog that seeds a new dock config's pins.
+pub type PinCatalogFactory = Arc<dyn Fn() -> Box<dyn PinCatalog> + Send + Sync>;
+
+/// The installed applications, as the dock reads them on its first run.
+fn installed_apps() -> Box<dyn PinCatalog> {
+    Box::new(AppCatalog::new())
+}
 
 /// `DOCK_FIELDS` as a set of owned names.
 pub fn dock_fields() -> BTreeSet<String> {
@@ -99,11 +108,13 @@ pub struct BridgeOptions {
     pub read: bool,
     /// Test seam for Python's overridden `_running()` (the offline test bridge).
     pub running: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    /// Test seam for the installed applications (`None`: the real ones).
+    pub pin_catalog: Option<PinCatalogFactory>,
 }
 
 impl Default for BridgeOptions {
     fn default() -> Self {
-        Self { fields: dock_fields(), bus: None, store: None, read: true, running: None }
+        Self { fields: dock_fields(), bus: None, store: None, read: true, running: None, pin_catalog: None }
     }
 }
 
@@ -114,6 +125,7 @@ pub struct BridgeCore {
     bus: Option<gio::DBusConnection>,
     running_override: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     store: Mutex<ConfigStore>,
+    pin_catalog: PinCatalogFactory,
     /// Python `self._lock` (an RLock around every refresh/save).
     op: Mutex<()>,
     data: Mutex<Data>,
@@ -190,9 +202,18 @@ impl BridgeCore {
         Ok(())
     }
 
+    /// The saved settings. With no file yet (the dock has never run), the
+    /// pins start as the dock's own first run would: App Center and the
+    /// default browser, whichever layout is applied first.
     fn load_store(&self) -> Result<DockConfig, String> {
         let mut store = self.store.lock().unwrap();
-        let config = store.load(None, None);
+        let config = match std::fs::metadata(&store.path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let catalog = (self.pin_catalog)();
+                store.load(Some(&*catalog), None)
+            }
+            _ => store.load(None, None),
+        };
         if !store.error.is_empty() {
             return Err(store.error.clone());
         }
@@ -387,6 +408,7 @@ impl DockSettingsBridge {
             bus,
             running_override: options.running,
             store: Mutex::new(store),
+            pin_catalog: options.pin_catalog.unwrap_or_else(|| Arc::new(installed_apps)),
             op: Mutex::new(()),
             data: Mutex::new(Data {
                 config: DockConfig::default(), monitors: Vec::new(), tray_apps: Vec::new(), online: false,

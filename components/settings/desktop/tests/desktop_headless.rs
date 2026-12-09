@@ -1223,10 +1223,19 @@ impl DockFx {
     fn done(self) { finish(&self.host, &self.page) }
 }
 
+/// No installed applications, so a new dock config starts with no pins.
+fn no_apps() -> Box<dyn tessel_dock::core::config::PinCatalog> {
+    struct NoApps;
+    impl tessel_dock::core::config::PinCatalog for NoApps {
+        fn get_id(&self, _: &str) -> Option<String> { None }
+    }
+    Box::new(NoApps)
+}
+
 fn offline_factory(store: PathBuf) -> dock::BridgeFactory {
     Rc::new(move |application, fields| {
         DockSettingsBridge::new(application, BridgeOptions { fields, bus: None, store: Some(ConfigStore::new(&store)), read: true,
-                                                             running: Some(Arc::new(|| false)) }, None)
+                                                             running: Some(Arc::new(|| false)), pin_catalog: Some(Arc::new(no_apps)) }, None)
     })
 }
 
