@@ -37,3 +37,8 @@ harness = false
 name = "trial_real_daemon"
 path = "tests/trial_real_daemon.rs"
 harness = false
+
+[[test]]
+name = "layout_real_daemon"
+path = "tests/layout_real_daemon.rs"
+harness = false

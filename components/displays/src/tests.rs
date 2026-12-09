@@ -1102,3 +1102,138 @@ fn the_adaptive_sync_block_names_the_new_connector() {
         assert_eq!(block.into_iter().collect::<Vec<_>>(), [(dp.to_owned(), "no".to_owned()), (hdmi.to_owned(), "fullscreen".to_owned())]);
     }
 }
+
+// ------------------------------------------------ 2D arrangements (issue #44)
+
+fn four_monitors() -> Vec<Value> {
+    ["DP-1", "DP-2", "DP-3", "HDMI-A-1"].iter().map(|name| json!({"NAME": name, "DESCRIPTION": format!("Maker Screen {name}"),
+        "DESIRED": {"MODE": {"WIDTH": 1920, "HEIGHT": 1080}}, "CURRENT": {"MODE": {"WIDTH": 1920, "HEIGHT": 1080}}})).collect()
+}
+
+/// Daemon heads for `four_monitors`, each with one 1920x1080 mode.
+fn four_heads() -> Vec<crate::daemon::layout::Head> {
+    use crate::daemon::layout::{Head, Mode};
+    ["DP-1", "DP-2", "DP-3", "HDMI-A-1"].iter().enumerate().map(|(i, name)| {
+        let id = i as u32 + 1;
+        Head { id, name: (*name).into(), description: format!("Maker Screen {name}"), width_mm: 530, height_mm: 300,
+               modes: vec![Mode { id: id * 10, width: 1920, height: 1080, mhz: 60_000 }], preferred: Some(id * 10),
+               ..Default::default() }
+    }).collect()
+}
+
+fn four_states() -> Vec<Option<DesiredState>> {
+    ["DP-1", "DP-2", "DP-3", "HDMI-A-1"].iter().map(|name| {
+        let mut screen = state(&format!("Maker Screen {name}"), name);
+        (screen.width, screen.height) = (json!(1920), json!(1080));
+        Some(screen)
+    }).collect()
+}
+
+/// Where the preview shows each of `four_monitors`, in their order.
+fn shape_spots(layout: &LayoutModel) -> Vec<(i64, i64)> {
+    four_monitors().iter().map(|m| layout.index_of(&tessel_core::pyjson::py_str(&m["DESCRIPTION"])).map(|i| (layout.entries[i].x, layout.entries[i].y)).unwrap()).collect()
+}
+
+/// Where the daemon puts each head with `cfg`: (connector, x, y).
+fn daemon_positions(cfg: &crate::daemon::config::Cfg, heads: &mut [crate::daemon::layout::Head]) -> Vec<(String, i32, i32)> {
+    crate::daemon::layout::desire(cfg, heads, None);
+    heads.iter().map(|head| (head.name.clone(), head.des.x, head.des.y)).collect()
+}
+
+#[test]
+fn a_monitor_above_the_middle_of_three_stays_there() {
+    let monitors = four_monitors();
+    let mut layout = LayoutModel::new(&monitors, &json!({}), None, None, None, &Default::default());
+    // Three side by side, HDMI-A-1 dragged above the middle one (shapes are 153x86).
+    for (index, (x, y)) in [(100, 150), (253, 150), (406, 150), (253, 64)].into_iter().enumerate() {
+        (layout.entries[index].x, layout.entries[index].y) = (x, y);
+    }
+    let plan = model::save_plan(None, &four_states(), "", Some(&layout), &BTreeMap::new(), &monitors);
+    let saved = daemon_after(&json!({}), &plan);
+    let mut heads = four_heads();
+    let placed = daemon_positions(&saved, &mut heads);
+    let at = |x: i32, y: i32, name: &str| (name.to_owned(), x, y);
+    let t_shape = [at(0, 1080, "DP-1"), at(1920, 1080, "DP-2"), at(3840, 1080, "DP-3"), at(1920, 0, "HDMI-A-1")];
+    assert_eq!(placed, t_shape, "{plan:?}");
+    assert_eq!(plan.cfg["POSITION"], json!({"Maker Screen DP-1": {"X": 0, "Y": 1080}, "Maker Screen DP-2": {"X": 1920, "Y": 1080},
+        "Maker Screen DP-3": {"X": 3840, "Y": 1080}, "Maker Screen HDMI-A-1": {"X": 1920, "Y": 0}}));
+    // Saved to the file and read again at login.
+    let text = saved.file_text();
+    assert!(text.contains("POSITION:"), "{text}");
+    let reread = crate::daemon::config::Cfg::load(&text).unwrap();
+    assert_eq!(reread, saved);
+    assert_eq!(daemon_positions(&reread, &mut four_heads()), t_shape);
+    // The window opens with the same arrangement (each shape 153x86, centred).
+    let shown = model::resolved_cfg(&saved.to_value(), &monitors);
+    let reopened = LayoutModel::new(&monitors, &shown, None, None, None, &Default::default());
+    let spots = shape_spots(&reopened);
+    let (x, y) = spots[0];
+    assert_eq!(spots, [(x, y), (x + 153, y), (x + 306, y), (x + 153, y - 86)]);
+    assert_eq!(reopened.size_request, (640, 280));
+    // Turning a display keeps the others where they are (gaps closed).
+    let mut turned = reopened.clone();
+    let index = turned.index_of("Maker Screen HDMI-A-1").unwrap();
+    turned.entries[index].set_mode(1920, 1080, "90");
+    turned.recenter(640, 280, &shown);
+    let spots = shape_spots(&turned);
+    assert_eq!((spots[1].1 - spots[0].1, spots[2].0 - spots[1].0, spots[1].1 - spots[3].1), (0, 153, 153), "{spots:?}");
+    assert_eq!(spots[3].0, spots[1].0, "still above the middle one, lined up on the left");
+    // Applying the unchanged window again saves the same.
+    let again = model::save_plan(Some(&saved.to_value()), &four_states(), "", Some(&reopened), &BTreeMap::new(), &monitors);
+    assert_eq!(again.cfg["POSITION"], plan.cfg["POSITION"]);
+    assert!(again.del_cfg.get("POSITION").is_none());
+}
+
+#[test]
+fn moving_back_into_a_row_removes_the_saved_positions_and_revert_restores_them() {
+    let monitors = four_monitors();
+    let mut layout = LayoutModel::new(&monitors, &json!({}), None, None, None, &Default::default());
+    for (index, (x, y)) in [(100, 150), (253, 150), (406, 150), (253, 64)].into_iter().enumerate() {
+        (layout.entries[index].x, layout.entries[index].y) = (x, y);
+    }
+    let t_plan = model::save_plan(None, &four_states(), "", Some(&layout), &BTreeMap::new(), &monitors);
+    let t_cfg = daemon_after(&json!({}), &t_plan).to_value();
+    // Dragged to the right of the third one: one row again.
+    let mut row = LayoutModel::new(&monitors, &model::resolved_cfg(&t_cfg, &monitors), None, None, None, &Default::default());
+    let (third, fourth) = (row.index_of("Maker Screen DP-3").unwrap(), row.index_of("Maker Screen HDMI-A-1").unwrap());
+    (row.entries[fourth].x, row.entries[fourth].y) = (row.entries[third].x + 153, row.entries[third].y);
+    assert!(!row.two_dimensional());
+    let plan = model::save_plan(Some(&t_cfg), &four_states(), "", Some(&row), &BTreeMap::new(), &monitors);
+    assert!(plan.cfg.get("POSITION").is_none(), "{plan:?}");
+    assert_eq!(plan.del_cfg["POSITION"], t_cfg["POSITION"]);
+    assert_eq!(plan.cfg["ARRANGE"], json!("ROW"));
+    let saved = daemon_after(&t_cfg, &plan);
+    assert!(saved.positions.is_empty() && saved.to_value().get("POSITION").is_none());
+    let placed = daemon_positions(&saved, &mut four_heads());
+    assert_eq!(placed.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>(), [(0, 0), (1920, 0), (3840, 0), (5760, 0)]);
+    // Reverting the row puts the T back; reverting the T removes POSITION.
+    let (set, del) = model::revert_plan(&t_cfg, &saved.to_value(), &[]);
+    let back = crate::daemon::config::Cfg::from_value(&saved.to_value()).merged_del(&crate::daemon::config::Partial::from_value(&del))
+        .merged_set(&crate::daemon::config::Partial::from_value(&set));
+    assert_eq!(back.positions, crate::daemon::config::Cfg::from_value(&t_cfg).positions);
+    let (set, del) = model::revert_plan(&json!({"ARRANGE": "ROW"}), &t_cfg, &[]);
+    assert!(set.get("POSITION").is_none() && del.get("POSITION").is_some());
+    let back = crate::daemon::config::Cfg::from_value(&t_cfg).merged_del(&crate::daemon::config::Partial::from_value(&del));
+    assert!(back.positions.is_empty());
+}
+
+#[test]
+fn row_and_column_files_load_and_save_as_before() {
+    use crate::daemon::config::Cfg;
+    let monitors = four_monitors();
+    for (file, expect) in [("ARRANGE: ROW\nALIGN: TOP\n", [(0, 0), (1920, 0), (3840, 0), (5760, 0)]),
+                           ("ARRANGE: COLUMN\nALIGN: LEFT\n", [(0, 0), (0, 1080), (0, 2160), (0, 3240)])] {
+        let cfg = Cfg::load(file).unwrap();
+        assert!(cfg.positions.is_empty() && !cfg.file_text().contains("POSITION"), "{file}");
+        let placed = daemon_positions(&cfg, &mut four_heads());
+        assert_eq!(placed.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>(), expect, "{file}");
+        // The window shows it as a row or column and saves it as one, without POSITION.
+        let layout = LayoutModel::new(&monitors, &cfg.to_value(), None, None, None, &Default::default());
+        assert!(!layout.two_dimensional(), "{file}");
+        let plan = model::save_plan(Some(&cfg.to_value()), &four_states(), "", Some(&layout), &BTreeMap::new(), &monitors);
+        assert!(plan.cfg.get("POSITION").is_none() && plan.del_cfg.get("POSITION").is_none(), "{file}");
+        let after = daemon_after(&cfg.to_value(), &plan);
+        assert_eq!((after.arrange, after.positions.len()), (cfg.arrange, 0), "{file}");
+        assert_eq!(daemon_positions(&after, &mut four_heads()), placed, "{file}: the same places after Apply");
+    }
+}

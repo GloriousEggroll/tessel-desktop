@@ -274,6 +274,8 @@ impl MonitorLayout {
             let mut model = self.model.borrow_mut();
             model.entries[index].x = snapped.0;
             model.entries[index].y = snapped.1;
+            // Placed by hand at the size it has now.
+            model.entries[index].before = None;
         }
         if (x, y) != snapped {
             self.flash_widget_border(widget);

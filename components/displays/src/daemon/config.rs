@@ -104,6 +104,9 @@ pub struct Cfg {
     pub arrange: Arrange,
     pub align: Align,
     pub order: Vec<String>,
+    /// Where each screen was put in Displays (POSITION), in pixels of its
+    /// turned mode. When a shown screen has one, it replaces ARRANGE and ALIGN.
+    pub positions: Vec<(String, (i32, i32))>,
     pub scaling: bool,
     /// 1 / SCALE_ROUND_TO: scales are multiples of 1/this.
     pub round_base: i32,
@@ -127,7 +130,7 @@ pub struct Cfg {
 impl Default for Cfg {
     fn default() -> Self {
         Self {
-            arrange: Arrange::Row, align: Align::Top, order: Vec::new(), scaling: true, round_base: 8, round: Round::Nearest,
+            arrange: Arrange::Row, align: Align::Top, order: Vec::new(), positions: Vec::new(), scaling: true, round_base: 8, round: Round::Nearest,
             auto_scale: false, dpi: SCREEN_SIZE_DPI, auto_min: 1.0, auto_max: -1.0, scales: Vec::new(), modes: Vec::new(), transforms: Vec::new(),
             vrr_off: Vec::new(), vrr_always: Vec::new(), callback: DEFAULT_CALLBACK.into(), lid_monitor: true, threshold: Level::Warning,
             disabled: vec![(LAPTOP_PANEL.into(), vec![Condition { lid: Some(LidCondition::Closed), ..Default::default() }])],
@@ -208,6 +211,15 @@ fn mode_choice(value: &Value) -> Option<ModeChoice> {
     (width > 0 && height > 0).then_some(ModeChoice::Size { width, height, mhz })
 }
 
+/// A POSITION entry: `{X: …, Y: …}` (or `[x, y]`).
+fn position(value: &Value) -> Option<(i32, i32)> {
+    let (x, y) = match value.as_array() {
+        Some(list) if list.len() == 2 => (number(&list[0])?, number(&list[1])?),
+        _ => (number(value.get("X")?)?, number(value.get("Y")?)?),
+    };
+    (x.is_finite() && y.is_finite()).then(|| (x.round() as i32, y.round() as i32))
+}
+
 fn conditions(value: &Value) -> Vec<Condition> {
     let Some(list) = value.get("IF").and_then(Value::as_array) else { return Vec::new() };
     list.iter().map(|item| Condition {
@@ -231,6 +243,8 @@ pub struct Partial {
     pub auto_scale: Option<bool>,
     pub callback: Option<String>,
     pub order: Vec<String>,
+    /// POSITION when the key is there (a removal only needs the key).
+    pub positions: Option<Vec<(String, (i32, i32))>>,
     /// Every key named, also those whose value is unusable (a removal only needs the key).
     pub scale_keys: Vec<String>,
     pub scales: Vec<(String, f64)>,
@@ -264,6 +278,9 @@ impl Partial {
         out.auto_scale = map.get("AUTO_SCALE").and_then(boolean);
         out.callback = map.get("CALLBACK_CMD").and_then(Value::as_str).map(str::to_owned);
         out.order = strings(map.get("ORDER"));
+        out.positions = map.get("POSITION").map(|value| value.as_object().map(|entries| {
+            entries.iter().filter_map(|(name, value)| position(value).map(|spot| (name.clone(), spot))).collect()
+        }).unwrap_or_default());
         out.vrr_off = strings(map.get("VRR_OFF"));
         out.vrr_always = strings(map.get("VRR_ALWAYS"));
         if let Some(scales) = map.get("SCALE").and_then(Value::as_object) {
@@ -318,6 +335,7 @@ impl Cfg {
             cfg.callback = OLD_DEFAULT_CALLBACKS.iter().fold(callback, |text, old| text.replace(old, DEFAULT_CALLBACK));
         }
         cfg.order = partial.order;
+        cfg.positions = partial.positions.unwrap_or_default();
         cfg.scales = partial.scales;
         cfg.modes = partial.modes;
         cfg.transforms = partial.transforms;
@@ -395,6 +413,10 @@ impl Cfg {
         if !from.order.is_empty() {
             merged.order = from.order.clone();
         }
+        // A POSITION is a whole arrangement: it replaces the saved one.
+        if let Some(positions) = from.positions.as_ref().filter(|positions| !positions.is_empty()) {
+            merged.positions = positions.clone();
+        }
         merged.fix();
         merged
     }
@@ -410,6 +432,10 @@ impl Cfg {
         // Any ORDER in a removal means no saved order at all.
         if !from.order.is_empty() {
             merged.order.clear();
+        }
+        // Any POSITION in a removal means no saved positions at all.
+        if from.positions.is_some() {
+            merged.positions.clear();
         }
         // Any CALLBACK_CMD in a removal means no callback at all.
         if from.callback.is_some() {
@@ -448,6 +474,11 @@ impl Cfg {
             Align::Top => "TOP", Align::Middle => "MIDDLE", Align::Bottom => "BOTTOM", Align::Left => "LEFT", Align::Right => "RIGHT",
         }.into());
         out.insert("ORDER".into(), json!(self.order));
+        // Only when there is one: way-displays files never had it.
+        if !self.positions.is_empty() {
+            out.insert("POSITION".into(), Value::Object(self.positions.iter()
+                .map(|(name, (x, y))| (name.clone(), json!({"X": x, "Y": y}))).collect()));
+        }
         out.insert("SCALING".into(), self.scaling.into());
         out.insert("SCALE_ROUND_TO".into(), json!(1.0 / f64::from(self.round_base)));
         out.insert("SCALE_ROUND_STRATEGY".into(), match self.round { Round::Nearest => "NEAREST", Round::Up => "UP", Round::Down => "DOWN" }.into());

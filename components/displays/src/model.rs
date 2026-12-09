@@ -4,7 +4,7 @@
 //! 2669-2897).
 
 use crate::daemon::config::{Cfg, VrrMode};
-use crate::daemon::layout::{self, Head};
+use crate::daemon::layout::{self, Head, Rect};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use tessel_core::pyjson::{py_str, truthy};
@@ -58,14 +58,14 @@ fn moved_names<'a>(names: impl IntoIterator<Item = &'a String>, screen: &Head, s
 }
 
 /// The configuration as the window shows it. A monitor that no entry of
-/// MODE, SCALE, TRANSFORM, DISABLED or ORDER matches gets the one saved for
+/// MODE, SCALE, TRANSFORM, DISABLED, POSITION or ORDER matches gets the one saved for
 /// it under another connector under its own description, as the daemon uses it.
 pub fn resolved_cfg(cfg: &Value, heads: &[Value]) -> Value {
     let screens = screens(heads);
     let mut out = cfg.clone();
     let Some(map) = out.as_object_mut() else { return out };
     for screen in screens.iter().filter(|screen| !screen.description.is_empty()) {
-        for key in ["MODE", "SCALE", "TRANSFORM", "DISABLED"] {
+        for key in ["MODE", "SCALE", "TRANSFORM", "DISABLED", "POSITION"] {
             let Some(section) = map.get_mut(key).and_then(Value::as_object_mut) else { continue };
             if let Some((_, value)) = moved_entry(section, screen, &screens) {
                 section.insert(screen.description.clone(), value);
@@ -88,6 +88,10 @@ pub fn vrr_capable_of(head: &Value) -> bool {
 }
 
 pub const SCALE: f64 = 0.08;
+
+/// How far shapes in the preview may be apart and still count as touching or
+/// lined up (`layout::POSITION_TOLERANCE` at the preview's scale).
+pub const PREVIEW_TOLERANCE: i32 = 5;
 
 /// Python `str(value)` of a transform (`0` → `"0"`, `None` → `"None"`).
 pub fn transform_text(value: Option<&Value>) -> String {
@@ -192,14 +196,29 @@ pub struct Meta {
     pub transform: String,
     /// Put into the Gtk.Fixed (monitors in `CFG.DISABLED` are only tracked).
     pub placed: bool,
+    /// The shape's size before its mode or rotation last changed, until the
+    /// shapes are placed again: where it stood is still at that size.
+    pub before: Option<(i64, i64)>,
 }
 
 impl Meta {
     /// The preview size of a `width`×`height` mode shown with `transform`: a display
     /// turned by 90 or 270 degrees is as tall as its mode is wide.
+    /// The size of the display's mode, turned with it: what POSITION is saved in.
+    pub fn turned_size(&self) -> (i32, i32) {
+        let (angle, _) = parse_transform(&self.transform.to_uppercase());
+        let (width, height) = rotated_dimensions(self.orig_width, self.orig_height, &angle.to_string());
+        (width as i32, height as i32)
+    }
+
+    fn rect(&self) -> Rect {
+        (self.x as i32, self.y as i32, self.width as i32, self.height as i32)
+    }
+
     pub fn set_mode(&mut self, width: i64, height: i64, transform: &str) {
         let (angle, _) = parse_transform(transform);
         let (w, h) = rotated_dimensions(width, height, &angle.to_string());
+        self.before = self.before.or(Some((self.width, self.height)));
         self.orig_width = width;
         self.orig_height = height;
         self.width = (w as f64 * SCALE) as i64;
@@ -286,12 +305,108 @@ impl LayoutModel {
             let (w, h) = ((rw as f64 * SCALE) as i64, (rh as f64 * SCALE) as i64);
             let placed = disabled.is_none() || !contains(disabled, &desc);
             entries.push(Meta { name, desc, width: w, height: h, x: 0, y: 0, orig_width: width, orig_height: height,
-                                transform: transform_text(Some(&transform)), placed });
+                                transform: transform_text(Some(&transform)), placed, before: None });
         }
         let mut model = LayoutModel { entries, align, arrange, size_request: (640, 280) };
         model.position();
         model.snap_monitors_to_edges();
+        model.place_saved(cfg);
         model
+    }
+
+    /// Indices of the placed shapes, a repeated description only once (the last).
+    fn placed_indices(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = Vec::new();
+        for (index, entry) in self.entries.iter().enumerate().filter(|(_, e)| e.placed) {
+            match out.iter_mut().find(|other| self.entries[**other].desc == entry.desc) {
+                Some(other) => *other = index,
+                None => out.push(index),
+            }
+        }
+        out
+    }
+
+    /// Shapes with a saved POSITION are arranged as saved, at the preview's
+    /// size; the others follow in a row to their right. Then all are centred.
+    fn place_saved(&mut self, cfg: &Value) {
+        let Some(saved) = cfg.get("POSITION").and_then(Value::as_object).filter(|map| !map.is_empty()) else { return };
+        let spot = |value: &Value| -> Option<(i32, i32)> {
+            let number = |v: &Value| v.as_f64().or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()));
+            Some((number(value.get("X")?)?.round() as i32, number(value.get("Y")?)?.round() as i32))
+        };
+        let placed: Vec<usize> = (0..self.entries.len()).filter(|i| self.entries[*i].placed).collect();
+        let (mut with, mut without) = (Vec::new(), Vec::new());
+        for index in placed {
+            match saved.get(&self.entries[index].desc).and_then(spot) {
+                Some((x, y)) => {
+                    let (width, height) = self.entries[index].turned_size();
+                    with.push((index, (x, y, width, height)));
+                }
+                None => without.push(index),
+            }
+        }
+        if with.is_empty() {
+            return;
+        }
+        let rects: Vec<Rect> = with.iter().map(|(_, rect)| *rect).collect();
+        let sizes: Vec<(i32, i32)> = with.iter().map(|(i, _)| (self.entries[*i].width as i32, self.entries[*i].height as i32)).collect();
+        let mut right = 0;
+        for ((index, _), (x, y)) in with.iter().zip(layout::settle(&rects, &sizes, layout::POSITION_TOLERANCE)) {
+            (self.entries[*index].x, self.entries[*index].y) = (i64::from(x), i64::from(y));
+            right = right.max(self.entries[*index].x + self.entries[*index].width);
+        }
+        for index in without {
+            (self.entries[index].x, self.entries[index].y) = (right, 0);
+            right += self.entries[index].width;
+        }
+        let (width, height) = self.placed_size();
+        self.size_request = (640.max(width + 100), 280.max(height + 100));
+        let (layout_width, layout_height) = self.size_request;
+        self.center(layout_width, layout_height);
+    }
+
+    /// Width and height of what the placed shapes cover.
+    fn placed_size(&self) -> (i64, i64) {
+        let placed = || self.entries.iter().filter(|e| e.placed);
+        let span = |lo: i64, hi: i64| (hi - lo).max(0);
+        (span(placed().map(|e| e.x).min().unwrap_or(0), placed().map(|e| e.x + e.width).max().unwrap_or(0)),
+         span(placed().map(|e| e.y).min().unwrap_or(0), placed().map(|e| e.y + e.height).max().unwrap_or(0)))
+    }
+
+    /// Move the placed shapes together to the middle of the layout area.
+    fn center(&mut self, layout_width: i64, layout_height: i64) {
+        let Some(left) = self.entries.iter().filter(|e| e.placed).map(|e| e.x).min() else { return };
+        let top = self.entries.iter().filter(|e| e.placed).map(|e| e.y).min().unwrap_or(0);
+        let (width, height) = self.placed_size();
+        let (dx, dy) = ((layout_width - width).div_euclid(2) - left, (layout_height - height).div_euclid(2) - top);
+        for entry in self.entries.iter_mut().filter(|e| e.placed) {
+            entry.x += dx;
+            entry.y += dy;
+        }
+    }
+
+    /// Whether the placed shapes need more than one row or column.
+    pub fn two_dimensional(&self) -> bool {
+        let rects: Vec<Rect> = self.placed_indices().iter().map(|i| self.entries[*i].rect()).collect();
+        layout::two_dimensional(&rects, PREVIEW_TOLERANCE)
+    }
+
+    /// POSITION for the shapes as arranged, in pixels of each display's turned
+    /// mode, with gaps closed: only for an arrangement that needs more than one
+    /// row or column. ARRANGE, ALIGN and ORDER describe the others, as before.
+    pub fn positions(&self) -> Option<Map<String, Value>> {
+        if !self.two_dimensional() {
+            return None;
+        }
+        let indices = self.placed_indices();
+        let rects: Vec<Rect> = indices.iter().map(|i| {
+            let entry = &self.entries[*i];
+            let (width, height) = entry.before.unwrap_or((entry.width, entry.height));
+            (entry.x as i32, entry.y as i32, width as i32, height as i32)
+        }).collect();
+        let sizes: Vec<(i32, i32)> = indices.iter().map(|i| self.entries[*i].turned_size()).collect();
+        let spots = layout::settle(&rects, &sizes, PREVIEW_TOLERANCE);
+        Some(indices.iter().zip(spots).map(|(i, (x, y))| (self.entries[*i].desc.clone(), json!({"X": x, "Y": y}))).collect())
     }
 
     fn position(&mut self) {
@@ -373,6 +488,25 @@ impl LayoutModel {
         if self.entries.is_empty() {
             return;
         }
+        // Not one row or column: kept as arranged at the sizes the shapes had
+        // there, gaps closed, centred.
+        let before: Vec<Meta> = self.entries.iter().map(|e| {
+            let (width, height) = e.before.unwrap_or((e.width, e.height));
+            Meta { width, height, ..e.clone() }
+        }).collect();
+        for entry in &mut self.entries {
+            entry.before = None;
+        }
+        let indices = self.placed_indices();
+        let rects: Vec<Rect> = indices.iter().map(|i| before[*i].rect()).collect();
+        if layout::two_dimensional(&rects, PREVIEW_TOLERANCE) {
+            let sizes: Vec<(i32, i32)> = indices.iter().map(|i| (self.entries[*i].width as i32, self.entries[*i].height as i32)).collect();
+            for (index, (x, y)) in indices.iter().zip(layout::settle(&rects, &sizes, PREVIEW_TOLERANCE)) {
+                (self.entries[*index].x, self.entries[*index].y) = (i64::from(x), i64::from(y));
+            }
+            self.center(layout_width, layout_height);
+            return;
+        }
         let arrange = cfg.get("ARRANGE").map(|v| py_str(v)).unwrap_or_else(|| "ROW".into());
         let align = cfg.get("ALIGN").map(|v| py_str(v)).unwrap_or_else(|| "TOP".into());
         // Shape sizes are already turned with their display.
@@ -449,7 +583,7 @@ impl LayoutModel {
         let (rw, rh) = rotated_dimensions(width, height, &angle.to_string());
         let (x, y) = self.add_position();
         Meta { name: py_str(&monitor["NAME"]), desc, width: (rw as f64 * SCALE) as i64, height: (rh as f64 * SCALE) as i64,
-               x, y, orig_width: width, orig_height: height, transform: transform_text(Some(&transform)), placed: true }
+               x, y, orig_width: width, orig_height: height, transform: transform_text(Some(&transform)), placed: true, before: None }
     }
 
     /// `ARRANGE`, `ALIGN` (if decided) and `ORDER` from the shapes (save_config).
@@ -732,6 +866,19 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
         cfg.insert("ORDER".into(), json!(order));
         cfg.insert("ARRANGE".into(), Value::String(arrange));
     }
+    // An arrangement of more than one row or column is saved as POSITION; any
+    // other leaves it to ARRANGE, ALIGN and ORDER and removes a saved one.
+    match layout.map(LayoutModel::positions) {
+        Some(Some(positions)) => {
+            cfg.insert("POSITION".into(), Value::Object(positions));
+        }
+        Some(None) => {
+            if let Some(saved) = cfg.shift_remove("POSITION").filter(truthy) {
+                del_cfg.insert("POSITION".into(), saved);
+            }
+        }
+        None => {}
+    }
     SavePlan { cfg: Value::Object(cfg), del_cfg: Value::Object(del_cfg), hdr_overrides, hdr_changed,
                enabled_changed: enabled_changed_list }
 }
@@ -788,6 +935,11 @@ pub fn revert_plan(before: &Value, after: &Value, enabled: &[(String, bool)]) ->
     if !before.get("ORDER").is_some_and(truthy) {
         if let Some(order) = after.get("ORDER").filter(|v| truthy(v)) {
             del.insert("ORDER".into(), order.clone());
+        }
+    }
+    if !before.get("POSITION").is_some_and(truthy) {
+        if let Some(positions) = after.get("POSITION").filter(|v| truthy(v)) {
+            del.insert("POSITION".into(), positions.clone());
         }
     }
     if !before.get("CALLBACK_CMD").is_some_and(truthy) && after.get("CALLBACK_CMD").is_some_and(truthy) {

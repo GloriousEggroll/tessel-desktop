@@ -384,7 +384,51 @@ pub fn ordered(cfg: &Cfg, heads: &[Head]) -> Vec<usize> {
     buckets.into_iter().flatten().chain(left).collect()
 }
 
+/// How far saved POSITION edges may be apart and still count as touching or
+/// lined up, in pixels of the screens' modes.
+pub const POSITION_TOLERANCE: i32 = 64;
+
+/// The size of a head's desired mode, turned with it: what POSITION was saved with.
+fn turned_mode(head: &Head) -> Option<(i32, i32)> {
+    let mode = head.des.mode.and_then(|id| head.modes.iter().find(|mode| mode.id == id))?;
+    Some(if head.des.transform % 2 == 0 { (mode.width, mode.height) } else { (mode.height, mode.width) })
+}
+
+/// Screens with a saved POSITION are arranged as saved (`settle`) at their
+/// scaled size; the others follow in a row to their right, in layout order.
+/// False when no screen shown has a POSITION: ARRANGE and ALIGN place them.
+fn saved_positions(cfg: &Cfg, heads: &mut [Head], order: &[usize]) -> bool {
+    let shown = |head: &Head| head.des.enabled && head.des.mode.is_some();
+    let snapshot: Vec<Head> = heads.to_vec();
+    let mut with = Vec::new();
+    let mut without = Vec::new();
+    for &index in order.iter().filter(|&&index| shown(&heads[index])) {
+        match (entry_for(&heads[index], &snapshot, &cfg.positions), turned_mode(&heads[index])) {
+            (Some((_, (x, y))), Some((width, height))) => with.push((index, (*x, *y, width, height))),
+            _ => without.push(index),
+        }
+    }
+    if with.is_empty() {
+        return false;
+    }
+    let saved: Vec<Rect> = with.iter().map(|(_, rect)| *rect).collect();
+    let sizes: Vec<(i32, i32)> = with.iter().map(|(index, _)| heads[*index].scaled).collect();
+    let mut right = 0;
+    for ((index, _), (x, y)) in with.iter().zip(settle(&saved, &sizes, POSITION_TOLERANCE)) {
+        (heads[*index].des.x, heads[*index].des.y) = (x, y);
+        right = right.max(x + heads[*index].scaled.0);
+    }
+    for index in without {
+        (heads[index].des.x, heads[index].des.y) = (right, 0);
+        right += heads[index].scaled.0;
+    }
+    true
+}
+
 fn positions(cfg: &Cfg, heads: &mut [Head], order: &[usize]) {
+    if !cfg.positions.is_empty() && saved_positions(cfg, heads, order) {
+        return;
+    }
     let shown = |head: &Head| head.des.enabled && head.des.mode.is_some();
     let tallest = heads.iter().filter(|head| shown(head)).map(|head| head.scaled.1).max().unwrap_or(0);
     let widest = heads.iter().filter(|head| shown(head)).map(|head| head.scaled.0).max().unwrap_or(0);
@@ -416,6 +460,164 @@ fn positions(cfg: &Cfg, heads: &mut [Head], order: &[usize]) {
             }
         }
     }
+}
+
+/// A rectangle: x, y, width, height.
+pub type Rect = (i32, i32, i32, i32);
+
+/// The side of a placed screen another one is put on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side { Right, Left, Below, Above }
+
+/// How far the ranges (start, length) overlap; negative is the gap between them.
+fn overlap(a_start: i32, a_length: i32, b_start: i32, b_length: i32) -> i32 {
+    (a_start + a_length).min(b_start + b_length) - a_start.max(b_start)
+}
+
+/// Side by side: the rows overlap and `b` lies more beside `a` than above or
+/// below it (also when a screen just got larger and overlaps its neighbour).
+fn side_by_side(a: Rect, b: Rect, tolerance: i32) -> bool {
+    overlap(a.1, a.3, b.1, b.3) > tolerance && matches!(direction(a, b), Side::Left | Side::Right)
+}
+
+/// One above the other: the columns overlap and `b` lies more above or below `a`.
+fn stacked(a: Rect, b: Rect, tolerance: i32) -> bool {
+    overlap(a.0, a.2, b.0, b.2) > tolerance && matches!(direction(a, b), Side::Above | Side::Below)
+}
+
+/// Whether the screens need more than one row or column: some are side by
+/// side and some are above others. ARRANGE and ALIGN describe only the rest.
+pub fn two_dimensional(rects: &[Rect], tolerance: i32) -> bool {
+    let pairs: Vec<(Rect, Rect)> = rects.iter().enumerate().flat_map(|(i, a)| rects[i + 1..].iter().map(move |b| (*a, *b))).collect();
+    pairs.iter().any(|(a, b)| side_by_side(*a, *b, tolerance)) && pairs.iter().any(|(a, b)| stacked(*a, *b, tolerance))
+}
+
+/// The side of `a` that `b` touches, and how long the shared edge is.
+fn touching(a: Rect, b: Rect, tolerance: i32) -> Option<(Side, i32)> {
+    let rows = overlap(a.1, a.3, b.1, b.3);
+    let columns = overlap(a.0, a.2, b.0, b.2);
+    let near = |x: i32, y: i32| (x - y).abs() <= tolerance;
+    if rows > tolerance && near(b.0, a.0 + a.2) {
+        Some((Side::Right, rows))
+    } else if rows > tolerance && near(b.0 + b.2, a.0) {
+        Some((Side::Left, rows))
+    } else if columns > tolerance && near(b.1, a.1 + a.3) {
+        Some((Side::Below, columns))
+    } else if columns > tolerance && near(b.1 + b.3, a.1) {
+        Some((Side::Above, columns))
+    } else {
+        None
+    }
+}
+
+/// How far apart two rectangles are (squared; 0 when they touch or overlap).
+fn distance(a: Rect, b: Rect) -> i64 {
+    let dx = i64::from((-overlap(a.0, a.2, b.0, b.2)).max(0));
+    let dy = i64::from((-overlap(a.1, a.3, b.1, b.3)).max(0));
+    dx * dx + dy * dy
+}
+
+/// How far the middle of `b` is from the middle of `a`, in units of the
+/// distance at which they would just touch: 1.0 for neighbours.
+fn offset(a: Rect, b: Rect) -> (f64, f64) {
+    let dx = f64::from(b.0 * 2 + b.2 - a.0 * 2 - a.2) / f64::from((a.2 + b.2).max(1));
+    let dy = f64::from(b.1 * 2 + b.3 - a.1 * 2 - a.3) / f64::from((a.3 + b.3).max(1));
+    (dx, dy)
+}
+
+/// The side of `a` that `b` lies on most.
+fn direction(a: Rect, b: Rect) -> Side {
+    let (dx, dy) = offset(a, b);
+    if dx.abs() >= dy.abs() {
+        if dx >= 0.0 { Side::Right } else { Side::Left }
+    } else if dy >= 0.0 {
+        Side::Below
+    } else {
+        Side::Above
+    }
+}
+
+/// Where `j` starts along one axis (`horizontal`: x) when it is put next to
+/// `i`: lined up with the start, end or middle of `i` if it was saved that way,
+/// or with the start or end of another placed screen, else at the same share
+/// of `i`'s length as saved.
+fn line_up(i: usize, j: usize, horizontal: bool, saved: &[Rect], placed: &[Option<Rect>], length: i32, tolerance: i32) -> i32 {
+    let span = |r: Rect| if horizontal { (r.0, r.2) } else { (r.1, r.3) };
+    let near = |x: i32, y: i32| (x - y).abs() <= tolerance;
+    let (start, saved_length) = span(saved[j]);
+    let others = (0..placed.len()).filter(|&k| k != i && placed[k].is_some());
+    for k in std::iter::once(i).chain(others) {
+        let ((s, s_length), (p, p_length)) = (span(saved[k]), span(placed[k].unwrap()));
+        if near(start, s) {
+            return p;
+        }
+        if near(start + saved_length, s + s_length) {
+            return p + p_length - length;
+        }
+        if k == i && near(start * 2 + saved_length, s * 2 + s_length) {
+            return p + (p_length - length) / 2;
+        }
+    }
+    let ((s, s_length), (p, p_length)) = (span(saved[i]), span(placed[i].unwrap()));
+    p + (f64::from(start - s) * f64::from(p_length) / f64::from(s_length.max(1))).round() as i32
+}
+
+/// The screens arranged as saved, at the sizes they have now: `saved` holds
+/// each screen's saved place with the size it had there, `sizes` its size now.
+/// Each screen keeps the side of the neighbour it was saved against and how it
+/// lined up with it; screens never overlap and gaps close. The top left corner
+/// of the result is (0, 0).
+pub fn settle(saved: &[Rect], sizes: &[(i32, i32)], tolerance: i32) -> Vec<(i32, i32)> {
+    let count = saved.len().min(sizes.len());
+    let mut placed: Vec<Option<Rect>> = vec![None; count];
+    let Some(first) = (0..count).min_by_key(|&i| (saved[i].0, saved[i].1)) else { return Vec::new() };
+    placed[first] = Some((0, 0, sizes[first].0, sizes[first].1));
+    for _ in 1..count {
+        let pairs: Vec<(usize, usize)> = (0..count).filter(|&j| placed[j].is_none())
+            .flat_map(|j| (0..count).filter(|&i| placed[i].is_some()).map(move |i| (i, j)).collect::<Vec<_>>()).collect();
+        // The longest shared edge first, else the nearest screen.
+        let touch = pairs.iter().filter_map(|&(i, j)| touching(saved[i], saved[j], tolerance).map(|(side, length)| (length, i, j, side)))
+            .max_by_key(|&(length, i, j, _)| (length, std::cmp::Reverse(j), std::cmp::Reverse(i)));
+        let (i, j, side) = match touch {
+            Some((_, i, j, side)) => (i, j, side),
+            None => {
+                // A screen in the same row or column first, then any; the nearest,
+                // and of those touching or overlapping the one whose middle is nearest.
+                let middles = |i: usize, j: usize| { let (dx, dy) = offset(saved[i], saved[j]); ((dx * dx + dy * dy) * 1e6) as i64 };
+                let lined = |i: usize, j: usize| { let (a, b) = (saved[i], saved[j]);
+                    overlap(a.1, a.3, b.1, b.3) > tolerance || overlap(a.0, a.2, b.0, b.2) > tolerance };
+                let &(i, j) = pairs.iter().min_by_key(|&&(i, j)| (!lined(i, j), distance(saved[i], saved[j]), middles(i, j), j, saved[i].0, saved[i].1, i)).unwrap();
+                (i, j, direction(saved[i], saved[j]))
+            }
+        };
+        let (width, height) = sizes[j];
+        let next = placed[i].unwrap();
+        let (mut x, mut y) = match side {
+            Side::Right => (next.0 + next.2, line_up(i, j, false, saved, &placed, height, tolerance)),
+            Side::Left => (next.0 - width, line_up(i, j, false, saved, &placed, height, tolerance)),
+            Side::Below => (line_up(i, j, true, saved, &placed, width, tolerance), next.1 + next.3),
+            Side::Above => (line_up(i, j, true, saved, &placed, width, tolerance), next.1 - height),
+        };
+        // Sizes that changed since saving can make it overlap: move it further out.
+        loop {
+            let hit: Vec<Rect> = placed.iter().flatten().copied()
+                .filter(|k| overlap(k.0, k.2, x, width) > 0 && overlap(k.1, k.3, y, height) > 0).collect();
+            if hit.is_empty() {
+                break;
+            }
+            match side {
+                Side::Right => x = hit.iter().map(|k| k.0 + k.2).max().unwrap(),
+                Side::Left => x = hit.iter().map(|k| k.0 - width).min().unwrap(),
+                Side::Below => y = hit.iter().map(|k| k.1 + k.3).max().unwrap(),
+                Side::Above => y = hit.iter().map(|k| k.1 - height).min().unwrap(),
+            }
+        }
+        placed[j] = Some((x, y, width, height));
+    }
+    let placed: Vec<Rect> = placed.into_iter().flatten().collect();
+    let left = placed.iter().map(|r| r.0).min().unwrap_or(0);
+    let top = placed.iter().map(|r| r.1).min().unwrap_or(0);
+    placed.iter().map(|r| (r.0 - left, r.1 - top)).collect()
 }
 
 /// The next change to send. Reapplying and a mode change each travel alone,
@@ -497,6 +699,83 @@ mod tests {
         cfg.align = Align::Middle;
         desire(&cfg, &mut heads, None);
         assert_eq!(heads[1].des.y, 540);
+    }
+
+    /// Three 1920x1080 screens in a row and a fourth above the middle one.
+    fn t_shape() -> (Vec<Head>, Cfg) {
+        let heads: Vec<Head> = ["DP-1", "DP-2", "DP-3", "HDMI-A-1"].iter().enumerate()
+            .map(|(i, name)| head(i as u32 + 1, name, &format!("Maker Screen {name}"), vec![mode(i as u32 * 10 + 10, 1920, 1080, 60000)], i as u32 * 10 + 10))
+            .collect();
+        let positions = [("DP-1", (0, 1080)), ("DP-2", (1920, 1080)), ("DP-3", (3840, 1080)), ("HDMI-A-1", (1920, 0))];
+        let cfg = Cfg { positions: positions.iter().map(|(name, spot)| (format!("Maker Screen {name}"), *spot)).collect(), ..Default::default() };
+        (heads, cfg)
+    }
+
+    fn spots(heads: &[Head]) -> Vec<(i32, i32)> { heads.iter().map(|head| (head.des.x, head.des.y)).collect() }
+
+    #[test]
+    fn saved_positions_place_screens_in_two_dimensions() {
+        let (mut heads, mut cfg) = t_shape();
+        // ARRANGE, ALIGN and ORDER do not matter when every screen has a POSITION.
+        cfg.arrange = Arrange::Column;
+        cfg.order = vec!["DP-3".into()];
+        desire(&cfg, &mut heads, None);
+        assert_eq!(spots(&heads), [(0, 1080), (1920, 1080), (3840, 1080), (1920, 0)]);
+        // At twice the scale the middle screen is half as large: the others stay against it.
+        cfg.scales = vec![("DP-2".into(), 2.0)];
+        desire(&cfg, &mut heads, None);
+        assert_eq!(heads[1].scaled, (960, 540));
+        assert_eq!(spots(&heads), [(0, 1080), (1920, 1080), (2880, 1080), (1920, 0)], "top edges stay lined up");
+        // Without the middle screen the gap closes; a new screen joins the row on the right.
+        cfg.scales.clear();
+        heads[1].cur.enabled = false;
+        cfg.disabled = vec![("DP-2".into(), Vec::new())];
+        desire(&cfg, &mut heads, None);
+        assert_eq!((spots(&heads)[0], spots(&heads)[2], spots(&heads)[3]), ((0, 1080), (1920, 1080), (1920, 0)), "{:?}", spots(&heads));
+        cfg.order.clear();
+        desire(&cfg, &mut heads, None);
+        assert_eq!((spots(&heads)[0], spots(&heads)[2], spots(&heads)[3]), ((0, 1080), (1920, 1080), (1920, 0)), "ORDER does not matter");
+        let (mut heads, mut cfg) = t_shape();
+        cfg.positions.remove(2);
+        desire(&cfg, &mut heads, None);
+        assert_eq!(spots(&heads), [(0, 1080), (1920, 1080), (3840, 0), (1920, 0)]);
+        // A screen with no POSITION joins the row on the right.
+        let (mut heads, cfg) = t_shape();
+        heads[3].name = "HDMI-A-2".into();
+        heads[3].description = "Maker Screen HDMI-A-2".into();
+        desire(&cfg, &mut heads, None);
+        assert_eq!(spots(&heads), [(0, 0), (1920, 0), (3840, 0), (5760, 0)]);
+    }
+
+    #[test]
+    fn settle_keeps_sides_and_lining_up_without_overlaps() {
+        // Saved as touching; now the left screen is larger: nothing overlaps.
+        let saved = [(0, 0, 1920, 1080), (1920, 0, 1920, 1080), (960, 1080, 1920, 1080)];
+        assert_eq!(settle(&saved, &[(2560, 1440), (1920, 1080), (1920, 1080)], 64), [(0, 0), (2560, 0), (1280, 1440)]);
+        // Gaps close, small misalignments line up, bottoms and middles stay lined up.
+        let saved = [(0, 0, 1920, 1080), (2500, 30, 1920, 1080), (1000, 1200, 1280, 720)];
+        assert_eq!(settle(&saved, &[(1920, 1080), (1920, 1080), (1280, 720)], 64), [(0, 0), (1920, 0), (1000, 1080)]);
+        let saved = [(0, 0, 1920, 1080), (1920, 360, 1280, 720)];
+        assert_eq!(settle(&saved, &[(1920, 1080), (1280, 720)], 64), [(0, 0), (1920, 360)]);
+        let saved = [(0, 0, 1920, 1080), (1920, 180, 1280, 720)];
+        assert_eq!(settle(&saved, &[(1920, 1080), (640, 360)], 64), [(0, 0), (1920, 360)]);
+        // An overlapping screen is moved out to the side it lies on most.
+        let saved = [(0, 0, 1920, 1080), (1800, 100, 1920, 1080)];
+        assert_eq!(settle(&saved, &[(1920, 1080), (1920, 1080)], 64), [(0, 0), (1920, 100)]);
+        assert!(settle(&[], &[], 64).is_empty());
+    }
+
+    #[test]
+    fn only_rows_and_columns_together_are_two_dimensional() {
+        let row = [(0, 0, 100, 50), (100, 0, 100, 50), (200, 10, 100, 50)];
+        let column = [(0, 0, 100, 50), (0, 50, 100, 50), (20, 100, 100, 50)];
+        let t = [(0, 50, 100, 50), (100, 50, 100, 50), (200, 50, 100, 50), (100, 0, 100, 50)];
+        let diagonal = [(0, 0, 100, 50), (100, 50, 100, 50)];
+        assert!(!two_dimensional(&row, 5) && !two_dimensional(&column, 5) && !two_dimensional(&diagonal, 5));
+        assert!(two_dimensional(&t, 5));
+        // A screen above the middle one that just turned (and overlaps it) still counts as above it.
+        let turned = [(0, 50, 100, 50), (100, 50, 100, 50), (200, 50, 100, 50), (100, 0, 50, 90)];
+        assert!(two_dimensional(&turned, 5));
     }
 
     #[test]

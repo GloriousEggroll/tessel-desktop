@@ -9,8 +9,11 @@ rm -rf "$R"; mkdir -p "$R/rt" "$R/cfg" "$R/home/.config/tessel/displays" "$R/tmp
 printf '<labwc_config/>\n' > "$R/cfg/rc.xml"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 TARGET=${CARGO_TARGET_DIR:-$ROOT/target}
-(cd "$ROOT" && cargo build -q -p tessel-displays)
-BIN=$(cd "$ROOT" && cargo test -p tessel-displays --test trial_real_daemon --no-run --message-format=json 2>/dev/null \
+# DISPLAYS and BIN: a tessel-displays and a trial_real_daemon binary built elsewhere.
+DISPLAYS=${DISPLAYS:-$TARGET/debug/tessel-displays}
+BIN=${BIN:-}
+[ -n "$BIN" ] || (cd "$ROOT" && cargo build -q -p tessel-displays)
+[ -n "$BIN" ] || BIN=$(cd "$ROOT" && cargo test -p tessel-displays --test trial_real_daemon --no-run --message-format=json 2>/dev/null \
       | jq -r 'select(.reason == "compiler-artifact" and .target.name == "trial_real_daemon" and .executable) | .executable')
 sed -e "s|<listen>.*</listen>|<listen>unix:tmpdir=$R</listen>|" -e "/<standard_session_servicedirs/d" /usr/share/dbus-1/session.conf > "$R/d.conf"
 cat > "$R/home/.config/tessel/displays/cfg.yaml" <<'YAML'
@@ -26,7 +29,7 @@ cat > "$R/run.sh" <<RUN
 #!/bin/sh
 case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
 export HOME="$R/home" XDG_CONFIG_HOME="$R/home/.config" XDG_CACHE_HOME="$R/home/.cache" XDG_DATA_HOME="$R/home/.local/share" XDG_STATE_HOME="$R/home/.local/state"
-"$TARGET/debug/tessel-displays" --daemon > "$R/daemon.log" 2>&1 &
+"$DISPLAYS" --daemon > "$R/daemon.log" 2>&1 &
 D=\$!
 sleep 2
 TESSEL_DISPLAYS_TRIAL_ISOLATED=1 TRIAL_SHOTS="$R/shots" TRIAL_LABWC_RC="$R/cfg/rc.xml" DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none \
