@@ -78,7 +78,27 @@ fn test_atomic_update_persists_and_instances_do_not_clobber() {
     assert!(text.starts_with("{\n  \"view\": \"details\",\n  \"icon_size\": 48,\n  \"sort\": \"name\","), "{text}");
     assert!(text.contains("\"tabs\": [],\n"));
     assert!(text.contains("\"window_size\": [\n    1100,\n    760\n  ],\n"));
-    assert!(text.ends_with("\"vim_keys\": false\n}\n"));
+    assert!(text.ends_with("\"vim_keys\": false,\n  \"shortcuts\": {}\n}\n"), "{text}");
+}
+
+#[test]
+fn test_shortcut_overrides_keep_only_well_formed_entries() {
+    let f = fixture();
+    let mut prefs = FilePreferences::new(Some(f.path.clone()));
+    prefs.set("shortcuts", json!({
+        "new-tab": ["<Control>e", "<Control>e", "F7", "<Alt>1", "<Alt>2", "<Alt>3"],
+        "trash": [],
+        "copy": ["has space", "", 7, "<Control>c"],
+        "Bad_Name": ["<Control>b"],
+        "rename": "F2",
+    })).unwrap();
+    let loaded = FilePreferences::new(Some(f.path.clone()));
+    assert_eq!(loaded.get("shortcuts"), json!({
+        "new-tab": ["<Control>e", "F7", "<Alt>1", "<Alt>2"],
+        "trash": [],
+        "copy": ["<Control>c"],
+    }));
+    assert_eq!(FilePreferences::new(Some(f.path.with_file_name("missing.json"))).get("shortcuts"), json!({}));
 }
 
 #[test]

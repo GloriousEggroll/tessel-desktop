@@ -237,23 +237,7 @@ impl FilesApplication {
             });
             *self.clipboard_signal.borrow_mut() = Some(id);
         }
-        let shortcuts: &[(&str, &[&str])] = &[
-            ("new-tab", &["<Primary>t"]), ("new-window", &["<Primary>n"]), ("close-tab", &["<Primary>w"]),
-            ("reopen-tab", &["<Primary><Shift>t"]), ("split", &["F3"]), ("location", &["<Primary>l"]),
-            ("back", &["<Alt>Left"]), ("forward", &["<Alt>Right"]), ("up", &["<Alt>Up"]), ("refresh", &["F5"]),
-            ("home", &["<Alt>Home"]), ("search", &["<Primary>f"]), ("filter", &["<Primary>i"]),
-            ("hidden", &["<Primary>h", "<Alt>period"]), ("copy", &["<Primary>c"]), ("cut", &["<Primary>x"]),
-            ("paste", &["<Primary>v"]), ("select-all", &["<Primary>a"]), ("invert-selection", &["<Primary><Shift>a"]),
-            ("trash", &["Delete"]), ("delete", &["<Shift>Delete"]), ("rename", &["F2"]),
-            ("new-folder", &["<Primary><Shift>n"]), ("undo", &["<Primary>z"]), ("properties", &["<Alt>Return"]),
-            ("bookmark", &["<Primary>d"]), ("zoom-in", &["<Primary>plus", "<Primary>equal"]),
-            ("zoom-out", &["<Primary>minus"]), ("focus-other", &["<Primary>Tab"]), ("information", &["F11"]), ("sidebar", &["F9"]),
-            ("icons", &["<Primary>1"]), ("compact", &["<Primary>2"]), ("details", &["<Primary>3"]), ("columns", &["<Primary>4"]),
-            ("go-anywhere", &["<Primary>k"]), ("print", &["<Primary>p"]),
-        ];
-        for (name, keys) in shortcuts {
-            self.app.set_accels_for_action(&format!("win.{name}"), keys);
-        }
+        crate::shortcuts::apply(&self.app, &self.preferences());
         let bus = FileManagerBus::new(Rc::new(BusHost(self.downgrade())), None);
         bus.start();
         *self.file_manager_bus.borrow_mut() = Some(bus);

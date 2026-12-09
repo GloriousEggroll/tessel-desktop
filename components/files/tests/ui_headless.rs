@@ -544,6 +544,169 @@ fn test_ctrl_q_asks_once_about_running_jobs_then_closes(f: &mut Fixture) -> Outc
     Ok(())
 }
 
+// ------------------------------------------------------- keyboard shortcuts
+// (GTK's accelerator functions need an initialized GTK, so these run here.)
+use tessel_files::shortcuts::{all, capture, effective, normalize, Capture};
+use serde_json::Map;
+use std::collections::HashSet;
+
+fn shortcut_map(value: Value) -> Map<String, Value> {
+    value.as_object().cloned().unwrap()
+}
+
+fn shortcut_of(effective: &[(&'static tessel_files::shortcuts::Shortcut, Vec<String>)], action: &str) -> Vec<String> {
+    effective.iter().find(|(s, _)| s.action == action).map(|(_, a)| a.clone()).unwrap()
+}
+
+fn test_shortcut_every_action_is_a_window_action_listed_once_with_valid_defaults(_f: &mut Fixture) -> Outcome {
+    let actions: Vec<&str> = tessel_files::window::ACTIONS.split_whitespace().collect();
+    let mut seen = HashSet::new();
+    for shortcut in all() {
+        ensure!(actions.contains(&shortcut.action), "{}", shortcut.action);
+        ensure!(seen.insert(shortcut.action), "{} twice", shortcut.action);
+        for accel in shortcut.defaults {
+            ensure!(normalize(accel).is_some(), "{accel}");
+        }
+    }
+    // No two defaults share a key combination.
+    let mut keys = HashSet::new();
+    for accel in all().flat_map(|s| s.defaults.iter()) {
+        ensure!(keys.insert(normalize(accel).unwrap()), "{accel} twice");
+    }
+    Ok(())
+}
+
+fn test_shortcut_defaults_apply_until_changed_and_a_reassigned_key_leaves_its_default_action(_f: &mut Fixture) -> Outcome {
+    let defaults = effective(&Map::new());
+    ensure_eq!(shortcut_of(&defaults, "new-tab"), ["<Control>t"]);
+    ensure_eq!(shortcut_of(&defaults, "hidden"), ["<Control>h", "<Alt>period"]);
+    ensure!(shortcut_of(&defaults, "open-terminal").is_empty());
+    let changed = effective(&shortcut_map(serde_json::json!({"open-terminal": ["<Control>t"], "trash": [], "rename": ["F6", "bogus<<"]})));
+    ensure_eq!(shortcut_of(&changed, "open-terminal"), ["<Control>t"]);
+    ensure!(shortcut_of(&changed, "new-tab").is_empty(), "Ctrl+T moved to Open in terminal");
+    ensure!(shortcut_of(&changed, "trash").is_empty());
+    ensure_eq!(shortcut_of(&changed, "rename"), ["F6"]);
+    ensure_eq!(shortcut_of(&changed, "copy"), ["<Control>c"]);
+    Ok(())
+}
+
+fn test_shortcut_spellings_of_one_combination_are_the_same(_f: &mut Fixture) -> Outcome {
+    ensure_eq!(normalize("<Primary>T"), normalize("<Control>t"));
+    ensure_eq!(normalize("<Primary><Shift>n"), Some("<Shift><Control>n".to_string()));
+    ensure_eq!(normalize("not a key"), None);
+    ensure_eq!(normalize(""), None);
+    Ok(())
+}
+
+fn test_shortcut_the_prompt_accepts_combinations_but_not_typing_or_moving_keys(_f: &mut Fixture) -> Outcome {
+    let none = gdk::ModifierType::empty();
+    let ctrl = gdk::ModifierType::CONTROL_MASK;
+    ensure_eq!(capture(None, gdk::Key::Control_L, 37, ctrl), Capture::Wait);
+    ensure_eq!(capture(None, gdk::Key::Escape, 9, none), Capture::Cancel);
+    ensure_eq!(capture(None, gdk::Key::BackSpace, 22, none), Capture::Clear);
+    ensure_eq!(capture(None, gdk::Key::e, 26, ctrl), Capture::Accel("<Control>e".into()));
+    ensure_eq!(capture(None, gdk::Key::E, 26, ctrl | gdk::ModifierType::SHIFT_MASK), Capture::Accel("<Shift><Control>e".into()));
+    // A Cyrillic layout still stores the Latin key at that position.
+    let cyrillic_u = gdk::Key::from_name("Cyrillic_u").unwrap();
+    ensure_eq!(capture(None, cyrillic_u, 26, ctrl), Capture::Accel("<Control>e".into()));
+    ensure_eq!(capture(None, gdk::Key::F6, 72, none), Capture::Accel("F6".into()));
+    ensure_eq!(capture(None, gdk::Key::Delete, 119, gdk::ModifierType::SHIFT_MASK), Capture::Accel("<Shift>Delete".into()));
+    for key in [gdk::Key::e, gdk::Key::Down, gdk::Key::Return, gdk::Key::space, gdk::Key::Tab, gdk::Key::Home] {
+        ensure!(matches!(capture(None, key, 0, none), Capture::Invalid(_)), "{key:?}");
+    }
+    ensure!(matches!(capture(None, gdk::Key::E, 26, gdk::ModifierType::SHIFT_MASK), Capture::Invalid(_)));
+    ensure_eq!(capture(None, gdk::Key::Escape, 9, ctrl), Capture::Accel("<Control>Escape".into()));
+    Ok(())
+}
+
+fn button_labelled(window: &gtk::Window, label: &str) -> Option<gtk::Button> {
+    tile::descendants(window.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .find(|b| b.label().as_deref() == Some(label))
+}
+
+fn accels(f: &Fixture, action: &str) -> Vec<String> {
+    f.app.app.accels_for_action(&format!("win.{action}")).iter().map(|s| s.to_string()).collect()
+}
+
+fn test_keyboard_shortcuts_can_be_changed_moved_and_reset_in_files_settings(f: &mut Fixture) -> Outcome {
+    use tessel_files::shortcuts::{Capture, ShortcutEditor};
+    ensure_eq!(accels(f, "new-tab"), vec!["<Control>t"]);
+    ensure_eq!(accels(f, "hidden"), vec!["<Control>h", "<Alt>period"]);
+    // Files Settings opens the editor.
+    f.window.settings();
+    wait!(|| find_window(f, "Files Settings").is_some());
+    let settings = find_window(f, "Files Settings").unwrap();
+    button_labelled(&settings, "Keyboard Shortcuts…").ok_or("no shortcuts button")?.emit_clicked();
+    wait!(|| find_window(f, "Keyboard Shortcuts").is_some());
+    find_window(f, "Keyboard Shortcuts").unwrap().destroy();
+    let editor = ShortcutEditor::open(Some(&settings), &f.app.app, f.app.preferences());
+    ensure_eq!(editor.shown("new-tab").unwrap(), "<Control>t");
+    ensure_eq!(editor.shown("open-terminal").unwrap(), "");
+    ensure!(!editor.reset_all_button().is_sensitive());
+    // A typing key is refused and the prompt stays open.
+    editor.ask("new-tab");
+    ensure!(editor.prompt.borrow().is_some());
+    editor.prompt_key(Capture::Invalid("refused".into()));
+    ensure!(editor.prompt.borrow().is_some(), "prompt closed on an invalid key");
+    editor.prompt_key(Capture::Cancel);
+    ensure!(editor.prompt.borrow().is_none());
+    ensure_eq!(accels(f, "new-tab"), vec!["<Control>t"]);
+    // A free combination is used at once and saved.
+    editor.ask("new-tab");
+    editor.prompt_key(Capture::Accel("<Control>e".into()));
+    ensure_eq!(accels(f, "new-tab"), vec!["<Control>e"]);
+    ensure_eq!(editor.shown("new-tab").unwrap(), "<Control>e");
+    ensure!(editor.reset_button("new-tab").unwrap().is_sensitive());
+    ensure!(!editor.reset_button("new-window").unwrap().is_sensitive());
+    ensure!(editor.reset_all_button().is_sensitive());
+    if let Some(shot) = std::env::var_os("TESSEL_FILES_UI_SHOT").filter(|s| !s.is_empty()) {
+        settle(0.4);
+        let _ = std::process::Command::new("grim").arg(shot).status();
+    }
+    ensure_eq!(tessel_files::bridge::pget(&f.app.preferences(), "shortcuts"), serde_json::json!({"new-tab": ["<Control>e"]}));
+    // The new shortcut works from the keyboard; the old one no longer does.
+    // (The modal editor and Settings windows are hidden meanwhile.)
+    editor.window.set_visible(false);
+    settings.set_visible(false);
+    f.window.window.present();
+    settle(0.3);
+    let tabs = f.window.pages().len();
+    run("wtype", &["-M", "ctrl", "-k", "e", "-m", "ctrl"])?;
+    wait!(|| f.window.pages().len() == tabs + 1);
+    run("wtype", &["-M", "ctrl", "-k", "t", "-m", "ctrl"])?;
+    settle(0.3);
+    ensure_eq!(f.window.pages().len(), tabs + 1);
+    settings.set_visible(true);
+    editor.window.set_visible(true);
+    // Taking a combination another action has asks first, then moves it.
+    editor.ask("open-terminal");
+    editor.prompt_key(Capture::Accel("<Control>c".into()));
+    wait!(|| find_window(f, "Replace Shortcut?").is_some());
+    let question = find_window(f, "Replace Shortcut?").unwrap();
+    button_labelled(&question, "Replace").ok_or("no Replace button")?.emit_clicked();
+    settle(0.1);
+    ensure_eq!(accels(f, "open-terminal"), vec!["<Control>c"]);
+    ensure!(accels(f, "copy").is_empty(), "Ctrl+C left Copy");
+    // Resetting Copy takes Ctrl+C back.
+    editor.reset_button("copy").unwrap().emit_clicked();
+    ensure_eq!(accels(f, "copy"), vec!["<Control>c"]);
+    ensure!(accels(f, "open-terminal").is_empty());
+    // Backspace removes a shortcut.
+    editor.ask("rename");
+    editor.prompt_key(Capture::Clear);
+    ensure!(accels(f, "rename").is_empty());
+    ensure_eq!(editor.shown("rename").unwrap(), "");
+    // Reset All brings every default back.
+    editor.reset_all_button().emit_clicked();
+    ensure_eq!(accels(f, "new-tab"), vec!["<Control>t"]);
+    ensure_eq!(accels(f, "rename"), vec!["F2"]);
+    ensure_eq!(tessel_files::bridge::pget(&f.app.preferences(), "shortcuts"), serde_json::json!({}));
+    ensure!(!editor.reset_all_button().is_sensitive());
+    editor.window.destroy();
+    settings.destroy();
+    Ok(())
+}
+
 fn find_window(f: &Fixture, title: &str) -> Option<gtk::Window> {
     f.app.app.windows().into_iter().find(|w| w.title().as_deref() == Some(title))
 }
@@ -1225,6 +1388,11 @@ fn checks() -> Vec<(&'static str, Check)> {
         ("test_deleting_selects_the_item_before_the_deleted_items", test_deleting_selects_the_item_before_the_deleted_items),
         ("test_trashing_selects_the_item_before_the_trashed_item", test_trashing_selects_the_item_before_the_trashed_item),
         ("test_fuzzy_ranking_and_go_anywhere", test_fuzzy_ranking_and_go_anywhere),
+        ("test_shortcut_every_action_is_a_window_action_listed_once_with_valid_defaults", test_shortcut_every_action_is_a_window_action_listed_once_with_valid_defaults),
+        ("test_shortcut_defaults_apply_until_changed_and_a_reassigned_key_leaves_its_default_action", test_shortcut_defaults_apply_until_changed_and_a_reassigned_key_leaves_its_default_action),
+        ("test_shortcut_spellings_of_one_combination_are_the_same", test_shortcut_spellings_of_one_combination_are_the_same),
+        ("test_shortcut_the_prompt_accepts_combinations_but_not_typing_or_moving_keys", test_shortcut_the_prompt_accepts_combinations_but_not_typing_or_moving_keys),
+        ("test_keyboard_shortcuts_can_be_changed_moved_and_reset_in_files_settings", test_keyboard_shortcuts_can_be_changed_moved_and_reset_in_files_settings),
         ("test_miller_columns_show_parents_current_and_selected_folder", test_miller_columns_show_parents_current_and_selected_folder),
         ("test_folder_peek_lists_contents_without_navigating", test_folder_peek_lists_contents_without_navigating),
         ("test_vim_keys_and_shortcuts_by_key_position", test_vim_keys_and_shortcuts_by_key_position),

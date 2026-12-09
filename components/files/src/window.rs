@@ -2537,6 +2537,13 @@ impl FilesWindow {
             }
         });
         body.append(&default_button);
+        let shortcuts_button = gtk::Button::with_label(&tr!("Keyboard Shortcuts…"));
+        let (d, application, preferences) = (dialog.downgrade(), app.app.clone(), prefs.clone());
+        shortcuts_button.connect_clicked(move |_| {
+            let parent = d.upgrade().map(|d| d.upcast::<gtk::Window>());
+            crate::shortcuts::ShortcutEditor::open(parent.as_ref(), &application, preferences.clone());
+        });
+        body.append(&shortcuts_button);
         let done = gtk::Button::with_label("Done");
         let d = dialog.downgrade();
         done.connect_clicked(move |_| {

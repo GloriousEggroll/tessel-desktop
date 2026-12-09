@@ -25,6 +25,7 @@ pub static DEFAULTS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
         "confirm_delete": true, "restore_session": true, "tabs": [], "tab_splits": [],
         "active_tab": 0, "window_size": [1100, 760], "bookmarks": [], "folders": {},
         "search_saved": [], "information_width": 360, "folder_peek": true, "vim_keys": false,
+        "shortcuts": {},
     });
     match value {
         Value::Object(map) => map,
@@ -213,6 +214,37 @@ pub fn validate(values: &Value) -> Map<String, Value> {
         }
     }
     result.insert("search_saved".into(), Value::Array(searches));
+    result.insert("shortcuts".into(), Value::Object(shortcuts(values.get("shortcuts"))));
+    result
+}
+
+/// `{"action-name": ["<Control>t", …]}`: only the actions the user changed; an
+/// empty list removes that action's shortcut. Accelerator syntax is checked by
+/// the application (GTK), here only the shape and size.
+fn shortcuts(values: Option<&Value>) -> Map<String, Value> {
+    let mut result = Map::new();
+    let Some(Value::Object(values)) = values else { return result };
+    for (action, accels) in values.iter().take(256) {
+        let name_ok = !action.is_empty() && action.len() <= 40 && action.starts_with(|c: char| c.is_ascii_lowercase())
+            && action.chars().all(|c| c.is_ascii_lowercase() || c == '-');
+        let Value::Array(accels) = accels else { continue };
+        if !name_ok {
+            continue;
+        }
+        let mut kept: Vec<Value> = Vec::new();
+        for accel in accels.iter().take(16) {
+            if kept.len() == 4 {
+                break;
+            }
+            if let Value::String(text) = accel {
+                if !text.is_empty() && text.len() <= 64 && !text.chars().any(|c| c.is_whitespace() || c.is_control())
+                    && !kept.iter().any(|k| k == accel) {
+                    kept.push(accel.clone());
+                }
+            }
+        }
+        result.insert(action.clone(), Value::Array(kept));
+    }
     result
 }
 
