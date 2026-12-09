@@ -191,19 +191,29 @@ pub fn block_text(positions: &[Position]) -> Option<String> {
     Some(lines.join("\n"))
 }
 
-fn find_block(text: &str) -> Option<(usize, usize)> {
-    let start = text.find(POSITIONS_BEGIN)?;
-    let end = start + text[start..].find(POSITIONS_END)? + POSITIONS_END.len();
-    Some((start, end))
+/// The begin and end comments of one managed rc.xml block.
+pub type Markers = (&'static str, &'static str);
+pub const POSITIONS_MARKERS: Markers = (POSITIONS_BEGIN, POSITIONS_END);
+
+fn find_block(text: &str, (begin, end): Markers) -> Option<(usize, usize)> {
+    let start = text.find(begin)?;
+    let stop = start + text[start..].find(end)? + end.len();
+    Some((start, stop))
 }
 
 /// The managed block in rc.xml text, markers included.
-pub fn current_block(text: &str) -> Option<&str> { find_block(text).map(|(s, e)| &text[s..e]) }
+pub fn current_block(text: &str) -> Option<&str> { current_marked_block(text, POSITIONS_MARKERS) }
+
+/// The block between `markers` in rc.xml text, markers included.
+pub fn current_marked_block(text: &str, markers: Markers) -> Option<&str> { find_block(text, markers).map(|(s, e)| &text[s..e]) }
 
 /// rc.xml text with the managed block replaced, added before the closing
 /// root element, or (None) removed. Everything else is kept byte for byte.
-pub fn with_block(text: &str, block: Option<&str>) -> Result<String, String> {
-    match (find_block(text), block) {
+pub fn with_block(text: &str, block: Option<&str>) -> Result<String, String> { with_marked_block(text, POSITIONS_MARKERS, block) }
+
+/// [`with_block`] for the block between `markers`.
+pub fn with_marked_block(text: &str, markers: Markers, block: Option<&str>) -> Result<String, String> {
+    match (find_block(text, markers), block) {
         (Some((start, end)), Some(block)) => Ok(format!("{}{block}{}", &text[..start], &text[end..])),
         (Some((start, end)), None) => Ok(format!("{}{}", text[..start].trim_end(), &text[end..])),
         (None, None) => Ok(text.to_owned()),
@@ -225,6 +235,11 @@ pub fn with_block(text: &str, block: Option<&str>) -> Result<String, String> {
 /// Atomically make rc.xml's window positions block say `block` (None removes
 /// it) under the shared rc.xml lock. A missing rc.xml is created only to add a block.
 pub fn write_block_with(path: &Path, block: Option<&str>, replace: Replace) -> Result<BlockWrite, String> {
+    write_marked_block_with(path, POSITIONS_MARKERS, block, replace)
+}
+
+/// [`write_block_with`] for the block between `markers`.
+pub fn write_marked_block_with(path: &Path, markers: Markers, block: Option<&str>, replace: Replace) -> Result<BlockWrite, String> {
     // Write through a linked rc.xml to the file it points to.
     let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if block.is_none() && !path.exists() {
@@ -246,7 +261,7 @@ pub fn write_block_with(path: &Path, block: Option<&str>, replace: Replace) -> R
         }
         Err(error) => return Err(fsx::read_error(&error, &path)),
     };
-    let mut updated = with_block(&text, block)?;
+    let mut updated = with_marked_block(&text, markers, block)?;
     if updated != text && !updated.ends_with('\n') {
         updated.push('\n');
     }

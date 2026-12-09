@@ -764,6 +764,175 @@ mod window_positions {
     }
 }
 
+// ----------------------------------------------------------- workspace rules
+
+mod workspace_rules {
+    use super::scratch;
+    use crate::workspace_rules::*;
+    use serde_json::{json, Value};
+    use std::cell::Cell;
+    use tessel_displays::compat::fsx;
+    use tessel_displays::labwc::BlockWrite;
+
+    fn firefox() -> WorkspaceRule {
+        WorkspaceRule { app_id: "firefox".into(), name: "Firefox".into(), title: String::new(), workspace: 2, follow: false }
+    }
+
+    fn private() -> WorkspaceRule {
+        WorkspaceRule { title: "Private Browsing".into(), workspace: 3, follow: true, ..firefox() }
+    }
+
+    const CONTRACT: &str = "<!-- tessel workspace rules begin -->
+<windowRules>
+  <windowRule identifier=\"firefox\">
+    <action name=\"SendToDesktop\" to=\"2\" follow=\"no\"/>
+  </windowRule>
+  <windowRule identifier=\"firefox\" title=\"*Private Browsing*\">
+    <action name=\"SendToDesktop\" to=\"3\" follow=\"yes\"/>
+  </windowRule>
+</windowRules>
+<!-- tessel workspace rules end -->";
+
+    #[test]
+    fn json_round_trip_and_one_rule_per_app_and_title() {
+        let mut rules = WorkspaceRules::default();
+        rules.set(firefox());
+        let saved: Value = serde_json::from_str(&rules.to_json()).unwrap();
+        assert_eq!(saved, json!({"version": 1, "rules": [{"app_id": "firefox", "name": "Firefox", "title": "", "workspace": 2,
+                                                          "follow": false}]}));
+        rules.set(private());
+        assert_eq!(WorkspaceRules::parse(&rules.to_json()).rules, rules.rules);
+        // Same app (any case) and same title text (any case, trimmed) replace in place.
+        rules.set(WorkspaceRule { app_id: "FireFox".into(), workspace: 4, ..firefox() });
+        rules.set(WorkspaceRule { title: " private browsing ".into(), workspace: 1, ..private() });
+        assert_eq!(rules.rules.iter().map(|r| (r.app_id.as_str(), r.workspace)).collect::<Vec<_>>(), [("FireFox", 4), ("firefox", 1)]);
+        assert_eq!(rules.get("firefox", "").unwrap().workspace, 4);
+        assert!(rules.remove("FIREFOX", "PRIVATE BROWSING"));
+        assert!(!rules.remove("firefox", "Private Browsing"));
+        assert_eq!(rules.rules.len(), 1);
+    }
+
+    #[test]
+    fn loading_is_tolerant() {
+        let text = r#"{"version": 1, "future": [1], "rules": [
+            {"app_id": "firefox", "name": "Firefox", "title": "", "workspace": 2, "follow": false, "extra": 1},
+            {"app_id": "", "workspace": 2}, {"app_id": "a", "workspace": 0}, {"app_id": "b", "workspace": "2"},
+            {"app_id": "c"}, {"app_id": "FIREFOX", "workspace": 5}, {"app_id": " steam ", "workspace": 3},
+            7, null]}"#;
+        let rules = WorkspaceRules::parse(text);
+        assert_eq!(rules.rules, [firefox(), WorkspaceRule { app_id: "steam".into(), name: "steam".into(), title: String::new(),
+                                                           workspace: 3, follow: false }]);
+        let again: Value = serde_json::from_str(&rules.to_json()).unwrap();
+        assert_eq!(again["future"], json!([1]));
+        for junk in ["", "[]", "null", "{", "{\"rules\": {}}", "{\"rules\": [1]}"] {
+            assert!(WorkspaceRules::parse(junk).rules.is_empty(), "{junk:?}");
+        }
+        let dir = scratch("rules-load");
+        assert_eq!(WorkspaceRules::load(&dir.join("missing.json")), WorkspaceRules::default());
+        let path = dir.join("tessel/workspace-rules.json");
+        let mut saved = WorkspaceRules::default();
+        saved.set(firefox());
+        saved.save(&path).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(WorkspaceRules::load(&path).rules, saved.rules);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn block_text_matches_the_contract_and_escapes() {
+        // A rule with a title comes after the app's general rule, so it wins.
+        assert_eq!(block_text(&[private(), firefox()]).unwrap(), CONTRACT);
+        assert_eq!(block_text(&[]), None);
+        let odd = WorkspaceRule { app_id: "x*?[]\\&<>\"".into(), title: "a*\"<".into(), ..firefox() };
+        let block = block_text(&[odd]).unwrap();
+        assert!(block.contains("identifier=\"x\\*\\?\\[\\]\\\\&amp;&lt;&gt;&quot;\""), "{block}");
+        assert!(block.contains("title=\"*a\\*&quot;&lt;*\""), "{block}");
+    }
+
+    const USER_RC: &str = "<?xml version=\"1.0\"?>\n<labwc_config>\n  <desktops number=\"4\"/>\n  <windowRules>\n    <windowRule identifier=\"mpv\" serverDecoration=\"no\"/>\n  </windowRules>\n</labwc_config>\n";
+
+    #[test]
+    fn block_coexists_with_window_positions_and_user_rules() {
+        let position = crate::window_positions::Position { app_id: "discord".into(), name: "Discord".into(), output: "DP-2".into(),
+                                                           x: 0, y: 0, width: 10, height: 10, maximized: false };
+        let positions = crate::window_positions::block_text(&[position]).unwrap();
+        let ours = block_text(&[firefox()]).unwrap();
+        let text = crate::window_positions::with_block(USER_RC, Some(&positions)).unwrap();
+        let text = with_block(&text, Some(&ours)).unwrap();
+        assert_eq!(current_block(&text), Some(ours.as_str()));
+        assert_eq!(crate::window_positions::current_block(&text), Some(positions.as_str()));
+        let other = block_text(&[private()]).unwrap();
+        assert_eq!(with_block(&text, Some(&other)).unwrap(), text.replace(&ours, &other));
+        let removed = with_block(&text, None).unwrap();
+        assert_eq!(current_block(&removed), None);
+        assert_eq!(crate::window_positions::with_block(&removed, None).unwrap(), USER_RC);
+        assert_eq!(current_block(USER_RC), None);
+    }
+
+    #[test]
+    fn rc_writes_only_on_change_and_reconfigures_once() {
+        let dir = scratch("rules-rc");
+        let rc = dir.join("rc.xml");
+        std::fs::write(&rc, USER_RC).unwrap();
+        let calls = Cell::new(0);
+        let reconfigure = || {
+            calls.set(calls.get() + 1);
+            (true, None)
+        };
+        let mut rules = WorkspaceRules::default();
+        rules.set(firefox());
+        assert!(!rc_in_sync(&rc, &rules));
+        assert_eq!(sync_rc_with(&rc, &rules, &fsx::os_replace, &reconfigure).unwrap(), BlockWrite::Written);
+        assert!(rc_in_sync(&rc, &rules));
+        assert_eq!(sync_rc_with(&rc, &rules, &fsx::os_replace, &reconfigure).unwrap(), BlockWrite::Unchanged);
+        assert_eq!(calls.get(), 1);
+        assert_eq!(sync_rc_with(&rc, &WorkspaceRules::default(), &fsx::os_replace, &reconfigure).unwrap(), BlockWrite::Written);
+        assert_eq!(std::fs::read_to_string(&rc).unwrap(), USER_RC);
+        let error = sync_rc_with(&rc, &rules, &fsx::os_replace, &|| (false, Some("no compositor".into()))).unwrap_err();
+        assert!(error.contains("no compositor"));
+        // Workspaces come from the same rc.xml.
+        assert_eq!(rc_workspaces(&rc), ["", "", "", ""]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn workspace_labels_and_app_choices() {
+        assert_eq!(workspace_label(2, ""), "Workspace 2");
+        assert_eq!(workspace_label(2, "2"), "Workspace 2");
+        assert_eq!(workspace_label(2, "Workspace 2"), "Workspace 2");
+        assert_eq!(workspace_label(3, "Games"), "Workspace 3: Games");
+        assert_eq!(installed_identifier("org.mozilla.firefox.desktop", ""), "org.mozilla.firefox");
+        assert_eq!(installed_identifier("chromium-browser.desktop", " Chromium-browser "), "Chromium-browser");
+        use tessel_dock::core::app_catalog::{AppCatalog, AppInfoData};
+        let mut steam = AppInfoData::fake("steam.desktop", "Steam");
+        steam.startup_wm_class = Some("steam".into());
+        let mut hidden = AppInfoData::fake("hidden.desktop", "Hidden");
+        hidden.should_show = false;
+        let catalog = AppCatalog::from_infos(vec![steam, AppInfoData::fake("org.mozilla.firefox.desktop", "Firefox"), hidden,
+                                                  AppInfoData::fake("Steam.desktop", "Steam (copy)")]);
+        let choices = installed_choices(&catalog);
+        assert_eq!(choices.iter().map(|c| (c.app_id.as_str(), c.name.as_str())).collect::<Vec<_>>(),
+                   [("org.mozilla.firefox", "Firefox"), ("steam", "Steam")]);
+        assert!(choice_matches(&choices[0], "fire") && choice_matches(&choices[0], "MOZILLA") && choice_matches(&choices[0], " "));
+        assert!(!choice_matches(&choices[0], "steam"));
+    }
+
+    #[test]
+    fn open_apps_come_from_any_windows_reply() {
+        let own = vec!["org.tessel.GlobalSettings".to_owned()];
+        let reply = json!({"version": 1, "windows": [
+            {"app_id": "firefox", "title": "One", "type_normal": true}, {"app_id": "FIREFOX", "title": "Two"},
+            {"app_id": "dialog", "type_normal": false}, {"app_id": ""}, {"app_id": "org.tessel.globalsettings"},
+            {"app_id": "steam", "title": "Steam"}, 3]});
+        let apps = parse_open_apps(reply.as_object().unwrap(), &own);
+        assert_eq!(apps, [("firefox".to_owned(), "One".to_owned()), ("steam".to_owned(), "Steam".to_owned())]);
+        assert!(parse_open_apps(json!({}).as_object().unwrap(), &own).is_empty());
+        let failed = read_open_apps(&|| Err(tessel_tiling::client::ClientError::Unavailable("gone".into())), &own);
+        assert_eq!(failed, Err("gone".to_owned()));
+    }
+}
+
 #[test]
 fn applying_a_layout_records_it_for_reset_layout() {
     let (presets, problems) = load_presets();

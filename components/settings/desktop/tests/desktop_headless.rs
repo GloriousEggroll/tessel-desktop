@@ -26,6 +26,7 @@ use gs_desktop::icon_themes;
 use gs_desktop::snap_layouts::{self as snap, Axis, Preset as SnapPreset};
 use gs_desktop::util::Runner;
 use gs_desktop::window_positions::{self as positions, Windows};
+use gs_desktop::workspace_rules as rules;
 use gs_desktop::theme::{self, ColorSettings, ThemeBridge, ThemeOptions, ThemeWallpaperPage, MODES};
 use gtk::prelude::*;
 use serde_json::{json, Map, Value};
@@ -1209,6 +1210,8 @@ struct DockFx {
     positions_config: PathBuf,
     positions_reloads: Rc<Cell<usize>>,
     positions_fail: Rc<Cell<bool>>,
+    rules_config: PathBuf,
+    rules_reloads: Rc<Cell<usize>>,
     /// What the fake compositor answers to `windows` (Err: unavailable).
     reply: Arc<Mutex<Result<Value, String>>>,
 }
@@ -1267,6 +1270,14 @@ fn fake_apps() -> positions::AppLookup {
     })
 }
 
+fn fake_installed() -> rules::InstalledList {
+    Rc::new(|| ["firefox", "steam"].iter().map(|id| {
+        let label = fake_apps()(id);
+        rules::AppChoice { app_id: id.to_string(), name: if *id == "steam" { "Steam".into() } else { label.name },
+                           icon: label.icon, open: false, title: String::new() }
+    }).collect())
+}
+
 fn dock_fx_positions(app: &gtk::Application, section: &str, tiling: Option<dock::TilingFactory>,
                      screens: Option<snap::ScreenList>, setup: PositionsSetup) -> DockFx {
     let dir = scratch("dock");
@@ -1319,13 +1330,30 @@ fn dock_fx_positions(app: &gtk::Application, section: &str, tiling: Option<dock:
         }))),
         screens: setup.screens, apps: Some(fake_apps()), runner: Some(setup.runner.unwrap_or(Runner::Inline)),
     };
+    let rules_config = dir.join("tessel/workspace-rules.json");
+    let rules_reloads: Rc<Cell<usize>> = Rc::default();
+    let (rc5, counter, answer) = (rc.clone(), rules_reloads.clone(), reply.clone());
+    let workspace_rules = rules::RuleOptions {
+        config: Some(rules_config.clone()), rc: Some(Rc::new(move || rc5.clone())),
+        reconfigure: Some(Rc::new(move || {
+            counter.set(counter.get() + 1);
+            (true, None)
+        })),
+        windows: Some(Arc::new(move || match &*answer.lock().unwrap() {
+            Ok(value) => Ok(value.as_object().unwrap().clone()),
+            Err(error) => Err(tessel_tiling::client::ClientError::Unavailable(error.clone())),
+        })),
+        installed: Some(fake_installed()), apps: Some(fake_apps()), workspaces: None, runner: Some(Runner::Inline),
+    };
     let options = DockPageOptions { bridge_factory: Some(offline_factory(store.clone())), workspace_factory: Some(workspace),
                                     tiling_factory: Some(tiling), authentication_factory: Some(authentication),
-                                    snap_layouts: Some(snap_layouts), window_positions: Some(window_positions) };
+                                    snap_layouts: Some(snap_layouts), window_positions: Some(window_positions),
+                                    workspace_rules: Some(workspace_rules) };
     let page = dock::create_page(Some(app.clone()), section, options).unwrap();
     show(&test_host, &page);
     let dock = page.controller::<DockPage>().unwrap();
-    DockFx { host: test_host, page, dock, store, rc, reloads, dir, snap_config, snap_reloads, positions_config, positions_reloads, positions_fail, reply }
+    DockFx { host: test_host, page, dock, store, rc, reloads, dir, snap_config, snap_reloads, positions_config, positions_reloads, positions_fail,
+             rules_config, rules_reloads, reply }
 }
 
 fn tiling_backend(rc: &Path, dir: &Path) -> tessel_tiling::config::TilingConfig {
@@ -2883,6 +2911,274 @@ fn position_tests(app: &gtk::Application) {
     });
 }
 
+// ---------------------------------------------------------- workspace rules
+
+fn rule_choice(group: &rules::WorkspaceRulesGroup, app_id: &str) -> gtk::Button {
+    let choices = group.choices();
+    let (_, button) = choices.iter().find(|(c, _)| c.app_id == app_id).unwrap_or_else(|| panic!("{app_id} not offered"));
+    button.clone()
+}
+
+fn saved_rules(path: &Path) -> Value {
+    serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()).unwrap()["rules"].clone()
+}
+
+/// An app's window in the nested tessel-wc's `windows` reply.
+fn nested_window(app_id: &str, title: &str) -> Option<Value> {
+    let reply = tessel_tiling::client::request("windows").ok()?;
+    reply.get("windows")?.as_array()?.iter().find(|w| {
+        w["app_id"].as_str().is_some_and(|a| a.eq_ignore_ascii_case(app_id)) && w["title"].as_str().is_some_and(|t| t.contains(title))
+    }).cloned()
+}
+
+/// Restores the nested session's rc.xml and the fake tessel-wc, and ends the clients.
+struct NestedRules {
+    rc: PathBuf,
+    original: Option<Vec<u8>>,
+    fake: PathBuf,
+    fake_before: Vec<u8>,
+    clients: RefCell<Vec<std::process::Child>>,
+}
+
+impl NestedRules {
+    /// A window of this test binary (client mode) with `app_id` and `title`, on `backend`.
+    fn client(&self, app_id: &str, title: &str, backend: &str) -> Value {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .env("GS_RULES_CLIENT", app_id).env("GS_RULES_TITLE", title).env("GDK_BACKEND", backend)
+            .stdout(std::process::Stdio::null()).spawn().unwrap();
+        self.clients.borrow_mut().push(child);
+        let end = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < end {
+            settle(0.1);
+            if let Some(window) = nested_window(app_id, title) {
+                settle(0.3);
+                return nested_window(app_id, title).unwrap_or(window);
+            }
+        }
+        panic!("no {backend} window {app_id} – {title}");
+    }
+}
+
+impl Drop for NestedRules {
+    fn drop(&mut self) {
+        for mut child in self.clients.borrow_mut().drain(..) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        match &self.original {
+            Some(data) => std::fs::write(&self.rc, data).unwrap(),
+            None => {
+                let _ = std::fs::remove_file(&self.rc);
+            }
+        }
+        let _ = tessel_displays::labwc::reconfigure_labwc();
+        std::fs::write(&self.fake, &self.fake_before).unwrap();
+        settle(0.5);
+    }
+}
+
+fn rule_tests(app: &gtk::Application) {
+    run("workspace_rules_card_follows_workspaces_and_starts_empty", || {
+        let fx = dock_fx(app, "desktop", None);
+        let extra = fx.dock.extra_controls().unwrap();
+        let group = extra.workspace_rules.clone();
+        assert!(group.widget.is_visible());
+        assert_eq!(extra.workspace.widget().next_sibling().as_ref(), Some(group.widget.upcast_ref::<gtk::Widget>()));
+        assert!(fx.page.search_targets.borrow().contains_key("workspace_rules"));
+        assert!(group.empty.is_visible() && group.rows().is_empty() && !group.editor_open());
+        assert_eq!(group.add.label().as_deref(), Some("Add a rule…"));
+        assert!(!group.status.is_visible() && !group.error.is_visible());
+        group.add.emit_clicked();
+        assert!(group.editor_open() && !group.add.is_sensitive() && !group.save.is_sensitive());
+        // The fixture's rc.xml has four workspaces; a new rule starts on the second.
+        assert_eq!(group.workspace_labels(), ["Workspace 1", "Workspace 2", "Workspace 3", "Workspace 4"]);
+        assert_eq!(group.workspace.selected(), 1);
+        assert_eq!(group.choices().iter().map(|(c, _)| c.app_id.clone()).collect::<Vec<_>>(), ["firefox", "steam"]);
+        assert_eq!(group.chosen.text(), "No app chosen.");
+        group.cancel.emit_clicked();
+        assert!(!group.editor_open() && group.add.is_sensitive());
+        assert!(!fx.rules_config.exists());
+        assert_eq!(fx.rules_reloads.get(), 0);
+        fx.done();
+    });
+    run("workspace_rules_add_edit_and_remove", || {
+        let fx = dock_fx(app, "desktop", None);
+        let group = fx.dock.extra_controls().unwrap().workspace_rules.clone();
+        let second = connectors()[0].clone();
+        set_windows(&fx, vec![open_window("discord", &second, (0, 0, 900, 700), false),
+                              open_window("org.tessel.GlobalSettings", &second, (0, 0, 900, 700), false),
+                              open_window("firefox", &second, (0, 0, 900, 700), false)]);
+        group.add.emit_clicked();
+        // Open windows first (Global Settings' own left out), then installed apps not already listed.
+        let offered: Vec<(String, bool)> = group.choices().iter().map(|(c, _)| (c.app_id.clone(), c.open)).collect();
+        assert_eq!(offered, [("discord".into(), true), ("firefox".into(), true), ("steam".into(), false)]);
+        group.search.set_text("STE");
+        assert!(wait(|| group.choices().len() == 2));
+        assert_eq!(group.choices()[0].0.app_id, "steam");
+        assert_eq!(group.choices()[1].0.app_id, "STE");
+        rule_choice(&group, "steam").emit_clicked();
+        assert_eq!(group.chosen.text(), "App: Steam (steam)");
+        assert!(group.save.is_sensitive());
+        group.workspace.set_selected(2);
+        group.follow.set_active(true);
+        group.save.emit_clicked();
+        assert!(!group.editor_open());
+        assert_eq!(fx.rules_reloads.get(), 1);
+        assert_eq!(saved_rules(&fx.rules_config), json!([{"app_id": "steam", "name": "Steam", "title": "", "workspace": 3, "follow": true}]));
+        let block = "<!-- tessel workspace rules begin -->\n<windowRules>\n  <windowRule identifier=\"steam\">\n    \
+            <action name=\"SendToDesktop\" to=\"3\" follow=\"yes\"/>\n  </windowRule>\n</windowRules>\n<!-- tessel workspace rules end -->";
+        assert_eq!(std::fs::read_to_string(&fx.rc).unwrap(), format!("<labwc_config><desktops number=\"4\"/>\n\n{block}\n</labwc_config>\n"));
+        let rows = group.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name.text(), "Steam");
+        assert_eq!(rows[0].detail.text(), "Workspace 3, switches to it · steam");
+        assert!(!rows[0].note.is_visible() && !group.empty.is_visible());
+        // Edit: the editor comes back filled in; a title makes it a different rule, in the same place.
+        rows[0].edit.emit_clicked();
+        assert!(group.editor_open());
+        assert_eq!(group.chosen.text(), "App: Steam (steam)");
+        assert_eq!(group.workspace.selected(), 2);
+        assert!(group.follow.is_active());
+        group.title.set_text("Big Picture");
+        group.follow.set_active(false);
+        group.save.emit_clicked();
+        assert_eq!(saved_rules(&fx.rules_config), json!([{"app_id": "steam", "name": "Steam", "title": "Big Picture", "workspace": 3,
+                                                          "follow": false}]));
+        assert!(std::fs::read_to_string(&fx.rc).unwrap().contains("<windowRule identifier=\"steam\" title=\"*Big Picture*\">"));
+        assert_eq!(group.rows()[0].detail.text(), "Workspace 3 · title contains “Big Picture” · steam");
+        // A typed app ID (an X11 WM_CLASS, say).
+        group.add.emit_clicked();
+        group.search.set_text("  Gimp-2.10 ");
+        assert!(wait(|| group.choices().iter().any(|(c, _)| c.app_id == "Gimp-2.10")));
+        let typed = rule_choice(&group, "Gimp-2.10");
+        assert!(group.choices().last().unwrap().0.app_id == "Gimp-2.10");
+        typed.emit_clicked();
+        assert_eq!(group.chosen.text(), "App: Gimp-2.10");
+        group.workspace.set_selected(0);
+        group.save.emit_clicked();
+        assert_eq!(saved_rules(&fx.rules_config)[1], json!({"app_id": "Gimp-2.10", "name": "Gimp-2.10", "title": "", "workspace": 1,
+                                                             "follow": false}));
+        // Rules without a title are written before titled ones (the later matching rule wins).
+        let text = std::fs::read_to_string(&fx.rc).unwrap();
+        assert!(text.find("identifier=\"Gimp-2.10\"").unwrap() < text.find("identifier=\"steam\"").unwrap());
+        assert_eq!(fx.rules_reloads.get(), 3);
+        // Fewer workspaces than a rule needs: the rule stays, with a note.
+        std::fs::write(&fx.rc, text.replace("<desktops number=\"4\"/>", "<desktops number=\"2\"/>")).unwrap();
+        group.refresh();
+        let rows = group.rows();
+        assert!(rows[0].note.is_visible() && !rows[1].note.is_visible());
+        assert_eq!(rows[0].note.text(), "This workspace does not exist now. The rule is kept for when it is back.");
+        rows[0].edit.emit_clicked();
+        assert_eq!(group.workspace_labels().len(), 3);
+        assert_eq!(group.workspace.selected(), 2);
+        group.cancel.emit_clicked();
+        // Remove both: the block goes, the rest of rc.xml stays.
+        group.rows()[0].remove.emit_clicked();
+        group.rows()[0].remove.emit_clicked();
+        assert_eq!(saved_rules(&fx.rules_config), json!([]));
+        assert_eq!(std::fs::read_to_string(&fx.rc).unwrap(), "<labwc_config><desktops number=\"2\"/>\n</labwc_config>\n");
+        assert!(group.rows().is_empty() && group.empty.is_visible());
+        assert!(!group.remove("steam", ""));
+        assert_eq!(fx.rules_reloads.get(), 5);
+        fx.done();
+    });
+    run("workspace_rules_failure_keeps_the_previous_state", || {
+        let fx = dock_fx(app, "desktop", None);
+        let group = fx.dock.extra_controls().unwrap().workspace_rules.clone();
+        *fx.reply.lock().unwrap() = Err("Tiling requires a tessel-wc Wayland session.".into());
+        group.add.emit_clicked();
+        assert!(group.status.is_visible());
+        assert_eq!(group.status.text(), "Could not read the open windows: Tiling requires a tessel-wc Wayland session.");
+        // Installed apps are still offered.
+        rule_choice(&group, "firefox").emit_clicked();
+        group.save.emit_clicked();
+        let before = std::fs::read_to_string(&fx.rules_config).unwrap();
+        std::fs::remove_file(&fx.rc).unwrap();
+        std::fs::create_dir(&fx.rc).unwrap();
+        group.add.emit_clicked();
+        rule_choice(&group, "steam").emit_clicked();
+        assert!(!group.save_editor());
+        assert!(group.error.is_visible() && group.error.text().starts_with("Could not apply the workspace rules: "));
+        assert!(group.editor_open());
+        assert_eq!(std::fs::read_to_string(&fx.rules_config).unwrap(), before);
+        assert_eq!(group.rows().len(), 1);
+        group.cancel.emit_clicked();
+        assert!(!group.status.is_visible());
+        fx.done();
+    });
+    run("workspace_rules_place_windows_in_the_nested_compositor", || {
+        // The real path: rc.xml of the compositor this runs in, its reconfigure and its socket.
+        let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap();
+        assert!(runtime != "/run/user/1000" && runtime.starts_with(root().to_str().unwrap()), "private session only");
+        let pid = std::env::var("TESSEL_WC_PID").unwrap();
+        let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap();
+        assert!(String::from_utf8_lossy(&cmdline).contains(root().to_str().unwrap()), "TESSEL_WC_PID is not the nested compositor");
+        let rc = tessel_displays::labwc::labwc_config_path();
+        assert!(rc.starts_with(root()), "{}", rc.display());
+        let fake = PathBuf::from(std::env::var("GS_FAKE_BIN").unwrap()).join("tessel-wc");
+        let nested = NestedRules { original: std::fs::read(&rc).ok(), fake_before: std::fs::read(&fake).unwrap(), rc: rc.clone(),
+                                   fake: fake.clone(), clients: RefCell::default() };
+        // Only --reconfigure reaches the real compositor binary (it signals TESSEL_WC_PID).
+        std::fs::write(&fake, "#!/bin/sh\n[ \"$1\" = --reconfigure ] && exec /usr/bin/tessel-wc --reconfigure\nexit 0\n").unwrap();
+        std::fs::write(&rc, "<?xml version=\"1.0\"?>\n<labwc_config>\n  <desktops><popupTime>0</popupTime>\
+            <names><name>One</name><name>Two</name><name>Three</name></names></desktops>\n</labwc_config>\n").unwrap();
+        assert_eq!(tessel_displays::labwc::reconfigure_labwc(), (true, None));
+        settle(0.5);
+        let dir = scratch("rules-nested");
+        let group = rules::WorkspaceRulesGroup::new(rules::RuleOptions {
+            config: Some(dir.join("workspace-rules.json")), installed: Some(fake_installed()), apps: Some(fake_apps()),
+            runner: Some(Runner::Inline), ..Default::default() });
+        assert_eq!(group.workspace_labels(), Vec::<String>::new());
+        group.add.emit_clicked();
+        assert_eq!(group.workspace_labels(), ["Workspace 1: One", "Workspace 2: Two", "Workspace 3: Three"]);
+        let add = |app_id: &str, title: &str, workspace: u32, follow: bool| {
+            if !group.editor_open() {
+                group.add.emit_clicked();
+            }
+            group.search.set_text(app_id);
+            assert!(wait(|| group.choices().iter().any(|(c, _)| c.app_id == app_id)));
+            rule_choice(&group, app_id).emit_clicked();
+            group.title.set_text(title);
+            group.workspace.set_selected(workspace - 1);
+            group.follow.set_active(follow);
+            assert!(group.save_editor(), "{}", group.error.text());
+            assert!(!group.error.is_visible(), "{}", group.error.text());
+        };
+        add("org.tessel.RulesTest", "", 2, false);
+        add("org.tessel.RulesTest", "special", 3, false);
+        add("org.tessel.RulesTestX", "", 3, true);
+        assert!(group.rc_in_sync());
+        println!("rules in rc.xml:\n{}", rules::current_block(&std::fs::read_to_string(&rc).unwrap()).unwrap());
+        // A Wayland window of the app: on Two, not focused, and the workspace stays (follow no).
+        let window = nested.client("org.tessel.RulesTest", "plain", "wayland");
+        println!("wayland window: {window}");
+        assert_eq!((window["workspace"].as_str(), window["active"].as_bool()), (Some("Two"), Some(false)));
+        // Its title rule wins for a matching title (case-insensitively).
+        let window = nested.client("org.tessel.RulesTest", "A SPECIAL one", "wayland");
+        assert_eq!((window["workspace"].as_str(), window["active"].as_bool()), (Some("Three"), Some(false)));
+        // An app without a rule opens on the current workspace: still One.
+        let window = nested.client("org.tessel.RulesTestNone", "none", "wayland");
+        assert_eq!((window["workspace"].as_str(), window["active"].as_bool()), (Some("One"), Some(true)));
+        // An X11 window matches by WM_CLASS, goes to Three and is focused there (follow yes).
+        let window = nested.client("org.tessel.RulesTestX", "x11", "x11");
+        println!("x11 window: {window}");
+        assert_eq!((window["workspace"].as_str(), window["active"].as_bool()), (Some("Three"), Some(true)));
+        assert_eq!(nested_window("org.tessel.RulesTestNone", "none").unwrap()["active"], json!(false));
+        // Removed rules no longer apply to new windows; open windows stay where they are.
+        while let Some(row) = group.rows().first().cloned() {
+            row.remove.emit_clicked();
+        }
+        assert_eq!(rules::current_block(&std::fs::read_to_string(&rc).unwrap()), None);
+        // (Three is the current workspace now: the X11 rule switched to it.)
+        let window = nested.client("org.tessel.RulesTest", "after removal", "wayland");
+        assert_eq!((window["workspace"].as_str(), window["active"].as_bool()), (Some("Three"), Some(true)));
+        assert_eq!(nested_window("org.tessel.RulesTest", "plain").unwrap()["workspace"], json!("Two"));
+        let fake_before = nested.fake_before.clone();
+        drop(nested);
+        assert_eq!(std::fs::read(&fake).unwrap(), fake_before);
+    });
+}
+
 // ------------------------------------------------------------------ pointer
 
 struct FakeCursors {
@@ -3422,7 +3718,29 @@ fn font_tests(app: &gtk::Application) {
     });
 }
 
+/// `GS_RULES_CLIENT=<app_id>`: one window with that app_id (WM_CLASS on X11)
+/// and the title `<app_id> <GS_RULES_TITLE>`, for the workspace rules test.
+fn rules_client(app_id: &str) {
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
+    if runtime.is_empty() || runtime.trim_end_matches('/') == "/run/user/1000" {
+        return;
+    }
+    glib::set_prgname(Some(app_id));
+    gtk::init().expect("display");
+    let title = format!("{app_id} {}", std::env::var("GS_RULES_TITLE").unwrap_or_default());
+    let window = gtk::Window::builder().title(title).default_width(320).default_height(200).build();
+    window.present();
+    let main = glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    glib::timeout_add_seconds_local_once(60, move || quit.quit());
+    main.run();
+}
+
 fn main() {
+    if let Ok(app_id) = std::env::var("GS_RULES_CLIENT") {
+        rules_client(&app_id);
+        return;
+    }
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
     if std::env::var_os("GS_HEADLESS").is_none() || runtime == "/run/user/1000" || std::env::var_os("WAYLAND_DISPLAY").is_none() {
         println!("desktop_headless: skipped (run it through components/settings/tests/headless.sh)");
@@ -3437,7 +3755,8 @@ fn main() {
     let only = std::env::args().nth(1);
     let groups: Vec<(&str, fn(&gtk::Application))> = vec![("theme", theme_tests), ("icons", icon_tests), ("displays", display_tests), ("dock", dock_tests),
         ("online", online_tests), ("layout", layout_tests), ("lock", lock_tests), ("build", build_page_tests), ("extra", extra_tests),
-        ("snap", snap_tests), ("positions", position_tests), ("pointer", pointer_tests), ("fonts", font_tests), ("font-manager", fonts_manager::font_manager_tests), ("packs", theme_pack_tests)];
+        ("snap", snap_tests), ("positions", position_tests), ("pointer", pointer_tests), ("fonts", font_tests), ("font-manager", fonts_manager::font_manager_tests), ("packs", theme_pack_tests),
+        ("rules", rule_tests)];
     for (name, group) in groups {
         if only.as_deref().is_none_or(|o| o == name) {
             group(&app);

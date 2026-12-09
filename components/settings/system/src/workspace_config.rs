@@ -68,6 +68,28 @@ pub fn read_state(data: &[u8]) -> Result<WorkspaceState> {
     Ok(WorkspaceState { count: number.max(names as i64), signature: desktop.to_xml() })
 }
 
+/// The configured name of each workspace, in order: one entry per workspace
+/// (`read_state` count), "" for a workspace without a `<names><name>`.
+pub fn read_names(data: &[u8]) -> Result<Vec<String>> {
+    let count = read_state(data)?.count.max(1) as usize;
+    let parsed = parse(data)?;
+    let mut names: Vec<String> = match parsed.section {
+        Some(index) => {
+            let desktop = compat::child_element(&parsed.doc.root, index);
+            element_indices(desktop, "names").into_iter()
+                .flat_map(|g| {
+                    let group = compat::child_element(desktop, g);
+                    element_indices(group, "name").into_iter().map(|c| compat::text(compat::child_element(group, c)).trim().to_owned())
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        }
+        None => Vec::new(),
+    };
+    names.resize(count, String::new());
+    Ok(names)
+}
+
 fn is_digit_string(text: &str) -> bool { !text.is_empty() && text.chars().all(|c| c.is_ascii_digit()) }
 
 pub fn with_count(data: &[u8], count: i64) -> Result<Vec<u8>> {
@@ -379,6 +401,16 @@ mod tests {
         assert!(contains(&updated, "<name>Work</name>"));
         assert!(contains(&updated, "<initial>Work</initial>"));
         assert!(contains(&updated, "<prefix>Desk</prefix>"));
+    }
+
+    #[test]
+    fn names_follow_the_count() {
+        assert_eq!(read_names(CONFIG).unwrap(), ["1", "2", "3", "4"]);
+        assert_eq!(read_names(b"<labwc_config/>").unwrap(), [""]);
+        assert_eq!(read_names(b"<labwc_config><desktops number=\"3\"/></labwc_config>").unwrap(), ["", "", ""]);
+        let data = b"<labwc_config><desktops number=\"3\"><names><name> Work </name><name>Games</name></names></desktops></labwc_config>";
+        assert_eq!(read_names(data).unwrap(), ["Work", "Games", ""]);
+        assert!(read_names(b"<oops/>").is_err());
     }
 
     #[test]

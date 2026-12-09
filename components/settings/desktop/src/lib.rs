@@ -21,6 +21,7 @@ pub mod theme;
 pub mod theme_share;
 pub mod util;
 pub mod window_positions;
+pub mod workspace_rules;
 pub mod workspaces;
 
 #[cfg(test)]

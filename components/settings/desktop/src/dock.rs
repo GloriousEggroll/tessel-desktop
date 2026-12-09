@@ -120,13 +120,15 @@ pub struct DesktopControls {
     pub tiling_card: gtk::Box,
     pub snap_layouts: Rc<crate::snap_layouts::SnapLayoutsGroup>,
     pub window_positions: Rc<crate::window_positions::WindowPositionsGroup>,
+    pub workspace_rules: Rc<crate::workspace_rules::WorkspaceRulesGroup>,
 }
 
 impl DesktopControls {
     pub fn new(workspace_factory: Option<&WorkspaceFactory>, tiling_factory: Option<&TilingFactory>,
                authentication_factory: Option<&AuthenticationFactory>,
                snap_options: Option<&crate::snap_layouts::SnapOptions>,
-               position_options: Option<&crate::window_positions::PositionOptions>) -> Result<Rc<Self>, String> {
+               position_options: Option<&crate::window_positions::PositionOptions>,
+               rule_options: Option<&crate::workspace_rules::RuleOptions>) -> Result<Rc<Self>, String> {
         let workspace = match workspace_factory {
             Some(factory) => factory()?,
             None => crate::workspaces::default_workspace_controls()?,
@@ -136,6 +138,8 @@ impl DesktopControls {
         let count = workspace.count();
         let widget = gtk::Box::new(gtk::Orientation::Vertical, 14);
         widget.append(&workspace.widget());
+        let workspace_rules = crate::workspace_rules::WorkspaceRulesGroup::new(rule_options.cloned().unwrap_or_default());
+        widget.append(&workspace_rules.widget);
         let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).css_classes(["settings-card"]).build();
         let heading = gtk::Box::new(gtk::Orientation::Horizontal, 9);
         heading.add_css_class("settings-section-heading");
@@ -151,7 +155,8 @@ impl DesktopControls {
         let window_positions = crate::window_positions::WindowPositionsGroup::new(position_options.cloned().unwrap_or_default());
         widget.append(&window_positions.widget);
         widget.append(&authentication.widget);
-        Ok(Rc::new(Self { workspace, tiling, authentication, count, widget, tiling_card: card, snap_layouts, window_positions }))
+        Ok(Rc::new(Self { workspace, tiling, authentication, count, widget, tiling_card: card, snap_layouts, window_positions,
+                     workspace_rules }))
     }
 
     pub fn refresh(&self) {
@@ -159,6 +164,7 @@ impl DesktopControls {
         self.tiling.refresh();
         self.snap_layouts.refresh();
         self.window_positions.refresh();
+        self.workspace_rules.refresh();
         self.authentication.refresh();
     }
 }
@@ -205,6 +211,7 @@ pub struct DockPageOptions {
     pub authentication_factory: Option<AuthenticationFactory>,
     pub snap_layouts: Option<crate::snap_layouts::SnapOptions>,
     pub window_positions: Option<crate::window_positions::PositionOptions>,
+    pub workspace_rules: Option<crate::workspace_rules::RuleOptions>,
 }
 
 /// One embedded page; `page.controller::<DockPage>()` gives the live
@@ -258,7 +265,7 @@ impl DockPage {
         let extra = if self.section == "desktop" {
             Some(DesktopControls::new(self.options.workspace_factory.as_ref(), self.options.tiling_factory.as_ref(),
                                       self.options.authentication_factory.as_ref(), self.options.snap_layouts.as_ref(),
-                                      self.options.window_positions.as_ref())?)
+                                      self.options.window_positions.as_ref(), self.options.workspace_rules.as_ref())?)
         } else {
             None
         };
@@ -392,6 +399,7 @@ impl DockPage {
                 page.add_target("authentication_status", &extra.authentication.widget);
                 page.add_target("snap_layouts", &extra.snap_layouts.layout);
                 page.add_target("window_positions", &extra.window_positions.add);
+                page.add_target("workspace_rules", &extra.workspace_rules.add);
             }
         }
     }
