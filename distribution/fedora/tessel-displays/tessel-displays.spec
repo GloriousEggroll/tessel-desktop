@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 7fd2b7c5c3e42f49da3f7b252a3a300117377d79}
+%{!?commit:%global commit 506ed3a37e9547362dd35facc882df64e45105a0}
 %{!?vendorlock:%global vendorlock ef624b77cd3b}
 
 Name:           tessel-displays
 Version:        0.1.0
-Release:        16%{?dist}
+Release:        17%{?dist}
 Summary:        Tessel display settings and layout daemon
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -86,6 +86,9 @@ install -Dm644 packaging/defaults/etc/tessel/displays/cfg.yaml %{buildroot}%{_sy
 %{_datadir}/applications/org.tessel.Displays.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-17
+- Screens without a saved mode run at their largest resolution and highest refresh rate, not the 60 Hz preferred mode; Apply saves a mode only when it is not that one
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-16
 - Arrangements with more than one row are kept (#44)
 
