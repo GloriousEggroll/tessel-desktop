@@ -611,8 +611,8 @@ impl DockSurface {
             let key = item.id.clone();
             entries.push((tr!("Close All"), self.action(move |dock| dock.close_all_windows(&key))));
         }
-        // Rows up to here, then Move to Workspace, then the rest.
-        let mut workspace_menu = self.workspace_menu(item);
+        // Rows up to here, then Move to Workspace and Move to Monitor, then the rest.
+        let mut workspace_menu: Vec<MenuItem> = self.workspace_menu(item).into_iter().chain(self.monitor_menu(item)).collect();
         let head = entries.len();
         if item.pinned {
             let pins = app.config().pins.clone();
@@ -638,7 +638,7 @@ impl DockSurface {
         let mut items: Vec<MenuItem> = Vec::new();
         for (index, entry) in entries.into_iter().enumerate() {
             if index == head {
-                items.extend(workspace_menu.take());
+                items.append(&mut workspace_menu);
             }
             items.push(MenuItem::Row(entry));
         }
@@ -662,6 +662,68 @@ impl DockSurface {
                 self.workspace_rows(&window.id).map(|rows| MenuItem::Sub(name, rows))
             }).collect::<Option<Vec<_>>>()?),
         })
+    }
+
+    /// "Move to Monitor ▸" for a running application: the other monitors, or
+    /// with several windows one submenu per window (those that can go
+    /// somewhere). `None` without the compositor's `send-window-output` or a
+    /// second monitor.
+    pub fn monitor_menu(&self, item: &Item) -> Option<MenuItem> {
+        if !item.running() {
+            return None;
+        }
+        let title = tr!("Move to Monitor");
+        Some(match item.windows.as_slice() {
+            [window] => MenuItem::Sub(title, self.monitor_rows(&window.id)?),
+            windows => {
+                let subs: Vec<MenuItem> = windows.iter().filter_map(|window| {
+                    let name = if window.title.trim().is_empty() { item.name.clone() } else { window.title.clone() };
+                    self.monitor_rows(&window.id).map(|rows| MenuItem::Sub(name, rows))
+                }).collect();
+                if subs.is_empty() {
+                    return None;
+                }
+                MenuItem::Sub(title, subs)
+            }
+        })
+    }
+
+    /// One row per other monitor, moving `window_id` there (`None`: no
+    /// Move to Monitor for it).
+    pub(crate) fn monitor_rows(&self, window_id: &str) -> Option<Vec<MenuItem>> {
+        let app = self.app()?;
+        if !crate::ui::window_move::WindowMover::output_supported(&*app.window_mover()) {
+            return None;
+        }
+        let backend = app.backend()?;
+        let current = backend.window(window_id)?.outputs;
+        // Only monitors the compositor named (connector names it knows).
+        let monitors: Vec<(String, String)> = {
+            let outputs = backend.outputs();
+            app.monitor_entries().into_iter().filter(|(name, _, _)| outputs.contains_key(name)).map(|(name, label, _)| (name, label)).collect()
+        };
+        let targets = crate::ui::window_move::monitor_targets(&monitors, &current);
+        if targets.is_empty() {
+            return None;
+        }
+        Some(targets.into_iter().map(|(output, title)| {
+            let id = window_id.to_owned();
+            MenuItem::Row((title, self.action(move |dock| dock.move_window_to_output(&id, &output))))
+        }).collect())
+    }
+
+    /// Moves a window to the monitor of connector `output`.
+    pub fn move_window_to_output(&self, window_id: &str, output: &str) {
+        let Some(app) = self.app() else { return };
+        self.close_preview();
+        let actions = <Self as crate::ui::preview::PreviewHost<crate::wl::Window>>::actions(self);
+        let weak = self.app.clone();
+        crate::ui::window_move::start_request(window_id, crate::ui::window_move::WindowRequest::ToOutput(output.to_owned()),
+            actions, app.window_mover(), Box::new(move |result| {
+                if let (Err(error), Some(app)) = (result, weak.upgrade()) {
+                    app.show_error(&crate::ui::window_move::error_text(&error));
+                }
+            }));
     }
 
     /// One row per workspace of this dock's monitor, moving `window_id` there.

@@ -3045,5 +3045,8 @@
   "Low": "낮음",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "이 데스크톱에서 사용할 수 있는 모든 바로 가기입니다. 각 바로 가기는 원하는 키 조합으로 변경할 수 있으며, 언제든지 Super + /를 눌러 이 목록을 볼 수 있습니다.",
   "Off while tiling is on": "타일링이 켜져 있는 동안 꺼짐",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "보정을 가져오려면 tessel-wc의 Vulkan 렌더러가 필요하지만 이 세션은 다른 렌더러를 사용하고 있습니다(예: Vulkan을 지원하지 않는 GPU). 위의 밝기 한도는 계속 작동합니다."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "보정을 가져오려면 tessel-wc의 Vulkan 렌더러가 필요하지만 이 세션은 다른 렌더러를 사용하고 있습니다(예: Vulkan을 지원하지 않는 GPU). 위의 밝기 한도는 계속 작동합니다.",
+  "Move to Monitor": "모니터로 이동",
+  "That monitor is no longer connected.": "해당 모니터가 더 이상 연결되어 있지 않습니다.",
+  "This compositor cannot move windows to another monitor.": "이 컴포지터는 창을 다른 모니터로 이동할 수 없습니다."
 }

@@ -2866,5 +2866,8 @@
   "Low": "Низький",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Усі скорочення, доступні на цій стільниці. Кожне можна змінити на будь-яке сполучення клавіш; натисніть Super + /, щоб будь-коли переглянути цей список.",
   "Off while tiling is on": "Вимкнено, поки мозаїку ввімкнено",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Для імпорту корекції потрібен рендерер Vulkan композитора tessel-wc, а цей сеанс використовує інший (наприклад, на GPU без підтримки Vulkan). Обмеження яскравості вище й надалі працюють."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Для імпорту корекції потрібен рендерер Vulkan композитора tessel-wc, а цей сеанс використовує інший (наприклад, на GPU без підтримки Vulkan). Обмеження яскравості вище й надалі працюють.",
+  "Move to Monitor": "Перемістити на монітор",
+  "That monitor is no longer connected.": "Цей монітор більше не під’єднано.",
+  "This compositor cannot move windows to another monitor.": "Цей композитор не може переміщувати вікна на інший монітор."
 }

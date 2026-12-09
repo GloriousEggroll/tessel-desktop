@@ -2866,5 +2866,8 @@
   "Low": "ต่ำ",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "ปุ่มลัดทั้งหมดที่ใช้ได้บนเดสก์ท็อปนี้ ปุ่มลัดแต่ละรายการเปลี่ยนเป็นปุ่มผสมใดก็ได้ กด Super + / เพื่อดูรายการนี้ได้ทุกเมื่อ",
   "Off while tiling is on": "ปิดอยู่ขณะเปิดการจัดเรียงแบบไทล์",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "การนำเข้าการแก้ไขต้องใช้ตัวเรนเดอร์ Vulkan ของ tessel-wc แต่เซสชันนี้ใช้ตัวอื่น (เช่น บน GPU ที่ไม่รองรับ Vulkan) ขีดจำกัดความสว่างด้านบนยังคงใช้งานได้"
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "การนำเข้าการแก้ไขต้องใช้ตัวเรนเดอร์ Vulkan ของ tessel-wc แต่เซสชันนี้ใช้ตัวอื่น (เช่น บน GPU ที่ไม่รองรับ Vulkan) ขีดจำกัดความสว่างด้านบนยังคงใช้งานได้",
+  "Move to Monitor": "ย้ายไปจอภาพ",
+  "That monitor is no longer connected.": "จอภาพนั้นไม่ได้เชื่อมต่ออยู่แล้ว",
+  "This compositor cannot move windows to another monitor.": "คอมโพสิเตอร์นี้ไม่สามารถย้ายหน้าต่างไปยังจอภาพอื่นได้"
 }

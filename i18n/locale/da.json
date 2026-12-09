@@ -2866,5 +2866,8 @@
   "Low": "Lav",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alle genveje, der er tilgængelige på dette skrivebord. Hver af dem kan ændres til en vilkårlig tastekombination; tryk på Super + / for at se denne liste når som helst.",
   "Off while tiling is on": "Slået fra, når fliselægning er slået til",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Import af en korrektion kræver tessel-wc's Vulkan-renderer, og denne session bruger en anden (for eksempel på en GPU uden Vulkan-understøttelse). Lysstyrkegrænserne ovenfor virker stadig."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Import af en korrektion kræver tessel-wc's Vulkan-renderer, og denne session bruger en anden (for eksempel på en GPU uden Vulkan-understøttelse). Lysstyrkegrænserne ovenfor virker stadig.",
+  "Move to Monitor": "Flyt til skærm",
+  "That monitor is no longer connected.": "Den skærm er ikke længere tilsluttet.",
+  "This compositor cannot move windows to another monitor.": "Denne compositor kan ikke flytte vinduer til en anden skærm."
 }

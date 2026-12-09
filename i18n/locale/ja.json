@@ -3045,5 +3045,8 @@
   "Low": "低",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "このデスクトップで使用できるすべてのショートカットです。どのショートカットも任意のキーの組み合わせに変更できます。Super + / を押すといつでもこの一覧を表示できます。",
   "Off while tiling is on": "タイリングがオンの間はオフ",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "補正のインポートには tessel-wc の Vulkan レンダラーが必要ですが、このセッションは別のレンダラーを使用しています（Vulkan 非対応の GPU など）。上の明るさの制限は引き続き使用できます。"
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "補正のインポートには tessel-wc の Vulkan レンダラーが必要ですが、このセッションは別のレンダラーを使用しています（Vulkan 非対応の GPU など）。上の明るさの制限は引き続き使用できます。",
+  "Move to Monitor": "モニターへ移動",
+  "That monitor is no longer connected.": "そのモニターは接続されていません。",
+  "This compositor cannot move windows to another monitor.": "このコンポジターはウィンドウを別のモニターへ移動できません。"
 }

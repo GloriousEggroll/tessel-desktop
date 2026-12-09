@@ -2866,5 +2866,8 @@
   "Low": "Scăzută",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Toate scurtăturile disponibile pe acest desktop. Fiecare poate fi schimbată cu orice combinație de taste; apăsați Super + / pentru a vedea oricând această listă.",
   "Off while tiling is on": "Dezactivată cât timp aranjarea în mozaic este activă",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Importarea unei corecții necesită motorul de randare Vulkan al tessel-wc, iar această sesiune folosește altul (de exemplu pe un GPU fără suport Vulkan). Limitele de luminozitate de mai sus funcționează în continuare."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Importarea unei corecții necesită motorul de randare Vulkan al tessel-wc, iar această sesiune folosește altul (de exemplu pe un GPU fără suport Vulkan). Limitele de luminozitate de mai sus funcționează în continuare.",
+  "Move to Monitor": "Mută pe monitor",
+  "That monitor is no longer connected.": "Acel monitor nu mai este conectat.",
+  "This compositor cannot move windows to another monitor.": "Acest compozitor nu poate muta ferestre pe alt monitor."
 }

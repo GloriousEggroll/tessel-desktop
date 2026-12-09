@@ -20,7 +20,8 @@
 //!   `window_menu()`, `window_menu_id()`, `close_window_menu()`. Entries:
 //!   Move (only when [`PreviewHost::mover`] reports support; insensitive for
 //!   a fullscreen window), Move to Workspace ▸ (when
-//!   [`PreviewHost::workspace_menu`] gives one), Minimize or Restore, Close. While it is open the
+//!   [`PreviewHost::workspace_menu`] gives one), Move to Monitor ▸ (when
+//!   [`PreviewHost::monitor_menu`] gives one), Minimize or Restore, Close. While it is open the
 //!   dock holds the `preview-menu` hover zone (no hover-leave close, no
 //!   auto-hide) and no other preview opens; a choice closes menu and preview.
 //!
@@ -110,6 +111,10 @@ pub trait PreviewHost<W: WindowRecord>: PopupHost {
     fn set_menu_blur(&self, _menu: &gtk::Popover) {}
     /// "Move to Workspace ▸" rows for a window (`None`: no such entry).
     fn workspace_menu(&self, _window_id: &str) -> Option<MenuItem> {
+        None
+    }
+    /// "Move to Monitor ▸" rows for a window (`None`: no such entry).
+    fn monitor_menu(&self, _window_id: &str) -> Option<MenuItem> {
         None
     }
 }
@@ -599,12 +604,14 @@ impl<W: WindowRecord + 'static> WindowPreview<W> {
         let Some(window) = host.actions().window(window_id) else { return false };
         self.close_window_menu();
         self.cancel_timer();
-        // Move, then Move to Workspace ▸ (when the dock offers it), then the rest.
+        // Move, then Move to Workspace ▸ and Move to Monitor ▸ (when the dock
+        // offers them), then the rest.
         let entries = self.window_menu_entries(window_id, &window);
         let at = usize::from(entries.first().is_some_and(|(title, _)| *title == tr!("Move")));
         let mut items: Vec<MenuItem> = entries.into_iter().map(MenuItem::Row).collect();
-        if let Some(workspaces) = host.workspace_menu(window_id) {
-            items.insert(at, workspaces);
+        let submenus = host.workspace_menu(window_id).into_iter().chain(host.monitor_menu(window_id));
+        for (offset, submenu) in submenus.enumerate() {
+            items.insert(at + offset, submenu);
         }
         let menu = context_popover_items(&row.tile, &host.popup_class(), &host.edge(), items);
         host.set_menu_blur(&menu);

@@ -260,6 +260,45 @@ fn move_to_workspace(w: &World) -> Result<(), String> {
     Ok(())
 }
 
+/// The dock's Move to Monitor through the private compositor's control
+/// socket: a fullscreen window lands on the other headless output, still
+/// fullscreen and focused. Skipped (with a note) by a compositor without
+/// `send-window-output`; then the dock offers no such entry.
+fn move_to_monitor(w: &World) -> Result<(), String> {
+    let status = compositor_ctl::request("status").map_err(|e| format!("status: {e:?}"))?;
+    if !compositor_ctl::send_output_supported(&status) {
+        println!("note: this tessel-wc has no send-window-output; Move to Monitor not exercised");
+        return Ok(());
+    }
+    let (window, id) = w.gtk_window("Monitor mover")?;
+    window.fullscreen();
+    ensure!(wait_for(5.0, || w.windows.window(&id).is_some_and(|x| x.fullscreen && x.outputs.len() == 1)), "not fullscreen on one output");
+    let from = w.windows.window(&id).unwrap().outputs[0].clone();
+    let to = w.windows.outputs().keys().find(|name| **name != from).cloned().ok_or("no second output")?;
+    let outcome = Rc::new(RefCell::new(None));
+    let sink = outcome.clone();
+    start_request(&id, WindowRequest::ToOutput(to.clone()), Rc::new(w.windows.clone()), SocketMover::new(),
+                  Box::new(move |result| *sink.borrow_mut() = Some(result)));
+    ensure!(wait_for(8.0, || outcome.borrow().is_some()), "no outcome");
+    let result = outcome.take();
+    ensure!(result == Some(Ok(())), "move to {to}: {result:?}");
+    ensure!(wait_for(5.0, || w.windows.window(&id).is_some_and(|x| x.outputs == [to.clone()])),
+            "not on {to}: {:?}", w.windows.window(&id));
+    ensure!(wait_for(5.0, || w.windows.window(&id).is_some_and(|x| x.fullscreen && x.activated)),
+            "fullscreen and focus not kept: {:?}", w.windows.window(&id));
+    // A gone output is refused in words.
+    let outcome = Rc::new(RefCell::new(None));
+    let sink = outcome.clone();
+    start_request(&id, WindowRequest::ToOutput("NOPE-9".into()), Rc::new(w.windows.clone()), SocketMover::new(),
+                  Box::new(move |result| *sink.borrow_mut() = Some(result)));
+    ensure!(wait_for(8.0, || outcome.borrow().is_some()), "no outcome");
+    let refused = outcome.take();
+    ensure!(refused == Some(Err(MoveError::Ctl(compositor_ctl::CtlError::Refused("No such output.".into())))), "{refused:?}");
+    window.destroy();
+    ensure!(wait_for(5.0, || w.id("Monitor mover").is_none()), "mover not closed");
+    Ok(())
+}
+
 fn native_fullscreen(w: &World) -> Result<(), String> {
     let (window, id) = w.gtk_window("Native fullscreen")?;
     let source = w.windows.clone();
@@ -421,6 +460,7 @@ fn main() {
         ("fullscreen guard: native", native_fullscreen),
         ("fullscreen guard: Xwayland borderless", xwayland),
         ("move to workspace (dock application menu)", move_to_workspace),
+        ("move to monitor (dock application menu)", move_to_monitor),
         ("close", close),
     ];
     let mut failed = 0;

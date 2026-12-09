@@ -1197,6 +1197,9 @@ impl PreviewHost<Window> for DockSurface {
     fn workspace_menu(&self, window_id: &str) -> Option<super::app_menu::popup::MenuItem> {
         self.workspace_rows(window_id).map(|rows| super::app_menu::popup::MenuItem::Sub(tessel_core::tr!("Move to Workspace"), rows))
     }
+    fn monitor_menu(&self, window_id: &str) -> Option<super::app_menu::popup::MenuItem> {
+        self.monitor_rows(window_id).map(|rows| super::app_menu::popup::MenuItem::Sub(tessel_core::tr!("Move to Monitor"), rows))
+    }
 }
 
 /// How thick the reveal sensor is at the screen edge with Reveal only at the

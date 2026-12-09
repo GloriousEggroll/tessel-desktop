@@ -3197,5 +3197,8 @@
   "Low": "Niedrig",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alle auf dieser Arbeitsumgebung verfügbaren Tastenkürzel. Jedes kann auf eine beliebige Tastenkombination geändert werden; drücken Sie jederzeit Super + /, um diese Liste anzuzeigen.",
   "Off while tiling is on": "Aus, solange Kacheln aktiviert ist",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Zum Importieren einer Korrektur wird der Vulkan-Renderer von tessel-wc benötigt, diese Sitzung verwendet jedoch einen anderen (zum Beispiel auf einer GPU ohne Vulkan-Unterstützung). Die Helligkeitsgrenzen oben funktionieren weiterhin."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Zum Importieren einer Korrektur wird der Vulkan-Renderer von tessel-wc benötigt, diese Sitzung verwendet jedoch einen anderen (zum Beispiel auf einer GPU ohne Vulkan-Unterstützung). Die Helligkeitsgrenzen oben funktionieren weiterhin.",
+  "Move to Monitor": "Auf Bildschirm verschieben",
+  "That monitor is no longer connected.": "Dieser Bildschirm ist nicht mehr angeschlossen.",
+  "This compositor cannot move windows to another monitor.": "Dieser Compositor kann keine Fenster auf einen anderen Bildschirm verschieben."
 }

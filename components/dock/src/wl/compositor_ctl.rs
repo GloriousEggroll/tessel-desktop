@@ -77,6 +77,10 @@ pub fn parse_reply(bytes: &[u8]) -> Result<Reply, CtlError> {
 /// The reply's `move_supported` capability (absent = unsupported).
 pub fn move_supported(reply: &Reply) -> bool { reply.get("move_supported") == Some(&Value::Bool(true)) }
 
+/// The reply's `send_output_supported` capability: the compositor has
+/// `send-window-output <id> <output>` (absent = unsupported).
+pub fn send_output_supported(reply: &Reply) -> bool { reply.get("send_output_supported") == Some(&Value::Bool(true)) }
+
 /// The compositor's active window in a `windows` reply: `(id, app_id)`.
 /// `None` unless exactly one entry is active and has an integer id.
 pub fn active_window(reply: &Reply) -> Option<(i64, String)> {
@@ -174,6 +178,9 @@ mod tests {
         assert!(!move_supported(&reply(r#"{"version":1,"ready":true,"error":"","move_supported":false}"#)));
         assert!(!move_supported(&reply(r#"{"version":1,"ready":true,"error":"","move_supported":1}"#)));
         assert!(!move_supported(&reply(r#"{"version":1,"ready":true,"error":""}"#)));
+        assert!(send_output_supported(&reply(r#"{"version":1,"ready":true,"error":"","send_output_supported":true}"#)));
+        assert!(!send_output_supported(&reply(r#"{"version":1,"ready":true,"error":"","send_output_supported":"yes"}"#)));
+        assert!(!send_output_supported(&reply(r#"{"version":1,"ready":true,"error":"","move_supported":true}"#)));
     }
 
     #[test]

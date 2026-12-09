@@ -14,6 +14,12 @@
 //! `action send <workspace>`, which moves the (just verified) active window
 //! while window tiling is on. Either way the desktop follows the window.
 //!
+//! "Move to Monitor" does the same with [`WindowRequest::ToOutput`] and
+//! [`output_command`]: `send-window-output <id> <output>`, offered only when
+//! the compositor reports `"send_output_supported": true`. It keeps the
+//! window fullscreen or maximized and focuses it there. [`monitor_targets`]
+//! names the monitors the menus list.
+//!
 //! Everything that talks to the socket or waits goes through [`WindowMover`]
 //! ([`SocketMover`] in the dock, fakes in tests), so no test opens a real
 //! control socket and nothing blocks the GTK main loop: the socket exchange
@@ -43,6 +49,9 @@ pub trait WindowMover {
     fn later(&self, delay: Duration, callback: Box<dyn FnOnce()>);
     /// How long to wait for the window to become active.
     fn timing(&self) -> MoveTiming { MoveTiming::default() }
+    /// The cached `send_output_supported` answer (Move to Monitor); never
+    /// blocks (false until known).
+    fn output_supported(&self) -> bool { false }
 }
 
 /// The activation wait: `attempts` checks `poll` apart (1.5 s by default).
@@ -69,6 +78,8 @@ pub enum MoveError {
     Ctl(CtlError),
     /// The compositor offers no way to move a window to another workspace.
     NoWorkspaceMove,
+    /// The compositor cannot move a window to another monitor.
+    NoOutputMove,
 }
 
 /// What to do with the window once the compositor's id for it is known.
@@ -78,6 +89,9 @@ pub enum WindowRequest {
     Move,
     /// Move it to the workspace of that name, and follow it there.
     ToWorkspace(String),
+    /// Move it to the monitor of that connector name (`DP-1`), keeping it
+    /// fullscreen or maximized.
+    ToOutput(String),
 }
 
 /// The request that moves compositor window `id` to workspace `name`, given a
@@ -97,10 +111,49 @@ pub fn workspace_command(reply: &Reply, id: i64, name: &str) -> Option<String> {
     (reply.get("enabled") == Some(&Value::Bool(true)) && one_word).then(|| format!("action send {name}"))
 }
 
+/// The request that moves compositor window `id` to output `output` (a
+/// connector name as in the `windows` reply's `output_name`); `None` when the
+/// compositor lacks `send-window-output` or the name cannot be sent.
+pub fn output_command(reply: &Reply, id: i64, output: &str) -> Option<String> {
+    if !compositor_ctl::send_output_supported(reply) || output.is_empty()
+        || output.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    Some(format!("send-window-output {id} {output}")).filter(|command| command.len() <= 255)
+}
+
+/// The monitors Move to Monitor offers for a window: every entry of
+/// `monitors` (`(connector, label)` as the dock names them, label like
+/// "DP-1 · Dell Inc. U2720Q") that the window is not on (`current`), as
+/// `(connector, menu title)`. The title is the model or description alone,
+/// with the connector added when two monitors read alike (or the connector
+/// alone without one). Empty with fewer than two monitors.
+pub fn monitor_targets(monitors: &[(String, String)], current: &[String]) -> Vec<(String, String)> {
+    if monitors.len() < 2 {
+        return Vec::new();
+    }
+    let detail = |(name, label): &(String, String)| -> String {
+        label.strip_prefix(name.as_str()).and_then(|rest| rest.strip_prefix(" · ")).unwrap_or("").trim().to_owned()
+    };
+    let details: Vec<String> = monitors.iter().map(detail).collect();
+    monitors.iter().zip(&details).filter(|((name, _), _)| !current.contains(name)).map(|((name, label), text)| {
+        let alike = details.iter().filter(|other| *other == text).count() > 1;
+        let title = if text.is_empty() {
+            name.clone()
+        } else if alike {
+            label.clone()
+        } else {
+            text.clone()
+        };
+        (name.clone(), title)
+    }).collect()
+}
+
 /// A compositor refusal, translated when it is one of tessel-wc's own texts.
 pub fn refusal_text(english: &str) -> String {
     match english {
         "No such window." => tr!("This window is no longer available."),
+        "No such output." => tr!("That monitor is no longer connected."),
         "This window cannot be moved." => tr!("This window cannot be moved."),
         "Another window operation is in progress." => tr!("Another window operation is in progress."),
         "The session is locked." => tr!("The session is locked."),
@@ -119,6 +172,7 @@ pub fn error_text(error: &MoveError) -> String {
         MoveError::Ctl(CtlError::Unsupported) => tr!("This compositor cannot move windows."),
         MoveError::Ctl(CtlError::Refused(text)) => refusal_text(text),
         MoveError::NoWorkspaceMove => tr!("This compositor cannot move windows to another workspace."),
+        MoveError::NoOutputMove => tr!("This compositor cannot move windows to another monitor."),
     }
 }
 
@@ -190,6 +244,10 @@ fn query(sequence: Rc<Sequence>) {
                         Some(command) => command,
                         None => return sequence.finish(Err(MoveError::NoWorkspaceMove)),
                     },
+                    WindowRequest::ToOutput(output) => match output_command(&reply, id, output) {
+                        Some(command) => command,
+                        None => return sequence.finish(Err(MoveError::NoOutputMove)),
+                    },
                 };
                 let mover = sequence.mover.clone();
                 mover.request(command, Box::new(move |reply| {
@@ -214,6 +272,8 @@ enum Probe {
 /// `move_supported` cached per window-backend connection.
 pub struct SocketMover {
     probe: Cell<Probe>,
+    /// `send_output_supported` of the same answer as `probe`.
+    output_move: Cell<bool>,
     generation: Cell<u64>,
     session: Cell<Option<u64>>,
     this: Weak<SocketMover>,
@@ -222,7 +282,7 @@ pub struct SocketMover {
 impl SocketMover {
     pub fn new() -> Rc<Self> {
         Rc::new_cyclic(|this| SocketMover {
-            probe: Cell::new(Probe::Unknown), generation: Cell::new(0), session: Cell::new(None), this: this.clone(),
+            probe: Cell::new(Probe::Unknown), output_move: Cell::new(false), generation: Cell::new(0), session: Cell::new(None), this: this.clone(),
         })
     }
 
@@ -237,6 +297,7 @@ impl SocketMover {
             None => {
                 self.generation.set(self.generation.get() + 1);
                 self.probe.set(Probe::Unknown);
+                self.output_move.set(false);
             }
         }
     }
@@ -251,6 +312,7 @@ impl SocketMover {
             if this.generation.get() != generation {
                 return;
             }
+            this.output_move.set(reply.as_ref().is_ok_and(compositor_ctl::send_output_supported));
             this.probe.set(match reply {
                 Ok(reply) => Probe::Known(compositor_ctl::move_supported(&reply)),
                 Err(CtlError::Unavailable | CtlError::NoReply) => Probe::Failed,
@@ -262,6 +324,8 @@ impl SocketMover {
 
 impl WindowMover for SocketMover {
     fn supported(&self) -> bool { self.probe.get() == Probe::Known(true) }
+
+    fn output_supported(&self) -> bool { self.supported() && self.output_move.get() }
 
     fn prepare(&self) {
         if matches!(self.probe.get(), Probe::Unknown | Probe::Failed) && self.session.get().is_some() {
@@ -546,6 +610,77 @@ mod tests {
     }
 
     #[test]
+    fn move_to_monitor_sends_the_window_and_the_connector() {
+        let actions = FakeWindows::with(&[("1:a", "steam", false), ("1:b", "files", true)]);
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().extend([windows_reply_with(r#""send_output_supported":true,"send_window_supported":true,"#, 12, "steam"), ok()]);
+        assert_eq!(run_request("1:a", WindowRequest::ToOutput("HDMI-A-1".into()), &actions, &mover), Some(Ok(())));
+        assert_eq!(*actions.calls.borrow(), ["activate 1:a"], "the same verified bridge as Move to Workspace");
+        assert_eq!(*mover.commands.borrow(), ["windows", "send-window-output 12 HDMI-A-1"]);
+        // Another app became active: never moved.
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().push_back(windows_reply_with(r#""send_output_supported":true,"#, 4, "terminal"));
+        assert_eq!(run_request("1:a", WindowRequest::ToOutput("HDMI-A-1".into()), &actions, &mover), Some(Err(MoveError::WrongWindow)));
+        assert_eq!(*mover.commands.borrow(), ["windows"]);
+    }
+
+    #[test]
+    fn move_to_monitor_without_the_command_sends_nothing_and_says_so() {
+        let actions = FakeWindows::with(&[("1:a", "steam", false)]);
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().push_back(windows_reply_with(r#""send_window_supported":true,"enabled":true,"#, 12, "steam"));
+        assert_eq!(run_request("1:a", WindowRequest::ToOutput("DP-2".into()), &actions, &mover), Some(Err(MoveError::NoOutputMove)));
+        assert_eq!(*mover.commands.borrow(), ["windows"], "no tiling fallback for monitors");
+        assert_eq!(error_text(&MoveError::NoOutputMove), "This compositor cannot move windows to another monitor.");
+    }
+
+    #[test]
+    fn move_to_monitor_refusals_are_shown_in_words() {
+        let actions = FakeWindows::with(&[("1:a", "steam", false)]);
+        let mover = Rc::new(FakeMover::default());
+        mover.replies.borrow_mut().extend([windows_reply_with(r#""send_output_supported":true,"#, 12, "steam"),
+            reply(r#"{"version":1,"ready":true,"error":"No such output.","send_output_supported":true}"#)]);
+        let outcome = run_request("1:a", WindowRequest::ToOutput("DP-9".into()), &actions, &mover);
+        assert_eq!(outcome, Some(Err(MoveError::Ctl(CtlError::Refused("No such output.".into())))));
+        assert_eq!(*mover.commands.borrow(), ["windows", "send-window-output 12 DP-9"]);
+        assert_eq!(error_text(&outcome.unwrap().unwrap_err()), "That monitor is no longer connected.");
+        assert_eq!(refusal_text("No such window."), "This window is no longer available.");
+    }
+
+    #[test]
+    fn output_commands_need_the_capability_and_a_plain_connector() {
+        let send = reply(r#"{"version":1,"ready":true,"error":"","send_output_supported":true}"#).unwrap();
+        assert_eq!(output_command(&send, 5, "DP-1").as_deref(), Some("send-window-output 5 DP-1"));
+        assert_eq!(output_command(&send, 5, ""), None);
+        assert_eq!(output_command(&send, 5, "DP 1"), None);
+        assert_eq!(output_command(&send, 5, "DP-1\n"), None);
+        assert_eq!(output_command(&send, 5, &"x".repeat(300)), None);
+        let without = reply(r#"{"version":1,"ready":true,"error":"","send_window_supported":true,"enabled":true}"#).unwrap();
+        assert_eq!(output_command(&without, 5, "DP-1"), None);
+    }
+
+    fn monitors(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(name, label)| (name.to_string(), label.to_string())).collect()
+    }
+
+    #[test]
+    fn monitor_targets_list_the_other_monitors_by_name() {
+        let two = monitors(&[("DP-1", "DP-1 · Dell Inc. U2720Q"), ("HDMI-A-1", "HDMI-A-1 · LG Electronics OLED42C2")]);
+        assert_eq!(monitor_targets(&two, &["DP-1".into()]), [("HDMI-A-1".to_owned(), "LG Electronics OLED42C2".to_owned())]);
+        assert_eq!(monitor_targets(&two, &[]).len(), 2, "a window on no known monitor may go to either");
+        assert!(monitor_targets(&two, &["DP-1".into(), "HDMI-A-1".into()]).is_empty(), "nowhere else to go");
+        // One monitor: no entry at all.
+        assert!(monitor_targets(&two[..1], &[]).is_empty());
+        assert!(monitor_targets(&[], &[]).is_empty());
+        // Two alike: the connector tells them apart; no description: the connector.
+        let alike = monitors(&[("DP-1", "DP-1 · Dell Inc. U2720Q"), ("DP-2", "DP-2 · Dell Inc. U2720Q"), ("HDMI-A-1", "HDMI-A-1")]);
+        assert_eq!(monitor_targets(&alike, &["HDMI-A-1".into()]),
+                   [("DP-1".to_owned(), "DP-1 · Dell Inc. U2720Q".to_owned()), ("DP-2".to_owned(), "DP-2 · Dell Inc. U2720Q".to_owned())]);
+        assert_eq!(monitor_targets(&alike, &["DP-1".into()]),
+                   [("DP-2".to_owned(), "DP-2 · Dell Inc. U2720Q".to_owned()), ("HDMI-A-1".to_owned(), "HDMI-A-1".to_owned())]);
+    }
+
+    #[test]
     fn socket_mover_starts_unsupported_and_forgets_on_disconnect() {
         let mover = SocketMover::new();
         assert!(!mover.supported());
@@ -555,8 +690,12 @@ mod tests {
         assert!(mover.supported());
         mover.connection(Some(1));
         assert!(mover.supported(), "the same connection keeps its answer");
+        assert!(!mover.output_supported(), "Move to Monitor needs its own flag");
+        mover.output_move.set(true);
+        assert!(mover.output_supported());
         mover.connection(None);
         assert!(!mover.supported());
+        assert!(!mover.output_supported());
         assert_eq!(mover.probe.get(), Probe::Unknown);
         // Without a connection a preview does not ask.
         mover.prepare();

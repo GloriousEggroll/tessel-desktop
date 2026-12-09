@@ -2866,5 +2866,8 @@
   "Low": "Låg",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alla kortkommandon som finns på det här skrivbordet. Vart och ett kan ändras till valfri tangentkombination; tryck på Super + / för att visa listan när som helst.",
   "Off while tiling is on": "Av när sida vid sida är på",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Import av en korrigering kräver tessel-wc:s Vulkan-renderare, och den här sessionen använder en annan (till exempel på en GPU utan Vulkan-stöd). Ljusstyrkegränserna ovan fungerar fortfarande."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Import av en korrigering kräver tessel-wc:s Vulkan-renderare, och den här sessionen använder en annan (till exempel på en GPU utan Vulkan-stöd). Ljusstyrkegränserna ovan fungerar fortfarande.",
+  "Move to Monitor": "Flytta till bildskärm",
+  "That monitor is no longer connected.": "Den bildskärmen är inte längre ansluten.",
+  "This compositor cannot move windows to another monitor.": "Den här kompositören kan inte flytta fönster till en annan bildskärm."
 }

@@ -2866,5 +2866,8 @@
   "Low": "منخفضة",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "كل الاختصارات المتاحة على سطح المكتب هذا. يمكن تغيير كل اختصار إلى أي تركيبة مفاتيح؛ اضغط Super + / لعرض هذه القائمة في أي وقت.",
   "Off while tiling is on": "معطّل أثناء تفعيل التبليط",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "يتطلب استيراد التصحيح عارض Vulkan في tessel-wc، وهذه الجلسة تستخدم عارضًا آخر (مثلًا على بطاقة رسوميات لا تدعم Vulkan). حدود السطوع أعلاه لا تزال تعمل."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "يتطلب استيراد التصحيح عارض Vulkan في tessel-wc، وهذه الجلسة تستخدم عارضًا آخر (مثلًا على بطاقة رسوميات لا تدعم Vulkan). حدود السطوع أعلاه لا تزال تعمل.",
+  "Move to Monitor": "نقل إلى شاشة",
+  "That monitor is no longer connected.": "لم تعد تلك الشاشة متصلة.",
+  "This compositor cannot move windows to another monitor.": "لا يستطيع هذا المُركِّب نقل النوافذ إلى شاشة أخرى."
 }

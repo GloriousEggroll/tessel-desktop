@@ -205,6 +205,8 @@ struct Fake {
     activation_focuses: Cell<bool>,
     /// Workspace names Move to Workspace offers (empty: no such entry).
     workspaces: RefCell<Vec<String>>,
+    /// `(connector, title)` Move to Monitor offers (empty: no such entry).
+    monitors: RefCell<Vec<(String, String)>>,
 }
 
 /// A scripted compositor control socket: replies are answered on the next
@@ -309,6 +311,7 @@ impl Fake {
             preview: RefCell::new(None),
             mover: RefCell::new(None),
             workspaces: RefCell::new(Vec::new()),
+            monitors: RefCell::new(Vec::new()),
             activation_focuses: Cell::new(false),
         });
         let host: Rc<dyn MenuHost> = fake.clone();
@@ -572,6 +575,18 @@ impl PreviewHost<WindowData> for Fake {
             MenuItem::Row((title, Some(action)))
         });
         Some(MenuItem::Sub("Move to Workspace".into(), rows.collect()))
+    }
+    fn monitor_menu(&self, window_id: &str) -> Option<MenuItem> {
+        let monitors = self.monitors.borrow().clone();
+        if monitors.is_empty() {
+            return None;
+        }
+        let rows = monitors.into_iter().map(|(output, title)| {
+            let (id, weak) = (window_id.to_owned(), SELF.with(|s| s.borrow().clone()));
+            let action: Rc<dyn Fn()> = Rc::new(move || if let Some(fake) = weak.upgrade() { fake.record("monitor", &format!("{id}:{output}")) });
+            MenuItem::Row((title, Some(action)))
+        });
+        Some(MenuItem::Sub("Move to Monitor".into(), rows.collect()))
     }
 }
 
@@ -1475,6 +1490,62 @@ fn preview_tile_menu_move_to_workspace(monitor: &gdk::Monitor) -> Result<(), Str
     Ok(())
 }
 
+/// Move to Monitor ▸ in a tile menu: after Move to Workspace (or after Move
+/// without workspaces), its page lists the monitors, a choice closes menu and
+/// preview and runs it for that window; without monitors it is not there.
+fn preview_tile_menu_move_to_monitor(monitor: &gdk::Monitor) -> Result<(), String> {
+    let fake = fake(monitor, base_catalog());
+    with_mover(&fake, true);
+    *fake.workspaces.borrow_mut() = vec!["1".into(), "2".into()];
+    *fake.monitors.borrow_mut() = vec![("HDMI-A-1".into(), "LG Electronics OLED42C2".into())];
+    let preview = fake.preview();
+    let titles_of = |page: &gtk::Widget| -> Vec<String> {
+        buttons(page).iter().map(|b| b.label().map(|l| l.to_string()).unwrap_or_else(|| {
+            find::<gtk::Label>(b).first().map(|l| l.text().to_string()).unwrap_or_default()
+        })).collect()
+    };
+    for (workspaces, page_name, expected) in [
+        (true, "main/2", vec!["Move", "Move to Workspace", "Move to Monitor", "Minimize", "Close"]),
+        (false, "main/1", vec!["Move", "Move to Monitor", "Minimize", "Close"]),
+    ] {
+        if !workspaces {
+            fake.workspaces.borrow_mut().clear();
+        }
+        preview.show(&fake.item("browser.desktop"));
+        settle(0.15);
+        ensure!(preview.open_window_menu("browser-second"), "menu");
+        let menu = preview.window_menu().ok_or("no menu")?;
+        let stack = menu.child().and_downcast::<gtk::Stack>().ok_or("a menu with a submenu is a stack of pages")?;
+        let main = stack.child_by_name("main").ok_or("no main page")?;
+        let titles = titles_of(&main);
+        ensure!(titles == expected, "{titles:?}");
+        let rows = buttons(&main);
+        let submenu = rows[expected.iter().position(|t| *t == "Move to Monitor").unwrap()].clone();
+        ensure!(submenu.has_css_class("tessel-dock-submenu") && submenu.is_sensitive(), "a submenu row");
+        submenu.emit_clicked();
+        settle(0.3);
+        ensure!(stack.visible_child_name().as_deref() == Some(page_name), "the monitors slide in: {:?}", stack.visible_child_name());
+        let page = stack.child_by_name(page_name).ok_or("no monitor page")?;
+        let page_rows = buttons(&page);
+        ensure!(page_rows.first().is_some_and(|b| b.has_css_class("tessel-dock-submenu-back")), "a back row first");
+        let labels: Vec<String> = page_rows.iter().skip(1).map(|b| b.label().unwrap_or_default().to_string()).collect();
+        ensure!(labels == ["LG Electronics OLED42C2"], "{labels:?}");
+        page_rows[1].emit_clicked();
+        settle(0.2);
+        ensure!(fake.last() == Some(("monitor".into(), "browser-second:HDMI-A-1".into())), "{:?}", fake.history.borrow());
+        ensure!(preview.window_menu().is_none(), "a choice closes the menu");
+    }
+    // No other monitor (or no send-window-output): the plain list again.
+    fake.monitors.borrow_mut().clear();
+    preview.show(&fake.item("browser.desktop"));
+    settle(0.15);
+    ensure!(preview.open_window_menu("browser-second"), "menu");
+    ensure!(preview.window_menu().and_then(|m| m.child()).and_downcast::<gtk::Box>().is_some(), "a plain list without submenus");
+    ensure!(menu_rows(&preview) == [("Move".to_owned(), true), ("Minimize".to_owned(), true), ("Close".to_owned(), true)], "{:?}", menu_rows(&preview));
+    preview.close();
+    Ok(())
+}
+
 /// Minimize, Restore and Close act on that window and close menu and
 /// preview; the left click keeps its rule; a window that goes away takes its
 /// menu along.
@@ -1883,6 +1954,7 @@ fn main() {
         ("native_preview_close_targets_one_window", Box::new({ let m = m.clone(); move || native_preview_close_targets_one_window(&m) })),
         ("preview_tile_menu_entries_and_hold", Box::new({ let m = m.clone(); move || preview_tile_menu_entries_and_hold(&m) })),
         ("preview_tile_menu_move_to_workspace", Box::new({ let m = m.clone(); move || preview_tile_menu_move_to_workspace(&m) })),
+        ("preview_tile_menu_move_to_monitor", Box::new({ let m = m.clone(); move || preview_tile_menu_move_to_monitor(&m) })),
         ("preview_tile_menu_actions", Box::new({ let m = m.clone(); move || preview_tile_menu_actions(&m) })),
         ("preview_tile_menu_move", Box::new({ let m = m.clone(); move || preview_tile_menu_move(&m) })),
         ("preview_names_windows_without_entries", Box::new({ let m = m.clone(); move || preview_names_windows_without_entries(&m) })),

@@ -2866,5 +2866,8 @@
   "Low": "Düşük",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Bu masaüstünde kullanılabilen tüm kısayollar. Her biri herhangi bir tuş birleşimiyle değiştirilebilir; bu listeyi istediğiniz zaman görmek için Super + / tuşlarına basın.",
   "Off while tiling is on": "Döşeme açıkken kapalı",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Bir düzeltmeyi içe aktarmak için tessel-wc'nin Vulkan işleyicisi gerekir ve bu oturum başka bir işleyici kullanıyor (örneğin Vulkan desteği olmayan bir GPU'da). Yukarıdaki parlaklık sınırları çalışmaya devam eder."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Bir düzeltmeyi içe aktarmak için tessel-wc'nin Vulkan işleyicisi gerekir ve bu oturum başka bir işleyici kullanıyor (örneğin Vulkan desteği olmayan bir GPU'da). Yukarıdaki parlaklık sınırları çalışmaya devam eder.",
+  "Move to Monitor": "Monitöre taşı",
+  "That monitor is no longer connected.": "Bu monitör artık bağlı değil.",
+  "This compositor cannot move windows to another monitor.": "Bu birleştirici pencereleri başka bir monitöre taşıyamaz."
 }

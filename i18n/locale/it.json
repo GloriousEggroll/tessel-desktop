@@ -2866,5 +2866,8 @@
   "Low": "Bassa",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Tutte le scorciatoie disponibili su questo desktop. Ognuna può essere cambiata con qualsiasi combinazione di tasti; premi Super + / per vedere questo elenco in qualsiasi momento.",
   "Off while tiling is on": "Disattivata mentre l'affiancamento è attivo",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "L'importazione di una correzione richiede il renderer Vulkan di tessel-wc, e questa sessione ne usa un altro (ad esempio su una GPU senza supporto Vulkan). I limiti di luminosità qui sopra funzionano comunque."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "L'importazione di una correzione richiede il renderer Vulkan di tessel-wc, e questa sessione ne usa un altro (ad esempio su una GPU senza supporto Vulkan). I limiti di luminosità qui sopra funzionano comunque.",
+  "Move to Monitor": "Sposta sul monitor",
+  "That monitor is no longer connected.": "Quel monitor non è più collegato.",
+  "This compositor cannot move windows to another monitor.": "Questo compositor non può spostare le finestre su un altro monitor."
 }

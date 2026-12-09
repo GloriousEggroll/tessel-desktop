@@ -2866,5 +2866,8 @@
   "Low": "Alacsony",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Az asztalon elérhető összes gyorsbillentyű. Mindegyik tetszőleges billentyűkombinációra módosítható; a lista bármikor megjeleníthető a Super + / lenyomásával.",
   "Off while tiling is on": "Ki van kapcsolva, amíg a csempézés be van kapcsolva",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "A korrekció importálásához a tessel-wc Vulkan-megjelenítője szükséges, ez a munkamenet azonban egy másikat használ (például Vulkan-támogatás nélküli GPU-n). A fenti fényerőkorlátok továbbra is működnek."
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "A korrekció importálásához a tessel-wc Vulkan-megjelenítője szükséges, ez a munkamenet azonban egy másikat használ (például Vulkan-támogatás nélküli GPU-n). A fenti fényerőkorlátok továbbra is működnek.",
+  "Move to Monitor": "Áthelyezés monitorra",
+  "That monitor is no longer connected.": "Az a monitor már nincs csatlakoztatva.",
+  "This compositor cannot move windows to another monitor.": "Ez a kompozitor nem tud ablakokat másik monitorra áthelyezni."
 }

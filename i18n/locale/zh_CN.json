@@ -3045,5 +3045,8 @@
   "Low": "低",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "此桌面上可用的所有快捷键。每个快捷键都可以改为任意按键组合；随时按 Super + / 查看此列表。",
   "Off while tiling is on": "平铺开启时关闭",
-  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "导入校正需要 tessel-wc 的 Vulkan 渲染器，而此会话使用的是其他渲染器（例如在不支持 Vulkan 的 GPU 上）。上方的亮度限制仍然有效。"
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "导入校正需要 tessel-wc 的 Vulkan 渲染器，而此会话使用的是其他渲染器（例如在不支持 Vulkan 的 GPU 上）。上方的亮度限制仍然有效。",
+  "Move to Monitor": "移动到显示器",
+  "That monitor is no longer connected.": "该显示器已断开连接。",
+  "This compositor cannot move windows to another monitor.": "此合成器无法将窗口移动到其他显示器。"
 }
