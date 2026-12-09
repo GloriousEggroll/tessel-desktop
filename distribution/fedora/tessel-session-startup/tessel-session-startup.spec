@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit c82f4ffc5cfe7cf8c5b5a8faa11c87c5a58a6071}
-%{!?vendorlock:%global vendorlock ef624b77cd3b}
+%{!?commit:%global commit 84b95a2cac140b3650f158b8416f4bed2a5cf66f}
+%{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        22%{?dist}
+Release:        23%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -132,6 +132,9 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-23
+- Reinstalling keeps changed shortcuts and keybind attributes (#53)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-22
 - The autostart reads /etc/profile and ~/.profile so that a broken line no longer stops the desktop
 

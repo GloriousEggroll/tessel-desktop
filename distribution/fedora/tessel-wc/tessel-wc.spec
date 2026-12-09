@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 7fd2b7c5c3e42f49da3f7b252a3a300117377d79}
+%{!?commit:%global commit 84b95a2cac140b3650f158b8416f4bed2a5cf66f}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        8%{?dist}
+Release:        9%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-9
+- X11 programs' XTEST input (Steam Input's desktop mouse, xdotool) moves the real cursor and reaches Wayland windows (#51)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-8
 - Dragged windows stop at the border between two displays so they snap there; pushing on crosses (#49)
 
