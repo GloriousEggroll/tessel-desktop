@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Parar o ponteiro no limite entre dois ecrãs ao arrastar uma janela, para que a janela encaixe nessa margem.",
   "Low": "Baixa",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Todos os atalhos disponíveis neste ambiente de trabalho. Cada um pode ser alterado para qualquer combinação de teclas; prima Super + / para ver esta lista a qualquer momento.",
-  "Off while tiling is on": "Desativado enquanto o mosaico está ativado"
+  "Off while tiling is on": "Desativado enquanto o mosaico está ativado",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "A importação de uma correção requer o renderizador Vulkan do tessel-wc, e esta sessão utiliza outro (por exemplo, numa GPU sem suporte para Vulkan). Os limites de brilho acima continuam a funcionar."
 }

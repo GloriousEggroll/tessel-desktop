@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "De aanwijzer stoppen bij de grens tussen twee schermen tijdens het slepen van een venster, zodat het venster aan die rand vastklikt.",
   "Low": "Laag",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alle sneltoetsen die op dit bureaublad beschikbaar zijn. Elke sneltoets kan worden gewijzigd in elke toetsencombinatie; druk op Super + / om deze lijst op elk moment te zien.",
-  "Off while tiling is on": "Uit zolang tegelen is ingeschakeld"
+  "Off while tiling is on": "Uit zolang tegelen is ingeschakeld",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Voor het importeren van een correctie is de Vulkan-renderer van tessel-wc nodig, en deze sessie gebruikt een andere (bijvoorbeeld op een GPU zonder Vulkan-ondersteuning). De helderheidslimieten hierboven werken nog steeds."
 }

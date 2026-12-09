@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Dừng con trỏ ở ranh giới giữa hai màn hình khi kéo cửa sổ, để cửa sổ bám vào cạnh đó.",
   "Low": "Thấp",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Mọi phím tắt có trên màn hình nền này. Có thể đổi từng phím tắt sang bất kỳ tổ hợp phím nào; nhấn Super + / để xem danh sách này bất cứ lúc nào.",
-  "Off while tiling is on": "Tắt khi bật xếp lớp"
+  "Off while tiling is on": "Tắt khi bật xếp lớp",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Việc nhập hiệu chỉnh cần trình kết xuất Vulkan của tessel-wc, nhưng phiên này đang dùng trình khác (ví dụ trên GPU không hỗ trợ Vulkan). Các giới hạn độ sáng ở trên vẫn hoạt động."
 }

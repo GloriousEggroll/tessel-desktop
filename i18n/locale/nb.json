@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Stopp pekeren ved grensen mellom to skjermer når et vindu dras, slik at vinduet festes til den kanten.",
   "Low": "Lav",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alle snarveier som er tilgjengelige på dette skrivebordet. Hver av dem kan endres til en hvilken som helst tastekombinasjon; trykk Super + / for å se denne listen når som helst.",
-  "Off while tiling is on": "Av mens flislegging er på"
+  "Off while tiling is on": "Av mens flislegging er på",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Import av en korreksjon krever Vulkan-gjengiveren i tessel-wc, og denne økten bruker en annen (for eksempel på en GPU uten Vulkan-støtte). Lysstyrkegrensene ovenfor fungerer fortsatt."
 }

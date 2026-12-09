@@ -85,6 +85,8 @@ pub struct Inner {
     pub preset: gtk::DropDown,
     pub correction_label: gtk::Label,
     pub choose_correction: gtk::Button,
+    /// Why Import is off: shown only while the compositor cannot apply a correction.
+    pub correction_unavailable: gtk::Label,
     pub method: gtk::DropDown,
     pub instrument: gtk::Entry,
     pub values: HashMap<&'static str, gtk::SpinButton>,
@@ -212,6 +214,9 @@ impl Window {
         let clear = gtk::Button::with_label(&tr!("Clear correction"));
         correction_row.append(&clear);
         correction_section.append(&correction_row);
+        let correction_unavailable = detail("Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.");
+        correction_unavailable.set_visible(false);
+        correction_section.append(&correction_unavailable);
         correction_section.append(&detail("A correction must have been prepared for this monitor in its selected HDR picture mode. Importing it does not verify physical accuracy."));
         let reference = section(&controls, "Reference patterns");
         let reference_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -270,7 +275,7 @@ impl Window {
             child: RefCell::new(None), alive: Cell::new(true), loading: Cell::new(false), correction: RefCell::new(None),
             correction_unresolved: Cell::new(false), chooser: RefCell::new(None), menu_button, pages, outputs, capability,
             empty_detail, controls, mode, saved, saved_profiles: RefCell::new(Vec::new()), preset_keys, preset,
-            correction_label, choose_correction, method, instrument, values, pattern_buttons, report_button, reset_button,
+            correction_label, choose_correction, correction_unavailable, method, instrument, values, pattern_buttons, report_button, reset_button,
             apply_button, outcome, reset_dialog: RefCell::new(None), timer: RefCell::new(None), backend: RefCell::new(backend),
             _theme: theme,
         });
@@ -385,8 +390,10 @@ impl Window {
         let idle = !self.worker.get() && self.child.borrow().is_none();
         self.controls.set_sensitive(idle);
         self.outputs.set_sensitive(idle);
-        self.choose_correction.set_sensitive(status.get("compositor").and_then(|c| c.get("hdr_correction_supported"))
-            .map(String::as_str) == Some("true"));
+        let correction_supported = status.get("compositor").and_then(|c| c.get("hdr_correction_supported"))
+            .map(String::as_str) == Some("true");
+        self.choose_correction.set_sensitive(correction_supported);
+        self.correction_unavailable.set_visible(!correction_supported);
         self.pages.set_visible_child_name("main");
         let active = monitor.get("hdr_calibration_active").map(String::as_str) == Some("true");
         let white = calibration::py_float_text(monitor.get("hdr_reference_white_nits").map(String::as_str).unwrap_or("0"))

@@ -93,6 +93,7 @@ fn worker(app: &gtk::Application) {
     window.preset.set_selected(2);
     assert_eq!(window.profile().unwrap()["white"], json!(120.0));
     assert!(window.choose_correction.is_sensitive());
+    assert!(!window.correction_unavailable.get_visible(), "no explanation while correction works");
     window.method.set_selected(1);
     assert!(WidgetExt::is_visible(&window.instrument));
     assert!(!window.pattern_buttons[0].is_sensitive());
@@ -143,6 +144,19 @@ fn worker(app: &gtk::Application) {
     assert_eq!(window.profile().unwrap()["correction"], Value::Null);
     window.close();
     println!("ok unknown active correction blocks apply until cleared");
+
+    // A renderer without output colour transforms (GLES2, pixman): Import is off and says why.
+    let saved_status = fake.status.lock().unwrap().clone();
+    fake.status.lock().unwrap().get_mut("compositor").unwrap().insert("hdr_correction_supported".into(), "false".into());
+    let window = Window::new(app, Some("DP-1".into()), fake.clone());
+    assert!(!window.choose_correction.is_sensitive());
+    assert!(window.correction_unavailable.get_visible(), "page {:?}, capability {:?}, status {:?}", window.pages.visible_child_name(),
+            window.capability.text(), fake.status.lock().unwrap().get("compositor"));
+    assert!(window.correction_unavailable.text().contains("Vulkan"));
+    assert!(window.controls.is_sensitive(), "the brightness limits still work");
+    window.close();
+    *fake.status.lock().unwrap() = saved_status;
+    println!("ok import explains an unsupported renderer");
 
     *fake.session_error.lock().unwrap() = Some("Updated tessel-wc required".into());
     let window = Window::new(app, None, fake.clone());

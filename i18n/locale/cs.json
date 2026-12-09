@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Zastavit ukazatel na hranici mezi dvěma displeji při přetahování okna, aby se okno přichytilo k tomuto okraji.",
   "Low": "Nízký",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Všechny zkratky dostupné v tomto pracovním prostředí. Každou lze změnit na libovolnou kombinaci kláves; stisknutím Super + / tento seznam kdykoli zobrazíte.",
-  "Off while tiling is on": "Vypnuto, když je dlaždicování zapnuto"
+  "Off while tiling is on": "Vypnuto, když je dlaždicování zapnuto",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Import korekce vyžaduje vykreslovač Vulkan kompozitoru tessel-wc a tato relace používá jiný (například na GPU bez podpory Vulkan). Limity jasu výše stále fungují."
 }

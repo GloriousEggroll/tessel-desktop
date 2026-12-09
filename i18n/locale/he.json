@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "עצירת המצביע בגבול בין שני מסכים בזמן גרירת חלון, כדי שהחלון ייצמד לקצה הזה.",
   "Low": "נמוכה",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "כל קיצורי הדרך הזמינים בשולחן עבודה זה. ניתן לשנות כל אחד מהם לכל צירוף מקשים; יש ללחוץ Super + / כדי לראות רשימה זו בכל עת.",
-  "Off while tiling is on": "כבוי כשהריצוף פעיל"
+  "Off while tiling is on": "כבוי כשהריצוף פעיל",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "ייבוא תיקון דורש את מעבד Vulkan של tessel-wc, והפעלה זו משתמשת במעבד אחר (למשל במעבד גרפי ללא תמיכה ב-Vulkan). מגבלות הבהירות שלמעלה עדיין פועלות."
 }

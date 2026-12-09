@@ -3044,5 +3044,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "拖曳視窗時讓指標停在兩個顯示器之間的邊界，使視窗貼齊該邊緣。",
   "Low": "低",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "此桌面上可用的所有快捷鍵。每個快捷鍵都可以變更為任意按鍵組合；隨時按 Super + / 檢視此清單。",
-  "Off while tiling is on": "並排開啟時關閉"
+  "Off while tiling is on": "並排開啟時關閉",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "匯入校正需要 tessel-wc 的 Vulkan 算繪器，而此工作階段使用的是其他算繪器（例如在不支援 Vulkan 的 GPU 上）。上方的亮度限制仍然有效。"
 }

@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "विंडो खींचते समय पॉइंटर को दो डिस्प्ले के बीच की सीमा पर रोकें, ताकि विंडो उस किनारे पर स्नैप हो जाए।",
   "Low": "कम",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "इस डेस्कटॉप पर उपलब्ध हर शॉर्टकट। हर शॉर्टकट को किसी भी कुंजी संयोजन में बदला जा सकता है; यह सूची कभी भी देखने के लिए Super + / दबाएँ।",
-  "Off while tiling is on": "टाइलिंग चालू होने पर बंद"
+  "Off while tiling is on": "टाइलिंग चालू होने पर बंद",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "सुधार आयात करने के लिए tessel-wc का Vulkan रेंडरर चाहिए, और यह सत्र कोई दूसरा उपयोग कर रहा है (उदाहरण के लिए बिना Vulkan समर्थन वाले GPU पर)। ऊपर दी गई चमक सीमाएँ अब भी काम करती हैं।"
 }

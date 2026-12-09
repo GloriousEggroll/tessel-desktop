@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Зупиняти вказівник на межі між двома дисплеями під час перетягування вікна, щоб вікно прилипало до цього краю.",
   "Low": "Низький",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Усі скорочення, доступні на цій стільниці. Кожне можна змінити на будь-яке сполучення клавіш; натисніть Super + /, щоб будь-коли переглянути цей список.",
-  "Off while tiling is on": "Вимкнено, поки мозаїку ввімкнено"
+  "Off while tiling is on": "Вимкнено, поки мозаїку ввімкнено",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Для імпорту корекції потрібен рендерер Vulkan композитора tessel-wc, а цей сеанс використовує інший (наприклад, на GPU без підтримки Vulkan). Обмеження яскравості вище й надалі працюють."
 }

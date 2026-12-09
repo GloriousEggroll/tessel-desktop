@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Διακοπή του δείκτη στο όριο μεταξύ δύο οθονών κατά τη μεταφορά παραθύρου, ώστε το παράθυρο να προσκολλάται σε εκείνη την άκρη.",
   "Low": "Χαμηλή",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Όλες οι συντομεύσεις που είναι διαθέσιμες σε αυτήν την επιφάνεια εργασίας. Καθεμία μπορεί να αλλάξει σε οποιονδήποτε συνδυασμό πλήκτρων· πατήστε Super + / για να δείτε αυτήν τη λίστα ανά πάσα στιγμή.",
-  "Off while tiling is on": "Ανενεργή όσο η παράθεση είναι ενεργή"
+  "Off while tiling is on": "Ανενεργή όσο η παράθεση είναι ενεργή",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Η εισαγωγή διόρθωσης απαιτεί τον αποδοτή Vulkan του tessel-wc, ενώ αυτή η συνεδρία χρησιμοποιεί άλλον (για παράδειγμα σε GPU χωρίς υποστήριξη Vulkan). Τα παραπάνω όρια φωτεινότητας εξακολουθούν να λειτουργούν."
 }

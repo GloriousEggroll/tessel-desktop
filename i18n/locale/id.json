@@ -2865,5 +2865,6 @@
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Hentikan penunjuk di batas antara dua layar saat menyeret jendela, agar jendela menempel ke tepi tersebut.",
   "Low": "Rendah",
   "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Semua pintasan yang tersedia di desktop ini. Setiap pintasan dapat diubah ke kombinasi tombol apa pun; tekan Super + / untuk melihat daftar ini kapan saja.",
-  "Off while tiling is on": "Nonaktif saat penataan ubin aktif"
+  "Off while tiling is on": "Nonaktif saat penataan ubin aktif",
+  "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Mengimpor koreksi memerlukan perender Vulkan milik tessel-wc, dan sesi ini menggunakan perender lain (misalnya pada GPU tanpa dukungan Vulkan). Batas kecerahan di atas tetap berfungsi."
 }
