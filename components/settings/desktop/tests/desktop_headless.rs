@@ -1581,6 +1581,29 @@ fn dock_tests(app: &gtk::Application) {
                    (46, 62, 64, true, true));
         fx.done();
     });
+    run("returning_to_dock_page_shows_a_placement_changed_elsewhere", || {
+        // Issue #47: a theme pack moved the dock; Dock & Panel still listed
+        // the old mode and edges, and its Apply sent nothing for them.
+        let fx = dock_fx(app, "dock", None);
+        let old = fx.controls();
+        assert_eq!(old.controls().mode.active_id().as_deref(), Some("dock"));
+        fx.page.deactivate();
+        fx.save(&replaced(&fx.saved(), json!({"mode": "bar", "edge": "top", "monitor_overrides": {}})));
+        fx.page.activate();
+        settle(0.3);
+        let fresh = fx.controls();
+        let c = fresh.controls();
+        assert_eq!(c.mode.active_id().as_deref(), Some("bar"));
+        assert!(!c.edge_widgets.is_empty());
+        for (name, (edge, _)) in &c.edge_widgets {
+            assert_eq!(edge.active_id().as_deref(), Some("top"), "{name}");
+        }
+        fresh.apply();
+        let saved = fx.saved();
+        assert_eq!(saved.mode, "bar");
+        assert!(c.edge_widgets.keys().all(|name| saved.for_monitor(name).edge == "top"));
+        fx.done();
+    });
     run("behavior_page_retains_disconnected_monitor_and_other_settings", || {
         let fx = dock_fx(app, "desktop", None);
         let w = fx.controls();
@@ -1978,7 +2001,10 @@ struct PackFx {
     answer: Rc<Cell<i32>>,
 }
 
-fn pack_fx(app: &gtk::Application) -> PackFx {
+fn pack_fx(app: &gtk::Application) -> PackFx { pack_fx_with(app, None) }
+
+/// `real`: the Desktop Layout page talks to this bridge (e.g. the running dock).
+fn pack_fx_with(app: &gtk::Application, real: Option<Arc<dyn PresetBridge>>) -> PackFx {
     use gs_desktop::theme_share::{AppearanceBackends, PickKind, ThemePackOptions};
     let dir = scratch("packs");
     let picture = dir.join("beach.png");
@@ -2018,7 +2044,7 @@ fn pack_fx(app: &gtk::Application) -> PackFx {
         callback(Some(reply.get()));
     })));
     let page = LayoutSettings::new(Some(app.clone()), LayoutOptions {
-        bridge: Some(bridge.clone()), workspace_backend: Some(Some(workspaces.clone())), tiling_backend: Some(None),
+        bridge: Some(real.unwrap_or_else(|| bridge.clone() as Arc<dyn PresetBridge>)), workspace_backend: Some(Some(workspaces.clone())), tiling_backend: Some(None),
         clock_store: Some(None), desktop_icons: Some(None), presets: Some((Vec::new(), Vec::new())),
         previous_path: Some(dir.join("previous-layout.json")), runner: gs_desktop::util::Runner::Thread,
         theme_packs: ThemePackOptions { dir: Some(dir.join("themes")), appearance: Some(appearance),
@@ -2171,6 +2197,184 @@ fn theme_pack_tests(app: &gtk::Application) {
         assert!(!fx.dir.join(".bashrc.png").exists() && !root().join(".bashrc.png").exists());
         fx.page.close();
         fx.window.destroy();
+    });
+}
+
+// ------------------------------------------------- theme packs and the real dock
+
+/// The real tessel-dock (`TESSEL_DOCK_BIN`, a build of this tree) running in
+/// this private nested session, with its settings in the private config dir.
+struct RealDock {
+    child: std::process::Child,
+    store: PathBuf,
+    bus: gio::DBusConnection,
+}
+
+impl RealDock {
+    fn start(config: &DockConfig) -> Option<Self> {
+        let bin = std::env::var_os("TESSEL_DOCK_BIN")?;
+        let store = tessel_dock::core::config::default_path();
+        assert!(store.starts_with(root()), "private dock settings only: {store:?}");
+        std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+        ConfigStore::new(&store).save(config).unwrap();
+        let log = std::fs::File::create(root().join("tessel-dock.log")).unwrap();
+        let child = std::process::Command::new(bin).stdout(log.try_clone().unwrap()).stderr(log).spawn().expect("tessel-dock");
+        let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).unwrap();
+        let dock = RealDock { child, store, bus };
+        let end = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < end && dock.live().len() < 2 {
+            settle(0.1);
+        }
+        assert_eq!(dock.live().len(), 2, "the dock did not start on both outputs");
+        Some(dock)
+    }
+
+    fn call(&self, method: &str, args: Option<&glib::Variant>) -> Option<String> {
+        self.bus.call_sync(Some(tessel_dock::dbus::settings_api::BUS_NAME), tessel_dock::dbus::settings_api::OBJECT_PATH,
+            tessel_dock::dbus::settings_api::INTERFACE, method, args, None, gio::DBusCallFlags::NO_AUTO_START, 2000,
+            gio::Cancellable::NONE).ok().and_then(|reply| reply.child_value(0).get::<String>())
+    }
+
+    /// Each output: the edge the running dock's surface is anchored to, and
+    /// the side of the output its reserved space is taken from.
+    fn live(&self) -> Vec<(String, String, String)> {
+        let Some(areas) = self.call("GetWorkareas", None) else { return Vec::new() };
+        let areas: Value = serde_json::from_str(&areas).unwrap();
+        let mut out = Vec::new();
+        for monitor in areas["monitors"].as_array().cloned().unwrap_or_default() {
+            let name = monitor["name"].as_str().unwrap().to_owned();
+            let g: Vec<i64> = monitor["geometry"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap()).collect();
+            let w: Vec<i64> = monitor["workarea"].as_array().unwrap().iter().map(|v| v.as_i64().unwrap()).collect();
+            let reserved = if w[1] > g[1] { "top" } else if w[3] < g[3] { "bottom" } else if w[0] > g[0] { "left" }
+                           else if w[2] < g[2] { "right" } else { "none" };
+            let Some(placement) = self.call("GetPopupPlacement", Some(&(name.as_str(), "clock").to_variant())) else { continue };
+            let placement: Value = serde_json::from_str(&placement).unwrap();
+            out.push((name, placement["edge"].as_str().unwrap_or_default().to_owned(), reserved.to_owned()));
+        }
+        out.sort();
+        out
+    }
+
+    fn saved(&self) -> DockConfig { ConfigStore::new(&self.store).load(None, None) }
+
+    /// `(mode, [(output, effective edge)])` of the saved settings.
+    fn saved_placement(&self) -> (String, Vec<(String, String)>) {
+        let saved = self.saved();
+        (saved.mode.clone(), ["HEADLESS-1", "HEADLESS-2"].iter().map(|m| (m.to_string(), saved.for_monitor(m).edge)).collect())
+    }
+}
+
+impl Drop for RealDock {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// What the Dock & Panel page shows: layout mode and each output's edge.
+fn dock_page_placement(page: &SettingsPage) -> (String, Vec<(String, String)>) {
+    let controller = page.controller::<DockPage>().unwrap().controller().unwrap();
+    let c = controller.controls();
+    let id = |combo: &gtk::ComboBoxText| combo.active_id().map(|id| id.to_string()).unwrap_or_default();
+    let mut edges: Vec<(String, String)> = c.edge_widgets.iter().map(|(name, (edge, _))| (name.clone(), id(edge))).collect();
+    edges.sort();
+    (id(&c.mode), edges)
+}
+
+fn wait_for(seconds: u64, mut predicate: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(seconds);
+    while Instant::now() < end {
+        settle(0.05);
+        if predicate() {
+            return true;
+        }
+    }
+    false
+}
+
+fn real_dock_pack_tests(app: &gtk::Application) {
+    if std::env::var_os("TESSEL_DOCK_BIN").is_none() {
+        println!("packs-dock: skipped (set TESSEL_DOCK_BIN to a tessel-dock build)");
+        return;
+    }
+    run("theme_pack_from_a_top_bar_puts_the_running_dock_and_the_dock_page_on_top", || {
+        let top = |m: &str| (m.to_owned(), "top".to_owned());
+        let bottom = |m: &str| (m.to_owned(), "bottom".to_owned());
+        // The author: Tessel's bottom bar, moved to the top of each display on Dock & Panel.
+        let author = replaced(&tessel_dock::core::config::new_user_config(), json!({"mode": "bar", "edge": "bottom",
+            "monitor_overrides": {"HEADLESS-1": {"edge": "top", "alignment": "center"},
+                                  "HEADLESS-2": {"edge": "top", "alignment": "center"}}}));
+        let dock = RealDock::start(&author).unwrap();
+        let live_top = || dock.live().iter().all(|(_, edge, reserved)| edge == "top" && reserved == "top");
+        assert!(wait_for(10, live_top), "author's bar on top: {:?}", dock.live());
+        let real = DockSettingsBridge::new(Some(app.clone()), BridgeOptions { fields: bridge::settings_fields(), read: false,
+                                                                              ..Default::default() }, None).unwrap().core();
+        let fx = pack_fx_with(app, Some(real.clone() as Arc<dyn PresetBridge>));
+        let packs = fx.page.packs.clone();
+        packs.name_entry.set_text("Teto");
+        packs.save_button.emit_clicked();
+        assert!(wait(|| packs.row("teto").is_some()), "{}", packs.status.text());
+        let (_, export, delete) = packs.row("teto").unwrap();
+        export.emit_clicked();
+        let exported = fx.dir.join("shared.tessel-theme");
+        assert!(wait(|| exported.exists() && !packs.busy.get()), "{}", packs.status.text());
+        let shared: Value = serde_json::from_slice(&std::fs::read(&exported).unwrap()).unwrap();
+        println!("     exported pack: mode={} edge={} alignment={}", shared["layout"]["dock"]["mode"],
+                 shared["layout"]["dock"]["edge"], shared["layout"]["dock"]["alignment"]);
+        fx.answer.set(1);
+        delete.emit_clicked();
+        assert!(wait(|| packs.row("teto").is_none()));
+        // Someone else: a bottom dock, its Dock & Panel page open.
+        let mut other = real.config();
+        other.mode = "dock".into();
+        other.edge = "bottom".into();
+        other.monitor_overrides = Default::default();
+        assert!(real.save_config(&other), "{}", real.error());
+        assert!(wait_for(10, || dock.live().iter().all(|(_, edge, _)| edge == "bottom")), "{:?}", dock.live());
+        let (test_host, _) = host(app);
+        let page = dock::create_page(Some(app.clone()), "dock", DockPageOptions::default()).unwrap();
+        let shown_before = dock_page_placement(&page);
+        assert_eq!(shown_before, ("dock".to_owned(), vec![bottom("HEADLESS-1"), bottom("HEADLESS-2")]));
+        // Import with Save and Apply.
+        fx.answer.set(2);
+        packs.import_path(&exported);
+        assert!(wait_for(15, || !packs.busy.get() && packs.status.text().contains("applied")), "{}", packs.status.text());
+        wait_for(5, live_top);
+        settle(0.5);
+        // Back on Dock & Panel.
+        show(&test_host, &page);
+        page.activate();
+        let dock_page = page.controller::<DockPage>().unwrap();
+        wait_for(5, || dock_page_placement(&page).0 == "bar");
+        let c = dock_page.controller().unwrap();
+        println!("     page bridge mode={} edge={} result={:?}", dock_page.bridge().unwrap().config().mode,
+                 dock_page.bridge().unwrap().config().edge, c.controls().result_label.text());
+        let saved = dock.saved_placement();
+        let live = dock.live();
+        let shown = dock_page_placement(&page);
+        println!("     after applying: config.json={saved:?}\n     live={live:?}\n     page={shown:?}");
+        let _ = screenshot("i47-after-apply");
+        assert_eq!(saved, ("bar".to_owned(), vec![top("HEADLESS-1"), top("HEADLESS-2")]), "config.json");
+        assert!(live_top(), "live dock: {live:?}");
+        assert_eq!(shown, saved, "Dock & Panel page");
+        // Apply on the page with no edits leaves everything where it is.
+        page.controller::<DockPage>().unwrap().controller().unwrap().apply();
+        settle(0.5);
+        assert_eq!(dock.saved_placement(), saved);
+        assert!(live_top(), "live dock after page Apply: {:?}", dock.live());
+        // Undo brings back the bottom dock everywhere.
+        assert!(packs.toast.widget().reveals_child());
+        packs.toast.action.emit_clicked();
+        assert!(wait_for(15, || !packs.busy.get() && dock.saved().mode == "dock"), "{}", packs.status.text());
+        assert!(wait_for(10, || dock.live().iter().all(|(_, edge, _)| edge == "bottom")), "{:?}", dock.live());
+        page.activate();
+        settle(1.0);
+        assert_eq!(dock_page_placement(&page), shown_before);
+        finish(&test_host, &page);
+        fx.page.close();
+        fx.window.destroy();
+        drop(dock);
+        settle(0.3);
     });
 }
 
@@ -3755,7 +3959,7 @@ fn main() {
     let only = std::env::args().nth(1);
     let groups: Vec<(&str, fn(&gtk::Application))> = vec![("theme", theme_tests), ("icons", icon_tests), ("displays", display_tests), ("dock", dock_tests),
         ("online", online_tests), ("layout", layout_tests), ("lock", lock_tests), ("build", build_page_tests), ("extra", extra_tests),
-        ("snap", snap_tests), ("positions", position_tests), ("pointer", pointer_tests), ("fonts", font_tests), ("font-manager", fonts_manager::font_manager_tests), ("packs", theme_pack_tests),
+        ("snap", snap_tests), ("positions", position_tests), ("pointer", pointer_tests), ("fonts", font_tests), ("font-manager", fonts_manager::font_manager_tests), ("packs", theme_pack_tests), ("packs-dock", real_dock_pack_tests),
         ("rules", rule_tests)];
     for (name, group) in groups {
         if only.as_deref().is_none_or(|o| o == name) {

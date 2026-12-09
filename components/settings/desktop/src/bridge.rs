@@ -331,11 +331,14 @@ pub trait PresetBridge: Send + Sync {
     fn save_config(&self, config: &DockConfig) -> bool;
     fn error(&self) -> String;
     fn close(&self);
+    /// The connected displays the dock reported (its own order).
+    fn monitors(&self) -> Vec<String> { Vec::new() }
 }
 
 impl PresetBridge for BridgeCore {
     fn config(&self) -> DockConfig { BridgeCore::config(self) }
     fn refresh(&self) -> bool { BridgeCore::refresh(self, None, None).is_ok() }
+    fn monitors(&self) -> Vec<String> { BridgeCore::monitors(self).into_iter().map(|(name, _)| name).collect() }
     fn save_config(&self, config: &DockConfig) -> bool {
         let ok = self.save(config).is_ok();
         if ok {

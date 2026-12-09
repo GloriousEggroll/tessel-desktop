@@ -9,10 +9,18 @@ use std::sync::Arc;
 
 use gs_base::{Host, SettingsPage};
 use gtk::prelude::*;
+use serde_json::Value;
 use tessel_core::tr;
+use tessel_dock::dbus::settings_api::py_value_eq;
 use tessel_dock::ui::settings::{ExtraControls, SettingsOptions, SettingsWindow};
 
-use crate::bridge::{appearance_fields, desktop_fields, dock_fields, BridgeOptions, DockSettingsBridge};
+use crate::bridge::{appearance_fields, desktop_fields, dock_fields, replace_fields, BridgeOptions, DockSettingsBridge};
+
+/// Where the dock is and what it is: when a theme pack or a Desktop Layout
+/// changes these elsewhere, Dock & Panel is rebuilt from the saved settings.
+/// Other choices changed elsewhere keep this page's edits (its Apply sends
+/// only what was edited here).
+const PLACEMENT_FIELDS: &[&str] = &["mode", "edge", "alignment", "monitor", "monitor_overrides", "separate_app_dock", "app_dock_edge"];
 
 /// `systemctl --user is-active tessel-auth.service`.
 pub const AUTHENTICATION_COMMAND: [&str; 4] = ["systemctl", "--user", "is-active", "tessel-auth.service"];
@@ -322,12 +330,29 @@ impl DockPage {
         let previous = bridge.config();
         let weak = Rc::downgrade(self);
         let target = bridge.clone();
+        // Read all of it, to see whether the dock was moved elsewhere.
         bridge.refresh_async(Some(Box::new(move |ok| {
             let Some(page) = weak.upgrade() else { return };
             let same = page.bridge().is_some_and(|b| Arc::ptr_eq(&b.core_rc(), &target.core_rc()));
             if !ok || page.closed.get() || !same {
                 return;
             }
+            let fresh = target.config();
+            // A theme pack or a Desktop Layout moved the dock or changed its
+            // mode: show where it is now. Kept as they were, the controls
+            // listed the old placement, and Apply sent nothing for it (the
+            // controls matched the old values).
+            let (before, now) = (previous.to_value(), fresh.to_value());
+            if PLACEMENT_FIELDS.iter().any(|key| !py_value_eq(before.get(*key).unwrap_or(&Value::Null), now.get(*key).unwrap_or(&Value::Null))) {
+                if let Err(error) = page.reset() {
+                    eprintln!("tessel-settings: {error}");
+                }
+                return;
+            }
+            // Otherwise only the shared appearance is taken over; the page's
+            // other values stay as it read them, so its Apply sends only
+            // what was edited here.
+            target.core().set_config(replace_fields(&previous, &fresh, &appearance_fields()));
             let config = target.config();
             let c = controller.controls();
             controller.refresh_tray_rows();
@@ -351,7 +376,7 @@ impl DockPage {
             controller.update_material_controls();
             controller.set_switching_mode(false);
             controller.preview_appearance();
-        })), Some(appearance_fields()));
+        })), None);
     }
 
     /// Search spotlight targets (Python attributes of the controller).

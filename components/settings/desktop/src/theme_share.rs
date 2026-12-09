@@ -55,7 +55,9 @@ pub const MAX_THEME_ID_CHARS: usize = 128;
 pub const MAX_MEDIA_NAME_CHARS: usize = 96;
 pub const MAX_COLOR_CHARS: usize = 64;
 pub const MAX_SAVED: usize = 200;
-/// Dock fields that name this machine's displays: never part of a pack.
+/// Dock fields that name this machine's displays: never part of a pack that
+/// is shared. Only this computer's own "Before …" backups keep them, so Undo
+/// puts the dock back on each display exactly; export and import drop them.
 pub const MACHINE_DOCK_FIELDS: &[&str] = &["monitor", "monitor_overrides"];
 
 const TOP_KEYS: &[&str] = &["format", "version", "name", "author", "description", "backup", "appearance", "layout",
@@ -317,8 +319,9 @@ fn parse_appearance(value: &Value) -> Result<Appearance, String> {
     Ok(appearance)
 }
 
-/// Check a layout section with the Desktop Layout preset rules.
-fn parse_layout(name: &str, value: &Value) -> Result<Map<String, Value>, String> {
+/// Check a layout section with the Desktop Layout preset rules (display
+/// names only in a backup).
+fn parse_layout(name: &str, value: &Value, backup: bool) -> Result<Map<String, Value>, String> {
     let object = value.as_object().ok_or_else(|| invalid("layout"))?;
     check_keys(object, LAYOUT_KEYS, "layout.")?;
     if let Some(dock) = object.get("dock") {
@@ -326,7 +329,7 @@ fn parse_layout(name: &str, value: &Value) -> Result<Map<String, Value>, String>
         let allowed = settings_fields();
         let mut keys: Vec<&String> = dock.keys().collect();
         keys.sort();
-        if let Some(key) = keys.into_iter().find(|k| MACHINE_DOCK_FIELDS.contains(&k.as_str()) || !allowed.contains(*k)) {
+        if let Some(key) = keys.into_iter().find(|k| (!backup && MACHINE_DOCK_FIELDS.contains(&k.as_str())) || !allowed.contains(*k)) {
             return Err(refused(&format!("layout.dock.{key}")));
         }
     }
@@ -430,7 +433,7 @@ pub fn parse_pack(bytes: &[u8]) -> Result<ThemePack, String> {
     };
     let layout = match object.get("layout") {
         None | Some(Value::Null) => None,
-        Some(value) => Some(parse_layout(&name, value)?),
+        Some(value) => Some(parse_layout(&name, value, backup)?),
     };
     let media = match object.get("media") {
         None | Some(Value::Null) => BTreeMap::new(),
@@ -511,9 +514,29 @@ impl ThemePack {
         bytes
     }
 
-    /// The layout section as a Desktop Layout preset.
+    /// The pack as it may leave this computer: never a backup, and the dock
+    /// placement without display names (see [`share_placement`]).
+    pub fn shared(&self) -> ThemePack {
+        let mut pack = self.clone();
+        pack.backup = false;
+        if let Some(Value::Object(dock)) = pack.layout.as_mut().and_then(|layout| layout.get_mut("dock")) {
+            share_placement(dock, &[]);
+        }
+        pack
+    }
+
+    /// The layout section as a Desktop Layout preset. A pack's edge and
+    /// alignment are for every display, as with the built-in layouts: per-display
+    /// placement left from before would otherwise keep the dock where it was
+    /// on those displays (while Dock & Panel listed the pack's edge), so it is
+    /// cleared unless the pack (a backup) brings its own.
     pub fn preset(&self) -> Option<presets::Preset> {
         let mut data = self.layout.clone()?;
+        if let Some(Value::Object(dock)) = data.get_mut("dock") {
+            if (dock.contains_key("edge") || dock.contains_key("alignment")) && !dock.contains_key("monitor_overrides") {
+                dock.insert("monitor_overrides".into(), Value::Object(Map::new()));
+            }
+        }
         data.insert("version".into(), 1.into());
         data.insert("name".into(), self.name.clone().into());
         presets::parse_preset("theme-pack", &Value::Object(data), PresetIcon::Embedded(&[])).ok()
@@ -530,18 +553,40 @@ pub struct LayoutState {
     pub gapless: Option<bool>,
     pub clock: Option<ClockPreferences>,
     pub desktop_icons: Option<bool>,
+    /// The connected displays, in the dock's order.
+    pub monitors: Vec<String>,
 }
 
-/// The layout section of the current desktop: a preset capture without the
-/// machine's display names.
-pub fn layout_section(state: &LayoutState) -> Map<String, Value> {
+/// Fold the dock's per-display placement into the pack's `edge` and
+/// `alignment`, then drop the display names. Dock & Panel saves an edge for
+/// every display, so the global `edge` alone can be one nobody sees (a top
+/// bar saved as `"edge": "bottom"` came back at the bottom). The placement
+/// kept is the one of the display the dock is shown on: the chosen display,
+/// else the first connected one (`monitors`), else the first saved.
+pub fn share_placement(dock: &mut Map<String, Value>, monitors: &[String]) {
+    let chosen = dock.remove("monitor").and_then(|v| v.as_str().map(str::to_owned)).filter(|m| m != "all" && m != "primary");
+    let Some(Value::Object(overrides)) = dock.remove("monitor_overrides") else { return };
+    let display = chosen.or_else(|| monitors.first().cloned()).or_else(|| overrides.keys().next().cloned());
+    if let Some(Value::Object(placement)) = display.and_then(|name| overrides.get(&name)) {
+        for key in ["edge", "alignment"] {
+            if let Some(value) = placement.get(key) {
+                dock.insert(key.into(), value.clone());
+            }
+        }
+    }
+}
+
+/// The layout section of the current desktop: a preset capture. A backup
+/// keeps the display names; any other pack gets the placement the dock has
+/// on screen without them ([`share_placement`]).
+pub fn layout_section(state: &LayoutState, backup: bool) -> Map<String, Value> {
     let Value::Object(mut data) = presets::capture(&state.config, state.workspaces, state.gapless, "", state.clock.as_ref(),
                                                    state.desktop_icons) else { return Map::new() };
     data.remove("version");
     data.remove("name");
     if let Some(Value::Object(dock)) = data.get_mut("dock") {
-        for field in MACHINE_DOCK_FIELDS {
-            dock.remove(*field);
+        if !backup {
+            share_placement(dock, &state.monitors);
         }
     }
     data
@@ -703,6 +748,7 @@ impl LayoutBackends {
                 .map(|prefs| prefs.get("gapless") == Some(&Value::Bool(true))),
             clock: self.clock.as_ref().and_then(|c| c.load().ok()),
             desktop_icons: self.icons.as_ref().and_then(|b| b.shown().ok()),
+            monitors: self.bridge.monitors(),
         }
     }
 }
@@ -892,6 +938,9 @@ pub fn apply_layout_and_wallpapers(pack: &ThemePack, layout: &LayoutBackends, wa
                                    media_dir: &Path) -> Vec<String> {
     let mut errors = Vec::new();
     if pack.layout.is_some() {
+        // Start from the dock's settings now, not from what this page read
+        // earlier (the Undo of a backup reads nothing before).
+        layout.bridge.refresh();
         match pack.preset() {
             Some(preset) => match presets::apply_preset(&preset, layout.bridge.as_ref(), layout.workspaces.as_deref(),
                                                         layout.tiling.as_deref(), layout.clock.as_deref(), layout.icons.as_deref()) {
@@ -930,7 +979,7 @@ pub fn apply_layout_and_wallpapers(pack: &ThemePack, layout: &LayoutBackends, wa
 pub fn capture(name: &str, appearance: Appearance, layout: &LayoutBackends, wallpapers: &dyn WallpaperBackend,
                include_wallpapers: bool, backup: bool) -> (ThemePack, Vec<String>) {
     let state = layout.state();
-    let mut pack = ThemePack { name: name.to_owned(), backup, appearance, layout: Some(layout_section(&state)), ..Default::default() };
+    let mut pack = ThemePack { name: name.to_owned(), backup, appearance, layout: Some(layout_section(&state, backup)), ..Default::default() };
     let mut warnings = Vec::new();
     if include_wallpapers {
         let monitors = wallpapers.monitors().unwrap_or_default();
@@ -1038,7 +1087,7 @@ pub fn save_pack(dir: &Path, pack: &ThemePack) -> Result<String, String> {
 
 /// Write a saved pack elsewhere (re-written from its checked values).
 pub fn export_saved(dir: &Path, stem: &str, destination: &Path) -> Result<(), String> {
-    let pack = load_saved(dir, stem)?;
+    let pack = load_saved(dir, stem)?.shared();
     write_atomic(destination, &pack.to_bytes())
 }
 
@@ -1428,10 +1477,9 @@ impl ThemePackSection {
             let Some(section) = weak.upgrade() else { return };
             section.set_busy(false);
             match result {
-                Some(Ok(mut pack)) => {
+                Some(Ok(pack)) => {
                     // A pack from elsewhere is never one of this computer's backups.
-                    pack.backup = false;
-                    section.confirm_import(pack);
+                    section.confirm_import(pack.shared());
                 }
                 Some(Err(error)) => section.set_status(&tr!("This theme pack cannot be used: {error}", error = error.as_str()), true),
                 None => section.set_status(&tr!("This theme pack cannot be used: {error}", error = "worker failed"), true),
@@ -1694,7 +1742,7 @@ mod tests {
             name: "Night Owl".into(), author: Some("Someone".into()), description: Some("Dark.\nCalm.".into()), backup: false,
             appearance: Appearance { color_scheme: Some("prefer-dark".into()), icon_theme: Some("Papirus-Dark".into()),
                                      cursor_theme: Some("Bibata".into()), cursor_size: Some(32), fonts },
-            layout: Some(layout_section(&LayoutState { workspaces: Some(3), gapless: Some(true), ..Default::default() })),
+            layout: Some(layout_section(&LayoutState { workspaces: Some(3), gapless: Some(true), ..Default::default() }, false)),
             wallpapers: vec![Wallpaper { monitor: "DP-1".into(), mode: "Fill".into(), color: "rgb(0,0,0)".into(), media: Some("m1".into()) },
                              Wallpaper { monitor: "HDMI-A-1".into(), mode: "Color Only".into(), color: "rgb(18,52,86)".into(), media: None }],
             media,
@@ -1844,6 +1892,107 @@ mod tests {
 
     fn backends(bridge: Arc<Bridge>) -> LayoutBackends {
         LayoutBackends { bridge, workspaces: None, tiling: None, clock: None, icons: None }
+    }
+
+    /// Issue #47: a bar moved to the top on Dock & Panel is saved per display
+    /// (`monitor_overrides`) while the global edge stays "bottom".
+    fn top_bar_by_display() -> DockConfig {
+        let mut values = DockConfig::default().to_value();
+        values["mode"] = "bar".into();
+        values["edge"] = "bottom".into();
+        values["monitor_overrides"] = serde_json::json!({"DP-1": {"edge": "top", "alignment": "center"},
+                                                         "DP-3": {"edge": "top", "alignment": "center"}});
+        DockConfig::from_value(&values).unwrap()
+    }
+
+    struct Displays(Arc<Bridge>, Vec<String>);
+
+    impl PresetBridge for Displays {
+        fn config(&self) -> DockConfig { self.0.config() }
+        fn refresh(&self) -> bool { true }
+        fn save_config(&self, config: &DockConfig) -> bool { self.0.save_config(config) }
+        fn error(&self) -> String { String::new() }
+        fn close(&self) {}
+        fn monitors(&self) -> Vec<String> { self.1.clone() }
+    }
+
+    #[test]
+    fn a_pack_keeps_the_placement_shown_on_screen_without_display_names() {
+        let state = LayoutState { config: top_bar_by_display(), monitors: vec!["DP-3".into(), "DP-1".into()], ..Default::default() };
+        let dock = layout_section(&state, false)["dock"].as_object().unwrap().clone();
+        assert_eq!((dock["mode"].as_str(), dock["edge"].as_str(), dock["alignment"].as_str()), (Some("bar"), Some("top"), Some("center")));
+        assert!(!dock.contains_key("monitor") && !dock.contains_key("monitor_overrides"));
+        // Different edges: the display the dock is shown on, else the first connected one.
+        let mut values = top_bar_by_display().to_value();
+        values["monitor_overrides"]["DP-3"] = serde_json::json!({"edge": "left", "alignment": "start"});
+        let mixed = DockConfig::from_value(&values).unwrap();
+        let folded = |config: &DockConfig, monitors: &[&str]| {
+            let state = LayoutState { config: config.clone(), monitors: monitors.iter().map(|m| m.to_string()).collect(), ..Default::default() };
+            let dock = layout_section(&state, false)["dock"].clone();
+            (dock["edge"].as_str().unwrap().to_owned(), dock["alignment"].as_str().unwrap().to_owned())
+        };
+        assert_eq!(folded(&mixed, &["DP-3", "DP-1"]), ("left".to_owned(), "start".to_owned()));
+        assert_eq!(folded(&mixed, &["DP-1", "DP-3"]), ("top".to_owned(), "center".to_owned()));
+        assert_eq!(folded(&mixed, &[]), ("top".to_owned(), "center".to_owned()), "first saved display");
+        values["monitor"] = "DP-3".into();
+        assert_eq!(folded(&DockConfig::from_value(&values).unwrap(), &["DP-1", "DP-3"]), ("left".to_owned(), "start".to_owned()));
+        // No per-display placement: the global one.
+        assert_eq!(folded(&DockConfig::default(), &["DP-1"]).0, DockConfig::default().edge);
+        // A display without its own placement uses the global one.
+        assert_eq!(folded(&top_bar_by_display(), &["HDMI-A-1"]), ("bottom".to_owned(), "center".to_owned()));
+    }
+
+    #[test]
+    fn applying_a_pack_puts_the_dock_on_its_edge_on_every_display_and_undo_restores_each() {
+        let dir = temp("placement");
+        let library = dir.join("themes");
+        let walls = Walls::default();
+        // The author's top bar (per display) becomes a pack with a top bar.
+        let author = Arc::new(Bridge(Mutex::new(top_bar_by_display())));
+        let layout = LayoutBackends { bridge: Arc::new(Displays(author.clone(), vec!["DP-1".into(), "DP-3".into()])),
+                                      workspaces: None, tiling: None, clock: None, icons: None };
+        let (pack, _) = capture("Teto", Appearance::default(), &layout, &walls, false, false);
+        let shared = parse_pack(&pack.to_bytes()).unwrap();
+        assert_eq!(shared.layout.as_ref().unwrap()["dock"]["edge"], "top");
+        // Someone with a bottom dock, and a left one on a second display.
+        let mut values = DockConfig::default().to_value();
+        values["mode"] = "dock".into();
+        values["edge"] = "bottom".into();
+        values["monitor_overrides"] = serde_json::json!({"HDMI-A-1": {"edge": "left", "alignment": "center"}});
+        let theirs = DockConfig::from_value(&values).unwrap();
+        let bridge = Arc::new(Bridge(Mutex::new(theirs.clone())));
+        let layout = LayoutBackends { bridge: Arc::new(Displays(bridge.clone(), vec!["DP-2".into(), "HDMI-A-1".into()])),
+                                      workspaces: None, tiling: None, clock: None, icons: None };
+        let (before, _) = capture("Before Teto", Appearance::default(), &layout, &walls, false, true);
+        let before = load_saved(&library, &save_pack(&library, &before).unwrap()).unwrap();
+        assert!(before.backup);
+        assert!(apply_layout_and_wallpapers(&shared, &layout, &walls, &dir).is_empty());
+        let applied = bridge.config();
+        assert_eq!(applied.mode, "bar");
+        for display in ["DP-2", "HDMI-A-1"] {
+            assert_eq!(applied.for_monitor(display).edge, "top", "{display}");
+        }
+        // Undo: the backup brings back each display's own placement.
+        assert!(apply_layout_and_wallpapers(&before, &layout, &walls, &dir).is_empty());
+        let undone = bridge.config();
+        assert_eq!((undone.mode.as_str(), undone.for_monitor("DP-2").edge.as_str(), undone.for_monitor("HDMI-A-1").edge.as_str()),
+                   ("dock", "bottom", "left"));
+        assert_eq!(undone.monitor_overrides, theirs.monitor_overrides);
+        // A backup never leaves this computer with display names.
+        let exported = dir.join("out.tessel-theme");
+        export_saved(&library, "before-teto", &exported).unwrap();
+        let out = parse_pack(&std::fs::read(&exported).unwrap()).unwrap();
+        assert!(!out.backup);
+        let dock = out.layout.as_ref().unwrap()["dock"].as_object().unwrap();
+        assert!(!dock.contains_key("monitor_overrides") && !dock.contains_key("monitor"));
+        assert_eq!(dock["edge"], "left", "no connected displays known: the first saved display's placement");
+        // Display names are refused in a pack that is not a backup, and a
+        // backup's are dropped when it is shared.
+        let Value::Object(mut data) = before.to_value() else { unreachable!() };
+        data.remove("backup");
+        assert!(parse_pack(&serde_json::to_vec(&Value::Object(data)).unwrap()).unwrap_err().contains("layout.dock.monitor"));
+        let dock = before.shared().layout.unwrap()["dock"].as_object().unwrap().clone();
+        assert!(!dock.contains_key("monitor_overrides") && !dock.contains_key("monitor"));
     }
 
     #[test]

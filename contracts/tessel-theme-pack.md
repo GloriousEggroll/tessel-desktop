@@ -97,9 +97,15 @@ Keys `dock`, `workspaces`, `gapless`, `clock`, `desktop_icons`: the body of a
 Desktop Layout preset (`layout_presets::parse_preset`), checked with the same
 code, so the dock's own `DockConfig` validation applies. `dock` may contain
 only the dock settings API fields (`settings_api::settings_fields()`), minus the
-machine-specific `monitor` and `monitor_overrides`. `pins` (pinned apps) is
-not a settings field and is refused. `workspaces` is 1–100. Applying goes
-through `layout_presets::apply_preset`, as the Desktop Layout page does.
+machine-specific `monitor` and `monitor_overrides` (only the automatic "Before …"
+backups, `"backup": true`, may keep them, so Undo restores each display's own
+placement; export and import drop them). A shared pack's `edge` and
+`alignment` are the placement the dock shows (its chosen display, else the
+first connected one), not the global value per-display placement overrides.
+`pins` (pinned apps) is not a settings field and is refused. `workspaces` is
+1–100. Applying goes through `layout_presets::apply_preset`, as the Desktop
+Layout page does; a pack that sets `edge` or `alignment` resets
+`monitor_overrides`, so it applies on every display.
 
 ### `wallpapers` and `media`
 
