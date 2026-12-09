@@ -402,6 +402,11 @@ async fn system_bus(inner: &LiveInner) -> Result<gio::DBusConnection, String> {
 
 fn empty_options() -> glib::Variant { glib::VariantDict::new(None).end() }
 
+/// Method parameters from already-built values. A Rust tuple holding a
+/// `glib::Variant` serialises it boxed (`(v)`), which UDisks2 rejects for its
+/// `(a{sv})` options; this keeps each value's own type.
+fn args(values: impl IntoIterator<Item = glib::Variant>) -> glib::Variant { glib::Variant::tuple_from_iter(values) }
+
 impl Backend for LiveBackend {
     fn scan(&self, id_floor: u64, done: ScanDone) {
         let inner = self.inner.clone();
@@ -428,23 +433,23 @@ impl Backend for LiveBackend {
                 let lookup = |path: &str| inner.index.borrow().get(path).cloned()
                     .ok_or_else(|| tessel_core::tr!("{device} is not known to UDisks2. Refresh and try again.", device = path));
                 let (object, interface, method, parameters) = match &action {
-                    Action::Mount(p) => (lookup(p)?.0, FILESYSTEM, "Mount", (empty_options(),).to_variant()),
-                    Action::Unmount(p) => (lookup(p)?.0, FILESYSTEM, "Unmount", (empty_options(),).to_variant()),
-                    Action::SwapOn(p) => (lookup(p)?.0, SWAPSPACE, "Start", (empty_options(),).to_variant()),
-                    Action::SwapOff(p) => (lookup(p)?.0, SWAPSPACE, "Stop", (empty_options(),).to_variant()),
-                    Action::Unlock { path, passphrase } => (lookup(path)?.0, ENCRYPTED, "Unlock", (passphrase.as_str(), empty_options()).to_variant()),
-                    Action::Lock(p) => (lookup(p)?.0, ENCRYPTED, "Lock", (empty_options(),).to_variant()),
+                    Action::Mount(p) => (lookup(p)?.0, FILESYSTEM, "Mount", args([empty_options()])),
+                    Action::Unmount(p) => (lookup(p)?.0, FILESYSTEM, "Unmount", args([empty_options()])),
+                    Action::SwapOn(p) => (lookup(p)?.0, SWAPSPACE, "Start", args([empty_options()])),
+                    Action::SwapOff(p) => (lookup(p)?.0, SWAPSPACE, "Stop", args([empty_options()])),
+                    Action::Unlock { path, passphrase } => (lookup(path)?.0, ENCRYPTED, "Unlock", args([passphrase.as_str().to_variant(), empty_options()])),
+                    Action::Lock(p) => (lookup(p)?.0, ENCRYPTED, "Lock", args([empty_options()])),
                     Action::TakeOwnership { path, recursive } => {
                         let options = glib::VariantDict::new(None);
                         options.insert("recursive", *recursive);
-                        (lookup(path)?.0, FILESYSTEM, "TakeOwnership", (options.end(),).to_variant())
+                        (lookup(path)?.0, FILESYSTEM, "TakeOwnership", args([options.end()]))
                     }
                     Action::PowerOff(p) => {
                         let drive = lookup(p)?.1;
                         if drive.is_empty() || drive == "/" {
                             return Err(tessel_core::tr!("{device} has no drive that can be powered off.", device = p.as_str()));
                         }
-                        (drive, DRIVE, "PowerOff", (empty_options(),).to_variant())
+                        (drive, DRIVE, "PowerOff", args([empty_options()]))
                     }
                 };
                 // Long timeout: polkit may be waiting for the user's password.
@@ -470,5 +475,17 @@ impl Backend for LiveBackend {
             });
             inner.subscriptions.borrow_mut().push(subscription);
         });
+    }
+}
+
+#[cfg(test)]
+mod parameter_tests {
+    use super::*;
+
+    #[test]
+    fn udisks_options_keep_their_dictionary_type() {
+        assert_eq!(args([empty_options()]).type_().as_str(), "(a{sv})", "Mount, Unmount, Lock, PowerOff, swap");
+        assert_eq!(args(["secret".to_variant(), empty_options()]).type_().as_str(), "(sa{sv})", "Unlock");
+        assert_eq!((empty_options(),).to_variant().type_().as_str(), "(v)", "why args() exists");
     }
 }
