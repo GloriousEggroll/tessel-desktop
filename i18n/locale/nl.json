@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Weerstand bij schermranden",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Tijdens het slepen van een venster stopt de aanwijzer bij de grens tussen twee schermen, zodat het venster aan die rand kan vastklikken. Blijf duwen om het naar het andere scherm te verplaatsen.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "De aanwijzer stoppen bij de grens tussen twee schermen tijdens het slepen van een venster, zodat het venster aan die rand vastklikt.",
-  "Low": "Laag"
+  "Low": "Laag",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alle sneltoetsen die op dit bureaublad beschikbaar zijn. Elke sneltoets kan worden gewijzigd in elke toetsencombinatie; druk op Super + / om deze lijst op elk moment te zien.",
+  "Off while tiling is on": "Uit zolang tegelen is ingeschakeld"
 }

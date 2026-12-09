@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Сопротивление на границах дисплеев",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "При перетаскивании окна указатель останавливается на границе между двумя дисплеями, чтобы окно можно было прикрепить к этому краю. Продолжайте толкать, чтобы переместить его на другой дисплей.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Останавливать указатель на границе между двумя дисплеями при перетаскивании окна, чтобы окно прикреплялось к этому краю.",
-  "Low": "Низкое"
+  "Low": "Низкое",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Все сочетания клавиш, доступные в этом рабочем окружении. Каждое можно заменить любым сочетанием клавиш; нажмите Super + /, чтобы открыть этот список в любой момент.",
+  "Off while tiling is on": "Отключено, пока мозаика включена"
 }

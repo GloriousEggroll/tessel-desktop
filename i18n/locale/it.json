@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Resistenza ai bordi tra schermi",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Mentre trascini una finestra, il puntatore si ferma al confine tra due schermi così la finestra può agganciarsi a quel bordo. Continua a spingere per spostarla sull'altro schermo.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Ferma il puntatore al confine tra due schermi durante il trascinamento di una finestra, così la finestra si aggancia a quel bordo.",
-  "Low": "Bassa"
+  "Low": "Bassa",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Tutte le scorciatoie disponibili su questo desktop. Ognuna può essere cambiata con qualsiasi combinazione di tasti; premi Super + / per vedere questo elenco in qualsiasi momento.",
+  "Off while tiling is on": "Disattivata mentre l'affiancamento è attivo"
 }

@@ -341,7 +341,121 @@ fn store(rc: &Path) -> Rc<dyn Shortcuts> {
         if let Some(done) = done { done(true, String::new()) }
     })));
     store.tiling = Some(tiling());
+    let folder = rc.parent().unwrap().to_path_buf();
+    store.tiling_dirs = Some((folder.join("tiling-state"), folder.join("tiling-config")));
     Rc::new(store)
+}
+
+/// Issue #53: every row can be changed, tessel-wc defaults and tiling shortcuts included.
+fn shortcuts_every_shortcut_can_be_changed(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "shortcuts-every");
+    let rc = base.root.join("rc.xml");
+    std::fs::write(&rc, RC).unwrap();
+    let page = base.show(gs_system::shortcuts_page::build_page_with(Some(store(&rc))));
+    let c = page.controller::<ShortcutsPage>().unwrap();
+    check!(!c.shortcuts.borrow().is_empty() && c.shortcuts.borrow().iter().all(|s| s.editable()),
+           "{:?}", c.shortcuts.borrow().iter().filter(|s| !s.editable()).map(|s| s.key.clone()).collect::<Vec<_>>());
+    // A tiling shortcut: into the block now and the tiling preferences for later.
+    let float = c.shortcuts.borrow().iter().find(|s| s.key == "W-t").cloned().ok_or("no W-t")?;
+    let dialog = RebindDialog::new(Some(base.window.upcast_ref()), &float, &c.shortcuts.borrow(), c.apply_callback());
+    check!(dialog.check("W-y").0, "{}", dialog.check("W-y").1);
+    dialog.set("W-y", false);
+    dialog.apply_key();
+    settle(0.05);
+    check!(read(&rc).contains("<keybind key=\"W-y\"><action name=\"Tiling\" command=\"float\"/>"), "{}", read(&rc));
+    check!(read(&base.root.join("tiling-config/config.json")).contains("\"keys\": {\"W-t\": \"W-y\"}"),
+           "{}", read(&base.root.join("tiling-config/config.json")));
+    check!(c.status.text().contains("Shortcut changed to"), "{}", c.status.text());
+    // A tessel-wc default: moved, its old key turned off.
+    let maximize = c.shortcuts.borrow().iter().find(|s| s.key == "W-a").cloned().ok_or("no W-a")?;
+    check!(maximize.source == "default");
+    let dialog = RebindDialog::new(Some(base.window.upcast_ref()), &maximize, &c.shortcuts.borrow(), c.apply_callback());
+    dialog.set("W-S-a", false);
+    dialog.apply_key();
+    settle(0.05);
+    let text = read(&rc);
+    check!(text.contains("<default/>\n    <!-- Tessel changed defaults begin -->\n    <keybind key=\"W-a\"/>\n    \
+                          <keybind key=\"W-S-a\" tesselDefault=\"W-a\"><action name=\"ToggleMaximize\"/></keybind>"), "{text}");
+    let moved = c.shortcuts.borrow().iter().find(|s| s.key == "W-S-a").cloned().ok_or("no W-S-a")?;
+    check!(moved.changed() && !c.shortcuts.borrow().iter().any(|s| s.key == "W-a"));
+    check!(c.reset_all.is_sensitive());
+    base.keep(page);
+    Ok(())
+}
+
+/// Issue #53 in the private tessel-wc: a shortcut moved away from a key that a
+/// tessel-wc default also has left that default running there (Super+A still
+/// maximized); now the old key does nothing and the new one works, and a
+/// tessel-wc default itself can move.
+fn shortcut_remaps_take_effect_in_the_private_compositor(app: &gtk::Application) -> Result<(), String> {
+    let _keyboard = Keyboard::plug();
+    let base = Base::new(app, "remap-wc");
+    base.window.set_title(Some("Remap target"));
+    let markers = base.root.join("fired");
+    std::fs::create_dir_all(&markers).unwrap();
+    let compositor = Compositor::private()?;
+    check!(wait(|| base.window.is_active(), 3.0), "the window never became active");
+    let own = |key: &str| format!("<keybind key=\"{key}\"><action name=\"Execute\"><command>touch {}</command></action></keybind>",
+                                  markers.join("own").display());
+    let rc = |binds: &str| format!("<?xml version=\"1.0\"?>\n<labwc_config>\n  <keyboard>\n    <default/>\n    {binds}\n  </keyboard>\n</labwc_config>\n");
+    let maximized = |want: bool| wait(|| base.window.is_maximized() == want, 1.5);
+    let tap = |key: &str| {
+        focus_title("Remap target");
+        settle(0.1);
+        press(&["logo"], key);
+        settle(0.4);
+    };
+    // Shipped: Super+A runs the user's command (it replaces tessel-wc's Maximize there).
+    compositor.load(&rc(&own("W-a")));
+    tap("a");
+    check!(fired(&markers) == ["own"] && !base.window.is_maximized(), "Super+A should run the user's command");
+    // What Settings wrote before: only the key changed. Super+A maximizes again (the bug).
+    compositor.load(&rc(&own("W-x")));
+    tap("a");
+    check!(maximized(true), "expected the old behaviour: tessel-wc's default came back on Super+A");
+    tap("a");
+    check!(maximized(false));
+    fired(&markers);
+    // Now through Settings: the old key stays dead.
+    compositor.load(&rc(&own("W-a")));
+    let pid = std::env::var("TESSEL_WC_PID").unwrap().parse::<i32>().unwrap();
+    let mut store = ShortcutStore::new(Some(&compositor.rc), Some(Rc::new(move |done: Option<gs_system::labwc_settings::Done>| {
+        // SAFETY: plain kill(2) on the private compositor (Compositor::private checked it).
+        unsafe { libc::kill(pid, libc::SIGHUP) };
+        settle(0.6);
+        if let Some(done) = done { done(true, String::new()) }
+    })));
+    store.tiling = Some(tiling());
+    store.tiling_dirs = Some((base.root.join("tiling-state"), base.root.join("tiling-config")));
+    let command = store.load().map_err(|e| e.to_string())?.into_iter().find(|s| s.key == "W-a" && s.source == "user").ok_or("no W-a")?;
+    store.rebind(&command, "W-x", None).map_err(|e| e.to_string())?;
+    tap("a");
+    check!(!maximized(true) && fired(&markers).is_empty(), "Super+A still does something:\n{}", read(&compositor.rc));
+    tap("x");
+    check!(fired(&markers) == ["own"], "Super+X should run the command");
+    // A tessel-wc default moved to another key.
+    compositor.load(&rc(""));
+    let maximize = store.load().map_err(|e| e.to_string())?.into_iter().find(|s| s.key == "W-a").ok_or("no default W-a")?;
+    check!(maximize.source == "default", "{maximize:?}");
+    tap("a");
+    check!(maximized(true), "Super+A should maximize before the change");
+    tap("a");
+    check!(maximized(false));
+    store.rebind(&maximize, "W-y", None).map_err(|e| e.to_string())?;
+    tap("a");
+    check!(!maximized(true), "Super+A still maximizes:\n{}", read(&compositor.rc));
+    tap("y");
+    check!(maximized(true), "Super+Y should maximize:\n{}", read(&compositor.rc));
+    tap("y");
+    check!(maximized(false));
+    // Reset: Super+A maximizes again and rc.xml is as before.
+    let moved = store.load().map_err(|e| e.to_string())?.into_iter().find(|s| s.key == "W-y").ok_or("no W-y")?;
+    check!(store.reset(&moved, None).map_err(|e| e.to_string())?.is_none());
+    check!(read(&compositor.rc) == rc(""), "{}", read(&compositor.rc));
+    tap("a");
+    check!(maximized(true), "Super+A should maximize after the reset");
+    drop(compositor);
+    Ok(())
 }
 
 fn shortcuts_listing_search_conflicts_and_rebinding(app: &gtk::Application) -> Result<(), String> {
@@ -698,6 +812,9 @@ impl Drop for Compositor {
     fn drop(&mut self) { self.load(&self.original.clone()) }
 }
 
+/// wtype: `$GS_WTYPE` (a copy for a host without it), else /usr/bin/wtype.
+fn wtype() -> String { std::env::var("GS_WTYPE").ok().filter(|p| !p.is_empty()).unwrap_or_else(|| "/usr/bin/wtype".into()) }
+
 /// Type one combination with a virtual keyboard into the private compositor.
 fn press(mods: &[&str], key: &str) {
     let display = std::env::var("WAYLAND_DISPLAY").unwrap();
@@ -709,7 +826,7 @@ fn press(mods: &[&str], key: &str) {
     for m in mods.iter().rev() {
         args.extend(["-m", m]);
     }
-    let mut child = std::process::Command::new("/usr/bin/wtype").args(&args).env("WAYLAND_DISPLAY", display).spawn().expect("wtype");
+    let mut child = std::process::Command::new(wtype()).args(&args).env("WAYLAND_DISPLAY", display).spawn().expect("wtype");
     while child.try_wait().unwrap().is_none() {
         settle(0.01);
     }
@@ -721,7 +838,7 @@ struct Keyboard(std::process::Child);
 impl Keyboard {
     fn plug() -> Keyboard {
         let display = std::env::var("WAYLAND_DISPLAY").unwrap();
-        let child = std::process::Command::new("/usr/bin/wtype").args(["-s", "600000"]).env("WAYLAND_DISPLAY", display).spawn().expect("wtype");
+        let child = std::process::Command::new(wtype()).args(["-s", "600000"]).env("WAYLAND_DISPLAY", display).spawn().expect("wtype");
         settle(0.5);
         Keyboard(child)
     }
@@ -2106,6 +2223,8 @@ fn main() {
         ("shortcuts_reset_one_or_all_to_the_shipped_keys", shortcuts_reset_one_or_all_to_the_shipped_keys),
         ("shortcuts_add_custom_shortcuts_through_the_dialog", shortcuts_add_custom_shortcuts_through_the_dialog),
         ("shortcuts_search_recovers_after_no_results", shortcuts_search_recovers_after_no_results),
+        ("shortcuts_every_shortcut_can_be_changed", shortcuts_every_shortcut_can_be_changed),
+        ("shortcut_remaps_take_effect_in_the_private_compositor", shortcut_remaps_take_effect_in_the_private_compositor),
         ("cheat_sheet_filters_and_closes", cheat_sheet_filters_and_closes),
         ("rebind_dialog_keeps_compositor_shortcuts_from_firing", rebind_dialog_keeps_compositor_shortcuts_from_firing),
         ("about_values_copy_and_restart_command", about_values_copy_and_restart_command),

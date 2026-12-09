@@ -171,7 +171,7 @@ pub fn check_key(shortcuts: &[Shortcut], shortcut: &Shortcut, key: &str) -> (boo
         return (false, tr!("This is the current shortcut."), None);
     }
     let found = conflicts(shortcuts, key, Some(shortcut));
-    if let Some(blocking) = found.iter().find(|i| i.active && i.source != "default") {
+    if let Some(blocking) = found.iter().find(|i| (i.active || i.shadowed) && i.source != "default") {
         return (false, tr!("Already used by “{value1}”.", value1 = describe(blocking)), Some("error"));
     }
     if let Some(default) = found.iter().find(|i| i.source == "default") {
@@ -280,9 +280,8 @@ impl AddShortcutDialog {
     /// (without a key yet, so any key is new to it).
     fn draft(&self) -> Shortcut {
         let name = crate::compat::strip(&self.name.text()).to_owned();
-        Shortcut { key: String::new(), description: String::new(), values: Vec::new(), group: "Custom".into(), source: "custom".into(),
-                   name: if name.is_empty() { tr!("Custom") } else { name }, active: true, start: -1, overrides: String::new(),
-                   default_key: String::new() }
+        Shortcut { group: "Custom".into(), source: "custom".into(), name: if name.is_empty() { tr!("Custom") } else { name }, active: true,
+                   start: -1, ..Default::default() }
     }
 
     pub fn open_chooser(self: &Rc<Self>) {
@@ -439,6 +438,8 @@ impl ShortcutList {
         line.append(&title);
         let note = if item.source == "tiling" && !item.active {
             tr!("When tiling is on")
+        } else if item.shadowed {
+            tr!("Off while tiling is on")
         } else if item.description == "Disabled" {
             String::new()
         } else if let (Some((_, note)), true) = (SOURCE_NOTES.iter().find(|(s, _)| *s == item.source), self.edit.is_some()) {
@@ -531,7 +532,7 @@ pub struct ShortcutsPage {
 impl ShortcutsPage {
     pub fn new(store: Option<Rc<dyn Shortcuts>>) -> Rc<ShortcutsPage> {
         let page = Page::new("shortcuts-page", &tr!("Keyboard Shortcuts"),
-                             &tr!("Every shortcut available on this desktop. Your own shortcuts can be changed; press Super + / to see this list at any time."),
+                             &tr!("Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time."),
                              Some("preferences-desktop-keyboard-shortcuts-symbolic"));
         let search = gtk::SearchEntry::builder().placeholder_text(tr!("Search shortcuts")).build();
         search.update_property(&[gtk::accessible::Property::Label(&tr!("Search shortcuts"))]);

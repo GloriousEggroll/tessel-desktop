@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Resistência nos limites entre ecrãs",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Ao arrastar uma janela, o ponteiro para no limite entre dois ecrãs para que a janela possa encaixar nessa margem. Continue a empurrar para a mover para o outro ecrã.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Parar o ponteiro no limite entre dois ecrãs ao arrastar uma janela, para que a janela encaixe nessa margem.",
-  "Low": "Baixa"
+  "Low": "Baixa",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Todos os atalhos disponíveis neste ambiente de trabalho. Cada um pode ser alterado para qualquer combinação de teclas; prima Super + / para ver esta lista a qualquer momento.",
+  "Off while tiling is on": "Desativado enquanto o mosaico está ativado"
 }

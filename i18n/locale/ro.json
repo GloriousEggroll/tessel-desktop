@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Rezistență la marginile dintre ecrane",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Când trageți o fereastră, indicatorul se oprește la granița dintre două ecrane, ca fereastra să se poată alinia la acea margine. Continuați să împingeți pentru a o muta pe celălalt ecran.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Oprește indicatorul la granița dintre două ecrane când trageți o fereastră, ca fereastra să se alinieze la acea margine.",
-  "Low": "Scăzută"
+  "Low": "Scăzută",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Toate scurtăturile disponibile pe acest desktop. Fiecare poate fi schimbată cu orice combinație de taste; apăsați Super + / pentru a vedea oricând această listă.",
+  "Off while tiling is on": "Dezactivată cât timp aranjarea în mozaic este activă"
 }

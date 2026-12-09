@@ -70,7 +70,8 @@ tessel-power `--power-button`; tessel-settings `--shortcuts`; `tessel-shell-lock
 | `W-1`…`W-9`,`W-0` | `GoToDesktop to="1".."10"` |
 | `W-S-1`…`W-S-0` | `SendToDesktop to="1".."10"` |
 
-- Rebind preservation: existing block rows are matched to new rows by canonical action `(tag, sorted attrs, text)` and keep their key (200-209) — this is how Global Settings' rebinding survives reinstall.
+- Rebind preservation: existing block rows are matched to new rows by canonical action `(tag, sorted attrs, text)` and keep their key (200-209) — this is how Global Settings' rebinding survives reinstall. (Rust, issue #53) they also keep every other attribute of their `<keybind>` start tag as written (`onRelease`, `overrideInhibition`, `allowWhenLocked`, …).
+- Global Settings' `<!-- Tessel changed defaults begin -->` … `<!-- Tessel changed defaults end -->` block (issue #53) is kept byte for byte and stays first: a new suite block goes after it. Its empty keybinds skip nothing; a moved default on a block key is the user's own (the suite row is skipped with the usual note).
 - Bindings of a block key outside the block (after `<default/>`, not in comments/tiling block) are removed if "suite" (all actions GoTo/SendToDesktop or Execute containing a `SUITE_COMMANDS` marker, 83-85, 114-126) else kept and that suite row is skipped with note `Kept your own binding for K; the suite shortcut for it is not installed.` (212-219, 646).
 - Home paths in `command=` / `<command>` → `~/` (140-149); `<promptCommand>` home → `"$HOME"/`; `<errorCommand>` → `sh -c 'exec "$HOME"/…'` (152-169).
 - Rejects `<!DOCTYPE`/`<!ENTITY`, non-`labwc_config` root, multiple `<keyboard>`, managed block outside keyboard, mismatched/reversed markers (94-101, 174-196).

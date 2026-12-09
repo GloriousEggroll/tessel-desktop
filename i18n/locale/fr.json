@@ -3194,5 +3194,7 @@
   "Resistance at display borders": "Résistance aux bords entre écrans",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Lorsque vous faites glisser une fenêtre, le pointeur s'arrête à la limite entre deux écrans pour que la fenêtre puisse s'aimanter à ce bord. Continuez à pousser pour la déplacer vers l'autre écran.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Arrêter le pointeur à la limite entre deux écrans pendant le déplacement d'une fenêtre, pour qu'elle s'aimante à ce bord.",
-  "Low": "Faible"
+  "Low": "Faible",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Tous les raccourcis disponibles sur ce bureau. Chacun peut être remplacé par n'importe quelle combinaison de touches ; appuyez sur Super + / pour afficher cette liste à tout moment.",
+  "Off while tiling is on": "Désactivé lorsque la mosaïque est activée"
 }

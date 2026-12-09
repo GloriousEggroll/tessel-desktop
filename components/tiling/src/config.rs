@@ -2,7 +2,7 @@
 //! the original keys byte for byte (tiling_config.py), plus the gapless and
 //! focus-outline preferences.
 
-use crate::bindings::{keyboard_xml, mouse_xml};
+use crate::bindings::{key_map, keyboard_xml_with, mouse_xml, KeyMap, KEYS_PREFERENCE};
 use crate::client::{self, ClientError, Reply};
 use crate::compat::{self, as_int, b64decode, b64encode, is_true, python_os_error_text, truthy, utc_stamp};
 use crate::gaps::with_gap;
@@ -57,6 +57,11 @@ fn end_marker(section: &str) -> String { format!("<!-- Tessel Tiling {section} e
 /// `edit_bindings(data, enabled, launcher)`: add or remove the managed
 /// `<keyboard>`/`<mouse>` blocks, touching no other bytes.
 pub fn edit_bindings(data: &[u8], enabled: bool, launcher: &Path) -> Result<Vec<u8>> {
+    edit_bindings_with(data, enabled, launcher, &KeyMap::new())
+}
+
+/// [`edit_bindings`] with the keys chosen in Global Settings (issue #53).
+pub fn edit_bindings_with(data: &[u8], enabled: bool, launcher: &Path, keys: &KeyMap) -> Result<Vec<u8>> {
     let mut text = String::from_utf8(data.to_vec()).map_err(|e| {
         let at = e.utf8_error().valid_up_to();
         Error(format!("'utf-8' codec can't decode byte 0x{:02x} in position {at}: invalid start byte", data[at]))
@@ -69,7 +74,7 @@ pub fn edit_bindings(data: &[u8], enabled: bool, launcher: &Path) -> Result<Vec<
         return Err("Expected tessel-wc configuration.".into());
     }
     let comments = Regex::new(r"(?s)<!--.*?-->").unwrap();
-    for (section, content) in [("keyboard", keyboard_xml(launcher)), ("mouse", mouse_xml().to_owned())] {
+    for (section, content) in [("keyboard", keyboard_xml_with(launcher, keys)), ("mouse", mouse_xml().to_owned())] {
         let (begin, end) = (begin_marker(section), end_marker(section));
         let pattern = Regex::new(&format!("(?s){}.*?{}", regex::escape(&begin), regex::escape(&end))).unwrap();
         let begins = text.matches(&begin).count();
@@ -402,6 +407,30 @@ impl TilingConfig {
         Ok(supported)
     }
 
+    /// The keys chosen for tiling shortcuts (shipped key → chosen key).
+    pub fn keys(&self) -> Result<KeyMap> { Ok(key_map(&self.load_preferences()?)) }
+
+    /// Save the keys chosen for tiling shortcuts; the next time tiling turns
+    /// on (or is restored at sign-in) its block uses them. Other preferences
+    /// are kept; an empty map removes the entry.
+    pub fn set_keys(&self, keys: &KeyMap) -> Result<()> {
+        let _lock = Lock::acquire(&self.state_dir)?;
+        let mut preferences = self.load_preferences()?;
+        let keys: Map<String, Value> = keys.iter().filter(|(shipped, chosen)| shipped != chosen)
+            .map(|(shipped, chosen)| (shipped.clone(), Value::String(chosen.clone()))).collect();
+        if keys.is_empty() {
+            if preferences.remove(KEYS_PREFERENCE).is_none() {
+                return Ok(());
+            }
+        } else {
+            preferences.insert(KEYS_PREFERENCE.into(), Value::Object(keys));
+        }
+        if let Some(parent) = self.preferences.parent() {
+            fs::create_dir_all(parent).map_err(|e| io_error(e, parent))?;
+        }
+        self.write(&self.preferences, &json_line(&preferences), 0o600)
+    }
+
     pub fn set_enabled(&self, enabled: bool, remember: bool) -> Result<Reply> {
         let _lock = Lock::acquire(&self.state_dir)?;
         self.apply(enabled, remember)
@@ -491,7 +520,9 @@ impl TilingConfig {
         let existed = path.exists();
         let disk_before = if existed { Some(read(&path)?) } else { None };
         let mode = if existed { Self::mode_of(&path)? } else { 0o600 };
-        let updated = edit_bindings(&original, enabled, &self.launcher)?;
+        // Unreadable preferences fail later, when they are written; the block then uses the shipped keys.
+        let keys = self.load_preferences().map(|p| key_map(&p)).unwrap_or_default();
+        let updated = edit_bindings_with(&original, enabled, &self.launcher, &keys)?;
         fs::create_dir_all(&self.state_dir).map_err(|e| io_error(e, &self.state_dir))?;
         let backup = self.state_dir.join(format!("rc-{}.xml", utc_stamp()));
         self.write(&backup, &original, 0o600)?;
@@ -558,6 +589,51 @@ mod tests {
         assert!(contains(&on, b"existing-lock"));
         assert_eq!(edit_bindings(&on, false, launcher()).unwrap(), CONFIG);
         assert_eq!(edit_bindings(&on, true, launcher()).unwrap(), on);
+    }
+
+    /// Issue #53: a tiling key chosen in Global Settings survives turning tiling off and on.
+    #[test]
+    fn chosen_tiling_keys_survive_a_toggle() {
+        let on = String::from_utf8(edit_bindings(CONFIG, true, launcher()).unwrap()).unwrap();
+        // Settings changes the key in the block and saves it in the preferences.
+        let changed = on.replacen("<keybind key=\"W-q\">", "<keybind key=\"W-x\">", 1);
+        let mut keys = KeyMap::new();
+        keys.insert("W-q".into(), "W-x".into());
+        let off = edit_bindings_with(changed.as_bytes(), false, launcher(), &keys).unwrap();
+        assert_eq!(off, CONFIG, "turning tiling off still restores the file");
+        let again = String::from_utf8(edit_bindings_with(&off, true, launcher(), &keys).unwrap()).unwrap();
+        assert_eq!(again, changed);
+        assert!(again.contains("<keybind key=\"W-x\"><action name=\"Tiling\" command=\"close\"/>"), "the remap was lost");
+        assert!(!again.contains("<keybind key=\"W-q\">"), "the old key came back");
+        // Re-enabling over an existing block (sign-in restore) keeps it too.
+        assert_eq!(edit_bindings_with(again.as_bytes(), true, launcher(), &keys).unwrap(), again.as_bytes());
+    }
+
+    #[test]
+    fn chosen_keys_are_saved_with_the_other_preferences_and_used_by_enable() {
+        let root = crate::testing::scratch("config-keys");
+        fs::create_dir_all(root.join("config")).unwrap();
+        fs::write(root.join("config/config.json"), "{\"enabled\": true, \"gapless\": false}\n").unwrap();
+        let path = root.join("rc.xml");
+        fs::write(&path, CONFIG).unwrap();
+        let (call, _fake) = fake(false);
+        let config = TilingConfig::new(Some(path.clone()), Some(root.join("state")), Some(root.join("config")), Some(call),
+                                       noop_reload(), Some(launcher().to_path_buf()));
+        let mut keys = KeyMap::new();
+        keys.insert("W-q".into(), "W-x".into());
+        keys.insert("W-t".into(), "W-t".into());
+        config.set_keys(&keys).unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(root.join("config/config.json")).unwrap()).unwrap();
+        assert_eq!(saved, json!({"enabled": true, "gapless": false, "keys": {"W-q": "W-x"}}));
+        assert_eq!(config.keys().unwrap().len(), 1);
+        config.set_enabled(true, true).unwrap();
+        let text = String::from_utf8(fs::read(&path).unwrap()).unwrap();
+        assert!(text.contains("<keybind key=\"W-x\"><action name=\"Tiling\" command=\"close\"/>"), "{text}");
+        config.set_enabled(false, true).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), CONFIG);
+        config.set_keys(&KeyMap::new()).unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(root.join("config/config.json")).unwrap()).unwrap();
+        assert_eq!(saved, json!({"enabled": false, "gapless": false}));
     }
 
     #[test]

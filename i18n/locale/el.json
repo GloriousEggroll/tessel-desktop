@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Αντίσταση στα όρια οθονών",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Καθώς σύρετε ένα παράθυρο, ο δείκτης σταματά στο όριο μεταξύ δύο οθονών ώστε το παράθυρο να προσκολληθεί σε εκείνη την άκρη. Συνεχίστε να σπρώχνετε για να το μετακινήσετε στην άλλη οθόνη.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Διακοπή του δείκτη στο όριο μεταξύ δύο οθονών κατά τη μεταφορά παραθύρου, ώστε το παράθυρο να προσκολλάται σε εκείνη την άκρη.",
-  "Low": "Χαμηλή"
+  "Low": "Χαμηλή",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Όλες οι συντομεύσεις που είναι διαθέσιμες σε αυτήν την επιφάνεια εργασίας. Καθεμία μπορεί να αλλάξει σε οποιονδήποτε συνδυασμό πλήκτρων· πατήστε Super + / για να δείτε αυτήν τη λίστα ανά πάσα στιγμή.",
+  "Off while tiling is on": "Ανενεργή όσο η παράθεση είναι ενεργή"
 }

@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "المقاومة عند حدود الشاشات",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "أثناء سحب نافذة، يتوقف المؤشر عند الحد الفاصل بين شاشتين لكي تلتصق النافذة بتلك الحافة. واصل الدفع لنقلها إلى الشاشة الأخرى.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "إيقاف المؤشر عند الحد الفاصل بين شاشتين أثناء سحب نافذة، لكي تلتصق النافذة بتلك الحافة.",
-  "Low": "منخفضة"
+  "Low": "منخفضة",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "كل الاختصارات المتاحة على سطح المكتب هذا. يمكن تغيير كل اختصار إلى أي تركيبة مفاتيح؛ اضغط Super + / لعرض هذه القائمة في أي وقت.",
+  "Off while tiling is on": "معطّل أثناء تفعيل التبليط"
 }

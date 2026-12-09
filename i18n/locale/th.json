@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "แรงต้านที่ขอบระหว่างจอ",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "ขณะลากหน้าต่าง ตัวชี้จะหยุดที่ขอบระหว่างสองจอเพื่อให้หน้าต่างสแนปไปที่ขอบนั้นได้ ดันต่อไปเพื่อย้ายไปยังอีกจอหนึ่ง",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "หยุดตัวชี้ที่ขอบระหว่างสองจอขณะลากหน้าต่าง เพื่อให้หน้าต่างสแนปไปที่ขอบนั้น",
-  "Low": "ต่ำ"
+  "Low": "ต่ำ",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "ปุ่มลัดทั้งหมดที่ใช้ได้บนเดสก์ท็อปนี้ ปุ่มลัดแต่ละรายการเปลี่ยนเป็นปุ่มผสมใดก็ได้ กด Super + / เพื่อดูรายการนี้ได้ทุกเมื่อ",
+  "Off while tiling is on": "ปิดอยู่ขณะเปิดการจัดเรียงแบบไทล์"
 }

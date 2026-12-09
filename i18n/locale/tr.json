@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Ekran sınırlarında direnç",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Bir pencereyi sürüklerken işaretçi iki ekran arasındaki sınırda durur, böylece pencere o kenara yapışabilir. Diğer ekrana taşımak için itmeye devam edin.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Bir pencere sürüklenirken işaretçiyi iki ekran arasındaki sınırda durdurur, böylece pencere o kenara yapışır.",
-  "Low": "Düşük"
+  "Low": "Düşük",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Bu masaüstünde kullanılabilen tüm kısayollar. Her biri herhangi bir tuş birleşimiyle değiştirilebilir; bu listeyi istediğiniz zaman görmek için Super + / tuşlarına basın.",
+  "Off while tiling is on": "Döşeme açıkken kapalı"
 }

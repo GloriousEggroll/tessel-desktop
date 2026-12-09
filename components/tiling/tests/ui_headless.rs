@@ -92,6 +92,8 @@ fn label(widget: &gtk::Label) -> String { widget.text().to_string() }
 
 fn shortcut_popup_controls_and_search(runner: Runner) {
     let f = fixture(if runner == Runner::Inline { "inline" } else { "thread" });
+    // A key chosen in Global Settings (issue #53) is what the list shows.
+    std::fs::write(f.root.join("config.json"), "{\"keys\": {\"W-q\": \"W-x\"}}\n").unwrap();
     let (app, current) = build_application("top", 30, Some(f.config.clone()), Some(f.status.clone()), runner);
     app.register(None::<&gio::Cancellable>).unwrap();
     app.activate();
@@ -126,6 +128,10 @@ fn shortcut_popup_controls_and_search(runner: Runner) {
     let key = rows[0].first_child().unwrap().downcast::<gtk::Label>().unwrap();
     assert!(key.has_css_class("key"));
     assert_eq!(label(&key), BINDINGS[0].label);
+    let keys: Vec<String> = rows.iter().map(|r| label(&r.first_child().unwrap().downcast::<gtk::Label>().unwrap())).collect();
+    let close = BINDINGS.iter().position(|b| b.key == "W-q").unwrap();
+    assert_eq!(keys[close], "Super + X");
+    assert!(!keys.contains(&"Super + Q".to_string()));
     popup.search().set_text("WORKSPACE 3");
     assert!(wait_for(|| rows.iter().filter(|r| r.is_visible()).count() < 10, 2.0));
     let visible: Vec<String> = rows.iter().filter(|r| r.is_visible())
@@ -140,7 +146,7 @@ fn shortcut_popup_controls_and_search(runner: Runner) {
     let rc = std::fs::read(f.root.join("rc.xml")).unwrap();
     assert_eq!(with_gap(&rc, 0).unwrap().1, 0);
     let prefs: Value = serde_json::from_str(&std::fs::read_to_string(f.root.join("config.json")).unwrap()).unwrap();
-    assert_eq!(prefs, json!({"gapless": true, "gapped_spacing": 12}));
+    assert_eq!(prefs, json!({"gapless": true, "gapped_spacing": 12, "keys": {"W-q": "W-x"}}), "other preferences, and the chosen keys, are kept");
     // Tiling off, then a failing enable reverts the switch and shows the error.
     controls.enabled_switch().set_active(false);
     assert!(wait_for(|| !controls.busy() && !f.state.lock().unwrap().enabled, 3.0));

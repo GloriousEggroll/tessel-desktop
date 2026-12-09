@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Modstand ved skærmkanter",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Når du trækker et vindue, stopper markøren ved grænsen mellem to skærme, så vinduet kan fastgøres til den kant. Bliv ved med at skubbe for at flytte det til den anden skærm.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Stop markøren ved grænsen mellem to skærme, når et vindue trækkes, så vinduet fastgøres til den kant.",
-  "Low": "Lav"
+  "Low": "Lav",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alle genveje, der er tilgængelige på dette skrivebord. Hver af dem kan ændres til en vilkårlig tastekombination; tryk på Super + / for at se denne liste når som helst.",
+  "Off while tiling is on": "Slået fra, når fliselægning er slået til"
 }

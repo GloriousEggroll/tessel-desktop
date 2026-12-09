@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Hambatan di batas layar",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Saat Anda menyeret jendela, penunjuk berhenti di batas antara dua layar agar jendela dapat menempel ke tepi tersebut. Terus dorong untuk memindahkannya ke layar lain.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Hentikan penunjuk di batas antara dua layar saat menyeret jendela, agar jendela menempel ke tepi tersebut.",
-  "Low": "Rendah"
+  "Low": "Rendah",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Semua pintasan yang tersedia di desktop ini. Setiap pintasan dapat diubah ke kombinasi tombol apa pun; tekan Super + / untuk melihat daftar ini kapan saja.",
+  "Off while tiling is on": "Nonaktif saat penataan ubin aktif"
 }

@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Odpor na hranicích displejů",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Při přetahování okna se ukazatel zastaví na hranici mezi dvěma displeji, aby se okno mohlo přichytit k tomuto okraji. Pokračujte v tlačení a přesunete ho na druhý displej.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Zastavit ukazatel na hranici mezi dvěma displeji při přetahování okna, aby se okno přichytilo k tomuto okraji.",
-  "Low": "Nízký"
+  "Low": "Nízký",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Všechny zkratky dostupné v tomto pracovním prostředí. Každou lze změnit na libovolnou kombinaci kláves; stisknutím Super + / tento seznam kdykoli zobrazíte.",
+  "Off while tiling is on": "Vypnuto, když je dlaždicování zapnuto"
 }

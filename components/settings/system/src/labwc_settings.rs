@@ -26,6 +26,15 @@ pub const TESSEL_KEYBINDINGS_END: &str = "Tessel keybindings end";
 /// (`tessel_core::session_keys::CUSTOM_BEGIN`).
 pub const TESSEL_CUSTOM_BEGIN: &str = "Tessel custom shortcuts begin";
 pub const TESSEL_CUSTOM_END: &str = "Tessel custom shortcuts end";
+/// The block of changed tessel-wc defaults (issue #53), right after
+/// `<default/>`: an empty keybind there turns a default key off, a row with a
+/// [`DEFAULT_ATTRIBUTE`] is a default moved to another key. Rows after it win
+/// their key, so the empty keybinds only ever remove tessel-wc defaults.
+/// tessel-configure-session keeps it (`session::CHANGED_DEFAULTS_BEGIN`).
+pub const TESSEL_DEFAULTS_BEGIN: &str = "Tessel changed defaults begin";
+pub const TESSEL_DEFAULTS_END: &str = "Tessel changed defaults end";
+/// The shipped key of a moved default; tessel-wc ignores the attribute.
+pub const DEFAULT_ATTRIBUTE: &str = "tesselDefault";
 const CUSTOM_BROKEN: &str = "The custom shortcut block in rc.xml was edited; repair its markers first.";
 const DOCTYPE: &str = "XML document types are not supported.";
 
@@ -290,6 +299,10 @@ pub struct Keybind {
     /// Its `tesselName` attribute (the name a custom shortcut was given).
     pub name: String,
     pub on_release: bool,
+    /// Inside the block of changed tessel-wc defaults.
+    pub changed_default: bool,
+    /// Its `tesselDefault` attribute: the shipped key of a moved default.
+    pub default_of: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -304,6 +317,8 @@ pub struct KeyboardSection {
     /// Child name (casefolded) → (text, (start, end)).
     pub values: HashMap<String, (String, (usize, usize))>,
     pub has_default: bool,
+    /// End of the last `<default/>` in `<keyboard>`.
+    pub default_end: Option<usize>,
     pub keybinds: Vec<Keybind>,
 }
 
@@ -312,6 +327,7 @@ struct Walk<'a> {
     tiling: bool,
     suite: bool,
     custom: bool,
+    defaults: bool,
 }
 
 impl Walk<'_> {
@@ -322,6 +338,8 @@ impl Walk<'_> {
             TESSEL_KEYBINDINGS_END => self.suite = false,
             TESSEL_CUSTOM_BEGIN => self.custom = true,
             TESSEL_CUSTOM_END => self.custom = false,
+            TESSEL_DEFAULTS_BEGIN => self.defaults = true,
+            TESSEL_DEFAULTS_END => self.defaults = false,
             text if text.starts_with(TESSEL_KEYBINDINGS_BEGIN) => self.suite = true,
             _ => {}
         }
@@ -341,8 +359,9 @@ impl Walk<'_> {
     fn keybind(&mut self, element: &Element, data: &[u8]) -> Result<()> {
         let key = element.attribute("key").unwrap_or("").to_owned();
         let release = element.attribute("onRelease").unwrap_or("").to_lowercase() == "yes";
-        let (tiling, suite, custom) = (self.tiling, self.suite, self.custom);
+        let (tiling, suite, custom, changed_default) = (self.tiling, self.suite, self.custom, self.defaults);
         let name = element.attribute(tessel_core::session_keys::CUSTOM_NAME).unwrap_or("").to_owned();
+        let default_of = element.attribute(DEFAULT_ATTRIBUTE).unwrap_or("").to_owned();
         let mut actions = Vec::new();
         for node in &element.children {
             match node {
@@ -378,7 +397,8 @@ impl Walk<'_> {
         // empty keybind directly before a closing tag, that tag's end.
         let position = compat::end_event(element);
         let end = if data[position..].starts_with(b"</") { tag_end(data, position)? } else { tag_end(data, element.start)? };
-        self.section.keybinds.push(Keybind { key, actions, start: element.start, end, tiling, suite, custom, name, on_release: release });
+        self.section.keybinds.push(Keybind { key, actions, start: element.start, end, tiling, suite, custom, name, on_release: release,
+                                             changed_default, default_of });
         Ok(())
     }
 }
@@ -397,7 +417,7 @@ pub fn read_keyboard(data: &[u8]) -> Result<KeyboardSection> {
         return value("Expected a labwc_config document.");
     }
     section.root_end = compat::end_event(root);
-    let mut walk = Walk { section: &mut section, tiling: false, suite: false, custom: false };
+    let mut walk = Walk { section: &mut section, tiling: false, suite: false, custom: false, defaults: false };
     for comment in compat::prolog_comments(data, root.start) {
         walk.comment(&comment);
     }
@@ -432,6 +452,7 @@ pub fn read_keyboard(data: &[u8]) -> Result<KeyboardSection> {
             let local = local_lower(&element.name);
             if local == "default" {
                 walk.section.has_default = true;
+                walk.section.default_end = Some(element.end);
                 walk.comments_in(element);
             } else if local == "keybind" {
                 walk.keybind(element, data)?;
@@ -574,11 +595,8 @@ pub fn rebind_many(data: &[u8], changes: &[(usize, String, String)]) -> Result<V
     let section = read_keyboard(data)?;
     for (start, old_key, _) in changes {
         match section.keybinds.iter().find(|item| item.start == *start) {
-            Some(bind) if bind.key == *old_key => {
-                if bind.tiling {
-                    return value("Tiling shortcuts are managed by the tiling settings.");
-                }
-            }
+            // Tiling rows too: tessel-tiling writes the keys saved in its preferences (issue #53).
+            Some(bind) if bind.key == *old_key => {}
             _ => return compat::runtime("The shortcut changed while it was being edited. Try again."),
         }
     }
@@ -600,8 +618,152 @@ pub fn rebind_many(data: &[u8], changes: &[(usize, String, String)]) -> Result<V
     Ok(data)
 }
 
-fn valid_key(key: &str) -> bool {
+pub fn valid_key(key: &str) -> bool {
     !key.is_empty() && !key.contains(['<', '>', '&', '"', '\'', '\n']) && key.chars().count() <= 128
+}
+
+/// What [`edit_keys`] changes in one pass.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeyPlan {
+    /// `(start, old key, new key)` of keybinds, as for [`rebind_many`].
+    pub rebinds: Vec<(usize, String, String)>,
+    /// tessel-wc default keys to turn off.
+    pub off: Vec<String>,
+    /// tessel-wc default keys to turn back on.
+    pub on: Vec<String>,
+    /// tessel-wc defaults moved to another key: `(new key, shipped key, actions)`.
+    pub moves: Vec<(String, String, Vec<Action>)>,
+    /// Start offsets of moved defaults to remove (their default comes back unless `off` says otherwise).
+    pub unmoves: Vec<usize>,
+}
+
+fn same_key(a: &str, b: &str) -> bool { crate::shortcuts_model::normalize(a) == crate::shortcuts_model::normalize(b) }
+
+/// `<action name="…" a="…"/>` for each action.
+fn actions_xml(actions: &[Action]) -> String {
+    actions.iter().map(|action| {
+        let attributes: String = action.attributes.iter().map(|(n, v)| format!(" {n}={}", quoteattr(v))).collect();
+        format!("<action name={}{attributes}/>", quoteattr(&action.name))
+    }).collect()
+}
+
+/// `(start, end)` of the changed-defaults block, markers included.
+fn defaults_block(data: &[u8], section: &KeyboardSection) -> Result<Option<(usize, usize)>> {
+    let (begin, end) = (format!("<!-- {TESSEL_DEFAULTS_BEGIN} -->"), format!("<!-- {TESSEL_DEFAULTS_END} -->"));
+    let find = |needle: &[u8]| -> Vec<usize> { data.windows(needle.len()).enumerate().filter(|(_, w)| *w == needle).map(|(i, _)| i).collect() };
+    const BROKEN: &str = "The changed default shortcuts in rc.xml were edited; repair their markers first.";
+    match (find(begin.as_bytes()).as_slice(), find(end.as_bytes()).as_slice()) {
+        ([], []) => Ok(None),
+        ([start], [finish]) if start < finish => match section.span {
+            Some((_, close)) if !section.self_closing && section.open_end <= *start && finish + end.len() <= close => Ok(Some((*start, finish + end.len()))),
+            _ => value(BROKEN),
+        },
+        _ => value(BROKEN),
+    }
+}
+
+/// Change keys, turn tessel-wc defaults off or on and move them, in one pass
+/// (issue #53). The changed-defaults block is rewritten from its rows (moved
+/// rows keep every attribute they have), placed right after `<default/>`, and
+/// removed when nothing is left in it; everything else stays byte for byte.
+pub fn edit_keys(data: &[u8], plan: &KeyPlan) -> Result<Vec<u8>> {
+    for key in plan.rebinds.iter().map(|(_, _, k)| k).chain(&plan.off).chain(plan.moves.iter().map(|(k, _, _)| k))
+        .chain(plan.moves.iter().map(|(_, k, _)| k)) {
+        if !valid_key(key) {
+            return value("Invalid key combination.");
+        }
+    }
+    let data = if bytes_strip(data).is_empty() { b"<?xml version=\"1.0\"?>\n<labwc_config>\n</labwc_config>\n".to_vec() } else { data.to_vec() };
+    let section = read_keyboard(&data)?;
+    let block = defaults_block(&data, &section)?;
+    let inside = |start: usize| block.is_some_and(|(a, b)| a <= start && start < b);
+    for (start, old_key, _) in &plan.rebinds {
+        if !section.keybinds.iter().any(|b| b.start == *start && b.key == *old_key) {
+            return compat::runtime("The shortcut changed while it was being edited. Try again.");
+        }
+    }
+    for start in &plan.unmoves {
+        if !section.keybinds.iter().any(|b| b.start == *start && b.changed_default && !b.actions.is_empty()) {
+            return compat::runtime("The shortcut changed while it was being edited. Try again.");
+        }
+    }
+    // The block's rows: keys turned off, then moved defaults (as written).
+    let mut off: Vec<String> = Vec::new();
+    let mut moved: Vec<String> = Vec::new();
+    for bind in section.keybinds.iter().filter(|b| b.changed_default && inside(b.start)) {
+        if bind.actions.is_empty() {
+            if !off.iter().any(|k| same_key(k, &bind.key)) {
+                off.push(bind.key.clone());
+            }
+            continue;
+        }
+        if plan.unmoves.contains(&bind.start) {
+            continue;
+        }
+        let mut row = data[bind.start..bind.end].to_vec();
+        if let Some((_, _, new_key)) = plan.rebinds.iter().find(|(start, _, _)| *start == bind.start) {
+            let end = tag_end(&row, 0)?;
+            let Some(found) = KEY_ATTRIBUTE.find(&row[..end]) else { return value("The shortcut has no key attribute.") };
+            row = [&row[..found.start()], format!("key={}", quoteattr(new_key)).as_bytes(), &row[found.end()..]].concat();
+        }
+        moved.push(String::from_utf8_lossy(&row).into_owned());
+    }
+    off.retain(|k| !plan.on.iter().any(|on| same_key(on, k)));
+    for key in &plan.off {
+        if !off.iter().any(|k| same_key(k, key)) {
+            off.push(key.clone());
+        }
+    }
+    for (key, shipped, actions) in &plan.moves {
+        moved.push(format!("<keybind key={} {DEFAULT_ATTRIBUTE}={}>{}</keybind>", quoteattr(key), quoteattr(shipped), actions_xml(actions)));
+    }
+    // Keys changed outside the block, from the end backwards.
+    let outside: Vec<(usize, String, String)> = plan.rebinds.iter().filter(|(start, _, _)| !inside(*start)).cloned().collect();
+    let mut data = if outside.is_empty() { data } else { rebind_many(&data, &outside)? };
+    let section = read_keyboard(&data)?;
+    let block = defaults_block(&data, &section)?;
+    let rows: Vec<String> = off.iter().map(|k| format!("<keybind key={}/>", quoteattr(k))).chain(moved).collect();
+    let content = (!rows.is_empty()).then(|| {
+        let mut lines = vec![format!("<!-- {TESSEL_DEFAULTS_BEGIN} -->")];
+        lines.extend(rows);
+        lines.push(format!("<!-- {TESSEL_DEFAULTS_END} -->"));
+        lines.join("\n    ")
+    });
+    data = match (block, content) {
+        (None, None) => data,
+        (Some((start, finish)), None) => {
+            let (from, to) = line_span(&data, start, finish);
+            [&data[..from], &data[to..]].concat()
+        }
+        (Some((start, finish)), Some(content)) => [&data[..start], content.as_bytes(), &data[finish..]].concat(),
+        (None, Some(content)) => match (section.span, section.default_end) {
+            (Some(_), Some(at)) if !section.self_closing => [&data[..at], format!("\n    {content}").as_bytes(), &data[at..]].concat(),
+            // tessel-wc loads its defaults only while rc.xml binds no key: keep them with <default/>.
+            (Some(_), None) if !section.self_closing && section.keybinds.is_empty() => {
+                let at = section.open_end;
+                [&data[..at], format!("\n    <default/>\n    {content}").as_bytes(), &data[at..]].concat()
+            }
+            (Some((begin, finish)), _) if section.self_closing => {
+                let tag = bytes_rstrip(&data[begin..finish]);
+                let tag = bytes_rstrip(&tag[..tag.len().saturating_sub(2)]).to_vec();
+                [&data[..begin], &tag[..], format!(">\n    <default/>\n    {content}\n  </keyboard>").as_bytes(), &data[finish..]].concat()
+            }
+            (None, _) => {
+                let end = section.root_end;
+                if data[..end].ends_with(b"/>") {
+                    let open = data[..end].iter().rposition(|b| *b == b'<').unwrap_or(0);
+                    let name: Vec<u8> = data[open + 1..end].iter().copied().take_while(|b| !is_space(*b) && *b != b'/').collect();
+                    let tag = bytes_rstrip(&data[..end - 2]);
+                    [tag, format!(">\n  <keyboard>\n    <default/>\n    {content}\n  </keyboard>\n</").as_bytes(), &name[..], b">", &data[end..]].concat()
+                } else {
+                    [&data[..end], format!("  <keyboard>\n    <default/>\n    {content}\n  </keyboard>\n").as_bytes(), &data[end..]].concat()
+                }
+            }
+            _ => return value("tessel-wc does not load its default shortcuts from this rc.xml."),
+        },
+    };
+    read_keyboard(&data)?;
+    Ok(data)
 }
 
 /// `(start, end)` of the custom shortcut block, markers included, when rc.xml
@@ -836,14 +998,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn rebind_changes_only_the_key_attribute_and_refuses_tiling_or_stale_edits() {
+    fn rebind_changes_only_the_key_attribute_and_refuses_stale_edits() {
         let section = read_keyboard(RC).unwrap();
         let lock = section.keybinds.iter().find(|b| b.key == "W-l").unwrap();
         let data = rebind(RC, lock.start, "W-l", "W-C-l").unwrap();
         assert_eq!(data, replace(RC, b"key=\"W-l\"", b"key=\"W-C-l\""));
         let tiling = section.keybinds.iter().find(|b| b.tiling).unwrap();
         assert_eq!(tiling.key, "W-t");
-        assert!(rebind(RC, tiling.start, "W-t", "W-y").unwrap_err().is_value());
+        // Tiling rows change in place too (issue #53); tessel-tiling keeps the key from its preferences.
+        assert_eq!(rebind(RC, tiling.start, "W-t", "W-y").unwrap(), replace(RC, b"key=\"W-t\"", b"key=\"W-y\""));
         assert!(rebind(&data, lock.start, "W-x", "W-y").unwrap_err().is_runtime());
         assert!(rebind(RC, lock.start, "W-l", "W-\"").unwrap_err().is_value());
         let lock_action = &lock.actions[0];

@@ -9,7 +9,8 @@ use gtk::gdk;
 use gtk::gdk::prelude::DisplayExtManual;
 
 use crate::compat::{casefold, Result};
-use crate::labwc_settings::{self, Action, Done, KeyboardSection, Reconfigure};
+use crate::labwc_settings::{self, Action, Done, KeyPlan, Keybind, KeyboardSection, Reconfigure};
+use tessel_tiling::bindings::KeyMap;
 
 pub const DEFAULTS_FILE: &str = "/usr/share/doc/tessel-wc/rc.xml.all";
 pub const GROUPS: &[&str] = &["Windows", "Workspaces", "Tiling", "Launchers", "Media", "System", "Custom"];
@@ -84,7 +85,7 @@ pub const WORKSPACE_TILING: &[&str] = &["workspace", "send", "send-silent", "wor
 /// `(key, label, description, command)` of tessel-tiling's BINDINGS.
 pub type TilingBinding = (String, String, String, String);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shortcut {
     pub key: String,
     /// English; translate when shown.
@@ -101,12 +102,26 @@ pub struct Shortcut {
     pub start: i64,
     /// Description of a default this user binding replaces.
     pub overrides: String,
-    /// The key tessel-configure-session ships for this binding ("" for none).
+    /// The key Tessel ships for this binding ("" for none): tessel-configure-session's
+    /// block, tessel-tiling's block, or the tessel-wc default itself.
     pub default_key: String,
+    /// A tessel-wc default moved to another key on this page (issue #53).
+    pub moved: bool,
+    /// Off while tiling is on: a tiling shortcut uses its key then.
+    pub shadowed: bool,
 }
 
 impl Shortcut {
-    pub fn editable(&self) -> bool { (self.source == "user" || self.custom()) && self.start >= 0 }
+    /// Every shortcut can get another key (issue #53): tessel-wc defaults move
+    /// to the changed-defaults block, tiling keys are saved in the tiling
+    /// preferences, and keybinds in rc.xml change in place.
+    pub fn editable(&self) -> bool {
+        match self.source.as_str() {
+            "default" => !self.key.is_empty(),
+            "tiling" => !self.default_key.is_empty(),
+            _ => (self.source == "user" || self.custom()) && self.start >= 0,
+        }
+    }
 
     /// Added on this page: it can also be removed.
     pub fn custom(&self) -> bool { self.source == "custom" }
@@ -192,6 +207,19 @@ pub fn display_key_with(key: &str, translate: &dyn Fn(&str) -> String) -> String
 pub fn tiling_bindings() -> Vec<TilingBinding> {
     tessel_tiling::bindings::BINDINGS.iter()
         .map(|b| (b.key.clone(), b.label.clone(), b.description.clone(), b.command.clone())).collect()
+}
+
+/// Every row tessel-tiling writes into its block, in block order, by shipped
+/// key: `tiling`'s Tiling commands, then its Execute rows (shortcut list, lock).
+pub fn tiling_table(tiling: &[TilingBinding]) -> Keybinds {
+    let launcher = tessel_core::paths::program("tessel-tiling");
+    let mut rows: Keybinds = tiling.iter().map(|(key, _, _, command)| (key.clone(), vec![Action::new("Tiling", &[("command", command)])])).collect();
+    for (key, name, attribute, value) in tessel_tiling::bindings::keyboard_rows(&launcher) {
+        if name != "Tiling" {
+            rows.push((key, vec![Action::new(name, &[(attribute, &value)])]));
+        }
+    }
+    rows
 }
 
 fn group_for(command: &str) -> &'static str {
@@ -285,7 +313,10 @@ pub fn default_keybinds_from(path: &Path) -> Keybinds {
     }
     FALLBACK_DEFAULTS.iter().map(|(key, action, value)| {
         let name = match *action { "Execute" => Some("command"), "SnapToEdge" => Some("direction"), "ShowMenu" => Some("menu"), _ => None };
-        let attributes = name.map(|n| vec![(n.to_owned(), value.to_string())]).unwrap_or_default();
+        let mut attributes = name.map(|n| vec![(n.to_owned(), value.to_string())]).unwrap_or_default();
+        if *action == "SnapToEdge" {
+            attributes.push(("combine".into(), "yes".into())); // as rc.xml.all has it, for a default moved to another key
+        }
         (key.to_string(), vec![Action { name: action.to_string(), attributes }])
     }).collect()
 }
@@ -314,12 +345,19 @@ fn action_key(actions: &[Action]) -> Vec<(String, Vec<(String, String)>)> {
 /// tessel-configure-session keeps rebound keys, the nth block keybind with an
 /// action pairs with the nth table row with that action.
 pub fn suite_defaults(section: &KeyboardSection, table: &Keybinds) -> HashMap<usize, String> {
+    pair_defaults(section, table, |b| b.suite && !b.tiling)
+}
+
+/// [`suite_defaults`] for the tiling block, which tessel-tiling writes in table order.
+pub fn tiling_defaults(section: &KeyboardSection, table: &Keybinds) -> HashMap<usize, String> { pair_defaults(section, table, |b| b.tiling) }
+
+fn pair_defaults(section: &KeyboardSection, table: &Keybinds, pick: impl Fn(&Keybind) -> bool) -> HashMap<usize, String> {
     let mut rows: HashMap<_, VecDeque<&str>> = HashMap::new();
     for (key, actions) in table {
         rows.entry(action_key(actions)).or_default().push_back(key);
     }
     let mut result = HashMap::new();
-    for bind in section.keybinds.iter().filter(|b| b.suite && !b.tiling) {
+    for bind in section.keybinds.iter().filter(|b| pick(b)) {
         if let Some(key) = rows.get_mut(&action_key(&bind.actions)).and_then(VecDeque::pop_front) {
             result.insert(bind.start, key.to_owned());
         }
@@ -378,6 +416,12 @@ fn natural(text: &str) -> Vec<(u8, u128, String)> {
 
 /// Effective shortcuts, ordered by group then description.
 pub fn collect(rc_data: &[u8], tiling: &[TilingBinding], defaults: Option<&Keybinds>) -> Result<Vec<Shortcut>> {
+    collect_with(rc_data, tiling, defaults, &KeyMap::new())
+}
+
+/// [`collect`] with the keys chosen for tiling shortcuts, which the list shows
+/// while tiling is off.
+pub fn collect_with(rc_data: &[u8], tiling: &[TilingBinding], defaults: Option<&Keybinds>, tiling_keys: &KeyMap) -> Result<Vec<Shortcut>> {
     let section = labwc_settings::read_keyboard(rc_data)?;
     let loaded;
     let default_binds = match defaults {
@@ -389,49 +433,73 @@ pub fn collect(rc_data: &[u8], tiling: &[TilingBinding], defaults: Option<&Keybi
     };
     let load_defaults = section.has_default || section.keybinds.is_empty();
     let suite = suite_defaults(&section, suite_keybinds());
+    let table = tiling_table(tiling);
+    let tiling_shipped = tiling_defaults(&section, &table);
     let mut result: Vec<(String, Shortcut)> = Vec::new();
-    let add = |result: &mut Vec<(String, Shortcut)>, key: &str, actions: &[Action], source: &str, start: i64, overrides: String,
-               default_key: String, name: &str| {
-        let normal = normalize(key);
-        let Some(first) = actions.first() else {
-            result.retain(|(k, _)| *k != normal); // an empty keybind removes an earlier one
-            return;
-        };
+    let mut shadowed: Vec<Shortcut> = Vec::new();
+    let make = |key: &str, first: &Action, source: &str, start: i64, overrides: String, default_key: String, name: &str| {
         let (mut group, description, values) = describe(&first.name, &first.attributes, tiling);
         if source == "custom" {
             group = "Custom".into();
         }
-        let item = Shortcut { key: key.into(), description, values, group, source: source.into(), name: name.into(), active: first.name != "None",
-                               start, overrides, default_key };
-        if let Some(slot) = result.iter_mut().find(|(k, _)| *k == normal) { slot.1 = item } else { result.push((normal, item)) }
+        Shortcut { key: key.into(), description, values, group, source: source.into(), name: name.into(), active: first.name != "None",
+                   start, overrides, default_key, ..Default::default() }
     };
     if load_defaults {
         for (key, actions) in default_binds {
-            add(&mut result, key, actions, "default", -1, String::new(), String::new(), "");
+            let normal = normalize(key);
+            match actions.first() {
+                None => result.retain(|(k, _)| *k != normal),
+                Some(first) => {
+                    let item = make(key, first, "default", -1, String::new(), key.clone(), "");
+                    if let Some(slot) = result.iter_mut().find(|(k, _)| *k == normal) { slot.1 = item } else { result.push((normal, item)) }
+                }
+            }
         }
     }
     for bind in &section.keybinds {
         let normal = normalize(&bind.key);
+        let Some(first) = bind.actions.first() else {
+            result.retain(|(k, _)| *k != normal); // an empty keybind removes an earlier one
+            continue;
+        };
         let overrides = result.iter().find(|(k, _)| *k == normal).filter(|(_, p)| p.source == "default")
             .map(|(_, p)| p.description.clone()).unwrap_or_default();
-        let default_key = suite.get(&bind.start).cloned().unwrap_or_default();
+        let default_key = if bind.tiling {
+            tiling_shipped.get(&bind.start).cloned().unwrap_or_default()
+        } else if bind.changed_default {
+            bind.default_of.clone()
+        } else {
+            suite.get(&bind.start).cloned().unwrap_or_default()
+        };
         let source = if bind.tiling { "tiling" } else if bind.custom { "custom" } else { "user" };
         let name = if bind.custom { bind.name.as_str() } else { "" };
-        add(&mut result, &bind.key, &bind.actions, source, bind.start as i64, overrides, default_key, crate::compat::strip(name));
-    }
-    if !section.keybinds.iter().any(|b| b.tiling) {
-        // Tiling is off: list its shortcuts as available when it is turned on.
-        for (key, _label, description, command) in tiling {
-            let normal = normalize(key);
-            if !result.iter().any(|(k, _)| *k == normal) {
-                result.push((normal, Shortcut { key: key.clone(), description: description.clone(), values: Vec::new(),
-                    group: group_for(command).into(), source: "tiling".into(), name: String::new(), active: false, start: -1, overrides: String::new(),
-                    default_key: String::new() }));
+        let mut item = make(&bind.key, first, source, bind.start as i64, overrides, default_key, crate::compat::strip(name));
+        item.moved = bind.changed_default && !item.default_key.is_empty();
+        if let Some(slot) = result.iter_mut().find(|(k, _)| *k == normal) {
+            // A tiling row turns a shortcut of the user's (or the suite's) off while tiling is on: list it still, so it can be changed.
+            if bind.tiling && slot.1.source != "default" && slot.1.source != "tiling" && slot.1.active {
+                let mut earlier = std::mem::take(&mut slot.1);
+                earlier.active = false;
+                earlier.shadowed = true;
+                shadowed.push(earlier);
             }
+            slot.1 = item;
+        } else {
+            result.push((normal, item));
+        }
+    }
+    let mut items: Vec<Shortcut> = result.into_iter().map(|(_, s)| s).chain(shadowed).collect();
+    if !section.keybinds.iter().any(|b| b.tiling) {
+        // Tiling is off: list its shortcuts, with the keys chosen for them, as available when it is turned on.
+        for (shipped, actions) in &table {
+            let key = tiling_keys.get(shipped).cloned().unwrap_or_else(|| shipped.clone());
+            let mut item = make(&key, &actions[0], "tiling", -1, String::new(), shipped.clone(), "");
+            item.active = false;
+            items.push(item);
         }
     }
     let order = |group: &str| GROUPS.iter().position(|g| *g == group).unwrap_or(99);
-    let mut items: Vec<Shortcut> = result.into_iter().map(|(_, s)| s).collect();
     items.sort_by(|a, b| (order(&a.group), natural(&a.formatted()), natural(&a.key))
         .cmp(&(order(&b.group), natural(&b.formatted()), natural(&b.key))));
     Ok(items)
@@ -452,7 +520,11 @@ pub fn reset_blocker<'a>(shortcuts: &'a [Shortcut], shortcut: &Shortcut) -> Opti
     if shortcut.default_key.is_empty() {
         return None;
     }
-    conflicts(shortcuts, &shortcut.default_key, Some(shortcut)).into_iter().find(|i| i.active && (i.source == "user" || i.custom()))
+    conflicts(shortcuts, &shortcut.default_key, Some(shortcut)).into_iter().find(|i| {
+        // A suite row on its own shipped key shares it with tiling as shipped (Super+Ctrl+Left).
+        let shipped_overlap = shortcut.source == "tiling" && !i.moved && !i.default_key.is_empty() && normalize(&i.key) == normalize(&i.default_key);
+        (i.active || i.shadowed) && (i.source == "user" || i.custom()) && !shipped_overlap
+    })
 }
 
 /// tessel-wc key string for a GTK key press, or "" for a lone modifier.
@@ -517,32 +589,141 @@ pub struct ShortcutStore {
     /// `_tiling_bindings()` (patched in tests).
     pub tiling: Option<Vec<TilingBinding>>,
     pub defaults: Option<Keybinds>,
+    /// tessel-tiling's `(state, config)` directories (tests use scratch ones).
+    pub tiling_dirs: Option<(PathBuf, PathBuf)>,
 }
 
 impl ShortcutStore {
     pub fn new(path: Option<&Path>, reload: Option<Reconfigure>) -> ShortcutStore {
         ShortcutStore { path: path.map(Path::to_path_buf).unwrap_or_else(labwc_settings::rc_path),
-                        reload: reload.unwrap_or_else(labwc_settings::default_reconfigure), tiling: None, defaults: None }
+                        reload: reload.unwrap_or_else(labwc_settings::default_reconfigure), tiling: None, defaults: None, tiling_dirs: None }
     }
+
+    fn tiling_config(&self) -> tessel_tiling::config::TilingConfig {
+        let (state, config) = self.tiling_dirs.clone().map_or((None, None), |(s, c)| (Some(s), Some(c)));
+        tessel_tiling::config::TilingConfig::new(None, state, config, None, None, None)
+    }
+
+    /// The keys chosen for tiling shortcuts (unreadable preferences: none).
+    pub fn tiling_keys(&self) -> KeyMap { self.tiling_config().keys().unwrap_or_default() }
+
+    fn default_binds(&self) -> std::borrow::Cow<'_, Keybinds> {
+        match &self.defaults {
+            Some(defaults) => std::borrow::Cow::Borrowed(defaults),
+            None => std::borrow::Cow::Owned(default_keybinds()),
+        }
+    }
+
+    fn finish(&self, changed: bool, done: Option<Done>) {
+        if changed {
+            (self.reload)(done);
+        } else if let Some(done) = done {
+            done(true, String::new());
+        }
+    }
+
+    /// A tiling shortcut: the key is saved in the tiling preferences (tessel-tiling
+    /// writes it whenever tiling turns on), and changed in rc.xml's tiling block now.
+    fn rebind_tiling(&self, shortcut: &Shortcut, new_key: &str, done: Option<Done>) -> Result<()> {
+        let config = self.tiling_config();
+        let tiling_error = |e: tessel_tiling::config::Error| crate::compat::Error::Os(e.to_string());
+        let previous = config.keys().map_err(tiling_error)?;
+        let mut keys = previous.clone();
+        if normalize(new_key) == normalize(&shortcut.default_key) {
+            keys.remove(&shortcut.default_key);
+        } else {
+            keys.insert(shortcut.default_key.clone(), new_key.to_owned());
+        }
+        config.set_keys(&keys).map_err(tiling_error)?;
+        let changed = if shortcut.start >= 0 {
+            labwc_settings::update_rc(|data| labwc_settings::rebind(data, shortcut.start as usize, &shortcut.key, new_key), Some(&self.path))
+        } else {
+            Ok(false)
+        };
+        match changed {
+            Ok(changed) => {
+                self.finish(changed, done);
+                Ok(())
+            }
+            Err(error) => {
+                let _ = config.set_keys(&previous);
+                Err(error)
+            }
+        }
+    }
+}
+
+/// What changing `shortcut`'s key to `new_key` writes into rc.xml (`data`).
+/// A shortcut of the suite (or one of the user's in rc.xml) that replaced a
+/// tessel-wc default on its old key takes that default along: the old key is
+/// turned off, so it stops working (issue #53). Shortcuts added on this page,
+/// moved defaults and tiling shortcuts only took the key over: the default
+/// comes back when they leave it.
+pub fn plan_rebind(data: &[u8], shortcut: &Shortcut, new_key: &str, defaults: &Keybinds) -> Result<KeyPlan> {
+    let section = labwc_settings::read_keyboard(data)?;
+    let mut plan = KeyPlan::default();
+    let same = |a: &str, b: &str| normalize(a) == normalize(b);
+    if shortcut.source == "default" {
+        if same(new_key, &shortcut.key) {
+            return Ok(plan);
+        }
+        let Some((_, actions)) = defaults.iter().find(|(key, _)| same(key, &shortcut.key)) else {
+            return crate::compat::runtime("The shortcut changed while it was being edited. Try again.");
+        };
+        plan.off.push(shortcut.key.clone());
+        plan.moves.push((new_key.to_owned(), shortcut.key.clone(), actions.clone()));
+        return Ok(plan);
+    }
+    let start = shortcut.start as usize;
+    if shortcut.moved {
+        if same(new_key, &shortcut.default_key) {
+            plan.unmoves.push(start);
+            plan.on.push(shortcut.default_key.clone());
+        } else {
+            plan.rebinds.push((start, shortcut.key.clone(), new_key.to_owned()));
+        }
+        return Ok(plan);
+    }
+    plan.rebinds.push((start, shortcut.key.clone(), new_key.to_owned()));
+    if shortcut.custom() || shortcut.source == "tiling" {
+        return Ok(plan);
+    }
+    let loaded = section.has_default || section.keybinds.is_empty();
+    let default_there = defaults.iter().any(|(key, actions)| !actions.is_empty() && same(key, &shortcut.key));
+    let others = section.keybinds.iter().any(|b| b.start != start && !b.tiling && !b.actions.is_empty() && same(&b.key, &shortcut.key));
+    if loaded && default_there && !others {
+        plan.off.push(shortcut.key.clone());
+    }
+    if !shortcut.default_key.is_empty() && same(new_key, &shortcut.default_key) {
+        plan.on.push(new_key.to_owned());
+    }
+    Ok(plan)
 }
 
 impl Shortcuts for ShortcutStore {
     fn load(&self) -> Result<Vec<Shortcut>> {
         let tiling = self.tiling.clone().unwrap_or_else(tiling_bindings);
-        collect(&labwc_settings::read_bytes(&self.path)?, &tiling, self.defaults.as_ref())
+        collect_with(&labwc_settings::read_bytes(&self.path)?, &tiling, self.defaults.as_ref(), &self.tiling_keys())
     }
 
     fn rebind(&self, shortcut: &Shortcut, new_key: &str, done: Option<Done>) -> Result<()> {
         if !shortcut.editable() {
             return crate::compat::value("Only your own shortcuts can be changed here.");
         }
-        let changed = labwc_settings::update_rc(|data| labwc_settings::rebind(data, shortcut.start as usize, &shortcut.key, new_key),
-                                                Some(&self.path))?;
-        if changed {
-            (self.reload)(done);
-        } else if let Some(done) = done {
-            done(true, String::new());
+        if !labwc_settings::valid_key(new_key) {
+            return crate::compat::value("Invalid key combination.");
         }
+        if new_key == shortcut.key {
+            self.finish(false, done);
+            return Ok(());
+        }
+        if shortcut.source == "tiling" {
+            return self.rebind_tiling(shortcut, new_key, done);
+        }
+        let defaults = self.default_binds();
+        let changed = labwc_settings::update_rc(|data| labwc_settings::edit_keys(data, &plan_rebind(data, shortcut, new_key, &defaults)?),
+                                                Some(&self.path))?;
+        self.finish(changed, done);
         Ok(())
     }
 
@@ -559,23 +740,71 @@ impl Shortcuts for ShortcutStore {
 
     fn reset_all(&self, done: Option<ResetDone>) -> Result<()> {
         let summary = Cell::new(ResetSummary::default());
+        let config = self.tiling_config();
+        let tiling_error = |e: tessel_tiling::config::Error| crate::compat::Error::Os(e.to_string());
+        let previous_keys = config.keys().map_err(tiling_error)?;
+        let kept_keys = Cell::new(None::<KeyMap>);
+        let tiling = self.tiling.clone().unwrap_or_else(tiling_bindings);
         let changed = labwc_settings::update_rc(|data| {
-            let (changes, kept) = reset_plan(&labwc_settings::read_keyboard(data)?, suite_keybinds());
-            summary.set(ResetSummary { reset: changes.len(), kept });
-            if changes.is_empty() { Ok(data.to_vec()) } else { labwc_settings::rebind_many(data, &changes) }
+            let section = labwc_settings::read_keyboard(data)?;
+            let (changes, mut kept) = reset_plan(&section, suite_keybinds());
+            let own: HashSet<String> = section.keybinds.iter()
+                .filter(|b| !b.suite && !b.tiling && b.actions.first().is_some_and(|a| a.name != "None"))
+                .map(|b| normalize(&b.key)).collect();
+            let mut plan = KeyPlan { rebinds: changes.clone(), ..Default::default() };
+            plan.on.extend(changes.iter().map(|(_, _, default)| default.clone()));
+            // Moved tessel-wc defaults go back to their keys.
+            for bind in section.keybinds.iter().filter(|b| b.changed_default && !b.actions.is_empty() && !b.default_of.is_empty()) {
+                let others = section.keybinds.iter().any(|o| o.start != bind.start && !o.suite && !o.tiling && !o.changed_default
+                    && o.actions.first().is_some_and(|a| a.name != "None") && normalize(&o.key) == normalize(&bind.default_of));
+                if others {
+                    kept += 1;
+                } else {
+                    plan.unmoves.push(bind.start);
+                    plan.on.push(bind.default_of.clone());
+                }
+            }
+            // Tiling keys: in its block while tiling is on, and in its preferences.
+            let shipped = tiling_defaults(&section, &tiling_table(&tiling));
+            let mut keys = KeyMap::new();
+            let mut reset = 0;
+            for (default, chosen) in &previous_keys {
+                if own.contains(&normalize(default)) {
+                    keys.insert(default.clone(), chosen.clone());
+                    kept += 1;
+                } else {
+                    reset += 1;
+                }
+            }
+            for bind in section.keybinds.iter().filter(|b| b.tiling) {
+                if let Some(default) = shipped.get(&bind.start).filter(|d| normalize(d) != normalize(&bind.key)) {
+                    if !keys.contains_key(default) {
+                        plan.rebinds.push((bind.start, bind.key.clone(), default.clone()));
+                        if !previous_keys.contains_key(default) {
+                            reset += 1;
+                        }
+                    }
+                }
+            }
+            summary.set(ResetSummary { reset: changes.len() + plan.unmoves.len() + reset, kept });
+            kept_keys.set(Some(keys));
+            if plan == KeyPlan::default() { Ok(data.to_vec()) } else { labwc_settings::edit_keys(data, &plan) }
         }, Some(&self.path))?;
+        if let Some(keys) = kept_keys.take().filter(|keys| *keys != previous_keys) {
+            config.set_keys(&keys).map_err(tiling_error)?;
+        }
         let summary = summary.get();
         if changed {
             (self.reload)(done.map(|done| -> Done { Box::new(move |okay, _| done(okay, summary)) }));
         } else if let Some(done) = done {
-            done(true, ResetSummary { reset: 0, ..summary });
+            done(true, summary);
         }
         Ok(())
     }
 
     fn add(&self, name: &str, command: &str, key: &str, done: Option<Done>) -> Result<()> {
         let shortcuts = self.load()?;
-        if conflicts(&shortcuts, key, None).iter().any(|i| i.active && i.source != "default") {
+        if conflicts(&shortcuts, key, None).iter().any(|i| (i.active || i.shadowed) && i.source != "default") {
             return crate::compat::value("This key combination is already used.");
         }
         labwc_settings::update_rc(|data| labwc_settings::add_custom(data, key, name, command), Some(&self.path))?;
@@ -589,11 +818,7 @@ impl Shortcuts for ShortcutStore {
         }
         let changed = labwc_settings::update_rc(|data| labwc_settings::remove_custom(data, shortcut.start as usize, &shortcut.key),
                                                 Some(&self.path))?;
-        if changed {
-            (self.reload)(done);
-        } else if let Some(done) = done {
-            done(true, String::new());
-        }
+        self.finish(changed, done);
         Ok(())
     }
 }
@@ -634,7 +859,8 @@ pub(crate) mod tests {
         assert_eq!(items["W-a"].source, "default");
         assert_eq!((items["W-d"].source.as_str(), items["W-d"].overrides.as_str()), ("user", "Show the desktop"));
         assert_eq!((items["W-l"].group.as_str(), items["W-l"].description.as_str(), items["W-l"].editable()), ("System", "Lock screen", true));
-        assert_eq!((items["W-t"].source.as_str(), items["W-t"].group.as_str(), items["W-t"].editable()), ("tiling", "Tiling", false));
+        assert_eq!((items["W-t"].source.as_str(), items["W-t"].group.as_str(), items["W-t"].editable()), ("tiling", "Tiling", true));
+        assert_eq!((items["W-t"].default_key.as_str(), items["W-a"].default_key.as_str(), items["W-a"].editable()), ("W-t", "W-a", true));
         assert!(!items.contains_key("W-1"));
         let groups: Vec<usize> = collect(RC, &tiling(), Some(&defaults())).unwrap().iter()
             .map(|i| GROUPS.iter().position(|g| *g == i.group).unwrap()).collect();
@@ -705,12 +931,18 @@ pub(crate) mod tests {
         let counter = reloads.clone();
         let mut store = ShortcutStore::new(Some(&path), Some(Rc::new(move |_| *counter.borrow_mut() += 1)));
         store.tiling = Some(tiling());
+        store.tiling_dirs = Some((folder.join("tiling-state"), folder.join("tiling-config")));
         let lock = store.load().unwrap().into_iter().find(|i| i.key == "W-l").unwrap();
         store.rebind(&lock, "W-C-l", None).unwrap();
         assert!(String::from_utf8(std::fs::read(&path).unwrap()).unwrap().contains("key=\"W-C-l\""));
         assert_eq!(*reloads.borrow(), 1);
+        // Tiling shortcuts too (issue #53): in rc.xml now, and in the tiling preferences for later.
         let tiling = store.load().unwrap().into_iter().find(|i| i.key == "W-t").unwrap();
-        assert!(store.rebind(&tiling, "W-y", None).unwrap_err().is_value());
+        store.rebind(&tiling, "W-y", None).unwrap();
+        assert!(String::from_utf8(std::fs::read(&path).unwrap()).unwrap().contains("<keybind key=\"W-y\"><action name=\"Tiling\" command=\"float\"/>"));
+        assert_eq!(store.tiling_keys().into_iter().collect::<Vec<_>>(), [("W-t".to_string(), "W-y".to_string())]);
+        assert_eq!(*reloads.borrow(), 2);
+        assert!(store.rebind(&lock, "W-\"", None).unwrap_err().is_value());
     }
 
     /// The block in the shape tessel-configure-session writes it.
@@ -766,6 +998,7 @@ pub(crate) mod tests {
             if let Some(done) = done { done(true, String::new()) }
         })));
         store.tiling = Some(tiling());
+        store.tiling_dirs = Some((folder.join("tiling-state"), folder.join("tiling-config")));
         let mut labwc = defaults();
         labwc.push(("W-Return".into(), vec![Action::new("Execute", &[("command", "tessel-wc-terminal")])]));
         store.defaults = Some(labwc);
@@ -800,15 +1033,19 @@ pub(crate) mod tests {
         assert_eq!(find("W-x"), [""]);
         assert_eq!(find("W-t"), [""]);
         let items = collect(changed.as_bytes(), &tiling(), Some(&defaults())).unwrap();
-        let get = |key: &str| items.iter().find(|i| i.key == key).unwrap().clone();
+        let get = |key: &str| items.iter().find(|i| i.key == key && !i.shadowed).unwrap().clone();
         assert!(get("C-A-t").changed());
         assert_eq!(get("C-A-t").default_key, "W-Return");
         assert_eq!(get("W-slash").default_key, "W-slash");
         assert!(!get("W-slash").changed());
-        assert_eq!((get("W-x").default_key.as_str(), get("W-a").default_key.as_str(), get("W-t").default_key.as_str()), ("", "", ""));
+        // tessel-wc defaults and tiling rows ship their own key (issue #53).
+        assert_eq!((get("W-x").default_key.as_str(), get("W-a").default_key.as_str(), get("W-t").default_key.as_str()), ("", "W-a", "W-t"));
         assert_eq!((get("W-a").source.as_str(), get("W-t").source.as_str()), ("default", "tiling"));
-        // Tiling's W-C-Left overrides the block row there.
+        // Tiling's W-C-Left overrides the block row there, which stays listed as off while tiling is on.
         assert_eq!(get("W-C-Left").source, "tiling");
+        let under: Vec<_> = items.iter().filter(|i| i.key == "W-C-Left" && i.shadowed).collect();
+        assert_eq!(under.len(), 1);
+        assert!(!under[0].active && under[0].editable() && under[0].description == "Switch to the previous workspace");
         assert!(get("C-A-Left").changed());
     }
 
@@ -934,6 +1171,195 @@ pub(crate) mod tests {
         let own = store.load().unwrap().into_iter().find(|i| i.key == "W-x").unwrap();
         assert!(store.remove(&own, None).unwrap_err().is_value());
         assert_eq!(*reloads.borrow(), 5);
+    }
+
+    fn text(path: &Path) -> String { std::fs::read_to_string(path).unwrap() }
+
+    fn find(store: &ShortcutStore, key: &str) -> Shortcut {
+        store.load().unwrap().into_iter().find(|i| i.key == key && !i.shadowed).unwrap_or_else(|| panic!("{key} is not listed"))
+    }
+
+    /// The keys tessel-wc runs something on, as it reads rc.xml: defaults (with
+    /// `<default/>`), then each keybind replaces an earlier one on its key, and
+    /// an empty keybind removes it (`deduplicate_key_bindings`).
+    fn effective(data: &str, defaults: &Keybinds) -> HashMap<String, String> {
+        let section = labwc_settings::read_keyboard(data.as_bytes()).unwrap();
+        let mut keys = HashMap::new();
+        if section.has_default || section.keybinds.is_empty() {
+            for (key, actions) in defaults {
+                keys.insert(normalize(key), format!("{actions:?}"));
+            }
+        }
+        for bind in &section.keybinds {
+            if bind.actions.is_empty() { keys.remove(&normalize(&bind.key)) } else { keys.insert(normalize(&bind.key), format!("{:?}", bind.actions)) };
+        }
+        keys
+    }
+
+    /// Issue #53: a tessel-wc default, a tiling shortcut and a suite shortcut
+    /// each get any key; a reset puts rc.xml back byte for byte.
+    #[test]
+    fn every_kind_of_shortcut_can_get_any_key_and_be_reset() {
+        let (path, store, reloads, _env) = store_on(&suite_rc(), "i53-every");
+        let labwc = store.defaults.clone().unwrap();
+        // A tessel-wc default (not in rc.xml): moved into the changed-defaults block.
+        let close = find(&store, "A-F4");
+        assert_eq!((close.source.as_str(), close.editable(), close.changed()), ("default", true, false));
+        store.rebind(&close, "W-F4", None).unwrap();
+        let written = text(&path);
+        assert!(written.contains("<default/>\n    <!-- Tessel changed defaults begin -->\n    <keybind key=\"A-F4\"/>\n    \
+                                  <keybind key=\"W-F4\" tesselDefault=\"A-F4\"><action name=\"Close\"/></keybind>\n    \
+                                  <!-- Tessel changed defaults end -->\n    <!-- Tessel keybindings begin"), "{written}");
+        let keys = effective(&written, &labwc);
+        assert!(!keys.contains_key("A-f4") && keys["W-f4"].contains("Close"), "{keys:?}");
+        let moved = find(&store, "W-F4");
+        assert!(moved.moved && moved.changed() && moved.editable() && moved.default_key == "A-F4");
+        assert!(!store.load().unwrap().iter().any(|i| i.key == "A-F4"), "the old key is gone from the list too");
+        // Moved again, then back: the block goes away.
+        store.rebind(&moved, "C-q", None).unwrap();
+        assert!(text(&path).contains("<keybind key=\"C-q\" tesselDefault=\"A-F4\">"));
+        assert_eq!(store.reset(&find(&store, "C-q"), None).unwrap(), None);
+        assert_eq!(text(&path), suite_rc());
+        assert_eq!(find(&store, "A-F4").source, "default");
+        // A tiling shortcut while tiling is on: the block row and the preferences.
+        let float = find(&store, "W-t");
+        store.rebind(&float, "W-y", None).unwrap();
+        assert!(text(&path).contains("<keybind key=\"W-y\"><action name=\"Tiling\" command=\"float\"/>"));
+        let float = find(&store, "W-y");
+        assert!(float.changed() && float.default_key == "W-t");
+        assert_eq!(store.reset(&float, None).unwrap(), None);
+        assert_eq!(text(&path), suite_rc());
+        assert!(store.tiling_keys().is_empty());
+        // A suite shortcut, and the same one reset.
+        let files = find(&store, "W-e");
+        store.rebind(&files, "C-A-e", None).unwrap();
+        assert!(find(&store, "C-A-e").changed());
+        store.reset(&find(&store, "C-A-e"), None).unwrap();
+        assert_eq!(text(&path), suite_rc());
+        assert_eq!(*reloads.borrow(), 7);
+    }
+
+    /// Issue #53: after a remap the old key does nothing, also when a tessel-wc
+    /// default had the same key (Super+Enter opens a terminal both ways).
+    #[test]
+    fn a_remapped_shortcut_leaves_its_old_key_dead() {
+        let (path, store, _reloads, _env) = store_on(&suite_rc(), "i53-old-key");
+        let labwc = store.defaults.clone().unwrap();
+        let terminal = find(&store, "W-Return");
+        assert_eq!(terminal.overrides, "Open a terminal");
+        store.rebind(&terminal, "C-A-t", None).unwrap();
+        let written = text(&path);
+        assert!(!effective(&written, &labwc).contains_key("W-return"), "{written}");
+        assert!(!store.load().unwrap().iter().any(|i| i.key == "W-Return" && i.active));
+        // Changed again: still off. Reset: the default key is the suite's again, the file as shipped.
+        store.rebind(&find(&store, "C-A-t"), "C-A-S-t", None).unwrap();
+        assert!(!effective(&text(&path), &labwc).contains_key("W-return"));
+        store.reset(&find(&store, "C-A-S-t"), None).unwrap();
+        assert_eq!(text(&path), suite_rc());
+        // A keybind of the user's own that replaced a default (Alt+F4, with an attribute Settings does not know).
+        let own = suite_rc().replace("<keybind key=\"W-x\"><action name=\"Execute\" command=\"foo\"/></keybind>",
+                                     "<keybind key=\"A-F4\" overrideInhibition=\"yes\"><action name=\"Close\"/></keybind>");
+        std::fs::write(&path, &own).unwrap();
+        store.rebind(&find(&store, "A-F4"), "W-F4", None).unwrap();
+        let written = text(&path);
+        assert!(written.contains("<keybind key=\"W-F4\" overrideInhibition=\"yes\"><action name=\"Close\"/></keybind>"), "{written}");
+        let keys = effective(&written, &labwc);
+        assert!(!keys.contains_key("A-f4") && keys.contains_key("W-f4"), "{keys:?}");
+        // A shortcut added on this page only took the key over: the default comes back.
+        std::fs::write(&path, suite_rc()).unwrap();
+        store.add("Max", "foo --max", "W-a", None).unwrap();
+        store.rebind(&store.load().unwrap().into_iter().find(|i| i.custom()).unwrap(), "W-S-a", None).unwrap();
+        assert!(effective(&text(&path), &labwc)["W-a"].contains("ToggleMaximize"));
+        assert!(!text(&path).contains("Tessel changed defaults"));
+    }
+
+    /// Issue #53: rows of the changed-defaults block keep attributes Settings
+    /// does not know; a moved default may land on another default's key.
+    #[test]
+    fn moved_defaults_keep_their_attributes() {
+        let (path, store, _reloads, _env) = store_on(&suite_rc(), "i53-attributes");
+        let labwc = store.defaults.clone().unwrap();
+        store.rebind(&find(&store, "A-F4"), "W-a", None).unwrap();
+        let keys = effective(&text(&path), &labwc);
+        assert!(keys["W-a"].contains("Close") && !keys.contains_key("A-f4"));
+        // The maintainer (or the user) adds overrideInhibition to the row.
+        let edited = text(&path).replace("tesselDefault=\"A-F4\">", "tesselDefault=\"A-F4\" overrideInhibition=\"yes\">");
+        std::fs::write(&path, &edited).unwrap();
+        // A second default moved: the first row is kept as written.
+        store.rebind(&find(&store, "W-d"), "W-S-d", None).unwrap();
+        store.rebind(&find(&store, "W-a"), "W-F4", None).unwrap();
+        let written = text(&path);
+        assert!(written.contains("<keybind key=\"W-F4\" tesselDefault=\"A-F4\" overrideInhibition=\"yes\"><action name=\"Close\"/></keybind>"), "{written}");
+        // W-a was only taken over: Maximize is back there.
+        let keys = effective(&written, &labwc);
+        assert!(keys["W-a"].contains("ToggleMaximize") && keys["W-f4"].contains("Close"), "{keys:?}");
+        assert_eq!(find(&store, "W-S-d").default_key, "W-d");
+    }
+
+    /// Issue #53: a tiling key chosen while tiling is off, or on, is kept when tiling is turned off and on.
+    #[test]
+    fn tiling_keys_survive_turning_tiling_off_and_on() {
+        let launcher = tessel_core::paths::program("tessel-tiling");
+        let plain = suite_rc().replace("    <!-- Tessel Tiling keyboard begin -->\n    <keybind key=\"W-t\"><action name=\"Tiling\" command=\"float\"/></keybind>\n    \
+                                         <keybind key=\"W-C-Left\"><action name=\"Tiling\" command=\"group prev\"/></keybind>\n    \
+                                         <!-- Tessel Tiling keyboard end -->\n", "");
+        assert!(!plain.contains("Tiling"));
+        let (path, mut store, _reloads, _env) = store_on(&plain, "i53-tiling");
+        store.tiling = None; // tessel-tiling's own table
+        // Off: listed with its shipped key, and changed in the preferences only.
+        let close = store.load().unwrap().into_iter().find(|i| i.key == "W-q" && i.source == "tiling").unwrap();
+        assert!(!close.active && close.editable() && close.default_key == "W-q");
+        store.rebind(&close, "W-x", None).unwrap();
+        assert_eq!(text(&path), plain);
+        let listed = store.load().unwrap().into_iter().find(|i| i.source == "tiling" && i.default_key == "W-q").unwrap();
+        assert!(listed.key == "W-x" && listed.changed());
+        // Turned on: tessel-tiling writes the chosen key.
+        let on = tessel_tiling::config::edit_bindings_with(plain.as_bytes(), true, &launcher, &store.tiling_keys()).unwrap();
+        std::fs::write(&path, &on).unwrap();
+        let text_on = text(&path);
+        assert!(text_on.contains("<keybind key=\"W-x\"><action name=\"Tiling\" command=\"close\"/>") && !text_on.contains("<keybind key=\"W-q\">"));
+        // Changed while on; off and on again keeps it.
+        let pseudo = find(&store, "W-p");
+        assert_eq!((pseudo.source.as_str(), pseudo.default_key.as_str()), ("tiling", "W-p"));
+        store.rebind(&pseudo, "W-S-p", None).unwrap();
+        let off = tessel_tiling::config::edit_bindings_with(text(&path).as_bytes(), false, &launcher, &store.tiling_keys()).unwrap();
+        assert_eq!(String::from_utf8(off.clone()).unwrap(), plain);
+        let again = tessel_tiling::config::edit_bindings_with(&off, true, &launcher, &store.tiling_keys()).unwrap();
+        assert_eq!(String::from_utf8(again).unwrap(), text(&path));
+        // The Execute rows of the block (Super+K) can change too.
+        let sheet = find(&store, "W-k");
+        assert_eq!(sheet.default_key, "W-k");
+        store.rebind(&sheet, "W-S-k", None).unwrap();
+        assert_eq!(store.tiling_keys().len(), 3);
+        // Reset all puts every tiling key back, in rc.xml and the preferences.
+        let summary = Rc::new(RefCell::new(None));
+        let s2 = summary.clone();
+        store.reset_all(Some(Box::new(move |okay, result| *s2.borrow_mut() = Some((okay, result))))).unwrap();
+        assert_eq!(*summary.borrow(), Some((true, ResetSummary { reset: 3, kept: 0 })));
+        assert!(store.tiling_keys().is_empty());
+        assert_eq!(text(&path).as_bytes(), tessel_tiling::config::edit_bindings(plain.as_bytes(), true, &launcher).unwrap());
+    }
+
+    #[test]
+    fn reset_all_also_puts_moved_defaults_back() {
+        let (path, store, _reloads, _env) = store_on(&suite_rc(), "i53-reset-all");
+        store.rebind(&find(&store, "A-F4"), "W-F4", None).unwrap();
+        store.rebind(&find(&store, "W-Return"), "C-A-t", None).unwrap();
+        store.rebind(&find(&store, "W-t"), "W-y", None).unwrap();
+        let summary = Rc::new(RefCell::new(None));
+        let s2 = summary.clone();
+        store.reset_all(Some(Box::new(move |okay, result| *s2.borrow_mut() = Some((okay, result))))).unwrap();
+        assert_eq!(*summary.borrow(), Some((true, ResetSummary { reset: 3, kept: 0 })));
+        assert_eq!(text(&path), suite_rc());
+        assert!(store.tiling_keys().is_empty());
+    }
+
+    #[test]
+    fn changed_defaults_markers_match_session_startup() {
+        let session = include_str!("../../../session-startup/src/session.rs");
+        for marker in [labwc_settings::TESSEL_DEFAULTS_BEGIN, labwc_settings::TESSEL_DEFAULTS_END] {
+            assert!(session.contains(&format!("\"<!-- {marker} -->\"")), "{marker}");
+        }
     }
 
     #[test]

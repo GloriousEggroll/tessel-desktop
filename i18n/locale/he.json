@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "התנגדות בגבולות בין מסכים",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "בזמן גרירת חלון, המצביע נעצר בגבול בין שני מסכים כדי שהחלון יוכל להיצמד לקצה הזה. המשיכו לדחוף כדי להעביר אותו למסך השני.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "עצירת המצביע בגבול בין שני מסכים בזמן גרירת חלון, כדי שהחלון ייצמד לקצה הזה.",
-  "Low": "נמוכה"
+  "Low": "נמוכה",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "כל קיצורי הדרך הזמינים בשולחן עבודה זה. ניתן לשנות כל אחד מהם לכל צירוף מקשים; יש ללחוץ Super + / כדי לראות רשימה זו בכל עת.",
+  "Off while tiling is on": "כבוי כשהריצוף פעיל"
 }

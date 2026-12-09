@@ -23,7 +23,24 @@ applet UI it imports. Rust: `components/settings` (shell + binary) with page cra
 - Keyboard Shortcuts page: a shortcut in rc.xml's "Tessel keybindings" block whose key differs from
   `tessel-configure-session`'s table (`tessel_core::session_keys`) gets a reset button; "Reset All Shortcuts…" (after confirmation) rewrites every
   changed block key in one rc.xml write and one `tessel-wc --reconfigure`, leaving rows whose default key a keybind of the
-  user's own outside the block uses. Keybinds outside the block, tessel-wc defaults and tiling shortcuts have no default.
+  user's own outside the block uses. Keybinds outside the block and shortcuts added on the page have no default.
+- Every shortcut can get any key (issue #53); a changed key never leaves the old one working:
+  - tessel-wc defaults (`<default/>`): Global Settings' block `<!-- Tessel changed defaults begin -->` …
+    `<!-- Tessel changed defaults end -->` right after the last `<default/>` holds an empty `<keybind key="OLD"/>`
+    (turns the default off) and `<keybind key="NEW" tesselDefault="OLD">ACTIONS</keybind>` (the default on its new
+    key, reset button back to OLD). The block is removed when empty; its rows keep attributes they have.
+  - A suite row or a keybind of the user's in rc.xml that replaced a default on its old key (Super+Enter terminal,
+    Alt+Tab switcher, `XF86Audio*`) gets an empty keybind for that key in the same block, so the default does not
+    come back; reset to the shipped key removes it. Shortcuts added on the page, moved defaults and tiling shortcuts
+    only took a key over: the default returns when they leave it.
+  - Tiling shortcuts (also while tiling is off): the key goes into tessel-tiling's `config.json` `"keys"`
+    (`{shipped key: chosen key}`, through `TilingConfig::set_keys`) and, while tiling is on, into its block. Shipped
+    key = the nth block row with an action paired with the nth tessel-tiling row with that action. A suite/user row a
+    tiling row overrides stays listed as "Off while tiling is on" and is changeable.
+  - Only the `key` attribute of an existing keybind is rewritten: `onRelease`, `overrideInhibition`,
+    `allowWhenLocked` and any other attribute stay.
+  - "Reset All Shortcuts…" also moves defaults back and clears the tiling keys (rows whose shipped key one of the
+    user's own keybinds uses are kept).
 - `--quit` (suppressed in help): closes the window; if a page refuses (`can_close`), prints
   `A settings operation is still in progress.\n` and returns 1; else quits.
 - no flags: show the window (section `audio` the first time), unminimize, present, then

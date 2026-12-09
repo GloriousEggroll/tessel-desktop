@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Lực cản ở ranh giới màn hình",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Khi bạn kéo một cửa sổ, con trỏ dừng ở ranh giới giữa hai màn hình để cửa sổ có thể bám vào cạnh đó. Tiếp tục đẩy để chuyển nó sang màn hình kia.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Dừng con trỏ ở ranh giới giữa hai màn hình khi kéo cửa sổ, để cửa sổ bám vào cạnh đó.",
-  "Low": "Thấp"
+  "Low": "Thấp",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Mọi phím tắt có trên màn hình nền này. Có thể đổi từng phím tắt sang bất kỳ tổ hợp phím nào; nhấn Super + / để xem danh sách này bất cứ lúc nào.",
+  "Off while tiling is on": "Tắt khi bật xếp lớp"
 }

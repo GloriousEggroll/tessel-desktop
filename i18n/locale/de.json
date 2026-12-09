@@ -3194,5 +3194,7 @@
   "Resistance at display borders": "Widerstand an Bildschirmgrenzen",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Beim Ziehen eines Fensters bleibt der Zeiger an der Grenze zwischen zwei Bildschirmen stehen, damit das Fenster an diesem Rand einrasten kann. Weiter schieben, um es auf den anderen Bildschirm zu verschieben.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Den Zeiger beim Ziehen eines Fensters an der Grenze zwischen zwei Bildschirmen anhalten, damit das Fenster an diesem Rand einrastet.",
-  "Low": "Niedrig"
+  "Low": "Niedrig",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alle auf dieser Arbeitsumgebung verfügbaren Tastenkürzel. Jedes kann auf eine beliebige Tastenkombination geändert werden; drücken Sie jederzeit Super + /, um diese Liste anzuzeigen.",
+  "Off while tiling is on": "Aus, solange Kacheln aktiviert ist"
 }

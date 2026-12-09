@@ -3042,5 +3042,7 @@
   "Resistance at display borders": "디스플레이 경계 저항",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "창을 드래그하는 동안 포인터가 두 디스플레이 사이 경계에서 멈춰 창이 그 가장자리에 맞춰질 수 있습니다. 계속 밀면 다른 디스플레이로 이동합니다.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "창을 드래그하는 동안 두 디스플레이 사이 경계에서 포인터를 멈춰 창이 그 가장자리에 맞춰지게 합니다.",
-  "Low": "낮음"
+  "Low": "낮음",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "이 데스크톱에서 사용할 수 있는 모든 바로 가기입니다. 각 바로 가기는 원하는 키 조합으로 변경할 수 있으며, 언제든지 Super + /를 눌러 이 목록을 볼 수 있습니다.",
+  "Off while tiling is on": "타일링이 켜져 있는 동안 꺼짐"
 }

@@ -64,6 +64,11 @@ Error strings (translated): `Tiling requires a tessel-wc Wayland session.` / `Si
 - BINDINGS table (key, label, description[i18n], command) bindings.py:10-63: monitor next/previous, width-save/restore, `W-w park`, `W-z restore-parked`, `W-A-w`/`W-q close`, `W-j split`, `W-t float`, `W-p pseudo`, `W-f fullscreen`, `W-A-f maximize`, `W-C-f tiled-fullscreen`, `W-o pop`, `W-A-l layout`, scratch-show/send (`W-s`,`W-A-s`,`W-grave`,`W-S-grave`), workspace right/left/previous, group/ungroup/group-next/prev, per arrow `focus|swap|group-move|workspace-monitor l/r/u/d`, `W-<n>` workspace n, `W-S-<n>` send, `W-S-A-<n>` send-silent (n=1..10, key 0 for 10), `W-A-1..5 group-index`, resize x/y ±100/±25(A)/±300(C) with keys minus/equal. Keys must be unique; never `W-l`, never `C-A-Delete`, never `close-all`.
 - Mouse content: `<context name="Frame">` with W-Left Press(Focus,Raise)/Drag(Move), W-Right Press/Drag(Resize), scroll W-Up/W-Down → `workspace left/right`, W-A-Up/Down → `group-prev/next`. bindings.py:75-85.
 - `EXTRA_SHORTCUTS` (display only) bindings.py:87-94.
+- Keys chosen in Global Settings (issue #53, Rust): `config.json` `"keys": {shipped key: chosen key}` (`bindings::key_map`,
+  invalid entries skipped); every block write (`--enable`, `--toggle`, sign-in `--restore`) uses them
+  (`keyboard_xml_with`, `edit_bindings_with`), so they survive turning tiling off and on, updates and reinstalls.
+  `TilingConfig::set_keys` writes the map under the change lock (an empty map removes the entry); the popup lists
+  the chosen keys (`bindings::labels_with`). `bindings::keyboard_rows(launcher)` is the block in order for Settings.
 - tessel-settings `shortcuts_model.py:126-144` imports `bindings.BINDINGS` to list/describe tiling shortcuts and detect conflicts → Rust must keep a machine-readable export (or tessel-settings keeps reading the Python file until ported).
 
 ### Transaction `set_enabled(enabled, remember=True)` (tiling_config.py:122-222)
@@ -77,7 +82,7 @@ Error strings (translated): `Tiling requires a tessel-wc Wayland session.` / `Si
 
 | Path | Format | Writers / readers |
 |---|---|---|
-| `$XDG_CONFIG_HOME/tessel-tiling/config.json` (0600) | `{"enabled":bool,"focus_outline":bool(default true),"gapless":bool,"gapped_spacing":int,...}` unknown keys preserved | tiling_config; tessel-settings `layout_page.py:117-164`, `layout_presets.py:124-127` (TilingConfig.load_preferences/set_gapless); `dock_pages.py:257-282` embeds `TilingControls` |
+| `$XDG_CONFIG_HOME/tessel-tiling/config.json` (0600) | `{"enabled":bool,"focus_outline":bool(default true),"gapless":bool,"gapped_spacing":int,"keys":{shipped:chosen},...}` unknown keys preserved | tiling_config; tessel-settings `layout_page.py:117-164`, `layout_presets.py:124-127` (TilingConfig.load_preferences/set_gapless); `dock_pages.py:257-282` embeds `TilingControls` |
 | `$XDG_STATE_HOME/tessel-tiling/change.lock` | flock | all mutators |
 | `$XDG_STATE_HOME/tessel-tiling/{rc,gap}-<stamp>.xml` | backups | |
 | `$XDG_CACHE_HOME/tessel-dock/palette.json` | read: `monitors[].{name, accent:[r,g,b]}` (≤64, name `[A-Za-z0-9_.-]{1,120}`, ints 0-255) | written by tessel-dock palette_state |

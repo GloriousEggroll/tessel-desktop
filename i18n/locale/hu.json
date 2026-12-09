@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Ellenállás a kijelzők határán",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Ablak húzásakor a mutató megáll két kijelző határán, hogy az ablak ahhoz a szélhez illeszkedhessen. Tolja tovább, ha a másik kijelzőre szeretné áthelyezni.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "A mutató megállítása két kijelző határán ablak húzásakor, hogy az ablak ahhoz a szélhez illeszkedjen.",
-  "Low": "Alacsony"
+  "Low": "Alacsony",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Az asztalon elérhető összes gyorsbillentyű. Mindegyik tetszőleges billentyűkombinációra módosítható; a lista bármikor megjeleníthető a Super + / lenyomásával.",
+  "Off while tiling is on": "Ki van kapcsolva, amíg a csempézés be van kapcsolva"
 }

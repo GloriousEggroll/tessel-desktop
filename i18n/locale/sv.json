@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Motstånd vid skärmkanter",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "När du drar ett fönster stannar pekaren vid gränsen mellan två skärmar så att fönstret kan fästas mot den kanten. Fortsätt att trycka för att flytta det till den andra skärmen.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Stoppa pekaren vid gränsen mellan två skärmar när ett fönster dras, så att fönstret fästs mot den kanten.",
-  "Low": "Låg"
+  "Low": "Låg",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Alla kortkommandon som finns på det här skrivbordet. Vart och ett kan ändras till valfri tangentkombination; tryck på Super + / för att visa listan när som helst.",
+  "Off while tiling is on": "Av när sida vid sida är på"
 }

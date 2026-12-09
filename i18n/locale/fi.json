@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Vastus näyttöjen rajoilla",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Kun vedät ikkunaa, osoitin pysähtyy kahden näytön rajalle, jotta ikkuna voi kiinnittyä siihen reunaan. Jatka työntämistä siirtääksesi sen toiselle näytölle.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Pysäytä osoitin kahden näytön rajalle ikkunaa vedettäessä, jotta ikkuna kiinnittyy siihen reunaan.",
-  "Low": "Matala"
+  "Low": "Matala",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Kaikki tämän työpöydän pikanäppäimet. Jokaisen voi vaihtaa mihin tahansa näppäinyhdistelmään; paina Super + / nähdäksesi tämän luettelon milloin tahansa.",
+  "Off while tiling is on": "Pois käytöstä, kun latominen on käytössä"
 }

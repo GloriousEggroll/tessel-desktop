@@ -5,6 +5,7 @@
 //! conflicts; [`bindings_json`] is the machine-readable export.
 
 use crate::compat::{html_escape, shlex_join};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -101,18 +102,82 @@ pub const EXTRA_SHORTCUTS: [(&str, &str); 8] = [
     ("Super + K", "Show this shortcut list"),
 ];
 
-/// The `<keyboard>` block content (4-space indented rows).
-pub fn keyboard_xml(launcher: &Path) -> String {
-    let mut rows: Vec<String> = BINDINGS.iter()
-        .map(|b| format!("<keybind key=\"{}\"><action name=\"Tiling\" command=\"{}\"/></keybind>", b.key, b.command))
-        .collect();
+/// Keys chosen in Global Settings for tiling shortcuts: shipped key → chosen
+/// key. Kept in the tiling preferences (`config.json` "keys"), so they survive
+/// turning tiling off and on, updates and reinstalls (issue #53).
+pub type KeyMap = BTreeMap<String, String>;
+
+/// The preference that holds the [`KeyMap`].
+pub const KEYS_PREFERENCE: &str = "keys";
+
+/// A key string tessel-wc can read from an attribute (what Settings writes).
+pub fn valid_key(key: &str) -> bool {
+    !key.trim().is_empty() && !key.contains(['<', '>', '&', '"', '\'', '\n', '\r', '\0']) && key.chars().count() <= 128
+}
+
+/// The chosen keys in the tiling preferences; invalid entries are skipped.
+pub fn key_map(preferences: &serde_json::Map<String, serde_json::Value>) -> KeyMap {
+    let Some(serde_json::Value::Object(keys)) = preferences.get(KEYS_PREFERENCE) else { return KeyMap::new() };
+    keys.iter()
+        .filter_map(|(shipped, chosen)| Some((shipped.clone(), chosen.as_str()?.to_owned())))
+        .filter(|(shipped, chosen)| valid_key(shipped) && valid_key(chosen) && shipped != chosen)
+        .collect()
+}
+
+/// Every keybind of the managed `<keyboard>` block, in block order, as
+/// `(shipped key, action name, attribute name, attribute value)`.
+pub fn keyboard_rows(launcher: &Path) -> Vec<(String, &'static str, &'static str, String)> {
+    let mut rows: Vec<_> = BINDINGS.iter().map(|b| (b.key.clone(), "Tiling", "command", b.command.clone())).collect();
     let launcher = launcher.to_string_lossy().into_owned();
     let lock = tessel_core::paths::program("tessel-shell-lock").to_string_lossy().into_owned();
     for (key, command) in [("W-k", vec![launcher.as_str(), "--settings"]), ("W-C-l", vec![lock.as_str()])] {
-        rows.push(format!("<keybind key=\"{key}\"><action name=\"Execute\" command=\"{}\"/></keybind>",
-                          html_escape(&shlex_join(&command))));
+        rows.push((key.to_owned(), "Execute", "command", shlex_join(&command)));
     }
-    rows.iter().map(|row| format!("    {row}")).collect::<Vec<_>>().join("\n")
+    rows
+}
+
+/// The `<keyboard>` block content (4-space indented rows), with the shipped keys.
+pub fn keyboard_xml(launcher: &Path) -> String { keyboard_xml_with(launcher, &KeyMap::new()) }
+
+/// The `<keyboard>` block content with the keys chosen in Global Settings.
+pub fn keyboard_xml_with(launcher: &Path, keys: &KeyMap) -> String {
+    keyboard_rows(launcher).into_iter().map(|(key, name, attribute, value)| {
+        let key = keys.get(&key).filter(|k| valid_key(k)).map(|k| html_escape(k)).unwrap_or(key);
+        let value = if name == "Tiling" { value } else { html_escape(&value) };
+        format!("    <keybind key=\"{key}\"><action name=\"{name}\" {attribute}=\"{value}\"/></keybind>")
+    }).collect::<Vec<_>>().join("\n")
+}
+
+/// "Super + Shift + Left" for "W-S-Left", as the tiling labels spell keys.
+pub fn key_label(key: &str) -> String {
+    let parts: Vec<&str> = if key.ends_with("--") || key == "-" {
+        let mut p: Vec<&str> = key[..key.len() - 1].split('-').filter(|p| !p.is_empty()).collect();
+        p.push("-");
+        p
+    } else {
+        key.split('-').collect()
+    };
+    let (symbol, modifiers) = parts.split_last().map(|(s, m)| (*s, m)).unwrap_or((key, &[]));
+    let mut names: Vec<String> = modifiers.iter().map(|m| match m.to_ascii_uppercase().as_str() {
+        "W" => "Super".to_owned(), "C" => "Ctrl".to_owned(), "A" => "Alt".to_owned(), "S" => "Shift".to_owned(),
+        "H" => "Hyper".to_owned(), "M" => "Meta".to_owned(), other => other.to_owned(),
+    }).collect();
+    let symbol = match symbol {
+        "grave" => "`".to_owned(), "minus" | "-" => "−".to_owned(), "equal" => "=".to_owned(), "Return" => "Enter".to_owned(),
+        "space" => "Space".to_owned(), "slash" => "/".to_owned(),
+        other if other.chars().count() == 1 => other.to_uppercase(),
+        other => other.to_owned(),
+    };
+    names.push(symbol);
+    names.join(" + ")
+}
+
+/// `(label, description)` of every BINDINGS row with the chosen keys.
+pub fn labels_with(keys: &KeyMap) -> Vec<(String, String)> {
+    BINDINGS.iter().map(|b| match keys.get(&b.key) {
+        Some(chosen) => (key_label(chosen), b.description.clone()),
+        None => (b.label.clone(), b.description.clone()),
+    }).collect()
 }
 
 /// The `<mouse>` block content.
@@ -156,5 +221,32 @@ mod tests {
         assert!(!block.contains("C-A-Delete"));
         assert!(block.contains("tessel-shell-lock\"/>"));
         assert!(block.contains("command=\"/tmp/tessel-tiling --settings\""));
+    }
+
+    #[test]
+    fn chosen_keys_replace_the_shipped_ones_and_nothing_else() {
+        let launcher = Path::new("/tmp/tessel-tiling");
+        let shipped = keyboard_xml(launcher);
+        let mut keys = KeyMap::new();
+        keys.insert("W-q".into(), "W-x".into());
+        keys.insert("W-k".into(), "W-S-k".into());
+        let chosen = keyboard_xml_with(launcher, &keys);
+        let expected = shipped.replacen("<keybind key=\"W-q\">", "<keybind key=\"W-x\">", 1)
+            .replacen("<keybind key=\"W-k\">", "<keybind key=\"W-S-k\">", 1);
+        assert_eq!(chosen, expected);
+        assert_eq!(keyboard_rows(launcher).len(), shipped.lines().count());
+        // Preferences: invalid or unchanged entries are ignored.
+        let preferences = serde_json::json!({"keys": {"W-q": "W-x", "W-t": "W-<", "W-f": 3, "W-o": "W-o"}, "enabled": true});
+        let map = key_map(preferences.as_object().unwrap());
+        assert_eq!(map.into_iter().collect::<Vec<_>>(), [("W-q".to_string(), "W-x".to_string())]);
+        assert!(key_map(serde_json::json!({"keys": []}).as_object().unwrap()).is_empty());
+        assert_eq!(key_label("W-S-grave"), "Super + Shift + `");
+        assert_eq!(key_label("W-C-minus"), "Super + Ctrl + −");
+        assert_eq!(key_label("W-x"), "Super + X");
+        for b in BINDINGS.iter() {
+            assert_eq!(key_label(&b.key), b.label, "{}", b.key);
+        }
+        let labels = labels_with(&keys);
+        assert!(labels.contains(&("Super + X".to_string(), "Close window".to_string())));
     }
 }

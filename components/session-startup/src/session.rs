@@ -20,6 +20,12 @@ pub use tessel_core::session_keys::{ACTION, BLOCK_BEGIN, BLOCK_END, CUSTOM_BEGIN
 const TILING: &str = if tessel_core::paths::PACKAGED { "/usr/bin/tessel-tiling" } else { "\"$HOME/.local/bin/tessel-tiling\"" };
 pub const TESSEL_TILING_BEGIN: &str = "<!-- Tessel Tiling keyboard begin -->";
 pub const TESSEL_TILING_END: &str = "<!-- Tessel Tiling keyboard end -->";
+/// Global Settings' block of changed tessel-wc default shortcuts (issue #53),
+/// right after `<default/>`: an empty keybind turns a default key off, and a
+/// row with a `tesselDefault` attribute is a default moved to another key.
+/// The same text as `labwc_settings::TESSEL_DEFAULTS_BEGIN`/`_END` (a test there checks).
+pub const CHANGED_DEFAULTS_BEGIN: &str = "<!-- Tessel changed defaults begin -->";
+pub const CHANGED_DEFAULTS_END: &str = "<!-- Tessel changed defaults end -->";
 /// The autostart's tessel-session command (the shell expands `$HOME`).
 const SESSION_PROGRAM: &str = if tessel_core::paths::PACKAGED { "/usr/bin/tessel-session" } else { "\"$HOME/.local/bin/tessel-session\"" };
 /// The unit that runs `tessel-session --session-apps` (issue #50); the shutdown script stops it first.
@@ -46,6 +52,7 @@ regex!(KEYBIND, r"(?s)<keybind\b[^>]*?(?:/>|>.*?</keybind\s*>)");
 regex!(KEYBOARD_ANY, r"(?s)<keyboard\b[^>]*?(?:/>|>.*?</keyboard\s*>)");
 regex!(KEYBOARD, r"(?s)<keyboard\b[^>]*?>.*?</keyboard\s*>");
 regex!(DEFAULT, r"<default\s*/>");
+regex!(ATTRIBUTE, r#"\s+([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*')"#);
 // tessel-wc matches element and attribute names without regard to case.
 regex!(NUMLOCK_ELEMENT, r"(?i)<numlock[\s/>]");
 regex!(NUMLOCK_ATTRIBUTE, r"(?i)\snumlock\s*=");
@@ -170,6 +177,22 @@ fn is_suite_binding(fragment: &str, home: &Path) -> Result<bool, Error> {
         }
     }
     Ok(true)
+}
+
+/// The attributes of a keybind's start tag other than `key`, as written, each
+/// with a leading space ("" for none): `onRelease`, `overrideInhibition`,
+/// `allowWhenLocked` and anything else a newer tessel-wc reads stay on a row.
+fn other_attributes(fragment: &str) -> String {
+    let mut at = fragment.find(|c: char| c.is_whitespace() || c == '>' || c == '/').unwrap_or(fragment.len());
+    let mut kept = String::new();
+    while let Some(found) = ATTRIBUTE.captures_at(fragment, at).filter(|c| c.get(0).unwrap().start() == at) {
+        let whole = found.get(0).unwrap();
+        if &found[1] != "key" {
+            kept.push_str(&format!(" {}={}", &found[1], &found[2]));
+        }
+        at = whole.end();
+    }
+    kept
 }
 
 /// Widen a removed element to its whole line when nothing else shares it.
@@ -326,34 +349,44 @@ pub fn edit_rc(text: &str, home: &Path) -> Result<(String, Vec<String>), Error> 
     let block = span(&text, BLOCK_BEGIN, BLOCK_END)?;
     let tiling = span(&text, TESSEL_TILING_BEGIN, TESSEL_TILING_END)?;
     let added = span(&text, CUSTOM_BEGIN, CUSTOM_END)?;
-    for span in [block, tiling, added].into_iter().flatten() {
+    let defaults = span(&text, CHANGED_DEFAULTS_BEGIN, CHANGED_DEFAULTS_END)?;
+    for span in [block, tiling, added, defaults].into_iter().flatten() {
         if !(open_end <= span.0 && span.1 <= close) {
             return Err("A managed keybinding block is outside the keyboard section.".into());
         }
     }
-    let insertion = DEFAULT.find_iter(&masked[open_end..close]).last().map_or(open_end, |m| open_end + m.end());
+    let after_default = DEFAULT.find_iter(&masked[open_end..close]).last().map_or(open_end, |m| open_end + m.end());
+    // A new suite block goes after Global Settings' changed defaults, which
+    // must stay first: their empty keybinds turn off tessel-wc defaults only.
+    let insertion = defaults.map_or(after_default, |(_, finish)| finish.max(after_default));
 
-    // Keep keys rebound in Global Settings: match block rows by their action.
-    let mut previous: HashMap<Canonical, VecDeque<String>> = HashMap::new();
+    // Keep keys rebound in Global Settings, and attributes such as
+    // overrideInhibition: match block rows by their action.
+    let mut previous: HashMap<Canonical, VecDeque<(String, String)>> = HashMap::new();
     if let Some((start, finish)) = block {
         for keybind in keybinds(&text, start, finish)? {
-            previous.entry(canonical_children(&keybind.fragment)?).or_default().push_back(keybind.key);
+            let attributes = other_attributes(&keybind.fragment);
+            previous.entry(canonical_children(&keybind.fragment)?).or_default().push_back((keybind.key, attributes));
         }
     }
     let mut rows = Vec::new();
     for (key, action) in keybindings() {
-        let kept = previous.get_mut(&canonical(&action)?).and_then(VecDeque::pop_front);
-        rows.push((kept.unwrap_or(key), action));
+        let (key, attributes) = previous.get_mut(&canonical(&action)?).and_then(VecDeque::pop_front).unwrap_or((key, String::new()));
+        rows.push((key, attributes, action));
     }
 
     let mut edits: Vec<(usize, usize, String)> = Vec::new();
     let mut custom: HashSet<String> = HashSet::new();
-    let row_keys: HashSet<String> = rows.iter().map(|(key, _)| casefold(key)).collect();
+    let row_keys: HashSet<String> = rows.iter().map(|(key, _, _)| casefold(key)).collect();
     for keybind in keybinds(&text, open_end, close)? {
         // Shortcuts added in Global Settings are the user's own: never
-        // removed, and the suite row on their key is left out.
-        if added.is_some_and(|(a, b)| a <= keybind.start && keybind.start < b) {
-            if row_keys.contains(&casefold(&keybind.key)) {
+        // removed, and the suite row on their key is left out. So are
+        // tessel-wc defaults moved to another key there; the empty keybinds
+        // of that block only turn tessel-wc defaults off.
+        let moved = defaults.is_some_and(|(a, b)| a <= keybind.start && keybind.start < b);
+        if moved || added.is_some_and(|(a, b)| a <= keybind.start && keybind.start < b) {
+            let empty = moved && xml::elements(xml::parse(&keybind.fragment)?.root_element()).next().is_none();
+            if !empty && row_keys.contains(&casefold(&keybind.key)) {
                 custom.insert(casefold(&keybind.key));
             }
             continue;
@@ -371,14 +404,14 @@ pub fn edit_rc(text: &str, home: &Path) -> Result<(String, Vec<String>), Error> 
             }
         }
     }
-    let skipped: Vec<String> = rows.iter().filter(|(key, _)| custom.contains(&casefold(key))).map(|(key, _)| key.clone()).collect();
+    let skipped: Vec<String> = rows.iter().filter(|(key, _, _)| custom.contains(&casefold(key))).map(|(key, _, _)| key.clone()).collect();
     let mut lines = vec![
         format!("{BLOCK_BEGIN}: generated by tessel-configure-session."),
         "     Keys changed in Global Settings are kept on reinstall. -->".to_owned(),
     ];
-    for (key, action) in &rows {
+    for (key, attributes, action) in &rows {
         if !custom.contains(&casefold(key)) {
-            lines.push(format!("<keybind key=\"{}\">{action}</keybind>", html_escape(key, true)));
+            lines.push(format!("<keybind key=\"{}\"{attributes}>{action}</keybind>", html_escape(key, true)));
         }
     }
     lines.push(BLOCK_END.to_owned());
@@ -1780,6 +1813,38 @@ mod window_drag_migration_tests {
         assert_eq!(again, text);
         let (fresh, _) = edit_rc(&rc(&format!("  <keyboard>\n    <default/>\n  </keyboard>\n{NEW_MOUSE}")), home).unwrap();
         assert_eq!(text, fresh);
+    }
+
+    /// Issue #53: reinstalling keeps the keys and the keybind attributes of the suite rows.
+    #[test]
+    fn suite_row_keys_and_attributes_survive_a_reinstall() {
+        let home = Path::new("/home/example");
+        let (text, _) = edit_rc(&keyboard(""), home).unwrap();
+        let rebound = text.replacen("<keybind key=\"W-l\">", "<keybind key=\"W-C-l\" overrideInhibition=\"yes\" allowWhenLocked='yes'>", 1)
+            .replacen("<keybind key=\"W-e\">", "<keybind onRelease=\"yes\"  key=\"W-S-e\">", 1);
+        let (again, _) = edit_rc(&rebound, home).unwrap();
+        assert!(again.contains("<keybind key=\"W-C-l\" overrideInhibition=\"yes\" allowWhenLocked='yes'><action"), "{again}");
+        assert!(again.contains("<keybind key=\"W-S-e\" onRelease=\"yes\"><action"), "{again}");
+        assert_eq!(edit_rc(&again, home).unwrap().0, again, "a second run changes nothing");
+        assert_eq!(other_attributes("<keybind key=\"a\"/>"), "");
+        assert_eq!(other_attributes("<keybind\n  key=\"a\" layoutDependent=\"no\"><action name=\"Close\"/></keybind>"), " layoutDependent=\"no\"");
+    }
+
+    /// Issue #53: the changed-defaults block of Global Settings stays first and is never rewritten.
+    #[test]
+    fn changed_defaults_stay_first_and_win_their_key() {
+        let home = Path::new("/home/example");
+        let block = format!("{CHANGED_DEFAULTS_BEGIN}\n    <keybind key=\"A-F4\"/>\n    <keybind key=\"W-Return\"/>\n    \
+                             <keybind key=\"W-e\" tesselDefault=\"A-F4\" overrideInhibition=\"yes\"><action name=\"Close\"/></keybind>\n    {CHANGED_DEFAULTS_END}");
+        let rc = format!("<labwc_config>\n  <keyboard>\n    <default/>\n    {block}\n  </keyboard>\n</labwc_config>\n");
+        let (text, skipped) = edit_rc(&rc, home).unwrap();
+        // The moved default on W-e wins its key; the empty keybinds skip nothing.
+        assert_eq!(skipped, ["W-e"]);
+        assert!(text.contains(&format!("<default/>\n    <numlock>on</numlock>\n    {block}\n    {BLOCK_BEGIN}")), "{text}");
+        let suite = &text[text.find(BLOCK_BEGIN).unwrap()..text.find(BLOCK_END).unwrap()];
+        assert!(suite.contains("key=\"W-Return\"") && !suite.contains("key=\"W-e\""), "{suite}");
+        assert_eq!(edit_rc(&text, home).unwrap().0, text);
+        assert!(edit_rc(&rc.replace(CHANGED_DEFAULTS_END, ""), home).is_err());
     }
 
     fn keyboard(custom: &str) -> String {

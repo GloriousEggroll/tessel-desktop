@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "Opór na granicach ekranów",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "Podczas przeciągania okna wskaźnik zatrzymuje się na granicy między dwoma ekranami, aby okno mogło przyciągnąć się do tej krawędzi. Pchaj dalej, aby przenieść je na drugi ekran.",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "Zatrzymywanie wskaźnika na granicy między dwoma ekranami podczas przeciągania okna, aby okno przyciągało się do tej krawędzi.",
-  "Low": "Niski"
+  "Low": "Niski",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "Wszystkie skróty dostępne na tym pulpicie. Każdy można zmienić na dowolną kombinację klawiszy; naciśnij Super + /, aby w dowolnej chwili wyświetlić tę listę.",
+  "Off while tiling is on": "Wyłączony, gdy kafelkowanie jest włączone"
 }

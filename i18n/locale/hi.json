@@ -2863,5 +2863,7 @@
   "Resistance at display borders": "डिस्प्ले की सीमाओं पर प्रतिरोध",
   "While you drag a window, the pointer stops at the border between two displays so the window can snap to that edge. Keep pushing to move it to the other display.": "विंडो खींचते समय पॉइंटर दो डिस्प्ले के बीच की सीमा पर रुक जाता है, ताकि विंडो उस किनारे पर स्नैप हो सके। उसे दूसरे डिस्प्ले पर ले जाने के लिए धकेलते रहें।",
   "Stop the pointer at the border between two displays while dragging a window, so the window snaps to that edge.": "विंडो खींचते समय पॉइंटर को दो डिस्प्ले के बीच की सीमा पर रोकें, ताकि विंडो उस किनारे पर स्नैप हो जाए।",
-  "Low": "कम"
+  "Low": "कम",
+  "Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time.": "इस डेस्कटॉप पर उपलब्ध हर शॉर्टकट। हर शॉर्टकट को किसी भी कुंजी संयोजन में बदला जा सकता है; यह सूची कभी भी देखने के लिए Super + / दबाएँ।",
+  "Off while tiling is on": "टाइलिंग चालू होने पर बंद"
 }

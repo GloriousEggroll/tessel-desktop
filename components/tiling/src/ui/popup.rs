@@ -1,7 +1,7 @@
 //! Themed, searchable Omarchy-style window shortcut reference (tiling_ui.py).
 
 use super::settings::{Runner, TilingControls};
-use crate::bindings::{BINDINGS, EXTRA_SHORTCUTS};
+use crate::bindings::EXTRA_SHORTCUTS;
 use crate::compat::truthy;
 use crate::config::TilingConfig;
 use std::cell::RefCell;
@@ -75,6 +75,8 @@ impl Shortcuts {
         let heading = popup_header(&["view-grid-symbolic"], &tr!("Window Tiling"), Some(" "), Vec::new());
         content.append(&heading.root);
         let state = heading.subtitle_label.clone();
+        // The keys chosen in Global Settings (issue #53).
+        let keys = config.as_ref().map_or_else(|| TilingConfig::default().keys(), |c| c.keys()).unwrap_or_default();
         // Every status poll and change runs off the GTK thread.
         let controls = TilingControls::new(config, status, false, None, runner);
         let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -91,7 +93,7 @@ impl Shortcuts {
         content.append(&search);
         let listbox = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let mut rows = Vec::new();
-        let items = BINDINGS.iter().map(|b| (b.label.clone(), b.description.clone()))
+        let items = crate::bindings::labels_with(&keys).into_iter()
             .chain(EXTRA_SHORTCUTS.iter().map(|(a, b)| (a.to_string(), b.to_string())));
         for (shortcut, description) in items {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
