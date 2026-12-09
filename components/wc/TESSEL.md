@@ -175,6 +175,26 @@ Every reply has `"send_window_supported":true`; each entry of the `windows` repl
 `"workspace"`, the name of the window's workspace. Refusals, in `error`: `No such window.`,
 `No such workspace.`, `The session is locked.`.
 
+## Sending a window to another display
+
+The tiling socket request `send-window-output <id> <output>` (`id` from the `windows` reply;
+`output` a connector name as in its `"output_name"`, matched like `MoveToOutput`'s `output`) is the
+"Move to Monitor" of a task bar menu, for any window, with Tessel tiling on or off. It moves the
+window to that output and focuses and raises it, keeping its state (`view_send_to_output()` in
+`src/view.c`, which the `MoveToOutput` action uses too): a fullscreen window stays fullscreen and
+fills the new output, a maximized one stays maximized there, an edge- or region-snapped one snaps
+there, one Tessel tiling arranges goes into that output's tiling, and a floating one keeps its
+relative position, scaled into the new output's usable area and fully on it (made smaller if it
+does not fit). The geometry a window gets back when it is restored, unmaximized or no longer tiled
+moves along. A minimized window is restored there. The window's own output: success, nothing
+happens. Every reply has `"send_output_supported":true`. Refusals, in `error`: `No such window.`,
+`No such output.` (unknown, disabled or not usable), `The session is locked.`.
+
+Keyboard: Super+Ctrl+Shift+Left/Right (built-in defaults, `MoveToOutput` with `direction` and
+`wrap="yes"`; Super+Shift+Left/Right swap tiles while tiling is on). Test: `t/send-output/run.sh`
+(meson test `send-window-output`): a private headless session with two outputs and a normal, a
+maximized and a fullscreen Wayland window.
+
 ## Snapping at an edge between two displays
 
 While a floating window is moved, relative pointer motion stops at an edge shared with another

@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "A korrekció importálásához a tessel-wc Vulkan-megjelenítője szükséges, ez a munkamenet azonban egy másikat használ (például Vulkan-támogatás nélküli GPU-n). A fenti fényerőkorlátok továbbra is működnek.",
   "Move to Monitor": "Áthelyezés monitorra",
   "That monitor is no longer connected.": "Az a monitor már nincs csatlakoztatva.",
-  "This compositor cannot move windows to another monitor.": "Ez a kompozitor nem tud ablakokat másik monitorra áthelyezni."
+  "This compositor cannot move windows to another monitor.": "Ez a kompozitor nem tud ablakokat másik monitorra áthelyezni.",
+  "Move window to the monitor on the left": "Ablak áthelyezése a bal oldali monitorra",
+  "Move window to the monitor on the right": "Ablak áthelyezése a jobb oldali monitorra",
+  "Move window to the monitor above": "Ablak áthelyezése a felső monitorra",
+  "Move window to the monitor below": "Ablak áthelyezése az alsó monitorra",
+  "Move window to monitor {value1}": "Ablak áthelyezése a(z) {value1} monitorra",
+  "Move window to another monitor": "Ablak áthelyezése másik monitorra",
+  "Action": "Művelet",
+  "Run a command or open an application": "Parancs futtatása vagy alkalmazás megnyitása",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Az aktív ablak megtartja az állapotát: a teljes képernyős és a teljes méretű ablakok a másik monitoron is azok maradnak."
 }

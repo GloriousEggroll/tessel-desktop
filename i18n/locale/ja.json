@@ -3048,5 +3048,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "補正のインポートには tessel-wc の Vulkan レンダラーが必要ですが、このセッションは別のレンダラーを使用しています（Vulkan 非対応の GPU など）。上の明るさの制限は引き続き使用できます。",
   "Move to Monitor": "モニターへ移動",
   "That monitor is no longer connected.": "そのモニターは接続されていません。",
-  "This compositor cannot move windows to another monitor.": "このコンポジターはウィンドウを別のモニターへ移動できません。"
+  "This compositor cannot move windows to another monitor.": "このコンポジターはウィンドウを別のモニターへ移動できません。",
+  "Move window to the monitor on the left": "ウィンドウを左のモニターへ移動",
+  "Move window to the monitor on the right": "ウィンドウを右のモニターへ移動",
+  "Move window to the monitor above": "ウィンドウを上のモニターへ移動",
+  "Move window to the monitor below": "ウィンドウを下のモニターへ移動",
+  "Move window to monitor {value1}": "ウィンドウをモニター {value1} へ移動",
+  "Move window to another monitor": "ウィンドウを別のモニターへ移動",
+  "Action": "動作",
+  "Run a command or open an application": "コマンドを実行またはアプリケーションを開く",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "アクティブなウィンドウは状態を保ちます: 全画面表示や最大化のウィンドウは別のモニターでもそのままです。"
 }

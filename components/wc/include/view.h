@@ -596,6 +596,10 @@ void view_snap_to_edge(struct view *view, enum lab_edge direction,
 	bool across_outputs, bool combine);
 void view_snap_to_region(struct view *view, struct region *region);
 void view_move_to_output(struct view *view, struct output *output);
+/* Tessel: MoveToOutput and send-window-output, keeping the window's state */
+bool view_send_to_output(struct view *view, struct output *output);
+struct wlr_box view_box_for_output(struct view *view, struct wlr_box box,
+	struct output *from, struct output *to);
 
 void view_move_to_front(struct view *view);
 void view_move_to_back(struct view *view);

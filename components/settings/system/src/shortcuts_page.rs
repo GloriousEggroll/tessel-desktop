@@ -10,8 +10,9 @@ use tessel_core::tr;
 use tessel_gtk::utils::{add_css, headerbar, key_controller, PRIORITY_APPLICATION};
 
 use crate::autostart_page::{AppChoice, AppChooser, AppSource};
-use crate::shortcuts_model::{conflicts, display_key, display_key_with, key_from_event, launch_command, normalize, reset_blocker, ResetSummary,
-                             Shortcut, ShortcutStore, Shortcuts, GROUPS};
+use crate::labwc_settings::Action;
+use crate::shortcuts_model::{conflicts, display_key, display_key_with, key_from_event, launch_command, move_to_output, normalize, reset_blocker,
+                             ResetSummary, Shortcut, ShortcutStore, Shortcuts, GROUPS, MONITOR_DIRECTIONS};
 
 pub const SOURCE_NOTES: &[(&str, &str)] = &[("default", "Default"), ("tiling", "Tiling")];
 
@@ -192,12 +193,49 @@ pub fn shortcut_apps() -> Vec<AppChoice> {
     apps
 }
 
-/// `added(name, command, key)` of the add dialog.
-pub type Added = Rc<dyn Fn(&str, &str, &str)>;
+/// What the add dialog makes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NewShortcut {
+    /// A named command (typed or an application's).
+    Command { name: String, command: String },
+    /// tessel-wc actions (Move window to another monitor), described by the list.
+    Actions(Vec<Action>),
+}
 
-/// Name, command (typed or an application's) and key of a new shortcut.
+/// `added(shortcut, key)` of the add dialog.
+pub type Added = Rc<dyn Fn(&NewShortcut, &str)>;
+
+/// The monitors a "Move window to another monitor" shortcut can go to:
+/// `(direction, connector, label)`, the four directions first, then each
+/// connected monitor by its connector name.
+pub fn monitor_targets(display: Option<&gdk::Display>) -> Vec<(String, String, String)> {
+    let mut targets: Vec<(String, String, String)> = MONITOR_DIRECTIONS.iter()
+        .map(|(direction, text)| (direction.to_string(), String::new(), translate(text))).collect();
+    let Some(display) = display else { return targets };
+    let monitors = display.monitors();
+    for index in 0..monitors.n_items() {
+        let Some(monitor) = monitors.item(index).and_downcast::<gdk::Monitor>() else { continue };
+        let Some(connector) = monitor.connector().map(|c| c.to_string()).filter(|c| !c.is_empty()) else { continue };
+        let model = monitor.model().map(|m| m.to_string()).unwrap_or_default();
+        let shown = if model.is_empty() { connector.clone() } else { format!("{connector} · {model}") };
+        targets.push((String::new(), connector, tr!("Move window to monitor {value1}", value1 = shown)));
+    }
+    targets
+}
+
+/// Name, command (typed or an application's) and key of a new shortcut, or a
+/// window action ("Move window to another monitor") and its key.
 pub struct AddShortcutDialog {
     pub window: gtk::Window,
+    /// What the shortcut does: 0 runs a command, 1 moves the window to another monitor.
+    pub kind: gtk::DropDown,
+    /// The command's name, command and application fields.
+    pub command_part: gtk::Box,
+    /// The monitor choice of "Move window to another monitor".
+    pub monitor_part: gtk::Box,
+    pub monitor: gtk::DropDown,
+    /// `(direction, connector, label)` of each `monitor` row.
+    pub targets: Vec<(String, String, String)>,
     pub name: gtk::Entry,
     pub command: gtk::Entry,
     pub choose: gtk::Button,
@@ -222,18 +260,34 @@ impl AddShortcutDialog {
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10)
             .margin_top(18).margin_bottom(18).margin_start(18).margin_end(18).build();
         window.set_child(Some(&content));
+        content.append(&label(&tr!("Action"), Some("group-title")));
+        let kind = gtk::DropDown::from_strings(&[&tr!("Run a command or open an application"), &tr!("Move window to another monitor")]);
+        kind.update_property(&[gtk::accessible::Property::Label(&tr!("Action"))]);
+        content.append(&kind);
+        let command_part = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).build();
         let name = gtk::Entry::builder().hexpand(true).build();
         let command = gtk::Entry::builder().hexpand(true).placeholder_text(tr!("For example: firefox --private-window")).build();
         let choose = gtk::Button::with_label(&tr!("Choose an application…"));
         choose.set_halign(gtk::Align::Start);
         for (text, entry) in [(tr!("Name"), &name), (tr!("Command"), &command)] {
-            content.append(&label(&text, Some("group-title")));
+            command_part.append(&label(&text, Some("group-title")));
             entry.update_property(&[gtk::accessible::Property::Label(&text)]);
-            content.append(entry);
+            command_part.append(entry);
         }
-        content.append(&choose);
-        content.append(&label(&tr!("The command runs without a terminal or shell. Choose an application, or enter a program and its arguments."),
-                              Some("detail")));
+        command_part.append(&choose);
+        command_part.append(&label(&tr!("The command runs without a terminal or shell. Choose an application, or enter a program and its arguments."),
+                                   Some("detail")));
+        content.append(&command_part);
+        let monitor_part = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).visible(false).build();
+        monitor_part.append(&label(&tr!("Monitor"), Some("group-title")));
+        let targets = monitor_targets(Some(&WidgetExt::display(&window)));
+        let labels: Vec<&str> = targets.iter().map(|(_, _, text)| text.as_str()).collect();
+        let monitor = gtk::DropDown::from_strings(&labels);
+        monitor.update_property(&[gtk::accessible::Property::Label(&tr!("Monitor"))]);
+        monitor_part.append(&monitor);
+        monitor_part.append(&label(&tr!("The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor."),
+                                   Some("detail")));
+        content.append(&monitor_part);
         content.append(&label(&tr!("Shortcut"), Some("group-title")));
         let line = gtk::Box::builder().spacing(10).build();
         let preview = gtk::Box::builder().hexpand(true).valign(gtk::Align::Center).build();
@@ -250,9 +304,13 @@ impl AddShortcutDialog {
         buttons.append(&cancel);
         buttons.append(&save);
         content.append(&buttons);
-        let this = Rc::new(AddShortcutDialog { window, name, command, choose, set_key, preview, key: RefCell::new(String::new()), message, save,
-                                               shortcuts: shortcuts.to_vec(), applications, chooser: RefCell::new(None),
-                                               rebind: RefCell::new(None), added });
+        let this = Rc::new(AddShortcutDialog { window, kind, command_part, monitor_part, monitor, targets, name, command, choose, set_key, preview,
+                                               key: RefCell::new(String::new()), message, save, shortcuts: shortcuts.to_vec(), applications,
+                                               chooser: RefCell::new(None), rebind: RefCell::new(None), added });
+        let weak = Rc::downgrade(&this);
+        this.kind.connect_selected_notify(move |_| if let Some(t) = weak.upgrade() { t.kind_changed() });
+        let weak = Rc::downgrade(&this);
+        this.monitor.connect_selected_notify(move |_| if let Some(t) = weak.upgrade() { t.refresh_key() });
         let weak = Rc::downgrade(&this);
         this.choose.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.open_chooser() });
         let weak = Rc::downgrade(&this);
@@ -276,9 +334,40 @@ impl AddShortcutDialog {
 
     pub fn present(&self) { self.window.present() }
 
+    /// "Move window to another monitor" is chosen.
+    pub fn moves_window(&self) -> bool { self.kind.selected() == 1 }
+
+    /// The MoveToOutput action of the chosen monitor.
+    pub fn monitor_action(&self) -> Action {
+        let (direction, output, _) = self.targets.get(self.monitor.selected() as usize).cloned().unwrap_or_default();
+        move_to_output(if direction.is_empty() && output.is_empty() { "right" } else { &direction }, &output)
+    }
+
+    fn kind_changed(&self) {
+        let moves = self.moves_window();
+        self.command_part.set_visible(!moves);
+        self.monitor_part.set_visible(moves);
+        self.refresh_key();
+    }
+
+    /// Check the chosen key again for what the shortcut now does.
+    fn refresh_key(&self) {
+        let key = self.key.borrow().clone();
+        if !key.is_empty() {
+            self.set(&key);
+        } else {
+            status_text(&self.message, "", None);
+        }
+    }
+
     /// The shortcut being made, as the key dialog and the conflict check see it
     /// (without a key yet, so any key is new to it).
-    fn draft(&self) -> Shortcut {
+    pub fn draft(&self) -> Shortcut {
+        if self.moves_window() {
+            let action = self.monitor_action();
+            let (group, description, values) = crate::shortcuts_model::describe(&action.name, &action.attributes, &[]);
+            return Shortcut { group, description, values, source: "custom".into(), active: true, start: -1, ..Default::default() };
+        }
         let name = crate::compat::strip(&self.name.text()).to_owned();
         Shortcut { group: "Custom".into(), source: "custom".into(), name: if name.is_empty() { tr!("Custom") } else { name }, active: true,
                    start: -1, ..Default::default() }
@@ -329,6 +418,16 @@ impl AddShortcutDialog {
         let name = crate::compat::strip(&self.name.text()).to_owned();
         let command = crate::compat::strip(&self.command.text()).to_owned();
         let key = self.key.borrow().clone();
+        if self.moves_window() {
+            let (allowed, text, _) = check_key(&self.shortcuts, &self.draft(), &key);
+            if !allowed {
+                status_text(&self.message, &text, Some("error"));
+                return false;
+            }
+            (self.added)(&NewShortcut::Actions(vec![self.monitor_action()]), &key);
+            self.window.close();
+            return true;
+        }
         let problem = if name.is_empty() {
             Some(tr!("Enter a name."))
         } else if command.is_empty() {
@@ -341,7 +440,7 @@ impl AddShortcutDialog {
             status_text(&self.message, &problem, Some("error"));
             return false;
         }
-        (self.added)(&name, &command, &key);
+        (self.added)(&NewShortcut::Command { name, command }, &key);
         self.window.close();
         true
     }
@@ -427,8 +526,11 @@ impl ShortcutList {
         let row = gtk::ListBoxRow::builder().activatable(false).build();
         row.add_css_class("gs-row");
         let text = describe(item);
+        // Every "Move window to …" row is also found as the action's own name.
+        let action = if item.action == "MoveToOutput" { format!("{} Move window to another monitor", tr!("Move window to another monitor")) }
+                     else { String::new() };
         let terms = crate::compat::casefold(&[text.as_str(), &item.description, &display_key_with(&item.key, &translate), &display_key(&item.key),
-                                             &item.key, &tr!(&item.group)].join(" "));
+                                             &item.key, &tr!(&item.group), &action].join(" "));
         let line = gtk::Box::builder().spacing(10).margin_top(5).margin_bottom(5).build();
         let title = gtk::Label::builder().label(&text).xalign(0.0).hexpand(true).wrap(true).build();
         title.set_wrap_mode(pango::WrapMode::WordChar);
@@ -626,7 +728,12 @@ impl ShortcutsPage {
     /// Open the dialog that adds a shortcut of the user's own.
     pub fn open_add(self: &Rc<Self>) -> Rc<AddShortcutDialog> {
         let weak = Rc::downgrade(self);
-        let added: Added = Rc::new(move |name, command, key| if let Some(t) = weak.upgrade() { t.add_custom(name, command, key) });
+        let added: Added = Rc::new(move |shortcut, key| if let Some(t) = weak.upgrade() {
+            match shortcut {
+                NewShortcut::Command { name, command } => t.add_custom(name, command, key),
+                NewShortcut::Actions(actions) => t.add_actions(actions, key),
+            }
+        });
         let root = self.page.widget.root().and_downcast::<gtk::Window>();
         let dialog = AddShortcutDialog::new(root.as_ref(), &self.shortcuts.borrow(), self.applications.borrow().clone(), added);
         dialog.present();
@@ -647,6 +754,27 @@ impl ShortcutsPage {
             }
         });
         if let Err(error) = self.store.add(name, command, key, Some(done)) {
+            status_text(&self.status, &tr!("The shortcut could not be added: {value1}", value1 = error.to_string()), Some("error"));
+        }
+        self.reload();
+    }
+
+    /// Add a shortcut of the user's own that runs tessel-wc actions.
+    pub fn add_actions(&self, actions: &[Action], key: &str) {
+        let shown = actions.first().map(|a| crate::shortcuts_model::describe(&a.name, &a.attributes, &[]))
+            .map(|(group, description, values)| describe(&Shortcut { group, description, values, ..Default::default() })).unwrap_or_default();
+        let (closed, status) = (self.page.closed_flag(), self.status.clone());
+        let done: crate::labwc_settings::Done = Box::new(move |okay, _| {
+            if closed.get() {
+                return;
+            }
+            if okay {
+                status_text(&status, &tr!("Shortcut “{value1}” added.", value1 = shown), None);
+            } else {
+                status_text(&status, &tr!("Saved, but the desktop could not reload its configuration."), Some("warning"));
+            }
+        });
+        if let Err(error) = self.store.add_actions(actions, key, Some(done)) {
             status_text(&self.status, &tr!("The shortcut could not be added: {value1}", value1 = error.to_string()), Some("error"));
         }
         self.reload();

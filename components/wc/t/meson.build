@@ -84,3 +84,30 @@ if have_xtest_test
   )
   xtest_run = find_program('xtest/run.sh')
 endif
+
+# The control socket request send-window-output and the MoveToOutput keyboard
+# default in a private headless tessel-wc with two outputs. See send-output/run.sh.
+send_output_wayland_client = dependency('wayland-client', required: false)
+have_send_output_test = send_output_wayland_client.found()
+if have_send_output_test
+  send_output_protocols = []
+  foreach pair : [
+    ['xdg-shell', wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml'],
+    ['layer-shell', meson.project_source_root() / 'protocols/wlr-layer-shell-unstable-v1.xml'],
+  ]
+    name = pair[0]
+    xml = pair[1]
+    send_output_protocols += custom_target('send_output_@0@_c'.format(name), input: xml,
+      output: '@BASENAME@-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    send_output_protocols += custom_target('send_output_@0@_h'.format(name), input: xml,
+      output: '@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  send_output_window = executable(
+    'wl-window',
+    sources: ['send-output/wl-window.c'] + send_output_protocols,
+    dependencies: [send_output_wayland_client],
+  )
+  send_output_run = find_program('send-output/run.sh')
+endif

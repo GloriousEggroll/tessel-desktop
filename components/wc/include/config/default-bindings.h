@@ -76,6 +76,30 @@ static struct key_combos {
 			.value = "yes",
 		},
 	}, {
+		/* Tessel: move the window to the display on that side */
+		.binding = "W-C-S-Left",
+		.action = "MoveToOutput",
+		.attributes[0] = {
+			.name = "direction",
+			.value = "left",
+		},
+		.attributes[1] = {
+			.name = "wrap",
+			.value = "yes",
+		},
+	}, {
+		/* Tessel: move the window to the display on that side */
+		.binding = "W-C-S-Right",
+		.action = "MoveToOutput",
+		.attributes[0] = {
+			.name = "direction",
+			.value = "right",
+		},
+		.attributes[1] = {
+			.name = "wrap",
+			.value = "yes",
+		},
+	}, {
 		.binding = "XF86AudioLowerVolume",
 		.action = "Execute",
 		.attributes[0] = {

@@ -3048,5 +3048,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "匯入校正需要 tessel-wc 的 Vulkan 算繪器，而此工作階段使用的是其他算繪器（例如在不支援 Vulkan 的 GPU 上）。上方的亮度限制仍然有效。",
   "Move to Monitor": "移動到顯示器",
   "That monitor is no longer connected.": "該顯示器已中斷連線。",
-  "This compositor cannot move windows to another monitor.": "此合成器無法將視窗移動到其他顯示器。"
+  "This compositor cannot move windows to another monitor.": "此合成器無法將視窗移動到其他顯示器。",
+  "Move window to the monitor on the left": "將視窗移至左側顯示器",
+  "Move window to the monitor on the right": "將視窗移至右側顯示器",
+  "Move window to the monitor above": "將視窗移至上方顯示器",
+  "Move window to the monitor below": "將視窗移至下方顯示器",
+  "Move window to monitor {value1}": "將視窗移至顯示器 {value1}",
+  "Move window to another monitor": "將視窗移至另一台顯示器",
+  "Action": "動作",
+  "Run a command or open an application": "執行指令或開啟應用程式",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "作用中的視窗會保留其狀態：全螢幕與最大化的視窗在另一台顯示器上仍維持原樣。"
 }

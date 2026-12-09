@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Import korekcie vyžaduje vykresľovač Vulkan kompozitora tessel-wc a táto relácia používa iný (napríklad na GPU bez podpory Vulkan). Limity jasu vyššie stále fungujú.",
   "Move to Monitor": "Presunúť na monitor",
   "That monitor is no longer connected.": "Tento monitor už nie je pripojený.",
-  "This compositor cannot move windows to another monitor.": "Tento kompozítor nedokáže presúvať okná na iný monitor."
+  "This compositor cannot move windows to another monitor.": "Tento kompozítor nedokáže presúvať okná na iný monitor.",
+  "Move window to the monitor on the left": "Presunúť okno na monitor vľavo",
+  "Move window to the monitor on the right": "Presunúť okno na monitor vpravo",
+  "Move window to the monitor above": "Presunúť okno na monitor hore",
+  "Move window to the monitor below": "Presunúť okno na monitor dole",
+  "Move window to monitor {value1}": "Presunúť okno na monitor {value1}",
+  "Move window to another monitor": "Presunúť okno na iný monitor",
+  "Action": "Akcia",
+  "Run a command or open an application": "Spustiť príkaz alebo otvoriť aplikáciu",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Aktívne okno si zachová svoj stav: okná na celú obrazovku a maximalizované okná také zostanú aj na druhom monitore."
 }

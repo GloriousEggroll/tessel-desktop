@@ -810,9 +810,34 @@ pub fn add_custom(data: &[u8], key: &str, name: &str, command: &str) -> Result<V
     if command.is_empty() || command.contains(['\n', '\r', '\0']) {
         return value("Enter a command.");
     }
+    add_custom_row(data, &custom_keybind(key, name, command))
+}
+
+/// `<keybind key="…">ACTIONS</keybind>`: a shortcut added on the page that runs
+/// tessel-wc actions (Move window to another monitor), without a name: the
+/// list describes it by its action.
+pub fn custom_action_keybind(key: &str, actions: &[Action]) -> String {
+    format!("<keybind key={}>{}</keybind>", quoteattr(key), actions_xml(actions))
+}
+
+/// [`add_custom`] for a shortcut that runs tessel-wc `actions` instead of a command.
+pub fn add_custom_actions(data: &[u8], key: &str, actions: &[Action]) -> Result<Vec<u8>> {
+    if !valid_key(key) {
+        return value("Invalid key combination.");
+    }
+    let plain = |text: &str| !text.is_empty() && text.chars().count() <= 200 && !text.chars().any(char::is_control);
+    if actions.is_empty() || !actions.iter().all(|a| plain(&a.name) && a.name.chars().all(|c| c.is_ascii_alphanumeric())
+        && a.attributes.iter().all(|(n, v)| plain(n) && n.chars().all(|c| c.is_ascii_alphanumeric()) && !v.chars().any(char::is_control))) {
+        return value("Choose an action.");
+    }
+    add_custom_row(data, &custom_action_keybind(key, actions))
+}
+
+/// Put `row` last in the custom shortcut block (made at the end of `<keyboard>`
+/// when there is none). Everything else stays byte for byte.
+fn add_custom_row(data: &[u8], row: &str) -> Result<Vec<u8>> {
     let data = if bytes_strip(data).is_empty() { b"<?xml version=\"1.0\"?>\n<labwc_config>\n</labwc_config>\n".to_vec() } else { data.to_vec() };
     let section = read_keyboard(&data)?;
-    let row = custom_keybind(key, name, command);
     let block = format!("{}\n    {row}\n    {}", tessel_core::session_keys::CUSTOM_BEGIN, tessel_core::session_keys::CUSTOM_END);
     let result = match section.span {
         // tessel-wc loads its default shortcuts only while rc.xml binds none,
@@ -1090,6 +1115,31 @@ pub(crate) mod tests {
         assert!(remove_custom(&rebound, browser.start, "W-x").unwrap_err().is_runtime());
         let lock = read_keyboard(&rebound).unwrap().keybinds.into_iter().find(|b| b.key == "W-l").unwrap();
         assert!(remove_custom(&rebound, lock.start, "W-l").unwrap_err().is_value());
+    }
+
+    #[test]
+    fn custom_action_shortcuts_share_the_block() {
+        let monitor = Action::new("MoveToOutput", &[("direction", "up"), ("wrap", "yes")]);
+        let one = add_custom(RC, "W-b", "Browser", "firefox").unwrap();
+        let two = add_custom_actions(&one, "W-C-S-Up", std::slice::from_ref(&monitor)).unwrap();
+        let text = String::from_utf8(two.clone()).unwrap();
+        assert!(text.contains("<keybind key=\"W-b\" tesselName=\"Browser\"><action name=\"Execute\" command=\"firefox\"/></keybind>\n    \
+                               <keybind key=\"W-C-S-Up\"><action name=\"MoveToOutput\" direction=\"up\" wrap=\"yes\"/></keybind>\n    \
+                               <!-- Tessel custom shortcuts end -->"), "{text}");
+        let bind = read_keyboard(&two).unwrap().keybinds.into_iter().find(|b| b.key == "W-C-S-Up").unwrap();
+        assert!(bind.custom && bind.name.is_empty() && bind.actions == [monitor.clone()]);
+        assert_eq!(remove_custom(&two, bind.start, "W-C-S-Up").unwrap(), one);
+        assert_eq!(String::from_utf8(add_custom_actions(b"<labwc_config/>", "W-C-S-Up", std::slice::from_ref(&monitor)).unwrap()).unwrap(),
+                   "<labwc_config>\n  <keyboard>\n    <default/>\n    <!-- Tessel custom shortcuts begin -->\n    <keybind key=\"W-C-S-Up\">\
+                    <action name=\"MoveToOutput\" direction=\"up\" wrap=\"yes\"/></keybind>\n    <!-- Tessel custom shortcuts end -->\n  </keyboard>\n</labwc_config>");
+        // Values are escaped; names that are not plain words and control characters are refused.
+        let named = add_custom_actions(RC, "W-C-S-1", &[Action::new("MoveToOutput", &[("output", "A\"<&>")])]).unwrap();
+        assert!(String::from_utf8(named).unwrap().contains("output='A\"&lt;&amp;&gt;'"));
+        for bad in [vec![], vec![Action::new("Move To", &[])], vec![Action::new("MoveToOutput", &[("out put", "x")])],
+                    vec![Action::new("MoveToOutput", &[("output", "a\nb")])], vec![Action::new("", &[])]] {
+            assert!(add_custom_actions(RC, "W-C-S-1", &bad).unwrap_err().is_value(), "{bad:?}");
+        }
+        assert!(add_custom_actions(RC, "W-\"", std::slice::from_ref(&monitor)).unwrap_err().is_value());
     }
 
     #[test]

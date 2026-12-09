@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "การนำเข้าการแก้ไขต้องใช้ตัวเรนเดอร์ Vulkan ของ tessel-wc แต่เซสชันนี้ใช้ตัวอื่น (เช่น บน GPU ที่ไม่รองรับ Vulkan) ขีดจำกัดความสว่างด้านบนยังคงใช้งานได้",
   "Move to Monitor": "ย้ายไปจอภาพ",
   "That monitor is no longer connected.": "จอภาพนั้นไม่ได้เชื่อมต่ออยู่แล้ว",
-  "This compositor cannot move windows to another monitor.": "คอมโพสิเตอร์นี้ไม่สามารถย้ายหน้าต่างไปยังจอภาพอื่นได้"
+  "This compositor cannot move windows to another monitor.": "คอมโพสิเตอร์นี้ไม่สามารถย้ายหน้าต่างไปยังจอภาพอื่นได้",
+  "Move window to the monitor on the left": "ย้ายหน้าต่างไปยังจอภาพด้านซ้าย",
+  "Move window to the monitor on the right": "ย้ายหน้าต่างไปยังจอภาพด้านขวา",
+  "Move window to the monitor above": "ย้ายหน้าต่างไปยังจอภาพด้านบน",
+  "Move window to the monitor below": "ย้ายหน้าต่างไปยังจอภาพด้านล่าง",
+  "Move window to monitor {value1}": "ย้ายหน้าต่างไปยังจอภาพ {value1}",
+  "Move window to another monitor": "ย้ายหน้าต่างไปยังจอภาพอื่น",
+  "Action": "การกระทำ",
+  "Run a command or open an application": "เรียกใช้คำสั่งหรือเปิดแอปพลิเคชัน",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "หน้าต่างที่ใช้งานอยู่จะคงสถานะไว้: หน้าต่างแบบเต็มจอและแบบขยายใหญ่สุดจะยังคงเป็นเช่นนั้นบนจอภาพอีกจอ"
 }

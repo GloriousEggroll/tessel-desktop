@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Bir düzeltmeyi içe aktarmak için tessel-wc'nin Vulkan işleyicisi gerekir ve bu oturum başka bir işleyici kullanıyor (örneğin Vulkan desteği olmayan bir GPU'da). Yukarıdaki parlaklık sınırları çalışmaya devam eder.",
   "Move to Monitor": "Monitöre taşı",
   "That monitor is no longer connected.": "Bu monitör artık bağlı değil.",
-  "This compositor cannot move windows to another monitor.": "Bu birleştirici pencereleri başka bir monitöre taşıyamaz."
+  "This compositor cannot move windows to another monitor.": "Bu birleştirici pencereleri başka bir monitöre taşıyamaz.",
+  "Move window to the monitor on the left": "Pencereyi soldaki monitöre taşı",
+  "Move window to the monitor on the right": "Pencereyi sağdaki monitöre taşı",
+  "Move window to the monitor above": "Pencereyi üstteki monitöre taşı",
+  "Move window to the monitor below": "Pencereyi alttaki monitöre taşı",
+  "Move window to monitor {value1}": "Pencereyi {value1} monitörüne taşı",
+  "Move window to another monitor": "Pencereyi başka bir monitöre taşı",
+  "Action": "Eylem",
+  "Run a command or open an application": "Bir komut çalıştır veya bir uygulama aç",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Etkin pencere durumunu korur: tam ekran ve büyütülmüş pencereler diğer monitörde de öyle kalır."
 }

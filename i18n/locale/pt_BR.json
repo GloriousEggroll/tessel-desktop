@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Importar uma correção requer o renderizador Vulkan do tessel-wc, e esta sessão usa outro (por exemplo, em uma GPU sem suporte a Vulkan). Os limites de brilho acima continuam funcionando.",
   "Move to Monitor": "Mover para o monitor",
   "That monitor is no longer connected.": "Esse monitor não está mais conectado.",
-  "This compositor cannot move windows to another monitor.": "Este compositor não consegue mover janelas para outro monitor."
+  "This compositor cannot move windows to another monitor.": "Este compositor não consegue mover janelas para outro monitor.",
+  "Move window to the monitor on the left": "Mover a janela para o monitor à esquerda",
+  "Move window to the monitor on the right": "Mover a janela para o monitor à direita",
+  "Move window to the monitor above": "Mover a janela para o monitor acima",
+  "Move window to the monitor below": "Mover a janela para o monitor abaixo",
+  "Move window to monitor {value1}": "Mover a janela para o monitor {value1}",
+  "Move window to another monitor": "Mover a janela para outro monitor",
+  "Action": "Ação",
+  "Run a command or open an application": "Executar um comando ou abrir um aplicativo",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "A janela ativa mantém seu estado: janelas em tela cheia e maximizadas continuam assim no outro monitor."
 }

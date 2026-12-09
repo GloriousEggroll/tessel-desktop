@@ -323,8 +323,14 @@ Actions are used in menus and keyboard/mouse bindings.
 	be centered on the output.
 
 *<action name="MoveToOutput" output="HDMI-A-1" direction="value" wrap="no" />*
-	Moves active window to other output, unless the window state is
-	fullscreen.
+	Moves active window to other output, keeping its state: a fullscreen
+	window stays fullscreen and fills the new output, a maximized one stays
+	maximized there, a snapped one snaps to the same edge or region there and
+	one that window tiling arranges is tiled there. A floating window keeps
+	its relative position, scaled into the new output's usable area and made
+	smaller when it does not fit. The geometry a window returns to when it is
+	restored moves along. The control socket request *send-window-output*
+	does the same for any window (see TESSEL.md).
 
 	If *output* is specified, the window will be sent directly to the
 	specified output and *direction* is ignored. If *output* is omitted,

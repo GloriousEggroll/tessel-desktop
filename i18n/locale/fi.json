@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Korjauksen tuominen vaatii tessel-wc:n Vulkan-hahmontimen, ja tämä istunto käyttää toista (esimerkiksi näytönohjaimella, joka ei tue Vulkania). Yllä olevat kirkkausrajat toimivat edelleen.",
   "Move to Monitor": "Siirrä näytölle",
   "That monitor is no longer connected.": "Kyseinen näyttö ei ole enää liitettynä.",
-  "This compositor cannot move windows to another monitor.": "Tämä kompositori ei voi siirtää ikkunoita toiselle näytölle."
+  "This compositor cannot move windows to another monitor.": "Tämä kompositori ei voi siirtää ikkunoita toiselle näytölle.",
+  "Move window to the monitor on the left": "Siirrä ikkuna vasemmanpuoleiseen näyttöön",
+  "Move window to the monitor on the right": "Siirrä ikkuna oikeanpuoleiseen näyttöön",
+  "Move window to the monitor above": "Siirrä ikkuna yläpuolella olevaan näyttöön",
+  "Move window to the monitor below": "Siirrä ikkuna alapuolella olevaan näyttöön",
+  "Move window to monitor {value1}": "Siirrä ikkuna näyttöön {value1}",
+  "Move window to another monitor": "Siirrä ikkuna toiseen näyttöön",
+  "Action": "Toiminto",
+  "Run a command or open an application": "Suorita komento tai avaa sovellus",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Aktiivinen ikkuna säilyttää tilansa: koko näytön ja suurennetut ikkunat pysyvät sellaisina myös toisessa näytössä."
 }

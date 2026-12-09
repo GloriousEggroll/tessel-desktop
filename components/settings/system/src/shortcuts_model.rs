@@ -23,6 +23,7 @@ pub const FALLBACK_DEFAULTS: &[(&str, &str, &str)] = &[
     ("W-a", "ToggleMaximize", ""), ("W-d", "ToggleShowDesktop", ""),
     ("W-Left", "SnapToEdge", "left"), ("W-Right", "SnapToEdge", "right"),
     ("W-Up", "SnapToEdge", "up"), ("W-Down", "SnapToEdge", "down"),
+    ("W-C-S-Left", "MoveToOutput", "left"), ("W-C-S-Right", "MoveToOutput", "right"),
     ("XF86AudioLowerVolume", "Execute", "pactl set-sink-volume @DEFAULT_SINK@ -5%"),
     ("XF86AudioRaiseVolume", "Execute", "pactl set-sink-volume @DEFAULT_SINK@ +5%"),
     ("XF86AudioMute", "Execute", "pactl set-sink-mute @DEFAULT_SINK@ toggle"),
@@ -42,6 +43,21 @@ pub const WINDOW_ACTIONS: &[(&str, &str)] = &[
 ];
 pub const SNAP: &[(&str, &str)] = &[("left", "Snap window to the left"), ("right", "Snap window to the right"),
                                      ("up", "Snap window to the top"), ("down", "Snap window to the bottom")];
+/// "Move window to another monitor" (tessel-wc's MoveToOutput) by `direction`.
+pub const MONITOR_DIRECTIONS: &[(&str, &str)] = &[
+    ("left", "Move window to the monitor on the left"), ("right", "Move window to the monitor on the right"),
+    ("up", "Move window to the monitor above"), ("down", "Move window to the monitor below"),
+];
+/// The MoveToOutput action the add dialog writes: to the next monitor in
+/// `direction` (wrapping around, as the shipped keys do), or to the monitor
+/// named `output` (a connector such as DP-1) when one is given.
+pub fn move_to_output(direction: &str, output: &str) -> Action {
+    if output.is_empty() {
+        Action::new("MoveToOutput", &[("direction", direction), ("wrap", "yes")])
+    } else {
+        Action::new("MoveToOutput", &[("output", output)])
+    }
+}
 pub const SYSTEM_ACTIONS: &[(&str, &str)] = &[
     ("Exit", "Sign out"), ("Reconfigure", "Reload the desktop configuration"), ("None", "Disabled"),
     ("Debug", "Print debugging information"), ("ToggleKeybinds", "Pause or resume shortcuts"),
@@ -109,6 +125,8 @@ pub struct Shortcut {
     pub moved: bool,
     /// Off while tiling is on: a tiling shortcut uses its key then.
     pub shadowed: bool,
+    /// The tessel-wc action it runs (its first), e.g. "MoveToOutput".
+    pub action: String,
 }
 
 impl Shortcut {
@@ -266,6 +284,13 @@ pub fn describe(action: &str, attributes: &[(String, String)], tiling: &[TilingB
             ("Launchers".into(), "Run {value1}".into(), vec![("value1".into(), if first.is_empty() { command } else { first })])
         }
         "SnapToEdge" => plain("Windows", &lookup(SNAP, &get("direction")).unwrap_or_else(|| "Snap window to a screen edge".into())),
+        "MoveToOutput" => {
+            let output = get("output");
+            if !output.is_empty() {
+                return ("Windows".into(), "Move window to monitor {value1}".into(), vec![("value1".into(), output)]);
+            }
+            plain("Windows", &lookup(MONITOR_DIRECTIONS, &casefold(&get("direction"))).unwrap_or_else(|| "Move window to another monitor".into()))
+        }
         "ShowMenu" => {
             let menu = get("menu");
             if menu == "client-menu" {
@@ -312,10 +337,16 @@ pub fn default_keybinds_from(path: &Path) -> Keybinds {
         }
     }
     FALLBACK_DEFAULTS.iter().map(|(key, action, value)| {
-        let name = match *action { "Execute" => Some("command"), "SnapToEdge" => Some("direction"), "ShowMenu" => Some("menu"), _ => None };
+        let name = match *action {
+            "Execute" => Some("command"), "SnapToEdge" | "MoveToOutput" => Some("direction"), "ShowMenu" => Some("menu"), _ => None,
+        };
         let mut attributes = name.map(|n| vec![(n.to_owned(), value.to_string())]).unwrap_or_default();
+        // As rc.xml.all has them, for a default moved to another key.
         if *action == "SnapToEdge" {
-            attributes.push(("combine".into(), "yes".into())); // as rc.xml.all has it, for a default moved to another key
+            attributes.push(("combine".into(), "yes".into()));
+        }
+        if *action == "MoveToOutput" {
+            attributes.push(("wrap".into(), "yes".into()));
         }
         (key.to_string(), vec![Action { name: action.to_string(), attributes }])
     }).collect()
@@ -439,11 +470,12 @@ pub fn collect_with(rc_data: &[u8], tiling: &[TilingBinding], defaults: Option<&
     let mut shadowed: Vec<Shortcut> = Vec::new();
     let make = |key: &str, first: &Action, source: &str, start: i64, overrides: String, default_key: String, name: &str| {
         let (mut group, description, values) = describe(&first.name, &first.attributes, tiling);
-        if source == "custom" {
+        // Commands added on the page are "Custom"; tessel-wc actions added there keep their group (Windows).
+        if source == "custom" && first.name == "Execute" {
             group = "Custom".into();
         }
         Shortcut { key: key.into(), description, values, group, source: source.into(), name: name.into(), active: first.name != "None",
-                   start, overrides, default_key, ..Default::default() }
+                   start, overrides, default_key, action: first.name.clone(), ..Default::default() }
     };
     if load_defaults {
         for (key, actions) in default_binds {
@@ -579,6 +611,8 @@ pub trait Shortcuts {
     fn reset_all(&self, done: Option<ResetDone>) -> Result<()>;
     /// Add a shortcut of the user's own that runs `command`.
     fn add(&self, name: &str, command: &str, key: &str, done: Option<Done>) -> Result<()>;
+    /// Add a shortcut of the user's own that runs tessel-wc `actions` (Move window to another monitor).
+    fn add_actions(&self, actions: &[Action], key: &str, done: Option<Done>) -> Result<()>;
     /// Remove a shortcut added with [`Shortcuts::add`].
     fn remove(&self, shortcut: &Shortcut, done: Option<Done>) -> Result<()>;
 }
@@ -808,6 +842,16 @@ impl Shortcuts for ShortcutStore {
             return crate::compat::value("This key combination is already used.");
         }
         labwc_settings::update_rc(|data| labwc_settings::add_custom(data, key, name, command), Some(&self.path))?;
+        (self.reload)(done);
+        Ok(())
+    }
+
+    fn add_actions(&self, actions: &[Action], key: &str, done: Option<Done>) -> Result<()> {
+        let shortcuts = self.load()?;
+        if conflicts(&shortcuts, key, None).iter().any(|i| (i.active || i.shadowed) && i.source != "default") {
+            return crate::compat::value("This key combination is already used.");
+        }
+        labwc_settings::update_rc(|data| labwc_settings::add_custom_actions(data, key, actions), Some(&self.path))?;
         (self.reload)(done);
         Ok(())
     }
@@ -1360,6 +1404,80 @@ pub(crate) mod tests {
         for marker in [labwc_settings::TESSEL_DEFAULTS_BEGIN, labwc_settings::TESSEL_DEFAULTS_END] {
             assert!(session.contains(&format!("\"<!-- {marker} -->\"")), "{marker}");
         }
+    }
+
+    /// Move window to another monitor (MoveToOutput): its shipped keys are
+    /// tessel-wc defaults in the Windows group, and they move like any default.
+    #[test]
+    fn move_to_another_monitor_is_a_window_shortcut() {
+        let shipped = default_keybinds_from(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../wc/docs/rc.xml.all")));
+        let fallback = default_keybinds_from(Path::new("/nonexistent/rc.xml.all"));
+        // The fallback table is tessel-wc's built-in defaults, as rc.xml.all lists them.
+        assert_eq!(fallback.iter().map(|(k, a)| (k.clone(), action_key(a))).collect::<Vec<_>>(),
+                   shipped.iter().map(|(k, a)| (k.clone(), action_key(a))).collect::<Vec<_>>());
+        for (key, direction, text) in [("W-C-S-Left", "left", "Move window to the monitor on the left"),
+                                       ("W-C-S-Right", "right", "Move window to the monitor on the right")] {
+            let (_, actions) = shipped.iter().find(|(k, _)| k == key).unwrap_or_else(|| panic!("{key} is not shipped"));
+            assert_eq!(actions, &vec![move_to_output(direction, "")]);
+            let items = collect(b"<labwc_config><keyboard><default/></keyboard></labwc_config>", &tiling(), Some(&shipped)).unwrap();
+            let item = items.iter().find(|i| i.key == key).unwrap();
+            assert_eq!((item.group.as_str(), item.description.as_str(), item.source.as_str(), item.editable(), item.active),
+                       ("Windows", text, "default", true, true));
+        }
+        // The tiling keys Super+Shift+Left/Right (swap tiles) are not taken.
+        assert!(!shipped.iter().any(|(k, _)| normalize(k) == normalize("W-S-Left") || normalize(k) == normalize("W-S-Right")));
+        // Nor does tiling or tessel-configure-session's block use the new keys.
+        let new_keys = [normalize("W-C-S-Left"), normalize("W-C-S-Right")];
+        let others = tessel_tiling::bindings::BINDINGS.iter().map(|b| b.key.clone())
+            .chain(tessel_core::session_keys::keybindings().into_iter().map(|(key, ..)| key));
+        for key in others {
+            assert!(!new_keys.contains(&normalize(&key)), "{key}");
+        }
+        let attributes = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+        assert_eq!(describe("MoveToOutput", &attributes(&[("direction", "Up")]), &[]).1, "Move window to the monitor above");
+        assert_eq!(describe("MoveToOutput", &attributes(&[("direction", "down"), ("wrap", "yes")]), &[]).1, "Move window to the monitor below");
+        assert_eq!(describe("MoveToOutput", &attributes(&[("output", "DP-2"), ("direction", "left")]), &[]),
+                   ("Windows".into(), "Move window to monitor {value1}".into(), vec![("value1".into(), "DP-2".into())]));
+        assert_eq!(describe("MoveToOutput", &[], &[]), ("Windows".into(), "Move window to another monitor".into(), vec![]));
+        assert_eq!(move_to_output("up", "HDMI-A-1"), Action::new("MoveToOutput", &[("output", "HDMI-A-1")]));
+    }
+
+    #[test]
+    fn move_to_another_monitor_can_be_added_moved_and_removed() {
+        let (path, mut store, reloads, _env) = store_on(&suite_rc(), "shortcut-monitor");
+        let mut labwc = store.defaults.clone().unwrap();
+        labwc.push(("W-C-S-Left".into(), vec![move_to_output("left", "")]));
+        store.defaults = Some(labwc);
+        // A key in use is refused, a default's key may be taken over.
+        assert!(store.add_actions(&[move_to_output("up", "")], "W-x", None).unwrap_err().is_value());
+        assert!(store.add_actions(&[], "W-C-S-Up", None).unwrap_err().is_value());
+        assert!(store.add_actions(&[Action::new("Move To", &[])], "W-C-S-Up", None).unwrap_err().is_value());
+        assert_eq!((text(&path), *reloads.borrow()), (suite_rc(), 0));
+        store.add_actions(&[move_to_output("up", "")], "W-C-S-Up", None).unwrap();
+        store.add_actions(&[move_to_output("", "DP-2")], "W-C-S-2", None).unwrap();
+        assert_eq!(*reloads.borrow(), 2);
+        let written = text(&path);
+        assert!(written.contains("<!-- Tessel custom shortcuts begin -->\n    <keybind key=\"W-C-S-Up\"><action name=\"MoveToOutput\" \
+                                  direction=\"up\" wrap=\"yes\"/></keybind>\n    <keybind key=\"W-C-S-2\"><action name=\"MoveToOutput\" \
+                                  output=\"DP-2\"/></keybind>\n    <!-- Tessel custom shortcuts end -->"), "{written}");
+        let up = find(&store, "W-C-S-Up");
+        assert_eq!((up.group.as_str(), up.translated(), up.custom(), up.editable(), up.name.as_str()),
+                   ("Windows", "Move window to the monitor above".to_owned(), true, true, ""));
+        assert_eq!(find(&store, "W-C-S-2").formatted(), "Move window to monitor DP-2");
+        // Its key changes in place (other attributes stay), and it can be removed.
+        store.rebind(&up, "W-C-S-Down", None).unwrap();
+        assert!(text(&path).contains("<keybind key=\"W-C-S-Down\"><action name=\"MoveToOutput\" direction=\"up\" wrap=\"yes\"/>"));
+        // The shipped default moves like any tessel-wc default; its wrap attribute goes along.
+        store.rebind(&find(&store, "W-C-S-Left"), "W-A-S-Left", None).unwrap();
+        assert!(text(&path).contains("<keybind key=\"W-C-S-Left\"/>\n    <keybind key=\"W-A-S-Left\" tesselDefault=\"W-C-S-Left\">\
+                                      <action name=\"MoveToOutput\" direction=\"left\" wrap=\"yes\"/></keybind>"), "{}", text(&path));
+        let moved = find(&store, "W-A-S-Left");
+        assert!(moved.changed() && moved.group == "Windows");
+        assert!(store.reset(&moved, None).unwrap().is_none());
+        for key in ["W-C-S-Down", "W-C-S-2"] {
+            store.remove(&find(&store, key), None).unwrap();
+        }
+        assert_eq!(text(&path), suite_rc());
     }
 
     #[test]

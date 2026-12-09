@@ -2225,6 +2225,88 @@ view_move_to_output(struct view *view, struct output *output)
 	}
 }
 
+/*
+ * Tessel: the window geometry `box` (content, without decorations) on output
+ * `from`, at the same relative place in `to`'s usable area: the frame keeps
+ * its relative position (left/right and top/bottom room in proportion), is
+ * made smaller if it does not fit and stays fully inside the usable area.
+ * An empty box (size not known yet) is returned as it is.
+ */
+struct wlr_box
+view_box_for_output(struct view *view, struct wlr_box box,
+		struct output *from, struct output *to)
+{
+	assert(view);
+	if (wlr_box_empty(&box) || !output_is_usable(to)) {
+		return box;
+	}
+	struct border margin = ssd_get_margin(view->ssd);
+	struct wlr_box dst = output_usable_area_in_layout_coords(to);
+	struct wlr_box src = output_is_usable(from)
+		? output_usable_area_in_layout_coords(from) : dst;
+	int outer_w = box.width + margin.left + margin.right;
+	int outer_h = box.height + margin.top + margin.bottom;
+	int outer_x = box.x - margin.left, outer_y = box.y - margin.top;
+	/* Where the frame was, 0 (left/top edge) to 1 (right/bottom edge) */
+	double fx = src.width > outer_w
+		? (double)(outer_x - src.x) / (src.width - outer_w) : 0.5;
+	double fy = src.height > outer_h
+		? (double)(outer_y - src.y) / (src.height - outer_h) : 0.5;
+	fx = fx < 0 ? 0 : fx > 1 ? 1 : fx;
+	fy = fy < 0 ? 0 : fy > 1 ? 1 : fy;
+	int new_w = MIN(outer_w, dst.width), new_h = MIN(outer_h, dst.height);
+	struct wlr_box result = {
+		.x = dst.x + (int)(fx * (dst.width - new_w) + 0.5) + margin.left,
+		.y = dst.y + (int)(fy * (dst.height - new_h) + 0.5) + margin.top,
+		.width = MAX(1, new_w - margin.left - margin.right),
+		.height = MAX(1, new_h - margin.top - margin.bottom),
+	};
+	return result;
+}
+
+/*
+ * Tessel: move a window to another output keeping its state (MoveToOutput,
+ * the control socket's send-window-output). Fullscreen and maximized windows
+ * fill the new output, edge-snapped and region-snapped ones snap there, a
+ * window that window tiling manages is tiled there, and a floating window
+ * keeps its relative position, scaled into the new usable area. The geometry
+ * the window returns to (natural geometry, tiling's saved boxes) moves along.
+ * A minimized window is restored. Returns false for an unusable output; the
+ * window's own output does nothing.
+ */
+bool
+view_send_to_output(struct view *view, struct output *output)
+{
+	assert(view);
+	if (!output_is_usable(output)) {
+		return false;
+	}
+	struct output *from = view->output;
+	if (from == output) {
+		return true;
+	}
+	if (!wlr_box_empty(&view->natural_geometry)) {
+		view->natural_geometry = view_box_for_output(view,
+			view->natural_geometry, from, output);
+	}
+	tiling_output_changed(view, from, output);
+	if (view_is_floating(view)) {
+		struct wlr_box box = view_box_for_output(view, view->pending,
+			from, output);
+		view_set_output(view, output);
+		view_move_resize(view, box);
+	} else {
+		view_move_to_output(view, output);
+	}
+	if (view->minimized) {
+		view_minimize(view, false);
+	}
+	/* Show the top layer of the output a fullscreen window left */
+	desktop_update_top_layer_visibility();
+	tiling_schedule();
+	return true;
+}
+
 static void
 for_each_subview(struct view *view, void (*action)(struct view *))
 {

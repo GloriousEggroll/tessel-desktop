@@ -41,6 +41,14 @@ applet UI it imports. Rust: `components/settings` (shell + binary) with page cra
     `allowWhenLocked` and any other attribute stay.
   - "Reset All Shortcuts…" also moves defaults back and clears the tiling keys (rows whose shipped key one of the
     user's own keybinds uses are kept).
+- Move window to another monitor (tessel-wc `MoveToOutput`, Windows group): tessel-wc's defaults Super+Ctrl+Shift+Left/Right
+  (`direction="left|right" wrap="yes"`, also in `FALLBACK_DEFAULTS`) read "Move window to the monitor on the left/right"; `up`/`down`
+  read "… above/below", `output="X"` "Move window to monitor X". "Add Shortcut…" has an Action choice: "Run a command or open an
+  application" (as before) or "Move window to another monitor" with a Monitor list (the four directions, then each connected
+  monitor by connector, from GDK). That writes `<keybind key="K"><action name="MoveToOutput" direction="D" wrap="yes"/></keybind>`
+  (or `output="CONNECTOR"`), without `tesselName`, into the custom shortcut block; it is listed in Windows (described by its
+  action, translated), changeable and removable like the other added shortcuts. MoveToOutput rows are also found by searching
+  "Move window to another monitor".
 - `--quit` (suppressed in help): closes the window; if a page refuses (`can_close`), prints
   `A settings operation is still in progress.\n` and returns 1; else quits.
 - no flags: show the window (section `audio` the first time), unminimize, present, then

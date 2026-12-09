@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Việc nhập hiệu chỉnh cần trình kết xuất Vulkan của tessel-wc, nhưng phiên này đang dùng trình khác (ví dụ trên GPU không hỗ trợ Vulkan). Các giới hạn độ sáng ở trên vẫn hoạt động.",
   "Move to Monitor": "Chuyển sang màn hình",
   "That monitor is no longer connected.": "Màn hình đó không còn được kết nối.",
-  "This compositor cannot move windows to another monitor.": "Trình tổng hợp này không thể chuyển cửa sổ sang màn hình khác."
+  "This compositor cannot move windows to another monitor.": "Trình tổng hợp này không thể chuyển cửa sổ sang màn hình khác.",
+  "Move window to the monitor on the left": "Di chuyển cửa sổ sang màn hình bên trái",
+  "Move window to the monitor on the right": "Di chuyển cửa sổ sang màn hình bên phải",
+  "Move window to the monitor above": "Di chuyển cửa sổ sang màn hình phía trên",
+  "Move window to the monitor below": "Di chuyển cửa sổ sang màn hình phía dưới",
+  "Move window to monitor {value1}": "Di chuyển cửa sổ sang màn hình {value1}",
+  "Move window to another monitor": "Di chuyển cửa sổ sang màn hình khác",
+  "Action": "Hành động",
+  "Run a command or open an application": "Chạy một lệnh hoặc mở một ứng dụng",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Cửa sổ đang hoạt động giữ nguyên trạng thái: cửa sổ toàn màn hình và cửa sổ phóng to vẫn như vậy trên màn hình kia."
 }

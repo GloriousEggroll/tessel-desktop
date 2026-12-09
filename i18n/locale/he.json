@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "ייבוא תיקון דורש את מעבד Vulkan של tessel-wc, והפעלה זו משתמשת במעבד אחר (למשל במעבד גרפי ללא תמיכה ב-Vulkan). מגבלות הבהירות שלמעלה עדיין פועלות.",
   "Move to Monitor": "העברה לצג",
   "That monitor is no longer connected.": "הצג הזה כבר אינו מחובר.",
-  "This compositor cannot move windows to another monitor.": "מרכיב זה אינו יכול להעביר חלונות לצג אחר."
+  "This compositor cannot move windows to another monitor.": "מרכיב זה אינו יכול להעביר חלונות לצג אחר.",
+  "Move window to the monitor on the left": "הזזת החלון לצג השמאלי",
+  "Move window to the monitor on the right": "הזזת החלון לצג הימני",
+  "Move window to the monitor above": "הזזת החלון לצג העליון",
+  "Move window to the monitor below": "הזזת החלון לצג התחתון",
+  "Move window to monitor {value1}": "הזזת החלון לצג {value1}",
+  "Move window to another monitor": "הזזת החלון לצג אחר",
+  "Action": "פעולה",
+  "Run a command or open an application": "הפעלת פקודה או פתיחת יישום",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "החלון הפעיל שומר על מצבו: חלונות במסך מלא וחלונות מוגדלים נשארים כך גם בצג האחר."
 }

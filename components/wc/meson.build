@@ -230,6 +230,12 @@ if dep_cmocka.found() and have_xtest_test
     is_parallel: false, timeout: 90)
 endif
 
+if dep_cmocka.found() and have_send_output_test
+  test('send-window-output', send_output_run,
+    args: [labwc_exe, send_output_window],
+    is_parallel: false, timeout: 120)
+endif
+
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry
 # and xdg-desktop-portal-tessel provide them.
 

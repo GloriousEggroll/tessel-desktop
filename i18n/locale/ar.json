@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "يتطلب استيراد التصحيح عارض Vulkan في tessel-wc، وهذه الجلسة تستخدم عارضًا آخر (مثلًا على بطاقة رسوميات لا تدعم Vulkan). حدود السطوع أعلاه لا تزال تعمل.",
   "Move to Monitor": "نقل إلى شاشة",
   "That monitor is no longer connected.": "لم تعد تلك الشاشة متصلة.",
-  "This compositor cannot move windows to another monitor.": "لا يستطيع هذا المُركِّب نقل النوافذ إلى شاشة أخرى."
+  "This compositor cannot move windows to another monitor.": "لا يستطيع هذا المُركِّب نقل النوافذ إلى شاشة أخرى.",
+  "Move window to the monitor on the left": "نقل النافذة إلى الشاشة اليسرى",
+  "Move window to the monitor on the right": "نقل النافذة إلى الشاشة اليمنى",
+  "Move window to the monitor above": "نقل النافذة إلى الشاشة العلوية",
+  "Move window to the monitor below": "نقل النافذة إلى الشاشة السفلية",
+  "Move window to monitor {value1}": "نقل النافذة إلى الشاشة {value1}",
+  "Move window to another monitor": "نقل النافذة إلى شاشة أخرى",
+  "Action": "الإجراء",
+  "Run a command or open an application": "تشغيل أمر أو فتح تطبيق",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "تحتفظ النافذة النشطة بحالتها: تبقى النوافذ بملء الشاشة والمكبّرة كذلك على الشاشة الأخرى."
 }

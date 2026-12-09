@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Importarea unei corecții necesită motorul de randare Vulkan al tessel-wc, iar această sesiune folosește altul (de exemplu pe un GPU fără suport Vulkan). Limitele de luminozitate de mai sus funcționează în continuare.",
   "Move to Monitor": "Mută pe monitor",
   "That monitor is no longer connected.": "Acel monitor nu mai este conectat.",
-  "This compositor cannot move windows to another monitor.": "Acest compozitor nu poate muta ferestre pe alt monitor."
+  "This compositor cannot move windows to another monitor.": "Acest compozitor nu poate muta ferestre pe alt monitor.",
+  "Move window to the monitor on the left": "Mutare fereastră pe monitorul din stânga",
+  "Move window to the monitor on the right": "Mutare fereastră pe monitorul din dreapta",
+  "Move window to the monitor above": "Mutare fereastră pe monitorul de deasupra",
+  "Move window to the monitor below": "Mutare fereastră pe monitorul de dedesubt",
+  "Move window to monitor {value1}": "Mutare fereastră pe monitorul {value1}",
+  "Move window to another monitor": "Mutare fereastră pe alt monitor",
+  "Action": "Acțiune",
+  "Run a command or open an application": "Rulează o comandă sau deschide o aplicație",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Fereastra activă își păstrează starea: ferestrele pe tot ecranul și cele maximizate rămân așa și pe celălalt monitor."
 }

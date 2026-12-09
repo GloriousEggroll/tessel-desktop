@@ -16,6 +16,7 @@ void tiling_action(struct view *view, const char *command);
 bool tiling_is_managed(struct view *view);
 void tiling_place_on_output(struct view *view, struct output *output, const struct wlr_box *box, bool maximize);
 bool tiling_drag_finish(struct view *view);
+void tiling_output_changed(struct view *view, struct output *from, struct output *to);
 bool tiling_resize_motion(struct view *view, double dx, double dy);
 enum lab_edge tiling_divider_edge(double x, double y);
 bool tiling_begin_divider_drag(double x, double y);

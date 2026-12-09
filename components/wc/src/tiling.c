@@ -942,6 +942,15 @@ static void put_windows(FILE *stream, bool titles) {
         fputc('}', stream);
     }
 }
+/* A window moves to another output (view_send_to_output): the boxes it gets
+ * back when it floats again or tiling turns off move along. */
+void tiling_output_changed(struct view *v, struct output *from, struct output *to) {
+    struct record *r = initialized ? record_for(v) : NULL;
+    if (!r) return;
+    r->original = view_box_for_output(v, r->original, from, to);
+    r->floating_geo = view_box_for_output(v, r->floating_geo, from, to);
+    if (r->tile) detach(r);
+}
 /* "move-window <id>": start a sticky move of the window with that "id" (creation_id). */
 static const char *move_window(const char *argument) {
     if (*argument < '0' || *argument > '9') return "No such window.";
@@ -985,6 +994,31 @@ static const char *send_window(const char *argument) {
     desktop_focus_view(found, /*raise*/ true);
     return "";
 }
+/*
+ * "send-window-output <id> <output>": move the window with that "id"
+ * (creation_id) to the output with that connector name ("output_name" of the
+ * windows reply) and focus it, keeping its state (view_send_to_output).
+ * A minimized window is restored. Its own output: nothing happens.
+ */
+static const char *send_window_output(const char *argument) {
+    if (*argument < '0' || *argument > '9') return "No such window.";
+    char *end; errno = 0;
+    unsigned long long id = strtoull(argument, &end, 10);
+    if (errno || *end != ' ') return *end ? "No such window." : "No such output.";
+    const char *name = end + 1;
+    if (!*name) return "No such output.";
+    struct view *v, *found = NULL;
+    wl_list_for_each(v, &server.views, link) {
+        if (v->creation_id == id && (v->mapped || v->minimized)) { found = v; break; }
+    }
+    if (!found) return "No such window.";
+    struct output *output = output_from_name(name);
+    if (!output_is_usable(output)) return "No such output.";
+    if (found->output == output) return "";
+    if (!view_send_to_output(found, output)) return "No such output.";
+    desktop_focus_view(found, /*raise*/ true);
+    return "";
+}
 static int control(int fd, uint32_t mask, void *data) {
     (void)mask; (void)data;
     struct sockaddr_un peer;
@@ -1006,6 +1040,7 @@ static int control(int fd, uint32_t mask, void *data) {
     else if (locked) error = "The session is locked.";
     else if (!strncmp(request, "capture-output ", 15)) { /* Read-only lookup below. */ }
     else if (!strncmp(request, "move-window ", 12)) error = move_window(request + 12);
+    else if (!strncmp(request, "send-window-output ", 19)) error = send_window_output(request + 19);
     else if (!strncmp(request, "send-window ", 12)) error = send_window(request + 12);
     else if (!strcmp(request, "enable")) set_enabled(true);
     else if (!strcmp(request, "disable")) set_enabled(false);
@@ -1053,7 +1088,7 @@ static int control(int fd, uint32_t mask, void *data) {
             fprintf(stream, "{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
                 capture_box.x, capture_box.y, capture_box.width, capture_box.height);
         } else fputs("null", stream);
-        fputs(",\"move_supported\":true,\"positions_supported\":true,\"send_window_supported\":true}", stream); fclose(stream);
+        fputs(",\"move_supported\":true,\"positions_supported\":true,\"send_window_supported\":true,\"send_output_supported\":true}", stream); fclose(stream);
         if (length < 60000 || strcmp(request, "windows")) break;
     }
     if (length < 60000) sendto(fd, text, length, MSG_DONTWAIT | MSG_NOSIGNAL, (struct sockaddr *)&peer, msg.msg_namelen);

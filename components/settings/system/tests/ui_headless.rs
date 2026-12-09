@@ -634,6 +634,100 @@ fn shortcuts_add_custom_shortcuts_through_the_dialog(app: &gtk::Application) -> 
     result
 }
 
+/// "Move window to another monitor" (BaronCAD's request): the shipped keys are
+/// listed in the Windows group and found by a search, and the add dialog binds
+/// the action to a direction or to a connected monitor.
+fn shortcuts_move_window_to_another_monitor(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "shortcuts-monitor");
+    let rc = base.root.join("rc.xml");
+    std::fs::write(&rc, RC).unwrap();
+    let mut store = ShortcutStore::new(Some(&rc), Some(Rc::new(|done: Option<gs_system::labwc_settings::Done>| {
+        if let Some(done) = done { done(true, String::new()) }
+    })));
+    store.tiling = Some(tiling());
+    store.tiling_dirs = Some((base.root.join("tiling-state"), base.root.join("tiling-config")));
+    // tessel-wc's defaults as this tree ships them (the installed documentation may be older).
+    store.defaults = Some(gs_system::shortcuts_model::default_keybinds_from(
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../wc/docs/rc.xml.all"))));
+    let store: Rc<dyn Shortcuts> = Rc::new(store);
+    let page = base.show(gs_system::shortcuts_page::build_page_with(Some(store.clone())));
+    let c = page.controller::<ShortcutsPage>().unwrap();
+    let listed = |key: &str| c.shortcuts.borrow().iter().find(|s| s.key == key).cloned();
+    for (key, text) in [("W-C-S-Left", "Move window to the monitor on the left"), ("W-C-S-Right", "Move window to the monitor on the right")] {
+        let item = listed(key).ok_or(format!("{key} is not listed"))?;
+        check!(item.group == "Windows" && item.source == "default" && item.translated() == text && item.editable() && item.active, "{item:?}");
+    }
+    let windows_card = |text: &str| c.list.borrow().as_ref().unwrap().groups.borrow().iter()
+        .any(|(group, _, card)| *group == "Windows" && texts(card).contains(&text.to_string()));
+    check!(windows_card("Move window to the monitor on the left"), "{:?}", texts(&c.container));
+    // Found by the page's search.
+    let shown = || c.list.borrow().as_ref().unwrap().visible().iter().map(|s| s.key.clone()).collect::<Vec<_>>();
+    for query in ["monitor", "move window to another", "Super Ctrl Shift Right"] {
+        c.search.set_text(query);
+        let expected: &[&str] = if query.contains("Right") { &["W-C-S-Right"] } else { &["W-C-S-Left", "W-C-S-Right"] };
+        check!(wait(|| { let mut keys = shown(); keys.sort(); keys == expected }, 2.0), "{query:?}: {:?}", shown());
+    }
+    c.search.set_text("");
+    settle(0.2);
+    // The add dialog: a direction.
+    let dialog = c.open_add();
+    settle(0.05);
+    check!(dialog.kind.selected() == 0 && dialog.command_part.is_visible() && !dialog.monitor_part.is_visible());
+    dialog.kind.set_selected(1);
+    settle(0.05);
+    check!(!dialog.command_part.is_visible() && dialog.monitor_part.is_visible());
+    let labels: Vec<String> = dialog.targets.iter().map(|t| t.2.clone()).collect();
+    check!(labels[..4] == ["Move window to the monitor on the left", "Move window to the monitor on the right", "Move window to the monitor above",
+                           "Move window to the monitor below"], "{labels:?}");
+    // Then each connected monitor by its connector (the private compositor's output).
+    let headless = dialog.targets.iter().position(|t| t.1 == "HEADLESS-1").ok_or(format!("no HEADLESS-1 in {:?}", dialog.targets))?;
+    check!(dialog.targets[headless].2.starts_with("Move window to monitor HEADLESS-1"), "{:?}", dialog.targets[headless]);
+    dialog.monitor.set_selected(2);
+    dialog.set("W-l");
+    check!(dialog.message.text().starts_with("Already used by “Lock screen”"), "{}", dialog.message.text());
+    check!(!dialog.submit());
+    dialog.set("W-C-S-Left");
+    check!(dialog.message.text() == "Replaces the default shortcut “Move window to the monitor on the left”.", "{}", dialog.message.text());
+    dialog.set_key.emit_clicked();
+    settle(0.1);
+    let capture = dialog.rebind.borrow().clone().ok_or("no key dialog")?;
+    check!(texts(&capture.window).iter().any(|t| t.contains("“Move window to the monitor above”")), "{:?}", texts(&capture.window));
+    capture.set("W-C-S-Up", false);
+    capture.apply_key();
+    settle(0.05);
+    check!(dialog.message.text() == "This shortcut is available.", "{}", dialog.message.text());
+    check!(dialog.submit());
+    settle(0.1);
+    let row = "<keybind key=\"W-C-S-Up\"><action name=\"MoveToOutput\" direction=\"up\" wrap=\"yes\"/></keybind>";
+    check!(read(&rc) == RC.replace("<!-- Tessel Tiling keyboard end -->", &format!("<!-- Tessel Tiling keyboard end -->\n    \
+                                   <!-- Tessel custom shortcuts begin -->\n    {row}\n    <!-- Tessel custom shortcuts end -->")), "{}", read(&rc));
+    check!(c.status.text() == "Shortcut “Move window to the monitor above” added.", "{}", c.status.text());
+    let up = listed("W-C-S-Up").ok_or("W-C-S-Up is not listed")?;
+    check!(up.group == "Windows" && up.custom() && up.editable() && windows_card("Move window to the monitor above"), "{up:?}");
+    check!(c.list.borrow().as_ref().unwrap().removes.borrow().iter().any(|(_, s)| s.key == "W-C-S-Up"));
+    // A monitor by name.
+    let dialog = c.open_add();
+    settle(0.05);
+    dialog.kind.set_selected(1);
+    let headless = dialog.targets.iter().position(|t| t.1 == "HEADLESS-1").ok_or("no HEADLESS-1")?;
+    dialog.monitor.set_selected(headless as u32);
+    dialog.set("W-C-S-1");
+    check!(dialog.submit());
+    settle(0.1);
+    check!(read(&rc).contains("<keybind key=\"W-C-S-1\"><action name=\"MoveToOutput\" output=\"HEADLESS-1\"/></keybind>"), "{}", read(&rc));
+    check!(listed("W-C-S-1").is_some_and(|s| s.translated() == "Move window to monitor HEADLESS-1" && s.group == "Windows"));
+    // The cheat sheet lists them in the Windows column.
+    let sheet = CheatSheet::with_store(&base.app, Some(store.clone()));
+    sheet.present();
+    settle(0.1);
+    let sheet_texts = texts(&sheet.window());
+    check!(sheet_texts.contains(&"Move window to the monitor above".to_string())
+           && sheet_texts.contains(&"Move window to the monitor on the right".to_string()), "{sheet_texts:?}");
+    sheet.close();
+    base.keep(page);
+    Ok(())
+}
+
 /// An rc.xml as tessel-configure-session writes it, plus a keybind of the user's own.
 fn suite_rc() -> String {
     use tessel_core::session_keys::{keybindings, BLOCK_BEGIN, BLOCK_END};
@@ -2222,6 +2316,7 @@ fn main() {
         ("shortcuts_listing_search_conflicts_and_rebinding", shortcuts_listing_search_conflicts_and_rebinding),
         ("shortcuts_reset_one_or_all_to_the_shipped_keys", shortcuts_reset_one_or_all_to_the_shipped_keys),
         ("shortcuts_add_custom_shortcuts_through_the_dialog", shortcuts_add_custom_shortcuts_through_the_dialog),
+        ("shortcuts_move_window_to_another_monitor", shortcuts_move_window_to_another_monitor),
         ("shortcuts_search_recovers_after_no_results", shortcuts_search_recovers_after_no_results),
         ("shortcuts_every_shortcut_can_be_changed", shortcuts_every_shortcut_can_be_changed),
         ("shortcut_remaps_take_effect_in_the_private_compositor", shortcut_remaps_take_effect_in_the_private_compositor),

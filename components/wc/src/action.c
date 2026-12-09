@@ -1421,7 +1421,7 @@ run_action(struct view *view, struct action *action,
 		struct output *target_output =
 			get_target_output(view->output, action);
 		if (target_output) {
-			view_move_to_output(view, target_output);
+			view_send_to_output(view, target_output);
 		}
 		break;
 	}

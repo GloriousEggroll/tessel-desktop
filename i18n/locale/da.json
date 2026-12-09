@@ -2869,5 +2869,14 @@
   "Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.": "Import af en korrektion kræver tessel-wc's Vulkan-renderer, og denne session bruger en anden (for eksempel på en GPU uden Vulkan-understøttelse). Lysstyrkegrænserne ovenfor virker stadig.",
   "Move to Monitor": "Flyt til skærm",
   "That monitor is no longer connected.": "Den skærm er ikke længere tilsluttet.",
-  "This compositor cannot move windows to another monitor.": "Denne compositor kan ikke flytte vinduer til en anden skærm."
+  "This compositor cannot move windows to another monitor.": "Denne compositor kan ikke flytte vinduer til en anden skærm.",
+  "Move window to the monitor on the left": "Flyt vindue til skærmen til venstre",
+  "Move window to the monitor on the right": "Flyt vindue til skærmen til højre",
+  "Move window to the monitor above": "Flyt vindue til skærmen ovenover",
+  "Move window to the monitor below": "Flyt vindue til skærmen nedenunder",
+  "Move window to monitor {value1}": "Flyt vindue til skærm {value1}",
+  "Move window to another monitor": "Flyt vindue til en anden skærm",
+  "Action": "Handling",
+  "Run a command or open an application": "Kør en kommando eller åbn et program",
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Det aktive vindue beholder sin tilstand: vinduer i fuld skærm og maksimerede vinduer forbliver sådan på den anden skærm."
 }

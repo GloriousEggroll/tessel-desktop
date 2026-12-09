@@ -48,6 +48,15 @@ Status must import no GTK (watch is long-running inside tessel-dock).
   (relative to its output's top-left; the restore geometry for maximized/fullscreen/tiled windows when known on that
   output), exactly what the `PlaceOnOutput` action takes. Missing or false `positions_supported` = older tessel-wc. Consumer:
   Global Settings → Desktop Behavior → Window positions (`gs_desktop::window_positions`).
+- Window requests (tessel-wc, components/wc/TESSEL.md): `move-window <id>` (`"move_supported":true`), `send-window <id> <workspace>`
+  (`"send_window_supported":true`, entries carry `workspace`) and `send-window-output <id> <output>`
+  (`"send_output_supported":true`, next to `send_window_supported` in every reply): `<id>` is the entry's `id` (creation_id),
+  `<output>` a connector name as in `output_name` (matched case-insensitively, like `MoveToOutput output=`). Moves the window
+  there and focuses it, keeping its state: fullscreen stays fullscreen and fills the new output, maximized stays maximized,
+  edge/region snapped snaps there, tiled (tiling on) goes into that output's tiling, floating keeps its relative position scaled
+  into the new usable area and fully inside it (made smaller if needed); the restore geometry moves along; minimized windows are
+  restored. Its own output: `error:""`, nothing changes. Errors: `No such window.`, `No such output.` (unknown, disabled or
+  unusable), `The session is locked.`. The `MoveToOutput` action uses the same code (`view_send_to_output()`).
 - Other consumers: `tessel-shell/capture_output.py:22-41` (`request('capture-output '+id)` → match Gdk monitor geometry → connector; falls back to `tessel-dock-toplevel --snapshot`). `tessel-shell/install_capture_picker.py:34` ships `tiling_client.py`. So the Rust crate must expose the client as a library (tessel-core) too.
 
 ### status() dict (tiling_client.py:57-68) — the tessel-dock status-stream schema
