@@ -2878,5 +2878,11 @@
   "Move window to another monitor": "Přesunout okno na jiný monitor",
   "Action": "Akce",
   "Run a command or open an application": "Spustit příkaz nebo otevřít aplikaci",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Aktivní okno si zachová svůj stav: okna na celou obrazovku a maximalizovaná okna takto zůstanou i na druhém monitoru."
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Aktivní okno si zachová svůj stav: okna na celou obrazovku a maximalizovaná okna takto zůstanou i na druhém monitoru.",
+  "Drop here to move the window to this display": "Pusťte zde pro přesun okna na tuto obrazovku",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "Vyberte okno  ·  Enter pro přepnutí  ·  Přetáhněte ho na jinou obrazovku nebo stiskněte Menu pro přesun  ·  Esc pro zavření",
+  "Move to {display}": "Přesunout na {display}",
+  "This display is no longer available.": "Tato obrazovka již není k dispozici.",
+  "The window could not be moved to that display.": "Okno se nepodařilo přesunout na tuto obrazovku.",
+  "This compositor cannot move windows to another display.": "Tento kompozitor neumí přesouvat okna na jinou obrazovku."
 }

@@ -2878,5 +2878,11 @@
   "Move window to another monitor": "הזזת החלון לצג אחר",
   "Action": "פעולה",
   "Run a command or open an application": "הפעלת פקודה או פתיחת יישום",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "החלון הפעיל שומר על מצבו: חלונות במסך מלא וחלונות מוגדלים נשארים כך גם בצג האחר."
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "החלון הפעיל שומר על מצבו: חלונות במסך מלא וחלונות מוגדלים נשארים כך גם בצג האחר.",
+  "Drop here to move the window to this display": "שחררו כאן כדי להעביר את החלון לתצוגה זו",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "בחרו חלון  ·  Enter למעבר  ·  גררו אותו לתצוגה אחרת או לחצו Menu כדי להעביר  ·  Esc לסגירה",
+  "Move to {display}": "העברה אל {display}",
+  "This display is no longer available.": "תצוגה זו אינה זמינה עוד.",
+  "The window could not be moved to that display.": "לא ניתן היה להעביר את החלון לתצוגה זו.",
+  "This compositor cannot move windows to another display.": "מנהל התצוגה הזה אינו יכול להעביר חלונות לתצוגה אחרת."
 }

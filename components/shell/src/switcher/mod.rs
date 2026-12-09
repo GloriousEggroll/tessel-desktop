@@ -3,6 +3,7 @@
 
 pub mod audio;
 pub mod backend;
+pub mod compositor;
 pub mod model;
 pub mod overview;
 pub mod ui;
@@ -10,6 +11,7 @@ pub mod ui;
 use crate::app_catalog::AppCatalog;
 use audio::Audio;
 use backend::Backend;
+use compositor::{Bridge, CtlError, Sender};
 use gtk::gdk;
 use gtk::prelude::*;
 use model::MruSwitcher;
@@ -45,8 +47,16 @@ pub struct WindowSwitcher {
     catalog_timer: RefCell<Option<glib::SourceId>>,
     /// Theme refresh hook (`application._tessel_dock_theme.refresh()`).
     pub refresh_theme: RefCell<Option<Rc<dyn Fn()>>>,
+    /// tessel-wc's control socket, for moving windows to other displays.
+    sender: RefCell<Rc<dyn Sender>>,
+    probe: Cell<u64>,
     me: RefCell<Weak<WindowSwitcher>>,
 }
+
+/// How long a window may take to become active before a move by activation
+/// gives up: polls × interval.
+const ACTIVATION_POLLS: u32 = 100;
+const ACTIVATION_POLL: std::time::Duration = std::time::Duration::from_millis(15);
 
 impl WindowSwitcher {
     pub fn new(application: &gtk::Application, backend_factory: Option<BackendFactory>, audio_factory: Option<AudioFactory>,
@@ -74,7 +84,8 @@ impl WindowSwitcher {
             view_factory, backend, closed: Cell::new(false), mode: Cell::new(Mode::Hidden), alt_check: RefCell::new(None),
             modifiers_idle: RefCell::new(None), gesture_closed: Cell::new(false), last_alt: Cell::new(false),
             keyboard: RefCell::new(None), display: display.clone(), seat_handler: RefCell::new(None),
-            catalog_monitor: RefCell::new(None), catalog_timer: RefCell::new(None), refresh_theme: RefCell::new(None), me: RefCell::new(Weak::new()),
+            catalog_monitor: RefCell::new(None), catalog_timer: RefCell::new(None), refresh_theme: RefCell::new(None),
+            sender: RefCell::new(Rc::new(compositor::SocketSender::session())), probe: Cell::new(0), me: RefCell::new(Weak::new()),
         });
         *switcher.me.borrow_mut() = Rc::downgrade(&switcher);
         *cell.borrow_mut() = Rc::downgrade(&switcher);
@@ -379,7 +390,124 @@ impl WindowSwitcher {
             view.show(monitor);
         }
         self.do_refresh_theme();
+        self.probe_moves();
         true
+    }
+
+    /// The control socket to move windows through (tests: a private fake).
+    pub fn set_sender(&self, sender: Rc<dyn Sender>) {
+        *self.sender.borrow_mut() = sender;
+    }
+
+    /// Asks the compositor whether it can send windows to other displays;
+    /// previews are draggable only once it says so.
+    fn probe_moves(&self) {
+        let generation = self.probe.get() + 1;
+        self.probe.set(generation);
+        let weak = self.weak();
+        let sender = self.sender.borrow().clone();
+        sender.request("status".into(), Box::new(move |reply| {
+            let Some(s) = weak.upgrade() else { return };
+            if s.probe.get() != generation || s.closed.get() {
+                return;
+            }
+            let supported = reply.as_ref().is_ok_and(compositor::send_output_supported);
+            let Some(view) = s.view.borrow().clone() else { return };
+            if supported {
+                let weak = s.weak();
+                view.set_move_handler(Some(Rc::new(move |id: &str, output: &str| {
+                    if let Some(s) = weak.upgrade() {
+                        s.move_to_output(id, output);
+                    }
+                })));
+            } else {
+                view.set_move_handler(None);
+            }
+        }));
+    }
+
+    /// Moves window `ident` to the display of connector `output` (a drop or
+    /// the move menu); the overview stays open and follows the change.
+    pub fn move_to_output(&self, ident: &str, output: &str) -> bool {
+        if self.closed.get() || self.mode.get() != Mode::Activities {
+            return false;
+        }
+        let Some(window) = self.backend.window(ident) else { return false };
+        if !compositor::moves_to(&window.outputs, output) || compositor::send_command(0, output).is_none() {
+            return false;
+        }
+        let (weak, ident, output) = (self.weak(), ident.to_string(), output.to_string());
+        let sender = self.sender.borrow().clone();
+        sender.request("windows".into(), Box::new(move |reply| {
+            let Some(s) = weak.upgrade() else { return };
+            let reply = match reply {
+                Ok(reply) => reply,
+                Err(error) => return s.move_failed(&error),
+            };
+            let Some(window) = s.backend.window(&ident) else {
+                return s.move_failed(&CtlError::Refused("No such window.".into()));
+            };
+            match compositor::socket_window(&reply, &window) {
+                Ok(id) => s.send_output(id, &output),
+                Err(Bridge::NotFound) => s.move_failed(&CtlError::Refused("No such window.".into())),
+                // Indistinguishable windows: the compositor's active one is it.
+                Err(Bridge::Ambiguous(_)) => s.move_by_activation(&ident, &output),
+            }
+        }));
+        true
+    }
+
+    fn send_output(&self, id: i64, output: &str) {
+        let Some(command) = compositor::send_command(id, output) else { return };
+        let weak = self.weak();
+        let sender = self.sender.borrow().clone();
+        sender.request(command, Box::new(move |reply| {
+            let Some(s) = weak.upgrade() else { return };
+            match reply {
+                Ok(_) => s.render(),
+                Err(error) => s.move_failed(&error),
+            }
+        }));
+    }
+
+    fn move_failed(&self, error: &CtlError) {
+        let text = compositor::error_text(error);
+        let view = self.view.borrow().clone();
+        match view {
+            Some(view) if self.mode.get() != Mode::Hidden => view.show_notice(&text),
+            _ => eprintln!("Tessel Shell: moving a window to another display failed: {text}"),
+        }
+    }
+
+    /// Switches to the window (closing the overview, as a pick does), waits
+    /// until it is active, and sends the compositor's active window.
+    fn move_by_activation(&self, ident: &str, output: &str) {
+        let Some(window) = self.backend.window(ident) else { return };
+        self.choose(ident);
+        let (weak, ident, output, app_id) = (self.weak(), ident.to_string(), output.to_string(), window.app_id);
+        fn poll(weak: Weak<WindowSwitcher>, ident: String, output: String, app_id: String, attempt: u32) {
+            let Some(s) = weak.upgrade() else { return };
+            match s.backend.window(&ident) {
+                None => s.move_failed(&CtlError::Refused("No such window.".into())),
+                Some(w) if w.activated && !w.minimized => {
+                    let sender = s.sender.borrow().clone();
+                    let weak = s.weak();
+                    sender.request("windows".into(), Box::new(move |reply| {
+                        let Some(s) = weak.upgrade() else { return };
+                        match reply.map(|r| compositor::active_window(&r)) {
+                            Ok(Some((id, active_app))) if active_app == app_id => s.send_output(id, &output),
+                            Ok(_) => s.move_failed(&CtlError::Refused("No such window.".into())),
+                            Err(error) => s.move_failed(&error),
+                        }
+                    }));
+                }
+                Some(_) if attempt >= ACTIVATION_POLLS => s.move_failed(&CtlError::NoReply),
+                Some(_) => {
+                    glib::timeout_add_local_once(ACTIVATION_POLL, move || poll(weak, ident, output, app_id, attempt + 1));
+                }
+            }
+        }
+        poll(weak, ident, output, app_id, 0);
     }
 
     fn active_monitor(&self) -> Option<gdk::Monitor> {
@@ -435,6 +563,7 @@ impl WindowSwitcher {
                     title: if window.title.is_empty() { "Untitled window".into() } else { window.title.clone() },
                     icon: app.and_then(|a| a.icon.clone()).or_else(|| described.as_ref().map(|d| d.icon.gicon())),
                     minimized: window.minimized, app_id: window.app_id.clone(), audio_available: available, muted,
+                    outputs: window.outputs.clone(),
                 });
             }
         }
@@ -444,8 +573,28 @@ impl WindowSwitcher {
 
     fn key_pressed(&self, keyval: gdk::Key, state: gdk::ModifierType) -> bool {
         use gdk::Key;
+        let view = self.view.borrow().clone();
+        if view.as_ref().is_some_and(|v| v.menu_open()) {
+            // The move menu has the keyboard (Escape closes it).
+            return false;
+        }
         if keyval == Key::Escape {
+            if view.as_ref().is_some_and(|v| v.cancel_drag()) {
+                return true;
+            }
             self.cancel();
+            return true;
+        }
+        if self.mode.get() == Mode::Activities
+            && (keyval == Key::Menu || (keyval == Key::F10 && state.contains(gdk::ModifierType::SHIFT_MASK))) {
+            let selected = self.model.borrow().selected_id();
+            if let (Some(view), Some(id)) = (view, selected) {
+                view.open_move_menu(&id);
+            }
+            return true;
+        }
+        if view.as_ref().is_some_and(|v| v.dragging()) {
+            // Enter or arrows must not pick or reselect under a dragged preview.
             return true;
         }
         if keyval == Key::Return || keyval == Key::KP_Enter {

@@ -3,6 +3,9 @@
 # (tests/switcher_ui.rs) in a private nested headless tessel-wc with two outputs
 # (tools/headless.md): own XDG_RUNTIME_DIR, own D-Bus, private XDG dirs and HOME.
 #   run_headless_switcher.sh [test …]
+# The preview drag tests also need VINPUT: a virtual pointer + keyboard client
+# (zwlr_virtual_pointer_v1, zwp_virtual_keyboard_v1; usage `vinput W H a:X:Y d u
+# r:DX:DY:N:MS s:MS esc menu Sf10`), or they skip.
 set -eu
 AGENT=${AGENT:-tessel-shell}
 R=/run/user/1000/cbt/rust-$AGENT/h
@@ -27,6 +30,7 @@ export GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETT
 export XDG_CONFIG_HOME="$R/xdg/config" XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data" TESSEL_DOCK_TEST_ISOLATED=1
 export TESSEL_SHELL_DAEMON="$DAEMONCMD" TESSEL_SHELL_KEY_CLI="$KEYCLI" DBUS_SYSTEM_BUS_ADDRESS=unix:path=/no-tessel-shell-test-system-bus
 export PATH="$R/fakebin:\$PATH"
+export VINPUT="${VINPUT:-}"
 timeout 240 "$BIN" $* > "$R/log" 2>&1; echo \$? > "$R/result"
 [ -n "${EXTRA:-}" ] && timeout 60 ${EXTRA:-true} >> "$R/log" 2>&1
 tessel-wc --exit

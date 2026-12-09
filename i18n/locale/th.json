@@ -2878,5 +2878,11 @@
   "Move window to another monitor": "ย้ายหน้าต่างไปยังจอภาพอื่น",
   "Action": "การกระทำ",
   "Run a command or open an application": "เรียกใช้คำสั่งหรือเปิดแอปพลิเคชัน",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "หน้าต่างที่ใช้งานอยู่จะคงสถานะไว้: หน้าต่างแบบเต็มจอและแบบขยายใหญ่สุดจะยังคงเป็นเช่นนั้นบนจอภาพอีกจอ"
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "หน้าต่างที่ใช้งานอยู่จะคงสถานะไว้: หน้าต่างแบบเต็มจอและแบบขยายใหญ่สุดจะยังคงเป็นเช่นนั้นบนจอภาพอีกจอ",
+  "Drop here to move the window to this display": "วางที่นี่เพื่อย้ายหน้าต่างมายังจอแสดงผลนี้",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "เลือกหน้าต่าง  ·  Enter เพื่อสลับ  ·  ลากไปยังจอแสดงผลอื่นหรือกด Menu เพื่อย้าย  ·  Esc เพื่อปิด",
+  "Move to {display}": "ย้ายไปที่ {display}",
+  "This display is no longer available.": "จอแสดงผลนี้ไม่พร้อมใช้งานแล้ว",
+  "The window could not be moved to that display.": "ไม่สามารถย้ายหน้าต่างไปยังจอแสดงผลนั้นได้",
+  "This compositor cannot move windows to another display.": "คอมโพสิเตอร์นี้ไม่สามารถย้ายหน้าต่างไปยังจอแสดงผลอื่นได้"
 }

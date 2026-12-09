@@ -3209,5 +3209,11 @@
   "Move window to another monitor": "Fenster auf einen anderen Bildschirm verschieben",
   "Action": "Aktion",
   "Run a command or open an application": "Einen Befehl ausführen oder eine Anwendung öffnen",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Das aktive Fenster behält seinen Zustand: Vollbild- und maximierte Fenster bleiben es auch auf dem anderen Bildschirm."
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Das aktive Fenster behält seinen Zustand: Vollbild- und maximierte Fenster bleiben es auch auf dem anderen Bildschirm.",
+  "Drop here to move the window to this display": "Hier ablegen, um das Fenster auf diesen Bildschirm zu verschieben",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "Fenster auswählen  ·  Eingabe zum Wechseln  ·  Auf einen anderen Bildschirm ziehen oder Menü drücken zum Verschieben  ·  Esc zum Schließen",
+  "Move to {display}": "Nach {display} verschieben",
+  "This display is no longer available.": "Dieser Bildschirm ist nicht mehr verfügbar.",
+  "The window could not be moved to that display.": "Das Fenster konnte nicht auf diesen Bildschirm verschoben werden.",
+  "This compositor cannot move windows to another display.": "Dieser Compositor kann Fenster nicht auf einen anderen Bildschirm verschieben."
 }

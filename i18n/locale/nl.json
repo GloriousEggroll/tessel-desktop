@@ -2878,5 +2878,11 @@
   "Move window to another monitor": "Venster naar een ander beeldscherm verplaatsen",
   "Action": "Actie",
   "Run a command or open an application": "Een opdracht uitvoeren of een toepassing openen",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Het actieve venster behoudt zijn toestand: schermvullende en gemaximaliseerde vensters blijven dat op het andere beeldscherm."
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Het actieve venster behoudt zijn toestand: schermvullende en gemaximaliseerde vensters blijven dat op het andere beeldscherm.",
+  "Drop here to move the window to this display": "Hier neerzetten om het venster naar dit beeldscherm te verplaatsen",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "Kies een venster  ·  Enter om te wisselen  ·  Sleep het naar een ander beeldscherm of druk op Menu om het te verplaatsen  ·  Esc om te sluiten",
+  "Move to {display}": "Verplaatsen naar {display}",
+  "This display is no longer available.": "Dit beeldscherm is niet meer beschikbaar.",
+  "The window could not be moved to that display.": "Het venster kon niet naar dat beeldscherm worden verplaatst.",
+  "This compositor cannot move windows to another display.": "Deze compositor kan vensters niet naar een ander beeldscherm verplaatsen."
 }

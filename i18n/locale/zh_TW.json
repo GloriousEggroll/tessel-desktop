@@ -3057,5 +3057,11 @@
   "Move window to another monitor": "將視窗移至另一台顯示器",
   "Action": "動作",
   "Run a command or open an application": "執行指令或開啟應用程式",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "作用中的視窗會保留其狀態：全螢幕與最大化的視窗在另一台顯示器上仍維持原樣。"
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "作用中的視窗會保留其狀態：全螢幕與最大化的視窗在另一台顯示器上仍維持原樣。",
+  "Drop here to move the window to this display": "拖放到這裡以將視窗移到此顯示器",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "選擇視窗  ·  Enter 切換  ·  拖到另一個顯示器或按 Menu 鍵移動  ·  Esc 關閉",
+  "Move to {display}": "移到 {display}",
+  "This display is no longer available.": "此顯示器已無法使用。",
+  "The window could not be moved to that display.": "無法將視窗移到該顯示器。",
+  "This compositor cannot move windows to another display.": "此合成器無法將視窗移到另一個顯示器。"
 }

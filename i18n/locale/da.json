@@ -2878,5 +2878,11 @@
   "Move window to another monitor": "Flyt vindue til en anden skærm",
   "Action": "Handling",
   "Run a command or open an application": "Kør en kommando eller åbn et program",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Det aktive vindue beholder sin tilstand: vinduer i fuld skærm og maksimerede vinduer forbliver sådan på den anden skærm."
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Det aktive vindue beholder sin tilstand: vinduer i fuld skærm og maksimerede vinduer forbliver sådan på den anden skærm.",
+  "Drop here to move the window to this display": "Slip her for at flytte vinduet til denne skærm",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "Vælg et vindue  ·  Enter for at skifte  ·  Træk det til en anden skærm, eller tryk på Menu for at flytte det  ·  Esc for at lukke",
+  "Move to {display}": "Flyt til {display}",
+  "This display is no longer available.": "Denne skærm er ikke længere tilgængelig.",
+  "The window could not be moved to that display.": "Vinduet kunne ikke flyttes til den skærm.",
+  "This compositor cannot move windows to another display.": "Denne compositor kan ikke flytte vinduer til en anden skærm."
 }

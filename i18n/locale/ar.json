@@ -2878,5 +2878,11 @@
   "Move window to another monitor": "نقل النافذة إلى شاشة أخرى",
   "Action": "الإجراء",
   "Run a command or open an application": "تشغيل أمر أو فتح تطبيق",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "تحتفظ النافذة النشطة بحالتها: تبقى النوافذ بملء الشاشة والمكبّرة كذلك على الشاشة الأخرى."
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "تحتفظ النافذة النشطة بحالتها: تبقى النوافذ بملء الشاشة والمكبّرة كذلك على الشاشة الأخرى.",
+  "Drop here to move the window to this display": "أفلت هنا لنقل النافذة إلى هذه الشاشة",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "اختر نافذة  ·  Enter للتبديل  ·  اسحبها إلى شاشة أخرى أو اضغط Menu لنقلها  ·  Esc للإغلاق",
+  "Move to {display}": "نقل إلى {display}",
+  "This display is no longer available.": "هذه الشاشة لم تعد متاحة.",
+  "The window could not be moved to that display.": "تعذّر نقل النافذة إلى تلك الشاشة.",
+  "This compositor cannot move windows to another display.": "لا يستطيع هذا المُركِّب نقل النوافذ إلى شاشة أخرى."
 }

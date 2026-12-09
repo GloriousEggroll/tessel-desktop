@@ -559,6 +559,399 @@ fn unknown_app_ids_get_steam_names_and_new_entries_appear(ui: &mut Ui) {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+// ---- dragging previews to another display -----------------------------------
+
+/// tessel-wc's control socket, faked at a private path: `reply(command, n)`
+/// answers the n-th request (counted from 0); every command is recorded.
+struct FakeCtl {
+    path: std::path::PathBuf,
+    commands: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl FakeCtl {
+    fn new(name: &str, reply: impl Fn(&str, usize) -> String + Send + 'static) -> FakeCtl {
+        use std::os::unix::net::UnixDatagram;
+        let dir = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap()).join(format!("ctl-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ctl.sock");
+        let server = UnixDatagram::bind(&path).unwrap();
+        server.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+        let commands: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        let stop: std::sync::Arc<std::sync::atomic::AtomicBool> = Default::default();
+        let (c, st) = (commands.clone(), stop.clone());
+        let worker = std::thread::spawn(move || {
+            let mut buffer = [0u8; 512];
+            while !st.load(std::sync::atomic::Ordering::SeqCst) {
+                let Ok((length, peer)) = server.recv_from(&mut buffer) else { continue };
+                let command = String::from_utf8_lossy(&buffer[..length]).into_owned();
+                let n = { let mut c = c.lock().unwrap(); c.push(command.clone()); c.len() - 1 };
+                if let Some(peer) = peer.as_pathname() {
+                    let _ = server.send_to(reply(&command, n).as_bytes(), peer);
+                }
+            }
+        });
+        FakeCtl { path, commands, stop, worker: Some(worker) }
+    }
+
+    fn commands(&self) -> Vec<String> {
+        self.commands.lock().unwrap().clone()
+    }
+}
+
+impl Drop for FakeCtl {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+fn ctl_reply(supported: bool, error: &str, windows: &str) -> String {
+    format!(r#"{{"version":1,"ready":true,"error":"{error}","move_supported":true,"send_window_supported":true{}, "windows":[{windows}]}}"#,
+            if supported { r#","send_output_supported":true"# } else { "" })
+}
+
+/// The tessel-wc side of the windows below: a game fullscreen on HEADLESS-1
+/// (id 41), an editor on HEADLESS-2 (id 42), two identical terminals on
+/// HEADLESS-1 (ids 51 and 52; 51 is active once the shell activated it).
+fn ctl_windows(terminal_active: bool) -> String {
+    format!(r#"{{"id":41,"active":false,"app_id":"org.test.Game","title":"Game","minimized":false,"fullscreen":true,"output_name":"HEADLESS-1"}},
+        {{"id":42,"active":false,"app_id":"org.test.Editor","title":"Notes","minimized":false,"fullscreen":false,"output_name":"HEADLESS-2"}},
+        {{"id":51,"active":{terminal_active},"app_id":"org.test.Terminal","title":"~","minimized":false,"fullscreen":false,"output_name":"HEADLESS-1"}},
+        {{"id":52,"active":false,"app_id":"org.test.Terminal","title":"~","minimized":false,"fullscreen":false,"output_name":"HEADLESS-1"}}"#)
+}
+
+/// A standard reply to everything; `send-window-output` to an unknown display is refused.
+fn standard_ctl(name: &str, supported: bool) -> FakeCtl {
+    FakeCtl::new(name, move |command, _| {
+        let refused = command.starts_with("send-window-output ") && !command.ends_with(" HEADLESS-1") && !command.ends_with(" HEADLESS-2");
+        ctl_reply(supported, if refused { "No such output." } else { "" }, &if command == "windows" { ctl_windows(false) } else { String::new() })
+    })
+}
+
+/// Foreign-toplevel windows the test controls; activations are recorded.
+struct Movable {
+    windows: RefCell<Vec<tessel_shell::switcher::backend::WinInfo>>,
+    activated: RefCell<Vec<String>>,
+    changed: RefCell<Option<Rc<dyn Fn()>>>,
+}
+
+impl Movable {
+    fn set_outputs(&self, id: &str, outputs: &[&str]) {
+        for w in self.windows.borrow_mut().iter_mut().filter(|w| w.id == id) {
+            w.outputs = outputs.iter().map(|o| o.to_string()).collect();
+        }
+        let changed = self.changed.borrow().clone();
+        if let Some(changed) = changed {
+            changed();
+        }
+    }
+}
+
+impl tessel_shell::switcher::backend::Backend for Movable {
+    fn start(&self) {}
+    fn ready(&self) -> bool { true }
+    fn can_activate(&self) -> bool { true }
+    fn error(&self) -> String { String::new() }
+    fn windows(&self) -> Vec<tessel_shell::switcher::backend::WinInfo> { self.windows.borrow().clone() }
+    fn activate(&self, id: &str) -> bool {
+        self.activated.borrow_mut().push(id.into());
+        for w in self.windows.borrow_mut().iter_mut() {
+            w.activated = w.id == id;
+        }
+        true
+    }
+    fn close_window(&self, _: &str) -> bool { false }
+    fn close(&self) {}
+}
+
+struct Moves {
+    switcher: Rc<tessel_shell::switcher::WindowSwitcher>,
+    backend: Rc<Movable>,
+    view: Rc<SwitcherView>,
+    /// A keyboard and pointer that exist before the overview maps, as on a
+    /// real seat (a keyboard added later never gets the focus enter).
+    devices: std::process::Child,
+}
+
+impl Drop for Moves {
+    fn drop(&mut self) {
+        let _ = self.devices.kill();
+        let _ = self.devices.wait();
+    }
+}
+
+fn moves(ui: &Ui, ctl: &FakeCtl) -> Moves {
+    use tessel_shell::switcher::{backend::WinInfo, WindowSwitcher};
+    let window = |id: &str, app_id: &str, title: &str, output: &str, fullscreen: bool| WinInfo {
+        id: id.into(), app_id: app_id.into(), title: title.into(), outputs: vec![output.into()], fullscreen, ..Default::default()
+    };
+    let backend = Rc::new(Movable {
+        windows: RefCell::new(vec![
+            window("1:1", "org.test.Game", "Game", "HEADLESS-1", true),
+            window("1:2", "org.test.Editor", "Notes", "HEADLESS-2", false),
+            window("1:5", "org.test.Terminal", "~", "HEADLESS-1", false),
+            window("1:6", "org.test.Terminal", "~", "HEADLESS-1", false),
+        ]),
+        activated: RefCell::default(), changed: RefCell::default(),
+    });
+    let factory_backend = backend.clone();
+    let factory: tessel_shell::switcher::BackendFactory = Box::new(move |changed, _| {
+        *factory_backend.changed.borrow_mut() = Some(changed);
+        factory_backend as Rc<dyn tessel_shell::switcher::backend::Backend>
+    });
+    let audio: tessel_shell::switcher::AudioFactory = Rc::new(|_| Rc::new(Silent) as Rc<dyn tessel_shell::switcher::audio::Audio>);
+    let switcher = WindowSwitcher::new(&ui.app, Some(factory), Some(audio), WindowSwitcher::default_view_factory(Rc::new(|_| None)), None);
+    switcher.set_sender(Rc::new(tessel_shell::switcher::compositor::SocketSender::at(ctl.path.clone())));
+    check!(ui.monitors.len() == 2, "two outputs needed");
+    let (w, h) = extent(ui);
+    let devices = Command::new(std::env::var("VINPUT").expect("VINPUT")).arg(w.to_string()).arg(h.to_string()).arg("s:120000").spawn().expect("vinput");
+    settle(0.3);
+    check!(switcher.show_activities(Some(&Value::from("HEADLESS-1"))));
+    let view = switcher.view.borrow().clone().expect("view");
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) && !(view.window.is_mapped() && view.can_move()) {
+        settle(0.05);
+    }
+    settle(0.4);
+    Moves { switcher, backend, view, devices }
+}
+
+/// The layout extent and the middle of a card in layout coordinates.
+fn card_point(ui: &Ui, view: &SwitcherView, id: &str) -> (i32, i32) {
+    let bounds = card(view, id, |c| c.tile.compute_bounds(&view.window)).expect("card bounds");
+    let geometry = view.monitor.borrow().as_ref().unwrap().geometry();
+    let _ = ui;
+    ((geometry.x() as f32 + bounds.x() + bounds.width() / 2.) as i32, (geometry.y() as f32 + bounds.y() + bounds.height() / 2.) as i32)
+}
+
+fn extent(ui: &Ui) -> (i32, i32) {
+    ui.monitors.iter().fold((0, 0), |(w, h), m| {
+        let g = m.geometry();
+        (w.max(g.x() + g.width()), h.max(g.y() + g.height()))
+    })
+}
+
+fn middle(monitor: &gdk::Monitor) -> (i32, i32) {
+    let g = monitor.geometry();
+    (g.x() + g.width() / 2, g.y() + g.height() / 2)
+}
+
+/// Runs the virtual pointer/keyboard (`VINPUT`, built for the private
+/// compositor) with `steps`, iterating the main loop meanwhile; `watch` sees
+/// the view state while it runs.
+fn vinput(ui: &Ui, steps: &[String], mut watch: impl FnMut()) {
+    let tool = std::env::var("VINPUT").expect("VINPUT");
+    let (w, h) = extent(ui);
+    let mut child = Command::new(tool).arg(w.to_string()).arg(h.to_string()).args(steps).spawn().expect("vinput");
+    let start = Instant::now();
+    loop {
+        settle(0.01);
+        watch();
+        if child.try_wait().unwrap().is_some() || start.elapsed() > Duration::from_secs(20) {
+            break;
+        }
+    }
+    let status = child.wait().unwrap();
+    check!(status.success(), "vinput {status:?}");
+    settle(0.3);
+}
+
+/// The drag tests need a virtual pointer and keyboard client for the private
+/// compositor (`VINPUT`, see run_headless_switcher.sh).
+fn have_vinput() -> bool {
+    let found = std::env::var("VINPUT").is_ok_and(|v| std::path::Path::new(&v).is_file());
+    if !found {
+        println!("skipped: VINPUT (virtual pointer/keyboard client) not set");
+    }
+    found
+}
+
+fn at((x, y): (i32, i32)) -> String {
+    format!("a:{x}:{y}")
+}
+
+fn dragging_a_preview_to_the_other_display_sends_it_there(ui: &mut Ui) {
+    if !have_vinput() {
+        return;
+    }
+    let ctl = standard_ctl("drag", true);
+    let m = moves(ui, &ctl);
+    check!(m.view.can_move(), "the compositor offers send-window-output");
+    check!(m.view.drop_targets().is_empty());
+    let from = card_point(ui, &m.view, "1:1");
+    let to = middle(&ui.monitors[1]);
+    let mut seen: Vec<(Option<String>, Vec<(String, bool)>, bool)> = Vec::new();
+    let steps: Vec<String> = vec![at(from), "s:150".into(), "d".into(), "s:80".into(), "r:4:3:6:16".into(), "s:300".into(),
+                                  at(to), "r:2:2:4:16".into(), "s:900".into(), "u".into(), "s:150".into()];
+    let view = m.view.clone();
+    let mut shot: Option<Instant> = None;
+    vinput(ui, &steps, || {
+        let state = (view.drag_target(), view.drop_targets(), view.dragging());
+        if state.0.is_some() && shot.is_none() {
+            shot = Some(Instant::now());
+        }
+        // A review screenshot of both displays once the drop target is lit.
+        if shot.is_some_and(|t| t.elapsed() > Duration::from_millis(300)) {
+            shot = Some(Instant::now() + Duration::from_secs(3600));
+            let _ = Command::new("grim").arg(format!("{}/tessel-overview-drag.png", std::env::var("TMPDIR").unwrap())).status();
+        }
+        if seen.last() != Some(&state) {
+            seen.push(state);
+        }
+    });
+    println!("drag states: {seen:?}");
+    // On its own display the fullscreen game has no target there, only the other display.
+    check!(seen.iter().any(|(t, zones, d)| *d && t.is_none() && zones == &vec![("HEADLESS-2".to_string(), false)]), "{seen:?}");
+    check!(seen.iter().any(|(t, zones, d)| *d && t.as_deref() == Some("HEADLESS-2") && zones == &vec![("HEADLESS-2".to_string(), true)]), "{seen:?}");
+    check!(!m.view.dragging() && m.view.drop_targets().is_empty());
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) && !ctl.commands().iter().any(|c| c.starts_with("send-window-output")) {
+        settle(0.05);
+    }
+    check!(ctl.commands() == ["status", "windows", "send-window-output 41 HEADLESS-2"], "{:?}", ctl.commands());
+    // No pick: the overview stays open, nothing was activated.
+    check!(m.switcher.mode() == Mode::Activities && m.view.window.is_visible());
+    check!(m.backend.activated.borrow().is_empty(), "{:?}", m.backend.activated.borrow());
+    // The compositor moved it: the overview follows, and that display is no target for it any more.
+    m.backend.set_outputs("1:1", &["HEADLESS-2"]);
+    settle(0.2);
+    check!(card(&m.view, "1:1", |c| c.tile.is_visible()));
+    check!(m.view.open_move_menu("1:1"));
+    let entries: Vec<String> = m.view.move_menu().unwrap().1.into_iter().map(|(c, _)| c).collect();
+    check!(entries == ["HEADLESS-1"], "{entries:?}");
+    m.view.close_menu();
+    m.switcher.close();
+}
+
+fn a_click_still_picks_and_escape_cancels_a_drag(ui: &mut Ui) {
+    if !have_vinput() {
+        return;
+    }
+    let ctl = standard_ctl("click", true);
+    let m = moves(ui, &ctl);
+    let from = card_point(ui, &m.view, "1:2");
+    let to = middle(&ui.monitors[0]);
+    // Drag the editor (on HEADLESS-2) over the overview's own display, then Escape before letting go.
+    let mut seen: Vec<(Option<String>, Vec<(String, bool)>, bool)> = Vec::new();
+    let steps: Vec<String> = vec![at(from), "s:150".into(), "d".into(), "s:80".into(), "r:-5:4:8:16".into(), at(to), "r:2:2:3:16".into(),
+                                  "s:500".into(), "esc".into(), "s:300".into(), "r:3:3:3:16".into(), "u".into(), "s:150".into()];
+    let view = m.view.clone();
+    let mut shot = false;
+    vinput(ui, &steps, || {
+        let state = (view.drag_target(), view.drop_targets(), view.dragging());
+        if state.0.is_some() && !shot {
+            shot = true;
+            settle(0.25);
+            let _ = Command::new("grim").arg(format!("{}/tessel-overview-drag-here.png", std::env::var("TMPDIR").unwrap())).status();
+        }
+        if seen.last() != Some(&state) {
+            seen.push(state);
+        }
+    });
+    println!("escape states: {seen:?}");
+    check!(seen.iter().any(|(t, zones, d)| *d && t.as_deref() == Some("HEADLESS-1") && zones == &vec![("HEADLESS-1".to_string(), true)]), "{seen:?}");
+    settle(0.3);
+    check!(!m.view.dragging() && m.view.drop_targets().is_empty());
+    check!(ctl.commands() == ["status"], "{:?}", ctl.commands());
+    check!(m.switcher.mode() == Mode::Activities && m.view.window.is_visible(), "Escape ends only the drag");
+    check!(m.backend.activated.borrow().is_empty());
+    // A plain click picks the window as before.
+    let from = card_point(ui, &m.view, "1:2");
+    vinput(ui, &[at(from), "s:150".into(), "d".into(), "s:60".into(), "u".into(), "s:200".into()], || {});
+    check!(*m.backend.activated.borrow() == ["1:2"], "{:?}", m.backend.activated.borrow());
+    check!(m.switcher.mode() == Mode::Hidden);
+    check!(ctl.commands() == ["status"], "{:?}", ctl.commands());
+    m.switcher.close();
+}
+
+fn the_menu_key_moves_the_selected_preview(ui: &mut Ui) {
+    if !have_vinput() {
+        return;
+    }
+    let ctl = standard_ctl("menu", true);
+    let m = moves(ui, &ctl);
+    let selected = m.switcher.model.borrow().selected_id().expect("selection");
+    vinput(ui, &["menu".into(), "s:300".into()], || {});
+    let menu = m.view.move_menu();
+    check!(menu.as_ref().is_some_and(|(id, _)| *id == selected), "{:?}", menu.as_ref().map(|m| m.0.clone()));
+    // Escape closes only the menu.
+    vinput(ui, &["esc".into(), "s:300".into()], || {});
+    check!(!m.view.menu_open() && m.switcher.mode() == Mode::Activities, "menu open: {}", m.view.menu_open());
+    vinput(ui, &["Sf10".into(), "s:300".into()], || {});
+    let (_, entries) = m.view.move_menu().expect("Shift+F10 opens it too");
+    let window = m.backend.windows.borrow().iter().find(|w| w.id == selected).cloned().unwrap();
+    let other = if window.outputs == ["HEADLESS-1"] { "HEADLESS-2" } else { "HEADLESS-1" };
+    check!(entries.iter().map(|(c, _)| c.as_str()).collect::<Vec<_>>() == [other]);
+    entries[0].1.emit_clicked();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) && ctl.commands().len() < 3 {
+        settle(0.05);
+    }
+    let commands = ctl.commands();
+    check!(commands.len() == 3 && commands[2].starts_with("send-window-output ") && commands[2].ends_with(other), "{commands:?}");
+    check!(!m.view.menu_open() && m.switcher.mode() == Mode::Activities);
+    m.switcher.close();
+}
+
+fn identical_windows_are_moved_through_activation(ui: &mut Ui) {
+    if !have_vinput() {
+        return;
+    }
+    let ctl = FakeCtl::new("ambiguous", |command, n| {
+        let active = command == "windows" && n > 1;
+        ctl_reply(true, "", &if command == "windows" { ctl_windows(active) } else { String::new() })
+    });
+    let m = moves(ui, &ctl);
+    check!(m.switcher.move_to_output("1:5", "HEADLESS-2"));
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(4) && ctl.commands().len() < 4 {
+        settle(0.05);
+    }
+    check!(ctl.commands() == ["status", "windows", "windows", "send-window-output 51 HEADLESS-2"], "{:?}", ctl.commands());
+    check!(*m.backend.activated.borrow() == ["1:5"]);
+    m.switcher.close();
+}
+
+fn refusals_show_and_no_capability_means_no_drags(ui: &mut Ui) {
+    if !have_vinput() {
+        return;
+    }
+    let ctl = standard_ctl("refused", true);
+    let m = moves(ui, &ctl);
+    // A display that went away between the drop and the request.
+    check!(m.switcher.move_to_output("1:2", "HEADLESS-1"));
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) && ctl.commands().len() < 3 {
+        settle(0.05);
+    }
+    check!(ctl.commands()[2] == "send-window-output 42 HEADLESS-1", "{:?}", ctl.commands());
+    check!(m.view.notice().is_none(), "{:?}", m.view.notice());
+    check!(m.switcher.move_to_output("1:2", "HEADLESS-9"));
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) && m.view.notice().is_none() {
+        settle(0.05);
+    }
+    check!(m.view.notice().as_deref() == Some("This display is no longer available."), "{:?}", m.view.notice());
+    m.switcher.close();
+    drop(ctl);
+    let ctl = standard_ctl("unsupported", false);
+    let m = moves(ui, &ctl);
+    check!(!m.view.can_move() && !m.view.open_move_menu("1:1"));
+    let from = card_point(ui, &m.view, "1:1");
+    let mut dragged = false;
+    let view = m.view.clone();
+    vinput(ui, &[at(from), "s:150".into(), "d".into(), "r:6:0:10:16".into(), at(middle(&ui.monitors[1])), "s:300".into(), "u".into(), "s:150".into()],
+           || dragged |= view.dragging());
+    check!(!dragged);
+    check!(ctl.commands() == ["status"], "{:?}", ctl.commands());
+    m.switcher.close();
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with("--")).collect();
     if std::env::var("TESSEL_DOCK_TEST_ISOLATED").as_deref() != Ok("1") {
@@ -578,6 +971,11 @@ fn main() {
         ("overview_visual_layout", overview_visual_layout),
         ("real_daemon_starts_switcher_and_forwards_socket_commands", real_daemon_starts_switcher_and_forwards_socket_commands),
         ("unknown_app_ids_get_steam_names_and_new_entries_appear", unknown_app_ids_get_steam_names_and_new_entries_appear),
+        ("dragging_a_preview_to_the_other_display_sends_it_there", dragging_a_preview_to_the_other_display_sends_it_there),
+        ("a_click_still_picks_and_escape_cancels_a_drag", a_click_still_picks_and_escape_cancels_a_drag),
+        ("the_menu_key_moves_the_selected_preview", the_menu_key_moves_the_selected_preview),
+        ("identical_windows_are_moved_through_activation", identical_windows_are_moved_through_activation),
+        ("refusals_show_and_no_capability_means_no_drags", refusals_show_and_no_capability_means_no_drags),
     ];
     let mut failed = 0;
     for (i, (name, test)) in tests.iter().enumerate() {

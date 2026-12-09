@@ -2878,5 +2878,11 @@
   "Move window to another monitor": "विंडो को दूसरे मॉनिटर पर ले जाएँ",
   "Action": "क्रिया",
   "Run a command or open an application": "कोई कमांड चलाएँ या कोई ऐप्लिकेशन खोलें",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "सक्रिय विंडो अपनी स्थिति बनाए रखती है: पूर्ण स्क्रीन और अधिकतम विंडो दूसरे मॉनिटर पर भी वैसी ही रहती हैं।"
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "सक्रिय विंडो अपनी स्थिति बनाए रखती है: पूर्ण स्क्रीन और अधिकतम विंडो दूसरे मॉनिटर पर भी वैसी ही रहती हैं।",
+  "Drop here to move the window to this display": "विंडो को इस डिस्प्ले पर ले जाने के लिए यहाँ छोड़ें",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "विंडो चुनें  ·  बदलने के लिए Enter  ·  ले जाने के लिए इसे दूसरे डिस्प्ले पर खींचें या Menu दबाएँ  ·  बंद करने के लिए Esc",
+  "Move to {display}": "{display} पर ले जाएँ",
+  "This display is no longer available.": "यह डिस्प्ले अब उपलब्ध नहीं है।",
+  "The window could not be moved to that display.": "विंडो को उस डिस्प्ले पर नहीं ले जाया जा सका।",
+  "This compositor cannot move windows to another display.": "यह कंपोज़िटर विंडो को दूसरे डिस्प्ले पर नहीं ले जा सकता।"
 }

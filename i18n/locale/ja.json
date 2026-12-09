@@ -3057,5 +3057,11 @@
   "Move window to another monitor": "ウィンドウを別のモニターへ移動",
   "Action": "動作",
   "Run a command or open an application": "コマンドを実行またはアプリケーションを開く",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "アクティブなウィンドウは状態を保ちます: 全画面表示や最大化のウィンドウは別のモニターでもそのままです。"
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "アクティブなウィンドウは状態を保ちます: 全画面表示や最大化のウィンドウは別のモニターでもそのままです。",
+  "Drop here to move the window to this display": "ここにドロップしてウィンドウをこのディスプレイに移動",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "ウィンドウを選択  ·  Enter で切り替え  ·  別のディスプレイへドラッグするか Menu キーで移動  ·  Esc で閉じる",
+  "Move to {display}": "{display} に移動",
+  "This display is no longer available.": "このディスプレイは利用できなくなりました。",
+  "The window could not be moved to that display.": "ウィンドウをそのディスプレイに移動できませんでした。",
+  "This compositor cannot move windows to another display.": "このコンポジターはウィンドウを別のディスプレイに移動できません。"
 }

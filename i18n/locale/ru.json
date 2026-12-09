@@ -2878,5 +2878,11 @@
   "Move window to another monitor": "Переместить окно на другой монитор",
   "Action": "Действие",
   "Run a command or open an application": "Выполнить команду или открыть приложение",
-  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Активное окно сохраняет своё состояние: полноэкранные и развёрнутые окна остаются такими и на другом мониторе."
+  "The focused window keeps its state: fullscreen and maximized windows stay that way on the other monitor.": "Активное окно сохраняет своё состояние: полноэкранные и развёрнутые окна остаются такими и на другом мониторе.",
+  "Drop here to move the window to this display": "Отпустите здесь, чтобы переместить окно на этот экран",
+  "Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close": "Выберите окно  ·  Enter — переключиться  ·  Перетащите его на другой экран или нажмите Menu, чтобы переместить  ·  Esc — закрыть",
+  "Move to {display}": "Переместить на {display}",
+  "This display is no longer available.": "Этот экран больше недоступен.",
+  "The window could not be moved to that display.": "Не удалось переместить окно на этот экран.",
+  "This compositor cannot move windows to another display.": "Этот композитор не может перемещать окна на другой экран."
 }

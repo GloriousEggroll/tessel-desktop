@@ -73,6 +73,19 @@ window.tessel-shell-switcher.activities { background-color: @theme_bg_color; }
 .tessel-shell-switcher.activities button.switcher-card { padding: 30px 10px 12px; }
 .tessel-shell-switcher.activities .switcher-heading { font-size: 18pt; }
 .tessel-shell-switcher .window-preview { background: alpha(@theme_fg_color, .025); border-radius: 8px; }
+.tessel-shell-switcher .switcher-tile.dragging { opacity: .35; }
+.tessel-shell-switcher .switcher-drag-ghost { opacity: .9; border-radius: 8px; box-shadow: 0 6px 24px alpha(black, .45); }
+window.tessel-shell-switcher-backdrop.drop-target { background-color: alpha(@theme_bg_color, .45); }
+.switcher-drop-target {
+    background-color: alpha(@theme_bg_color, .94); color: @theme_fg_color;
+    border: 2px dashed alpha(@theme_fg_color, .40); border-radius: 12px; padding: 28px 44px;
+}
+.switcher-drop-target.hover {
+    background-color: mix(@theme_bg_color, @theme_selected_bg_color, .30); border: 2px solid @theme_selected_bg_color;
+}
+.switcher-drop-target .switcher-drop-title { font-size: 14pt; font-weight: 700; }
+.switcher-drop-target .switcher-drop-name { color: alpha(@theme_fg_color, .70); }
+.tessel-shell-switcher .switcher-hint.notice { color: @theme_fg_color; font-weight: 700; }
 "#;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -85,6 +98,8 @@ pub struct Item {
     pub app_id: String,
     pub audio_available: bool,
     pub muted: bool,
+    /// Connector names of the displays the window shows on.
+    pub outputs: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +139,63 @@ pub struct Card {
 }
 
 pub type IdFn = Rc<dyn Fn(&str)>;
+/// Move window `id` to the display of connector `output`.
+pub type MoveFn = Rc<dyn Fn(&str, &str)>;
+
+/// A pointer drag of a preview (from its press until its release).
+#[derive(Clone, Debug)]
+struct Drag {
+    id: String,
+    start: (f64, f64),
+    outputs: Vec<String>,
+    /// Past the drag threshold: the preview follows the pointer.
+    active: bool,
+    /// Escape ended it; the rest of the press is ignored.
+    cancelled: bool,
+    target: Option<String>,
+}
+
+/// One display's drop target while a preview is dragged: the click-away
+/// backdrop of another display, or the banner of the overview's own.
+struct Zone {
+    monitor: Option<gdk::Monitor>,
+    backdrop: Option<gtk::Window>,
+    zone: gtk::Box,
+    name: gtk::Label,
+}
+
+/// What a display is called in drop targets and the move menu.
+pub fn display_name(monitor: &gdk::Monitor) -> String {
+    let connector = monitor.connector().map(|c| c.to_string()).unwrap_or_default();
+    match monitor.description().map(|d| d.to_string()).filter(|d| !d.trim().is_empty()) {
+        Some(description) if connector.is_empty() || description.contains(&connector) => description,
+        Some(description) => format!("{description} ({connector})"),
+        None if !connector.is_empty() => connector,
+        None => tr!("Display"),
+    }
+}
+
+fn drop_zone() -> (gtk::Box, gtk::Label) {
+    let zone = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    zone.add_css_class("switcher-drop-target");
+    zone.set_halign(gtk::Align::Center);
+    zone.set_valign(gtk::Align::Center);
+    zone.set_can_target(false);
+    let icon = gtk::Image::from_icon_name("video-display-symbolic");
+    icon.set_pixel_size(48);
+    zone.append(&icon);
+    let title = gtk::Label::new(Some(&tr!("Drop here to move the window to this display")));
+    title.add_css_class("switcher-drop-title");
+    title.set_wrap(true);
+    title.set_justify(gtk::Justification::Center);
+    zone.append(&title);
+    let name = gtk::Label::new(None);
+    name.add_css_class("switcher-drop-name");
+    name.set_ellipsize(pango::EllipsizeMode::Middle);
+    zone.append(&name);
+    zone.set_visible(false);
+    (zone, name)
+}
 pub type WallpaperFn = Rc<dyn Fn(&str) -> Option<gdk::Paintable>>;
 
 /// `update_mute_button` (application_audio.py).
@@ -173,6 +245,15 @@ pub struct SwitcherView {
     primary: RefCell<Option<(gtk::Window, gtk::GestureClick)>>,
     provider: gtk::CssProvider,
     monitors_handler: RefCell<Option<glib::SignalHandlerId>>,
+    on_move: RefCell<Option<MoveFn>>,
+    drag: RefCell<Option<Drag>>,
+    drag_gesture: gtk::GestureDrag,
+    drag_layer: gtk::Fixed,
+    ghost: gtk::Picture,
+    zones: RefCell<Vec<Zone>>,
+    here: Zone,
+    menu: RefCell<Option<(gtk::Popover, String, Vec<(String, gtk::Button)>)>>,
+    notice_source: RefCell<Option<glib::SourceId>>,
     me: RefCell<Weak<SwitcherView>>,
 }
 
@@ -197,7 +278,23 @@ impl SwitcherView {
         let surface = gtk::Box::new(gtk::Orientation::Vertical, 14);
         surface.add_css_class("switcher-surface");
         let stage = Stage::new();
-        stage.set_child(&surface);
+        // Above the overview: the preview being dragged and the drop target
+        // of this display; neither takes input.
+        let layers = gtk::Overlay::new();
+        layers.set_child(Some(&surface));
+        let drag_layer = gtk::Fixed::new();
+        drag_layer.set_can_target(false);
+        let ghost = gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::Contain).build();
+        ghost.add_css_class("switcher-drag-ghost");
+        ghost.set_can_target(false);
+        ghost.set_visible(false);
+        drag_layer.put(&ghost, 0., 0.);
+        layers.add_overlay(&drag_layer);
+        let (here_zone, here_name) = drop_zone();
+        here_zone.set_valign(gtk::Align::Start);
+        here_zone.set_margin_top(24);
+        layers.add_overlay(&here_zone);
+        stage.set_child(&layers);
         window.set_child(Some(&stage));
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let heading = gtk::Label::builder().label(tr!("Open windows")).xalign(0.).hexpand(true).build();
@@ -241,6 +338,10 @@ impl SwitcherView {
             desktop_texture: RefCell::new(None), cards: RefCell::default(), items: RefCell::default(), order: RefCell::default(),
             selected: RefCell::new(None), closed: Cell::new(false), scroll_idle: RefCell::new(None), monitor: RefCell::new(None),
             columns: Cell::new(0), size: Cell::new(None), backdrops: RefCell::default(), primary: RefCell::new(None), provider, monitors_handler: RefCell::new(None),
+            on_move: RefCell::new(None), drag: RefCell::new(None), drag_gesture: gtk::GestureDrag::new(), drag_layer, ghost,
+            zones: RefCell::default(),
+            here: Zone { monitor: None, backdrop: None, zone: here_zone, name: here_name },
+            menu: RefCell::new(None), notice_source: RefCell::new(None),
             me: RefCell::new(Weak::new()),
         });
         *view.me.borrow_mut() = Rc::downgrade(&view);
@@ -260,6 +361,36 @@ impl SwitcherView {
             }
         });
         view.window.add_controller(outside);
+        // A press on a preview that moves past the drag threshold drags it to
+        // another display; anything shorter stays the button's click.
+        let drag = &view.drag_gesture;
+        drag.set_button(gdk::BUTTON_PRIMARY);
+        drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(&view);
+        drag.connect_drag_begin(move |gesture, x, y| {
+            if let Some(v) = weak.upgrade() {
+                v.drag_begin(gesture, x, y);
+            }
+        });
+        let weak = Rc::downgrade(&view);
+        drag.connect_drag_update(move |gesture, dx, dy| {
+            if let Some(v) = weak.upgrade() {
+                v.drag_update(gesture, dx, dy);
+            }
+        });
+        let weak = Rc::downgrade(&view);
+        drag.connect_drag_end(move |_, _, _| {
+            if let Some(v) = weak.upgrade() {
+                v.drag_end();
+            }
+        });
+        let weak = Rc::downgrade(&view);
+        drag.connect_cancel(move |_, _| {
+            if let Some(v) = weak.upgrade() {
+                v.drag_end();
+            }
+        });
+        view.window.add_controller(drag.clone());
         let monitors = WidgetExt::display(&view.window).monitors();
         let weak = Rc::downgrade(&view);
         let handler = monitors.connect_items_changed(move |_, _, _, _| {
@@ -296,11 +427,344 @@ impl SwitcherView {
             self.size.set(None);
             self.layout();
         }
-        self.hint.set_label(&if mode == Mode::Activities {
-            tr!("Select a window  ·  Enter to switch  ·  Esc to close")
-        } else {
-            tr!("Release Alt to switch  ·  Esc to cancel")
+        if mode != Mode::Activities {
+            self.cancel_drag();
+            self.close_menu();
+        }
+        self.update_hint();
+    }
+
+    fn hint_text(&self) -> String {
+        match self.mode.get() {
+            Mode::Activities if self.can_move() => {
+                tr!("Select a window  ·  Enter to switch  ·  Drag it to another display or press Menu to move it  ·  Esc to close")
+            }
+            Mode::Activities => tr!("Select a window  ·  Enter to switch  ·  Esc to close"),
+            _ => tr!("Release Alt to switch  ·  Esc to cancel"),
+        }
+    }
+
+    fn update_hint(&self) {
+        if self.notice_source.borrow().is_none() {
+            self.hint.remove_css_class("notice");
+            self.hint.set_label(&self.hint_text());
+        }
+    }
+
+    /// Shows `text` in place of the hint for a few seconds (a failed move).
+    pub fn show_notice(&self, text: &str) {
+        if let Some(source) = self.notice_source.borrow_mut().take() {
+            source.remove();
+        }
+        self.hint.add_css_class("notice");
+        self.hint.set_label(text);
+        let weak = self.me.borrow().clone();
+        let source = glib::timeout_add_local_once(std::time::Duration::from_secs(5), move || {
+            if let Some(v) = weak.upgrade() {
+                v.notice_source.borrow_mut().take();
+                v.update_hint();
+            }
         });
+        *self.notice_source.borrow_mut() = Some(source);
+    }
+
+    pub fn notice(&self) -> Option<String> {
+        self.notice_source.borrow().is_some().then(|| self.hint.label().to_string())
+    }
+
+    /// Previews can be moved to other displays through `handler` (`None`:
+    /// the compositor cannot, so no drags and no move menu).
+    pub fn set_move_handler(&self, handler: Option<MoveFn>) {
+        if handler.is_none() {
+            self.cancel_drag();
+            self.close_menu();
+        }
+        *self.on_move.borrow_mut() = handler;
+        self.update_hint();
+    }
+
+    fn displays(&self) -> Vec<gdk::Monitor> {
+        crate::monitors::monitor_list(&WidgetExt::display(&self.window))
+    }
+
+    /// Moving is possible: a handler, the overview, and more than one display.
+    pub fn can_move(&self) -> bool {
+        self.on_move.borrow().is_some() && self.mode.get() == Mode::Activities && self.displays().len() > 1
+    }
+
+    fn outputs_of(&self, ident: &str) -> Vec<String> {
+        self.items.borrow().iter().find(|i| i.id == ident).map(|i| i.outputs.clone()).unwrap_or_default()
+    }
+
+    /// The card whose tile holds the widget at (x, y) of the window; `None`
+    /// over its close and mute buttons or outside cards.
+    fn card_at(&self, x: f64, y: f64) -> Option<String> {
+        let cards = self.cards.borrow();
+        let mut widget = self.window.pick(x, y, gtk::PickFlags::DEFAULT);
+        while let Some(w) = widget {
+            for (ident, card) in cards.iter() {
+                if w == *card.close.upcast_ref::<gtk::Widget>() || w == *card.mute.upcast_ref::<gtk::Widget>() {
+                    return None;
+                }
+                if w == *card.tile.upcast_ref::<gtk::Widget>() {
+                    return Some(ident.clone());
+                }
+            }
+            widget = w.parent();
+        }
+        None
+    }
+
+    fn drag_begin(&self, gesture: &gtk::GestureDrag, x: f64, y: f64) {
+        let ident = if self.can_move() && !self.menu_open() { self.card_at(x, y) } else { None };
+        match ident {
+            Some(id) => {
+                let outputs = self.outputs_of(&id);
+                *self.drag.borrow_mut() = Some(Drag { id, start: (x, y), outputs, active: false, cancelled: false, target: None });
+            }
+            None => {
+                self.drag.borrow_mut().take();
+                gesture.set_state(gtk::EventSequenceState::Denied);
+            }
+        }
+    }
+
+    fn drag_update(&self, gesture: &gtk::GestureDrag, dx: f64, dy: f64) {
+        let Some(drag) = self.drag.borrow().clone() else { return };
+        if drag.cancelled {
+            return;
+        }
+        if !drag.active {
+            let threshold = gtk::Settings::default().map(|s| s.gtk_dnd_drag_threshold()).unwrap_or(8).max(4) as f64;
+            if dx.hypot(dy) < threshold || !self.can_move() {
+                return;
+            }
+            // The click on the preview's button is over: this press is the drag.
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            self.start_drag(&drag);
+        }
+        self.drag_to(drag.start.0 + dx, drag.start.1 + dy);
+    }
+
+    fn start_drag(&self, drag: &Drag) {
+        if let Some(d) = self.drag.borrow_mut().as_mut() {
+            d.active = true;
+        }
+        self.close_menu();
+        let card = self.cards.borrow().get(&drag.id).cloned();
+        if let Some(card) = card {
+            card.tile.add_css_class("dragging");
+            let paintable: gdk::Paintable = match card.preview.paintable() {
+                Some(p) => p,
+                None => gtk::WidgetPaintable::new(Some(&card.content)).upcast(),
+            };
+            let width = (card.tile.width() as f64 * 0.6).clamp(120., 360.);
+            let ratio = paintable.intrinsic_aspect_ratio();
+            let ratio = if ratio > 0. { ratio } else { card.content.width().max(1) as f64 / card.content.height().max(1) as f64 };
+            self.ghost.set_paintable(Some(&paintable));
+            self.ghost.set_size_request(width as i32, (width / ratio.max(0.2)).min(360.) as i32);
+            self.ghost.set_visible(true);
+        }
+        let own = self.monitor.borrow().clone();
+        for zone in self.zones.borrow().iter() {
+            let (Some(monitor), Some(backdrop)) = (&zone.monitor, &zone.backdrop) else { continue };
+            let connector = monitor.connector().map(|c| c.to_string()).unwrap_or_default();
+            let shown = Some(monitor) != own.as_ref() && super::compositor::moves_to(&drag.outputs, &connector);
+            zone.name.set_label(&display_name(monitor));
+            zone.zone.set_visible(shown);
+            if shown { backdrop.add_css_class("drop-target") } else { backdrop.remove_css_class("drop-target") }
+        }
+        let own_connector = own.as_ref().and_then(|m| m.connector()).map(|c| c.to_string()).unwrap_or_default();
+        if let Some(monitor) = &own {
+            self.here.name.set_label(&display_name(monitor));
+        }
+        self.here.zone.set_visible(own.is_some() && super::compositor::moves_to(&drag.outputs, &own_connector));
+    }
+
+    /// The pointer is at (x, y) of the overview window during an active drag.
+    fn drag_to(&self, x: f64, y: f64) {
+        let Some(origin) = self.monitor.borrow().as_ref().map(|m| m.geometry()) else { return };
+        let rects: Vec<(String, i32, i32, i32, i32)> = self.displays().iter().filter_map(|m| {
+            let g = m.geometry();
+            m.connector().map(|c| (c.to_string(), g.x(), g.y(), g.width(), g.height()))
+        }).collect();
+        let outputs = self.drag.borrow().as_ref().map(|d| d.outputs.clone()).unwrap_or_default();
+        let target = super::compositor::monitor_at(&rects, origin.x() as f64 + x, origin.y() as f64 + y)
+            .filter(|c| super::compositor::moves_to(&outputs, c));
+        let (w, h) = self.ghost.size_request();
+        self.drag_layer.move_(&self.ghost, x - w as f64 / 2., y - h as f64 / 2.);
+        self.set_drop_target(target);
+    }
+
+    fn set_drop_target(&self, target: Option<String>) {
+        if let Some(d) = self.drag.borrow_mut().as_mut() {
+            d.target = target.clone();
+        }
+        let own = self.monitor.borrow().as_ref().and_then(|m| m.connector()).map(|c| c.to_string());
+        for zone in self.zones.borrow().iter().chain(std::iter::once(&self.here)) {
+            let connector = match &zone.monitor {
+                Some(m) => m.connector().map(|c| c.to_string()),
+                None => own.clone(),
+            };
+            let hover = target.is_some() && connector == target && zone.zone.is_visible();
+            if hover { zone.zone.add_css_class("hover") } else { zone.zone.remove_css_class("hover") }
+        }
+    }
+
+    fn clear_drag_visuals(&self, ident: Option<&str>) {
+        if let Some(card) = ident.and_then(|i| self.cards.borrow().get(i).cloned()) {
+            card.tile.remove_css_class("dragging");
+        }
+        self.ghost.set_visible(false);
+        self.ghost.set_paintable(None::<&gdk::Paintable>);
+        for zone in self.zones.borrow().iter().chain(std::iter::once(&self.here)) {
+            zone.zone.set_visible(false);
+            zone.zone.remove_css_class("hover");
+            if let Some(backdrop) = &zone.backdrop {
+                backdrop.remove_css_class("drop-target");
+            }
+        }
+    }
+
+    fn drag_end(&self) {
+        let Some(drag) = self.drag.borrow_mut().take() else { return };
+        if !drag.active {
+            return;
+        }
+        self.clear_drag_visuals(Some(&drag.id));
+        if drag.cancelled {
+            return;
+        }
+        let handler = self.on_move.borrow().clone();
+        if let (Some(handler), Some(target)) = (handler, drag.target) {
+            handler(&drag.id, &target);
+        }
+    }
+
+    /// Escape: the dragged preview goes back and nothing moves.
+    pub fn cancel_drag(&self) -> bool {
+        let ident = {
+            let mut drag = self.drag.borrow_mut();
+            match drag.as_mut() {
+                Some(d) if d.active && !d.cancelled => {
+                    d.cancelled = true;
+                    d.target = None;
+                    Some(d.id.clone())
+                }
+                _ => None,
+            }
+        };
+        match ident {
+            Some(id) => {
+                self.clear_drag_visuals(Some(&id));
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// A preview follows the pointer.
+    pub fn dragging(&self) -> bool {
+        self.drag.borrow().as_ref().is_some_and(|d| d.active && !d.cancelled)
+    }
+
+    /// The display (connector) a drop would move the dragged window to.
+    pub fn drag_target(&self) -> Option<String> {
+        self.drag.borrow().as_ref().filter(|d| d.active && !d.cancelled).and_then(|d| d.target.clone())
+    }
+
+    /// The drop targets shown: (connector, highlighted); the overview's own
+    /// display included when it is one.
+    pub fn drop_targets(&self) -> Vec<(String, bool)> {
+        let own = self.monitor.borrow().as_ref().and_then(|m| m.connector()).map(|c| c.to_string()).unwrap_or_default();
+        let mut shown: Vec<(String, bool)> = self.zones.borrow().iter().chain(std::iter::once(&self.here))
+            .filter(|z| z.zone.is_visible())
+            .map(|z| (z.monitor.as_ref().and_then(|m| m.connector()).map(|c| c.to_string()).unwrap_or_else(|| own.clone()), z.zone.has_css_class("hover")))
+            .collect();
+        shown.sort();
+        shown
+    }
+
+    /// The move menu of preview `ident` (right click, Menu, Shift+F10): one
+    /// entry per other display.
+    pub fn open_move_menu(&self, ident: &str) -> bool {
+        self.close_menu();
+        if !self.can_move() || self.dragging() {
+            return false;
+        }
+        let Some(card) = self.cards.borrow().get(ident).cloned() else { return false };
+        let outputs = self.outputs_of(ident);
+        let entries: Vec<(String, String)> = self.displays().iter().filter_map(|m| {
+            let connector = m.connector()?.to_string();
+            super::compositor::moves_to(&outputs, &connector).then(|| (connector, display_name(m)))
+        }).collect();
+        if entries.is_empty() {
+            return false;
+        }
+        let popover = gtk::Popover::new();
+        popover.add_css_class("menu");
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let mut buttons = Vec::new();
+        for (connector, name) in entries {
+            let button = gtk::Button::with_label(&tr!("Move to {display}", display = name));
+            button.add_css_class("flat");
+            if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+                label.set_xalign(0.);
+            }
+            let weak = self.me.borrow().clone();
+            let (id, target) = (ident.to_string(), connector.clone());
+            button.connect_clicked(move |_| {
+                if let Some(v) = weak.upgrade() {
+                    v.close_menu();
+                    let handler = v.on_move.borrow().clone();
+                    if let Some(handler) = handler {
+                        handler(&id, &target);
+                    }
+                }
+            });
+            list.append(&button);
+            buttons.push((connector, button));
+        }
+        popover.set_child(Some(&list));
+        popover.set_parent(&card.tile);
+        popover.set_position(gtk::PositionType::Bottom);
+        let weak = self.me.borrow().clone();
+        popover.connect_closed(move |_| {
+            if let Some(v) = weak.upgrade() {
+                // After the click handler: drop it on idle.
+                glib::idle_add_local_once(move || v.close_menu_if_hidden());
+            }
+        });
+        *self.menu.borrow_mut() = Some((popover.clone(), ident.to_string(), buttons.clone()));
+        popover.popup();
+        if let Some((_, first)) = buttons.first() {
+            first.grab_focus();
+        }
+        true
+    }
+
+    fn close_menu_if_hidden(&self) {
+        let hidden = self.menu.borrow().as_ref().is_some_and(|(p, _, _)| !p.is_visible());
+        if hidden {
+            self.close_menu();
+        }
+    }
+
+    pub fn close_menu(&self) {
+        let menu = self.menu.borrow_mut().take();
+        if let Some((popover, _, _)) = menu {
+            popover.popdown();
+            popover.unparent();
+        }
+    }
+
+    /// The open move menu: (window id, [(connector, entry)]).
+    pub fn move_menu(&self) -> Option<(String, Vec<(String, gtk::Button)>)> {
+        self.menu.borrow().as_ref().filter(|(p, _, _)| p.is_visible()).map(|(_, id, entries)| (id.clone(), entries.clone()))
+    }
+
+    pub fn menu_open(&self) -> bool {
+        self.move_menu().is_some()
     }
 
     fn overview_click(&self, x: f64, y: f64) {
@@ -327,6 +791,7 @@ impl SwitcherView {
             }
             keep
         });
+        self.zones.borrow_mut().retain(|z| z.monitor.as_ref().is_some_and(|m| current.contains(m)));
         for monitor in &current {
             let existing = backdrops.iter().find(|(m, _, _)| m == monitor).map(|(_, w, _)| w.clone());
             let backdrop = match existing {
@@ -352,7 +817,12 @@ impl SwitcherView {
                         cr.set_source_rgba(0., 0., 0., 0.);
                         let _ = cr.paint();
                     });
-                    backdrop.set_child(Some(&catcher));
+                    let layers = gtk::Overlay::new();
+                    layers.set_child(Some(&catcher));
+                    let (zone, name) = drop_zone();
+                    layers.add_overlay(&zone);
+                    backdrop.set_child(Some(&layers));
+                    self.zones.borrow_mut().push(Zone { monitor: Some(monitor.clone()), backdrop: Some(backdrop.clone()), zone, name });
                     let click = gtk::GestureClick::new();
                     click.set_button(0);
                     click.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -477,6 +947,18 @@ impl SwitcherView {
             }
         });
         tile.add_overlay(&mute);
+        let secondary = gtk::GestureClick::new();
+        secondary.set_button(gdk::BUTTON_SECONDARY);
+        let weak = self.me.borrow().clone();
+        let id = ident.to_string();
+        secondary.connect_pressed(move |gesture, _, _, _| {
+            if let Some(v) = weak.upgrade() {
+                if v.open_move_menu(&id) {
+                    gesture.set_state(gtk::EventSequenceState::Claimed);
+                }
+            }
+        });
+        tile.add_controller(secondary);
         let child = gtk::FlowBoxChild::new();
         child.set_focusable(false);
         child.set_child(Some(&tile));
@@ -513,6 +995,12 @@ impl SwitcherView {
         *self.items.borrow_mut() = unique.clone();
         let gone: Vec<String> = self.cards.borrow().keys().filter(|k| !order.contains(k)).cloned().collect();
         for ident in gone {
+            if self.menu.borrow().as_ref().is_some_and(|(_, id, _)| *id == ident) {
+                self.close_menu();
+            }
+            if self.drag.borrow().as_ref().is_some_and(|d| d.id == ident) {
+                self.cancel_drag();
+            }
             if let Some(card) = self.cards.borrow_mut().remove(&ident) {
                 self.grid.remove(&card.child);
             }
@@ -785,6 +1273,14 @@ impl SwitcherView {
     }
 
     pub fn dismiss(&self) {
+        self.cancel_drag();
+        self.drag.borrow_mut().take();
+        self.clear_drag_visuals(None);
+        self.close_menu();
+        if let Some(source) = self.notice_source.borrow_mut().take() {
+            source.remove();
+        }
+        self.update_hint();
         self.stop_capture();
         self.stage.set_wallpaper(None);
         if let Some(source) = self.scroll_idle.borrow_mut().take() {

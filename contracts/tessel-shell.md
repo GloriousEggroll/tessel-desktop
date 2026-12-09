@@ -309,6 +309,31 @@ asynchronously (tessel-shell:1757). Paste prefers the gnome format.
   the window title for `steam_app_*`/`*.exe` ids and the title-cased last part of any other id. Nothing is written.
 - The catalog refreshes on Gio `AppInfoMonitor` changes (350 ms debounce) and redraws an open switcher, so new desktop
   entries show without a restart.
+- Moving a window to another display (Rust addition; GNOME's drag between monitor overviews). Activities shows on
+  one display; the other displays keep their click-away backdrops, which double as drop targets.
+  - Only when tessel-wc's control socket (`$XDG_RUNTIME_DIR/tessel-tiling-$WAYLAND_DISPLAY.sock`, the datagram
+    protocol of the dock's `wl::compositor_ctl`) answers `status` with `"send_output_supported":true` (asked on
+    every `show_activities`, on a worker thread), and more than one display exists. Otherwise nothing is draggable
+    and the hint stays as before.
+  - A primary press on a card that moves past `gtk-dnd-drag-threshold` claims the press (the card's click is
+    cancelled) and drags: the card dims (`.switcher-tile.dragging`), a ghost (`.switcher-drag-ghost`, the preview
+    or the card) follows the pointer on the overview's display, and every display the window is not already
+    alone on shows a drop target (`.switcher-drop-target`, `.hover` under the pointer): on the other displays in
+    their backdrop (`window.tessel-shell-switcher-backdrop.drop-target`), on the overview's own display a banner at
+    the top. The target is the display under the pointer (layout coordinates; tessel-wc keeps sending motion to
+    the pressed surface across outputs). A press that never passes the threshold is the card's click: pick.
+  - Release over a target: `move_to_output(id, connector)`; elsewhere nothing. Escape during the drag ends it
+    with no move and keeps the overview open; Enter and arrows are ignored until the release.
+  - Keyboard: Menu or Shift+F10 (and a right click) on a card opens a popover with one `Move to {display}` entry per
+    such display. While it is open the popover has the keys (Escape closes only it).
+  - `move_to_output`: request `windows`; the entry of the same `app_id` and title (any title in a title-less
+    reply), narrowed by `output_name` ∈ the window's outputs, then minimized, fullscreen and active state; then
+    `send-window-output <id> <connector>`. Identical windows (still several entries): pick the window as Enter
+    does, wait up to 1.5 s for it to be activated, and send the single `"active":true` entry with that `app_id`.
+    The overview stays open (except in that fallback) and redraws from the toplevel updates; a fullscreen window
+    stays fullscreen (tessel-wc's side). Refusals show for 5 s in place of the hint (`No such window.`,
+    `No such output.`, `The session is locked.`, `Another window operation is in progress.`, no reply, unusable
+    socket).
 
 ### Theme (`tessel_shell_theme.py`)
 `TesselShellTheme` watches every GTK toplevel. Per window it:
