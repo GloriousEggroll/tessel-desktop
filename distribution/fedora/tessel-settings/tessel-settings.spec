@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 1f3b248962e6207ca7d884cb844b3b7eb73501ad}
+%{!?commit:%global commit 3ed9ec725430acce32a66c4374a25ac11ad5e915}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        58%{?dist}
+Release:        59%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -120,6 +120,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-59
+- Desktop Layout: Desktop icon size
+
 * Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-58
 - Displays: Adaptive Sync defaults to Off, as in KDE
 
