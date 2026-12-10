@@ -15,6 +15,20 @@ use std::rc::{Rc, Weak};
 use tessel_core::tr;
 
 pub const APPLICATION_ID: &str = "org.tessel.NetworkManager";
+/// Name the process for GLib: the program name stays the application id
+/// (window app id, desktop file match), and the application name, which
+/// GLib's freedesktop notification backend sends as `app_name` (the header of
+/// every notification), is the translated human name rather than the id.
+pub fn identify_process() {
+    glib::set_prgname(Some(APPLICATION_ID));
+    glib::set_application_name(&application_name());
+}
+
+/// The human name shown on this service's notifications.
+pub fn application_name() -> String {
+    tr!("Network")
+}
+
 /// Plain HTTP so the hotspot can intercept it and redirect to its sign-in page.
 pub const FALLBACK_PORTAL_URI: &str = "http://nmcheck.gnome.org/check_network_status.txt";
 
@@ -270,5 +284,17 @@ mod tests {
         assert_eq!(portal_uri("https://x"), "https://x");
         assert_eq!(portal_uri("ftp://x"), FALLBACK_PORTAL_URI);
         assert_eq!(portal_uri(""), FALLBACK_PORTAL_URI);
+    }
+
+    /// #58: GLib's freedesktop notification backend sends
+    /// `g_get_application_name()`, which falls back to the prgname (the id).
+    #[test]
+    fn notifications_carry_a_human_application_name() {
+        identify_process();
+        assert_eq!(glib::prgname().as_deref(), Some(APPLICATION_ID));
+        let name = glib::application_name().map(|n| n.to_string()).unwrap_or_default();
+        assert_eq!(name, application_name());
+        assert_ne!(name, APPLICATION_ID);
+        assert!(!name.is_empty() && !name.contains('.'), "{name}");
     }
 }

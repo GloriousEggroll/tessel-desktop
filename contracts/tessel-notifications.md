@@ -96,6 +96,7 @@ Errors: ValueError/TypeError/OverflowError → `org.freedesktop.DBus.Error.Inval
 
 - IDs: uint32, never 0, wrap at 0xffffffff, skip in-use (:155-160). `next_id` persisted.
 - `notify` (:162-209): app_name empty → `"Application"`; text fields strip NUL; limits: summary 4096, body 16384, app_name/icon/image_path 4096, desktop-entry/category/stack-tag 256, sender 256, output 128.
+  - app_name that is a bare id (reverse-DNS with ≥3 non-empty dot parts, ends in `.desktop`, or equal to the `desktop-entry` hint) is replaced by the localized `Name` of the desktop file (`desktop-entry` first, then the app_name) when one resolves; otherwise kept. GLib apps that only set a prgname send their id here. `desktop_entry`/app key unchanged.
   - Replacement: `replaces_id` of an **active** item keeps id and resets timer; unknown/expired → new id.
   - Stack tag hint `x-dunst-stack-tag` or `x-canonical-private-synchronous`: replaces an active item with same tag **and** same app_name **and** same desktop_entry.
   - urgency hint (any int; clamped 0..2, default 1). Bool/non-int ignored.

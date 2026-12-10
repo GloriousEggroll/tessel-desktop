@@ -17,6 +17,8 @@ pub struct World {
     pub calls: Vec<(String, String, String)>,
     pub secrets: Vec<(BTreeMap<String, String>, String)>,
     pub notifications: Vec<String>,
+    /// `(app_name, desktop-entry hint)` of every Notify call.
+    pub notification_apps: Vec<(String, String)>,
 }
 
 pub type Shared = Rc<RefCell<World>>;
@@ -78,6 +80,14 @@ pub fn wifi_settings() -> Variant {
                   ("ipv4", dict(vec![("method", "auto".to_variant())])), ("ipv6", dict(vec![("method", "auto".to_variant())]))])
 }
 
+/// NetworkManager 1.42+'s in-memory `lo` profile (always active, never shown).
+pub fn loopback_settings() -> Variant {
+    let connection = dict(vec![("id", "lo".to_variant()), ("uuid", "33333333-3333-4333-8333-333333333333".to_variant()),
+                               ("type", "loopback".to_variant()), ("interface-name", "lo".to_variant())]);
+    settings(vec![("connection", connection), ("loopback", dict(vec![])),
+                  ("ipv4", dict(vec![("method", "manual".to_variant())])), ("ipv6", dict(vec![("method", "manual".to_variant())]))])
+}
+
 fn settings(items: Vec<(&str, Variant)>) -> Variant {
     Variant::array_from_iter_with_type(glib::VariantTy::new("{sa{sv}}").unwrap(),
                                        items.into_iter().map(|(k, v)| Variant::from_dict_entry(&k.to_variant(), &v)))
@@ -91,11 +101,13 @@ pub fn objects(networking: bool) -> Variant {
         ("WwanEnabled", true.to_variant()), ("WwanHardwareEnabled", true.to_variant()), ("Connectivity", 4u32.to_variant()),
         ("ConnectivityCheckUri", "http://check.invalid/".to_variant()),
         ("Devices", ao(&["/org/freedesktop/NetworkManager/Devices/10", "/org/freedesktop/NetworkManager/Devices/11"])),
-        ("ActiveConnections", ao(&["/org/freedesktop/NetworkManager/ActiveConnection/10"]))]))]));
+        ("ActiveConnections", ao(&["/org/freedesktop/NetworkManager/ActiveConnection/10", "/org/freedesktop/NetworkManager/ActiveConnection/1"]))]))]));
     objects.push(("/org/freedesktop/NetworkManager/Settings", vec![("org.freedesktop.NetworkManager.Settings", dict(vec![
-        ("Connections", ao(&["/org/freedesktop/NetworkManager/Settings/1", "/org/freedesktop/NetworkManager/Settings/2"])),
+        ("Connections", ao(&["/org/freedesktop/NetworkManager/Settings/1", "/org/freedesktop/NetworkManager/Settings/2",
+                             "/org/freedesktop/NetworkManager/Settings/3"])),
         ("Hostname", "fixture".to_variant())]))]));
-    for path in ["/org/freedesktop/NetworkManager/Settings/1", "/org/freedesktop/NetworkManager/Settings/2"] {
+    for path in ["/org/freedesktop/NetworkManager/Settings/1", "/org/freedesktop/NetworkManager/Settings/2",
+                 "/org/freedesktop/NetworkManager/Settings/3"] {
         objects.push((path, vec![("org.freedesktop.NetworkManager.Settings.Connection", dict(vec![
             ("Flags", 0u32.to_variant()), ("VersionId", 3u64.to_variant()), ("Unsaved", false.to_variant())]))]));
     }
@@ -120,6 +132,11 @@ pub fn objects(networking: bool) -> Variant {
         ("Id", "Wired connection".to_variant()), ("Uuid", "11111111-1111-4111-8111-111111111111".to_variant()),
         ("Type", "802-3-ethernet".to_variant()), ("Devices", ao(&["/org/freedesktop/NetworkManager/Devices/10"])),
         ("State", 2u32.to_variant()), ("StateFlags", 0u32.to_variant()), ("Default", true.to_variant()), ("Default6", false.to_variant()),
+        ("Vpn", false.to_variant()), ("Ip4Config", o("/")), ("Ip6Config", o("/"))]))]));
+    objects.push(("/org/freedesktop/NetworkManager/ActiveConnection/1", vec![("org.freedesktop.NetworkManager.Connection.Active", dict(vec![
+        ("Id", "lo".to_variant()), ("Uuid", "33333333-3333-4333-8333-333333333333".to_variant()),
+        ("Type", "loopback".to_variant()), ("Devices", ao(&[])),
+        ("State", 2u32.to_variant()), ("StateFlags", 0u32.to_variant()), ("Default", false.to_variant()), ("Default6", false.to_variant()),
         ("Vpn", false.to_variant()), ("Ip4Config", o("/")), ("Ip6Config", o("/"))]))]));
     let entries = objects.into_iter().map(|(path, ifaces)| {
         let inner = Variant::array_from_iter_with_type(glib::VariantTy::new("{sa{sv}}").unwrap(),
@@ -169,7 +186,8 @@ pub fn serve_nm(address: &str, world: &Shared) -> FakeNm {
             record(&w, "ObjectManager", method, params);
             invocation.return_value(Some(&objects(*n.borrow())));
         }), None);
-    for (path, settings) in [("/org/freedesktop/NetworkManager/Settings/1", wired_settings()), ("/org/freedesktop/NetworkManager/Settings/2", wifi_settings())] {
+    for (path, settings) in [("/org/freedesktop/NetworkManager/Settings/1", wired_settings()), ("/org/freedesktop/NetworkManager/Settings/2", wifi_settings()),
+                             ("/org/freedesktop/NetworkManager/Settings/3", loopback_settings())] {
         let w = world.clone();
         export(&connection, path, r#"<node><interface name="org.freedesktop.NetworkManager.Settings.Connection">
             <method name="GetSettings"><arg type="a{sa{sv}}" direction="out"/></method>
@@ -282,6 +300,9 @@ pub fn serve_notifications(address: &str, world: &Shared) -> gio::DBusConnection
                     let summary = params.child_value(3).str().unwrap_or_default().to_owned();
                     let actions: Vec<String> = params.child_value(5).get().unwrap_or_default();
                     w.borrow_mut().notifications.push(format!("{summary}|{}", actions.join(",")));
+                    let app_name = params.child_value(0).str().unwrap_or_default().to_owned();
+                    let entry = glib::VariantDict::new(Some(&params.child_value(6))).lookup::<String>("desktop-entry").ok().flatten();
+                    w.borrow_mut().notification_apps.push((app_name, entry.unwrap_or_default()));
                     invocation.return_value(Some(&(7u32,).to_variant()));
                 }
                 "GetCapabilities" => invocation.return_value(Some(&(vec!["actions", "body"],).to_variant())),

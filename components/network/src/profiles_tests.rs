@@ -290,3 +290,9 @@ fn backend_restart_clears_busy_and_suppresses_success_callback() {
     assert!(s.store.error().contains("NetworkManager changed"));
     let _ = base_world;
 }
+
+#[test]
+fn loopback_is_not_offered_as_a_new_connection_type() {
+    assert!(BASE_TYPES.iter().all(|(id, ..)| *id != "loopback"));
+    assert!(connection_types().iter().all(|t| t.id != "loopback"));
+}

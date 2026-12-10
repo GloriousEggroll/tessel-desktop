@@ -425,6 +425,46 @@ pub fn app_key_of(desktop_entry: &str, app_name: &str) -> String {
     if !name.is_empty() { name } else { "Application".into() }
 }
 
+/// True for an app name that is really an application id rather than a
+/// human-readable name: reverse-DNS (`org.example.App`, as GLib sends when
+/// only the program name is set) or a `.desktop` file name.
+pub fn app_name_is_id(app_name: &str) -> bool {
+    let name = app_name.trim();
+    if name.is_empty() || name.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let name = name.strip_suffix(".desktop").unwrap_or(name);
+    let parts: Vec<&str> = name.split('.').collect();
+    name.len() < app_name.trim().len() || (parts.len() >= 3 && parts.iter().all(|p| !p.is_empty()))
+}
+
+/// The header text for a notification: the sender's app name, unless that is
+/// a bare id (equal to the `desktop-entry` hint or reverse-DNS) whose desktop
+/// file has a `Name`, which is used instead.
+pub fn display_app_name(app_name: &str, desktop_entry: &str, resolve: &dyn Fn(&str) -> Option<String>) -> String {
+    let strip = |s: &str| s.trim().strip_suffix(".desktop").unwrap_or(s.trim()).to_owned();
+    let (name, entry) = (strip(app_name), strip(desktop_entry));
+    if !(app_name_is_id(app_name) || (!entry.is_empty() && name.eq_ignore_ascii_case(&entry))) {
+        return app_name.to_owned();
+    }
+    let mut candidates = Vec::new();
+    if !entry.is_empty() {
+        candidates.push(entry);
+    }
+    if !name.is_empty() && !candidates.contains(&name) {
+        candidates.push(name);
+    }
+    candidates.iter().filter(|id| !id.contains('/'))
+        .find_map(|id| resolve(&format!("{id}.desktop")).map(|n| text(&n, 4096)).filter(|n| !n.trim().is_empty()))
+        .unwrap_or_else(|| app_name.to_owned())
+}
+
+/// The localized `Name` of an installed desktop file.
+pub fn desktop_entry_name(desktop_id: &str) -> Option<String> {
+    use gio::prelude::AppInfoExt;
+    tessel_core::glib_compat::desktop_app_info(desktop_id).map(|info| info.name().to_string())
+}
+
 /// `app_key(item)` for a state dict.
 pub fn app_key(item: &Value) -> String {
     let entry = text_value(item.get("desktop_entry"), 256);
@@ -515,6 +555,8 @@ pub struct NotificationModel {
     pub presentation: (bool, bool),
     clock: Box<dyn Fn() -> f64>,
     monotonic: Box<dyn Fn() -> f64>,
+    /// Desktop id (`foo.desktop`) → its localized `Name`; swapped out by tests.
+    app_names: Box<dyn Fn(&str) -> Option<String>>,
     events: Vec<Event>,
 }
 
@@ -529,10 +571,15 @@ impl NotificationModel {
             .unwrap_or_else(|| tessel_core::paths::component_state_dir("notifications"));
         let mut model = Self {
             directory, settings: default_settings(), items: IndexMap::new(), next_id: 1, storage_error: String::new(),
-            presentation: (false, false), clock, monotonic, events: Vec::new(),
+            presentation: (false, false), clock, monotonic, app_names: Box::new(desktop_entry_name), events: Vec::new(),
         };
         model.load();
         model
+    }
+
+    /// Replace the desktop-file `Name` lookup (tests).
+    pub fn set_app_name_resolver(&mut self, resolver: Box<dyn Fn(&str) -> Option<String>>) {
+        self.app_names = resolver;
     }
 
     pub fn take_events(&mut self) -> Vec<Event> {
@@ -589,6 +636,7 @@ impl NotificationModel {
             .or_else(|| hints.get("x-canonical-private-synchronous"));
         let stack_tag = first.map_or_else(String::new, |h| h.text(256));
         let desktop_entry = hints.get("desktop-entry").map_or_else(String::new, |h| h.text(256));
+        let app_name = display_app_name(&app_name, &desktop_entry, &*self.app_names);
         let mut old = self.items.get(&args.replaces_id).filter(|item| item.active).map(|item| item.id);
         if old.is_none() && !stack_tag.is_empty() {
             old = self.items.values().find(|item| item.active && item.stack_tag == stack_tag

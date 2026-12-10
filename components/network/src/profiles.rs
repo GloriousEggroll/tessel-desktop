@@ -66,7 +66,7 @@ pub const BASE_TYPES: &[(&str, &str, &str)] = &[
     ("macvlan", "MACVLAN / MACVTAP", "Virtual"), ("ipvlan", "IPVLAN", "Virtual"), ("ip-tunnel", "IP tunnel", "Virtual"),
     ("tun", "TUN / TAP", "Virtual"), ("vxlan", "VXLAN", "Virtual"), ("geneve", "GENEVE", "Virtual"), ("macsec", "MACsec", "Virtual"),
     ("hsr", "HSR / PRP", "Virtual"), ("ovs-bridge", "Open vSwitch bridge", "Virtual"), ("ovs-port", "Open vSwitch port", "Virtual"),
-    ("ovs-interface", "Open vSwitch interface", "Virtual"), ("loopback", "Loopback", "Virtual"), ("generic", "Generic device", "Virtual"),
+    ("ovs-interface", "Open vSwitch interface", "Virtual"), ("generic", "Generic device", "Virtual"),
 ];
 
 pub fn connection_types() -> Vec<ConnectionType> {

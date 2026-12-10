@@ -12,7 +12,7 @@ together with the D-Bus calls they become.
 |---|---|---|
 | Main executable | `/usr/bin/python3 ~/.config/waybar/scripts/tessel-network/network_manager.py` | install_waybar.py:22,103 |
 | Status streamer | `/usr/bin/python3 -u …/tessel-network/network_status.py` (no args), started by tessel-dock | network_status.py; tessel-dock/status_backend.py:29,272 |
-| GApplication id | `org.tessel.NetworkManager`, flags `HANDLES_COMMAND_LINE`; `GLib.set_prgname(id)`, so the Wayland app_id is also the id | network_manager.py:32,60-61 |
+| GApplication id | `org.tessel.NetworkManager`, flags `HANDLES_COMMAND_LINE`; `GLib.set_prgname(id)`, so the Wayland app_id is also the id; `GLib.set_application_name(_("Network"))`, which GLib's fdo notification backend sends as `app_name` (the notification header; #58) | network_manager.py:32,60-61 |
 | systemd user unit | `~/.config/systemd/user/tessel-network.service`, **static** (no `[Install]`), `Type=simple`, `Restart=on-failure`, `After=graphical-session.target`, `Description=Waybar Network Manager and authentication agent`, `ExecStart=/usr/bin/python3 %h/.config/waybar/scripts/tessel-network/network_manager.py --background` | live unit; install_waybar.py:73-91 |
 | Started by | `~/.config/tessel-wc/autostart:46` → `systemctl --user start tessel-network.service >/dev/null 2>&1 &` | |
 | .desktop | `~/.local/share/applications/org.tessel.NetworkManager.desktop`: `Name=Network Settings`, `Comment=Manage network, Wi-Fi, and VPN connections`, `Exec=/usr/bin/python3 <dest>/network_manager.py --settings`, `Icon=network-workgroup`, `Terminal=false`, `Categories=Settings;Network;` | install_waybar.py:24,144-147 |
@@ -144,6 +144,7 @@ WEP key type KEY, else PASSPHRASE; ipv4/ipv6 method auto; normalize + verify. Va
 Security classification (`ap_security` :73-86, order matters): 802.1X/SuiteB192 → `wpa-enterprise`;
 PSK (also WPA2/3 transition) → `wpa-personal`; SAE → `sae`; OWE/OWE_TM → `owe`; PRIVACY → `wep`; else `open`.
 Wi-Fi network key: `"{device_path}|{ssid.hex() or ap_path}|{security}"`; the strongest AP wins and `active`/`profile_ids` are unioned (:481-506).
+Saved profiles of type `loopback` (NetworkManager 1.42+'s in-memory `lo`) are never profiles: not listed in Network Settings or popup pickers, not counted (`Saved connections · N`, `--check` `profiles`), and `loopback` is not offered as a new connection type (#57); the active connection and device stay known.
 Saved profiles for a network are sorted by (-timestamp, name.casefold()). Device id = **NM D-Bus object path** (never the udev path, :42-49).
 Device kinds: WIFI→wifi, ETHERNET→wired, MODEM→mobile, BT→bluetooth, else the enum nick with `-` (e.g. `wifi-p2p`, `loopback`, `wireguard`, `tun`).
 Connectivity map 0..4 → `Unknown, Offline, Sign-in required, Limited connectivity, Online`; `connectivity_uri` = `ConnectivityCheckUri`.

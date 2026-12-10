@@ -783,3 +783,34 @@ fn libnm_cache_lag_is_treated_as_unknown_and_rechecked() {
     assert_eq!(state.devices.get("/wifi1").unwrap().name, "wlan0", "falls back to the interface like `get_description() or iface`");
     assert!(scheduler.delays().contains(&250), "re-checked once libnm caught up");
 }
+
+/// #57: NetworkManager 1.42+ keeps an in-memory, always-active `lo` profile.
+/// It must not become a saved connection (settings list, its count, the
+/// popup's profile pickers), while the device and active connection remain.
+#[test]
+fn loopback_profile_is_not_a_saved_connection() {
+    let (mut world, profile) = base_world();
+    let lo = Connection::new().unwrap();
+    let general = Setting::new("connection").unwrap();
+    general.set_str("id", Some("lo"));
+    general.set_str("uuid", Some(&libnm::uuid_generate()));
+    general.set_str("type", Some("loopback"));
+    general.set_str("interface-name", Some("lo"));
+    lo.add_setting(&general);
+    if let Some(setting) = Setting::new("loopback") {
+        lo.add_setting(&setting);
+    }
+    world.device("/devices/lo", "lo", 32);
+    world.profile("/profiles/lo", &lo, 0x1);
+    world.active("/active/lo", &lo.uuid(), "loopback", &["/devices/lo"], false, 0);
+    let h = Harness::new(world);
+    let s = h.backend.state();
+    assert!(!s.profiles.contains_key(&lo.uuid()));
+    assert!(s.profiles.values().all(|p| p.kind != "loopback"));
+    assert_eq!(s.profiles.len(), 1, "only the Wi-Fi profile is counted");
+    assert!(s.profiles.contains_key(&profile.uuid()));
+    assert!(s.active.contains_key("/active/lo"), "the active connection is still known (status filters it)");
+    assert!(s.devices.contains_key("/devices/lo"));
+    assert!(crate::backend::hidden_profile_kind("loopback"));
+    assert!(!crate::backend::hidden_profile_kind("wired"));
+}

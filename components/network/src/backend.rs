@@ -177,6 +177,13 @@ pub struct Inner {
 #[derive(Clone)]
 pub struct NetworkBackend(pub Rc<Inner>);
 
+/// Saved profiles the user never manages: NetworkManager 1.42+ keeps an
+/// in-memory `lo` loopback profile, which must not be listed, disconnected or
+/// deleted from the desktop (#57).
+pub fn hidden_profile_kind(kind: &str) -> bool {
+    kind == "loopback"
+}
+
 fn lock_detail(details: &mut Vec<(String, String)>, key: &str, value: String) {
     if let Some(entry) = details.iter_mut().find(|(k, _)| k == key) {
         entry.1 = value;
@@ -848,6 +855,9 @@ impl NetworkBackend {
             let s = &settings[path];
             let connection_type = get_str(s, "connection", "type").unwrap_or_default();
             let kind = type_kind(&connection_type);
+            if hidden_profile_kind(&kind) {
+                continue;
+            }
             let name = get_str(s, "connection", "id").filter(|n| !n.is_empty()).unwrap_or_else(|| "Unnamed connection".into());
             let mut model = Profile::new(uuid, &name, &kind);
             model.interface = get_str(s, "connection", "interface-name").unwrap_or_default();

@@ -144,7 +144,9 @@ fn main() {
         .find(|w| w.title().as_deref() == Some("Network Settings"));
     results.push(("settings window opens and the popup is dismissed", settings.is_some()));
     let text = settings.as_ref().map(|w| labels(w.upcast_ref())).unwrap_or_default();
+    // The fixture also has NetworkManager's active in-memory `lo` profile (#57): never listed or counted.
     results.push(("saved connections counted", text.iter().any(|x| x == "Saved connections · 2")));
+    results.push(("loopback profile is not listed", !text.iter().any(|x| x == "lo" || x.starts_with("Loopback"))));
     results.push(("rows show type and last used", text.iter().any(|x| x.starts_with("Ethernet · enp4s0 · Connected"))));
     gui.show_settings();
     pump(Duration::from_millis(200));

@@ -75,7 +75,7 @@ fn main() -> glib::ExitCode {
             return glib::ExitCode::from(code as u8);
         }
     };
-    glib::set_prgname(Some(APPLICATION_ID));
+    tessel_network::app::identify_process();
     // Health probes must never win the startup race, become the persistent
     // primary or register another secret agent.
     let gapp = gio::Application::new(Some(APPLICATION_ID), tessel_core::single_instance::application_flags(parsed.check));

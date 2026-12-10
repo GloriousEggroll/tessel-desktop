@@ -150,6 +150,7 @@ fn manager_agent_and_status_stream_on_private_bus() {
     });
     println!("time-to-ready (first passing --check) {:?}", started.elapsed());
     assert_eq!(report, "{\"ready\": true, \"network_ready\": true, \"agent_ready\": true, \"devices\": 2, \"profiles\": 2}\n");
+    // #57: NetworkManager's in-memory `lo` profile (Settings/3) is not a saved connection.
     let registration = world.borrow().calls.iter().find(|c| c.1 == "RegisterWithCapabilities").cloned().unwrap();
     assert_eq!(registration.2, "('org.tessel.NetworkManager', 1)");
 
@@ -237,6 +238,14 @@ fn manager_agent_and_status_stream_on_private_bus() {
     nm.root_changed("ActiveConnections", Variant::array_from_iter_with_type(glib::VariantTy::OBJECT_PATH, Vec::<Variant>::new()));
     wait_for("disconnected notification", Duration::from_secs(5),
              || world.borrow().notifications.iter().any(|n| n.starts_with("Network disconnected|")));
+    pump(Duration::from_millis(300));
+    let disconnected = world.borrow().notifications.iter().filter(|n| n.starts_with("Network disconnected|")).count();
+    assert_eq!(disconnected, 1, "the always-active loopback never notifies: {:?}", world.borrow().notifications);
+    // #58: GLib's freedesktop backend sends g_get_application_name() as app_name;
+    // the header must read "Network", not the application id.
+    let apps = world.borrow().notification_apps.clone();
+    assert!(!apps.is_empty());
+    assert!(apps.iter().all(|(name, entry)| name == "Network" && entry == "org.tessel.NetworkManager"), "{apps:?}");
 
     // Startup and every refresh only read: no mutation, no profile secret read.
     let calls = world.borrow().calls.clone();

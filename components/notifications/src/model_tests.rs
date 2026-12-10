@@ -506,3 +506,45 @@ fn avatar_like_images_are_thumbnails_and_wide_images_are_pictures() {
     assert_eq!(fit_size(300, 100, 354, 120), (300, 100));
     assert_eq!(fit_size(0, 5, 10, 10), (0, 0));
 }
+
+fn fake_names(id: &str) -> Option<String> {
+    match id {
+        "org.tessel.NetworkManager.desktop" => Some("Network Settings".into()),
+        "firefox.desktop" => Some("Firefox".into()),
+        _ => None,
+    }
+}
+
+#[test]
+fn raw_application_ids_show_the_desktop_file_name() {
+    use crate::model::{app_name_is_id, display_app_name};
+    // GLib's freedesktop backend sends g_get_application_name(), which is the
+    // prgname (often the reverse-DNS id) when the app never set a name (#58).
+    assert!(app_name_is_id("org.tessel.NetworkManager"));
+    assert!(app_name_is_id("firefox.desktop"));
+    for human in ["Network", "notify-send", "Chat Beta", "org.only", "", "a..b"] {
+        assert!(!app_name_is_id(human), "{human}");
+    }
+    let resolve: &dyn Fn(&str) -> Option<String> = &fake_names;
+    assert_eq!(display_app_name("org.tessel.NetworkManager", "org.tessel.NetworkManager", resolve), "Network Settings");
+    assert_eq!(display_app_name("org.tessel.NetworkManager", "", resolve), "Network Settings");
+    assert_eq!(display_app_name("firefox", "firefox", resolve), "Firefox", "app name equal to its desktop entry");
+    assert_eq!(display_app_name("Network", "org.tessel.NetworkManager", resolve), "Network", "real names are kept");
+    assert_eq!(display_app_name("firefox", "", resolve), "firefox", "no desktop entry, not an id");
+    assert_eq!(display_app_name("org.example.Missing", "org.example.Missing", resolve), "org.example.Missing");
+    assert_eq!(display_app_name("org.x.../y", "", &|_| Some("Bad".into())), "org.x.../y", "never a path");
+}
+
+#[test]
+fn notify_stores_the_resolved_app_name() {
+    let mut f = fixture("resolved-name");
+    f.model.set_app_name_resolver(Box::new(fake_names));
+    let entry = vec![("desktop-entry", Hint::Str("org.tessel.NetworkManager".into()))];
+    let ident = f.notify(N { app_name: Some("org.tessel.NetworkManager"), hints: entry.clone(), ..Default::default() });
+    let item = &f.model.items[&ident];
+    assert_eq!(item.app_name, "Network Settings");
+    assert_eq!(item.desktop_entry, "org.tessel.NetworkManager", "the app key is unchanged");
+    let named = f.notify(N { app_name: Some("Network"), hints: entry, ..Default::default() });
+    assert_eq!(f.model.items[&named].app_name, "Network");
+    let _ = std::fs::remove_dir_all(&f.dir);
+}
