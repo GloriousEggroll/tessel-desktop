@@ -441,6 +441,49 @@ fn typing_opens_the_password_on_the_primary_output() {
     finish(f);
 }
 
+/// Issue #59: once the login is showing, typing goes into the password field
+/// without a click, whether a key or the mouse revealed it, on either output.
+fn typing_without_a_click_reaches_the_password_field() {
+    let f = setup("noclick");
+    let app = &f.app;
+    for (index, window) in app.window_list().into_iter().enumerate() {
+        // Key wake.
+        app.last_activity.set(monotonic() - 31.0);
+        app.tick_windows();
+        settle(0.5);
+        assert!(!app.login_visible.get());
+        run("wtype", &["-k", "space"]);
+        assert!(wait(1.0, || app.login_visible.get()));
+        settle(0.4);
+        let input = app.input_window().expect("input window");
+        run("wtype", &[&format!("key{index}")]);
+        settle(0.2);
+        assert_eq!(input.entry.text(), format!("key{index}"), "typing after a key wake reaches the field");
+        input.entry.set_text("");
+        // Mouse wake on this output.
+        app.last_activity.set(monotonic() - 31.0);
+        app.tick_windows();
+        settle(0.5);
+        assert!(!app.login_visible.get());
+        let geometry = window.monitor.geometry();
+        run("wlrctl", &["pointer", "move", "-100000", "-100000"]);
+        run("wlrctl", &["pointer", "move", &(geometry.x() + 40).to_string(), &(geometry.y() + 40).to_string()]);
+        settle(0.2);
+        // The first event on a surface only records where the pointer is.
+        run("wlrctl", &["pointer", "move", "20", "10"]);
+        assert!(wait(1.0, || app.login_visible.get()), "mouse wake on output {index}");
+        settle(0.4);
+        let input = app.input_window().expect("input window");
+        assert!(Rc::ptr_eq(&input, &window), "the login under the pointer takes the keys");
+        run("wtype", &[&format!("mouse{index}")]);
+        settle(0.2);
+        assert_eq!(input.entry.text(), format!("mouse{index}"), "typing after a mouse wake reaches the field");
+        assert!(app.window_list().iter().filter(|w| !Rc::ptr_eq(w, &input)).all(|w| w.entry.text().is_empty()));
+        input.entry.set_text("");
+    }
+    finish(f);
+}
+
 fn touch_keyboard_edits_the_selected_lock_field_without_ipc() {
     let f = setup("touch");
     let window = first(&f.app);
@@ -1180,6 +1223,7 @@ fn main() {
         ("print_screen_does_not_reveal_login_or_type_password", print_screen_does_not_reveal_login_or_type_password),
         ("starts_with_wallpaper_and_native_input_works_on_either_monitor", starts_with_wallpaper_and_native_input_works_on_either_monitor),
         ("typing_opens_the_password_on_the_primary_output", typing_opens_the_password_on_the_primary_output),
+        ("typing_without_a_click_reaches_the_password_field", typing_without_a_click_reaches_the_password_field),
         ("touch_keyboard_edits_the_selected_lock_field_without_ipc", touch_keyboard_edits_the_selected_lock_field_without_ipc),
         ("touch_keyboard_dead_keys_remain_inside_lock_form", touch_keyboard_dead_keys_remain_inside_lock_form),
         ("fingerprint_is_a_parallel_pam_transaction", fingerprint_is_a_parallel_pam_transaction),

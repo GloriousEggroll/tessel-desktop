@@ -170,6 +170,40 @@ fn test_password_prompt_is_the_placeholder_and_status_hides_when_empty() {
     settle();
 }
 
+/// Issue #59: the dialog opens over the focused program that asked, and the
+/// password can be typed at once, without a click.
+fn test_typing_reaches_the_password_without_a_click() {
+    // A keyboard on the seat from the start, as on real hardware (wtype -s keeps its virtual keyboard).
+    let mut keyboard = Command::new("wtype").args(["-s", "25000"]).spawn().expect("wtype");
+    pump(Duration::from_millis(300));
+    let caller = gtk::Window::builder().title("caller").default_width(500).default_height(300).build();
+    let caller_entry = gtk::Entry::new();
+    caller.set_child(Some(&caller_entry));
+    caller.present();
+    pump(Duration::from_millis(600));
+    caller_entry.grab_focus();
+    let fx = Fx::new("noclick");
+    let prompt = fx.begin(None, &[uid()]).expect("window");
+    let window = auth(&prompt);
+    pump(Duration::from_millis(600));
+    let status = Command::new("wtype").arg("typed-fixture").status().expect("wtype");
+    assert!(status.success());
+    pump(Duration::from_millis(400));
+    assert_eq!(caller_entry.text(), "", "keys must not go to the program behind the dialog");
+    assert_eq!(window.entry.text(), "typed-fixture", "typing reaches the password field");
+    let status = Command::new("wtype").args(["-k", "Return"]).status().expect("wtype");
+    assert!(status.success());
+    pump(Duration::from_millis(300));
+    assert_eq!(*fx.session().responses.borrow(), vec!["typed-fixture".to_owned()]);
+    window.finish(true);
+    settle();
+    drop(fx);
+    caller.destroy();
+    settle();
+    let _ = keyboard.kill();
+    let _ = keyboard.wait();
+}
+
 fn test_failure_retry_and_identity_switch_cancel_old_session() {
     let fx = Fx::new("retry");
     let prompt = fx.begin(None, &[uid(), 0]).unwrap();
@@ -473,6 +507,7 @@ fn main() {
         ("hidden_response_echo_prompt_and_success", test_hidden_response_echo_prompt_and_success),
         ("password_prompt_is_the_placeholder_and_status_hides_when_empty",
          test_password_prompt_is_the_placeholder_and_status_hides_when_empty),
+        ("typing_reaches_the_password_without_a_click", test_typing_reaches_the_password_without_a_click),
         ("failure_retry_and_identity_switch_cancel_old_session", test_failure_retry_and_identity_switch_cancel_old_session),
         ("three_failures_finish_the_conversation", test_three_failures_finish_the_conversation),
         ("caller_cancellation_closes_prompt_and_queue", test_caller_cancellation_closes_prompt_and_queue),
