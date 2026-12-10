@@ -80,7 +80,7 @@ impl std::ops::Deref for FolderTab {
 
 impl FolderTab {
     fn new(window: &FilesWindow, location: &gio::File) -> Self {
-        let paned = gtk::Paned::builder().orientation(gtk::Orientation::Horizontal).wide_handle(true).hexpand(true).vexpand(true).build();
+        let paned = gtk::Paned::builder().orientation(gtk::Orientation::Horizontal).hexpand(true).vexpand(true).build();
         let host: Weak<dyn PaneHost> = Rc::downgrade(&window.0) as Weak<dyn PaneHost>;
         let app = window.app();
         let left = BrowserPane::new(host, location, app.preferences(), app.thumbnails.clone());
@@ -261,7 +261,7 @@ impl FilesWindow {
         let navigation_size = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let notebook = gtk::Notebook::builder().scrollable(true).hexpand(true).vexpand(true).show_tabs(false).show_border(false).build();
         notebook.add_css_class("files-tabs");
-        let content_split = gtk::Paned::builder().orientation(gtk::Orientation::Horizontal).hexpand(true).vexpand(true).wide_handle(true).build();
+        let content_split = gtk::Paned::builder().orientation(gtk::Orientation::Horizontal).hexpand(true).vexpand(true).build();
         let weak_slot: Rc<RefCell<Weak<WindowInner>>> = Rc::new(RefCell::new(Weak::new()));
         let (hide_slot, print_slot) = (weak_slot.clone(), weak_slot.clone());
         let information = InformationPane::new(move || {
@@ -659,7 +659,8 @@ impl FilesWindow {
             if let Some(window) = weak.upgrade().map(FilesWindow) {
                 if window.alive.get() && window.information.widget().get_visible() {
                     let width = bridge::pget(&window.app().preferences(), "information_width").as_i64().unwrap_or(360) as i32;
-                    window.content_split.set_position(160.max(window.content_split.width() - width - 5));
+                    // The divider is GTK's thin 1 px handle.
+                    window.content_split.set_position(160.max(window.content_split.width() - width - 1));
                 }
                 window.restoring_information_width.set(false);
             }

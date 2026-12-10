@@ -1015,7 +1015,7 @@ impl BrowserPane {
     }
 
     fn children_model(&self, item: &FileItem) -> Option<gio::ListModel> {
-        if !item.is_dir() {
+        if !item.is_dir() || !may_list(&item.info()) {
             return None;
         }
         let store = gio::ListStore::new::<FileItem>();
@@ -1025,6 +1025,10 @@ impl BrowserPane {
         self.state.borrow_mut().child_loaders.push(loader.clone());
         let weak = self.downgrade();
         loader.start(&item.file(), move |batch: Vec<FileItem>| store.splice(store.n_items(), 0, &batch), move |error| {
+            // GTK asks every folder row whether it can expand, which loads it:
+            // a folder the user may not read (such as /root, listing /) just
+            // shows nothing instead of an error for a row nobody opened.
+            let error = error.filter(|error| !error.matches(gio::IOErrorEnum::PermissionDenied));
             if let (Some(error), Some(pane)) = (error, weak.upgrade()) {
                 if !pane.closed() {
                     if let Some(host) = pane.host() {
@@ -2588,4 +2592,26 @@ pub fn is_printable(c: char) -> bool {
     !(c.is_control() || c.is_whitespace() || matches!(c as u32, 0xAD | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x180E
         | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB
         | 0xE000..=0xF8FF | 0xD800..=0xDFFF))
+}
+
+/// Whether a folder's rows may be listed in a details tree: false only when
+/// it reports that it cannot be read (remote folders often say nothing).
+fn may_list(info: &gio::FileInfo) -> bool {
+    !info.has_attribute("access::can-read") || info.boolean("access::can-read")
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unreadable_folders_are_not_listed_in_the_tree() {
+        let info = gio::FileInfo::new();
+        assert!(may_list(&info), "a remote folder that says nothing is listed");
+        info.set_attribute_boolean("access::can-read", true);
+        assert!(may_list(&info));
+        info.set_attribute_boolean("access::can-read", false);
+        assert!(!may_list(&info), "/root seen by a user");
+    }
 }

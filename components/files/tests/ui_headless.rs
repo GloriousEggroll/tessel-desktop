@@ -2771,7 +2771,7 @@ fn test_both_panes_and_preview_width_restore_after_reopening(f: &mut Fixture) ->
     show_preview(f)?;
     settle(0.15);
     let split = f.window.content_split.clone();
-    split.set_position(split.width() - 420 - 5);
+    split.set_position(split.width() - 420 - 1); // the thin 1 px divider
     settle(0.4);
     let width = tessel_files::bridge::pget(&f.app.preferences(), "information_width").as_i64().unwrap_or(0);
     ensure!((width - 420).abs() <= 3, "saved width {width}");
