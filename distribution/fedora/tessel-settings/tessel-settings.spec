@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 16b1b33ec266c6341adc9025e6a4d91816ad9c10}
+%{!?commit:%global commit 505a4c768a9972d9fb8bb857b3e6421e0b3b76a6}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        55%{?dist}
+Release:        56%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -120,6 +120,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-56
+- Bar height, icon sizing and Show Trash on the desktop settings, searchable
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-55
 - Keyboard Shortcuts: move-window-to-monitor shortcuts and Add Shortcut action
 
