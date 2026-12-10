@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 505a4c768a9972d9fb8bb857b3e6421e0b3b76a6}
+%{!?commit:%global commit 914b63c58d8caf45acad7314a65c02d9b1303bc5}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        56%{?dist}
+Release:        57%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -120,6 +120,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-57
+- Mouse polling rate starts ratbagd/OpenRazer when needed instead of waiting for Piper (#55)
+- Searchable Volume key step entry (#60)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-56
 - Bar height, icon sizing and Show Trash on the desktop settings, searchable
 

@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 5054d106450cd8eddfba2bcbd49a4475036751af}
-%{!?vendorlock:%global vendorlock ef624b77cd3b}
+%{!?commit:%global commit 914b63c58d8caf45acad7314a65c02d9b1303bc5}
+%{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-notifications
 Version:        0.1.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Tessel notifications
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -85,6 +85,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Notifications.desktop
 %{_datadir}/applications/org.tessel.Notifications.desktop
 
 %changelog
+* Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
+- Show the app's desktop-file name instead of a raw application id (#58)
+
 * Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
 - Popups sit above the Notifications applet and move when the dock layout or edge changes
 
