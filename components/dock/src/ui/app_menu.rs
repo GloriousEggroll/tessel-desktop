@@ -36,7 +36,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use crate::core::app_catalog::{AppCatalog, AppEntry, LaunchContext, LaunchHistory, Launcher};
-use logic::{app_menu_size, available_width, body_height_cap, menu_columns, CATEGORY_SIDE_WIDTH, SESSION_SIDE_WIDTH, count_text, grid_cells, grid_move, tile_tooltip, GridMove, MenuMetrics};
+use logic::{app_menu_size, available_width, body_height_cap, scaled, text_scale, CATEGORY_SIDE_WIDTH, MENU_ICON_SIZE, MENU_TILE_SPACING, SESSION_SIDE_WIDTH, count_text, grid_cells, grid_move, tile_tooltip, GridMove, MenuMetrics};
 pub use logic::{DRAG_PREFIX, MENU_MAX_COLUMNS, MENU_TILE_WIDTH};
 use popup::{accessible_name, children, keys, menu_icon_image, key_name, named_image, pack, position_popup, surface, toggle_class};
 pub use popup::{install_app_menu_pin_style, PopupAnchor, PopupHost, APP_MENU_PIN_CSS};
@@ -136,6 +136,36 @@ pub fn desktop_id(widget: &impl IsA<glib::Object>) -> Option<String> {
     unsafe { widget.data::<String>(DESKTOP_ID).map(|p| p.as_ref().clone()) }
 }
 
+/// The menu's text size relative to the default (`logic::text_scale`), from
+/// the widget's font and the Xft resolution.
+fn menu_text_scale(widget: &impl IsA<gtk::Widget>) -> f64 {
+    let font = widget.pango_context().font_description();
+    let dpi = gtk::Settings::default().map_or(-1, |settings| settings.gtk_xft_dpi());
+    let dpi = if dpi > 0 { dpi as f64 / 1024.0 } else { 96.0 };
+    let Some(font) = font else { return 1.0 };
+    let size = font.size() as f64 / pango::SCALE as f64;
+    // An absolute size is in device pixels already.
+    let points = if font.is_size_absolute() { size * 72.0 / dpi } else { size };
+    text_scale(points, dpi)
+}
+
+/// A centred tile label: wraps to two lines at most, then ellipsizes.
+fn tile_label(text: &str, max_chars: i32) -> gtk::Label {
+    let label = gtk::Label::builder().label(text).xalign(0.5).justify(gtk::Justification::Center).hexpand(true).build();
+    label.set_wrap(true);
+    label.set_wrap_mode(pango::WrapMode::WordChar);
+    label.set_lines(2);
+    label.set_ellipsize(pango::EllipsizeMode::End);
+    // Keep the natural width small so long names never widen the menu.
+    label.set_width_chars(1);
+    label.set_max_width_chars(max_chars);
+    // A word longer than the line breaks without an inserted hyphen.
+    let attributes = pango::AttrList::new();
+    attributes.insert(pango::AttrInt::new_insert_hyphens(false));
+    label.set_attributes(Some(&attributes));
+    label
+}
+
 fn set_desktop_id(widget: &impl IsA<glib::Object>, id: &str) {
     unsafe { widget.set_data(DESKTOP_ID, id.to_owned()) }
 }
@@ -165,6 +195,8 @@ pub struct MenuWidgets {
     pub frequent: gtk::Box,
     pub frequent_list: gtk::Box,
     pub columns: i32,
+    /// Application icon size in the grid and the Frequent row.
+    pub icon_size: i32,
 }
 
 struct MenuState {
@@ -339,10 +371,11 @@ impl AppMenu {
             (padding.left() + padding.right() + border.left() + border.right()) as i32
         };
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let (body_width, body_height, _) = app_menu_size(&metrics, available, chrome);
+        // Tiles, icons and the height follow the text size.
+        let scale = menu_text_scale(&content);
         // The column is wider with the session actions: their detail lines.
-        let side_width = if host.session_buttons() { SESSION_SIDE_WIDTH } else { CATEGORY_SIDE_WIDTH };
-        let columns = menu_columns(body_width, side_width);
+        let side_width = scaled(if host.session_buttons() { SESSION_SIDE_WIDTH } else { CATEGORY_SIDE_WIDTH }, scale);
+        let (body_width, body_height, columns) = app_menu_size(&metrics, available, chrome, side_width, scale);
         body.set_size_request(body_width, body_height);
         let category_scroll = gtk::ScrolledWindow::new();
         category_scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
@@ -446,8 +479,8 @@ impl AppMenu {
         listing.set_homogeneous(true);
         listing.set_min_children_per_line(columns as u32);
         listing.set_max_children_per_line(columns as u32);
-        listing.set_column_spacing(8);
-        listing.set_row_spacing(4);
+        listing.set_column_spacing(MENU_TILE_SPACING as u32);
+        listing.set_row_spacing(MENU_TILE_SPACING as u32);
         listing.set_selection_mode(gtk::SelectionMode::Single);
         listing.set_activate_on_single_click(true);
         // Results always read top to bottom from A, so the menu opens on the
@@ -472,7 +505,7 @@ impl AppMenu {
         let frequent_title = gtk::Label::builder().label(tr!("Frequent")).xalign(0.0).build();
         frequent_title.add_css_class("tessel-dock-app-section");
         // A single row of buttons: Tab reaches each, Enter/click launches.
-        let frequent_list = gtk::Box::builder().spacing(8).homogeneous(true).build();
+        let frequent_list = gtk::Box::builder().spacing(MENU_TILE_SPACING).homogeneous(true).build();
         frequent_list.add_css_class("tessel-dock-app-frequent-list");
         accessible_name(&frequent_list, &tr!("Frequent"));
         frequent.append(&frequent_title);
@@ -494,6 +527,7 @@ impl AppMenu {
                 popup: popup.clone(), content: content.clone(), header, count, settings, search: search.clone(),
                 categories: categories.clone(), session, section, listing: listing.clone(), scroll, results, frequent, frequent_list,
                 columns,
+                icon_size: scaled(MENU_ICON_SIZE, scale),
             },
             menu: self.this.clone(),
             category_rows,
@@ -553,7 +587,7 @@ impl AppMenu {
             // Room for every category above the session actions, where the screen has it.
             let list_height = categories.measure(gtk::Orientation::Vertical, -1).1;
             let session_height = session.measure(gtk::Orientation::Vertical, side_width).1;
-            let height = (list_height + 8 + session_height).min(body_height_cap(&metrics)).max(body_height);
+            let height = (list_height + 8 + session_height).min(body_height_cap(&metrics, scale)).max(body_height);
             body.set_size_request(body_width, height);
             // Otherwise the session actions stay whole and the categories
             // scroll above them, while about five categories still show. A
@@ -729,15 +763,25 @@ impl MenuState {
         true
     }
 
-    fn entry_content(entry: &AppEntry, monitor: &gdk::Monitor) -> gtk::Box {
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        pack(&line, &menu_icon_image(entry.icon.as_ref(), 28, monitor), false);
-        let label = gtk::Label::builder().label(&entry.name).xalign(0.0).build();
+    /// A tile's face: the icon above the name (two lines at most) and, in
+    /// the grid, the description (two muted lines) under it.
+    fn entry_content(entry: &AppEntry, monitor: &gdk::Monitor, icon_size: i32, description: bool) -> gtk::Box {
+        let tile = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        tile.add_css_class("tessel-dock-app-tile");
+        tile.set_valign(gtk::Align::Start);
+        let icon = menu_icon_image(entry.icon.as_ref(), icon_size, monitor);
+        icon.set_halign(gtk::Align::Center);
+        icon.set_margin_bottom(4);
+        tile.append(&icon);
+        let label = tile_label(&entry.name, 12);
         label.add_css_class("tessel-dock-app-name");
-        label.set_single_line_mode(true);
-        label.set_ellipsize(pango::EllipsizeMode::End);
-        pack(&line, &label, true);
-        line
+        tile.append(&label);
+        if description && !entry.description.is_empty() {
+            let detail = tile_label(&entry.description, 16);
+            detail.add_css_class("tessel-dock-app-description");
+            tile.append(&detail);
+        }
+        tile
     }
 
     /// `populate()`.
@@ -781,7 +825,7 @@ impl MenuState {
             set_desktop_id(&tile, &entry.id);
             tile.set_tooltip_text(Some(&entry.name));
             accessible_name(&tile, &entry.name);
-            tile.set_child(Some(&Self::entry_content(entry, &monitor)));
+            tile.set_child(Some(&Self::entry_content(entry, &monitor, w.icon_size, false)));
             menu.menu_drag_source(&tile, &entry.id);
             let weak = Rc::downgrade(self);
             tile.connect_clicked(move |button| {
@@ -817,7 +861,10 @@ impl MenuState {
                 *self.first_result.borrow_mut() = Some(row.clone());
             }
             row.set_tooltip_text(Some(&tile_tooltip(&entry)));
-            let line = Self::entry_content(&entry, &monitor);
+            let face = Self::entry_content(&entry, &monitor, w.icon_size, true);
+            // The pin star sits in the tile's top corner, beside the icon.
+            let line = gtk::Overlay::new();
+            line.set_child(Some(&face));
             let pinned = pins.contains(&entry.id);
             let pin = gtk::Button::from_icon_name(if pinned { "starred-symbolic" } else { "non-starred-symbolic" });
             pin.add_css_class("tessel-dock-app-pin");
@@ -833,7 +880,9 @@ impl MenuState {
                     }
                 }
             });
-            line.append(&pin);
+            pin.set_halign(gtk::Align::End);
+            pin.set_valign(gtk::Align::Start);
+            line.add_overlay(&pin);
             row.set_child(Some(&line));
             menu.menu_drag_source(&row, &entry.id);
             w.listing.append(&row);

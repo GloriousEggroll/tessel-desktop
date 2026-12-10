@@ -8,10 +8,25 @@ use tessel_core::pyjson::py_strip;
 
 /// Internal drag payload naming one desktop ID; external drops use file URIs.
 pub const DRAG_PREFIX: &str = "tessel-dock-app:";
-/// `DockSurface.MENU_TILE_WIDTH`.
-pub const MENU_TILE_WIDTH: i32 = 300;
-/// `DockSurface.MENU_MAX_COLUMNS`.
-pub const MENU_MAX_COLUMNS: i32 = 8;
+/// Width of one application tile at the default text size (logical pixels):
+/// three of them beside the side column make a menu about the size of the
+/// Windows 11 Start menu.
+pub const MENU_TILE_WIDTH: i32 = 136;
+/// The application grid always has this many columns (also the Frequent row
+/// and search results). Kept under its old name for callers.
+pub const MENU_MAX_COLUMNS: i32 = 3;
+/// Space between grid columns (`FlowBox` column spacing).
+pub const MENU_TILE_SPACING: i32 = 8;
+/// Application icon size in the grid and the Frequent row.
+pub const MENU_ICON_SIZE: i32 = 48;
+/// The menu body's height at the default text size, where the screen has it.
+pub const MENU_BODY_HEIGHT: i32 = 600;
+/// How tall the body may grow to show the categories and session actions
+/// together: not at all at the default size, so the menu stays about as tall
+/// as the Windows 11 Start menu and the categories scroll instead.
+pub const MENU_BODY_MAX_HEIGHT: i32 = 600;
+/// Spacing and the separator between the side column and the applications.
+const SIDE_GAP: i32 = 25;
 
 /// What `app_menu_size` reads from the dock and its monitor.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -34,11 +49,6 @@ pub struct MenuMetrics {
     pub dock_window_width: i32,
 }
 
-/// Python `//` for ints.
-fn floor_div(a: i32, b: i32) -> i32 {
-    a.div_euclid(b)
-}
-
 /// The width the menu may use before `app_menu_size` (toggle_app_menu).
 pub fn available_width(metrics: &MenuMetrics) -> i32 {
     if metrics.horizontal {
@@ -50,16 +60,30 @@ pub fn available_width(metrics: &MenuMetrics) -> i32 {
     }
 }
 
+/// Text size relative to the default 11 pt at 96 dpi (never below 1, at most
+/// 2): the menu's tiles, icons and height grow with it.
+pub fn text_scale(font_points: f64, dpi: f64) -> f64 {
+    let dpi = if dpi > 0.0 { dpi } else { 96.0 };
+    let scale = font_points * dpi / (11.0 * 96.0);
+    if scale.is_finite() { scale.clamp(1.0, 2.0) } else { 1.0 }
+}
+
+/// A default-size length at this text scale.
+pub fn scaled(length: i32, text_scale: f64) -> i32 {
+    (length as f64 * text_scale).round() as i32
+}
+
 /// `DockSurface.app_menu_size(available_width, chrome)` → (body width, body
-/// height, grid columns).
-pub fn app_menu_size(metrics: &MenuMetrics, available_width: i32, chrome: i32) -> (i32, i32, i32) {
+/// height, grid columns). The body holds the side column (`side_width`,
+/// already scaled) and three tiles; a narrower screen shrinks the tiles, a
+/// shorter one the height. Larger text grows both.
+pub fn app_menu_size(metrics: &MenuMetrics, available_width: i32, chrome: i32, side_width: i32, text_scale: f64) -> (i32, i32, i32) {
     let usable_height = usable_height(metrics);
     // Header, search and padding take about 160 logical pixels.
-    let body_height = 120.max(((usable_height as f64 * 0.65) as i32).min(usable_height - 160));
-    let width_cap = 1200.max(2400.min((metrics.monitor_width as f64 * 0.62) as i32));
-    let body_width = 200.max(width_cap.min(available_width) - chrome);
-    // Category sidebar (180), spacing and separator take about 210 pixels.
-    (body_width, body_height, menu_columns(body_width, CATEGORY_SIDE_WIDTH))
+    let body_height = 120.max(scaled(MENU_BODY_HEIGHT, text_scale).min(usable_height - 160));
+    let wanted = side_width + SIDE_GAP + MENU_MAX_COLUMNS * scaled(MENU_TILE_WIDTH, text_scale) + (MENU_MAX_COLUMNS - 1) * MENU_TILE_SPACING;
+    let body_width = 200.max(wanted.min(available_width - chrome));
+    (body_width, body_height, MENU_MAX_COLUMNS)
 }
 
 fn usable_height(metrics: &MenuMetrics) -> i32 {
@@ -73,21 +97,15 @@ fn usable_height(metrics: &MenuMetrics) -> i32 {
 /// The tallest the menu's body may be on this screen. The body grows from
 /// `app_menu_size`'s height up to this to show the categories and the session
 /// actions together.
-pub fn body_height_cap(metrics: &MenuMetrics) -> i32 {
-    120.max(usable_height(metrics) - 160)
+pub fn body_height_cap(metrics: &MenuMetrics, text_scale: f64) -> i32 {
+    120.max(scaled(MENU_BODY_MAX_HEIGHT, text_scale).min(usable_height(metrics) - 160))
 }
 
 /// Width of the category column.
 pub const CATEGORY_SIDE_WIDTH: i32 = 180;
 /// Its width with the session actions under the categories, whose detail
 /// lines then wrap as they do in the session popup.
-pub const SESSION_SIDE_WIDTH: i32 = 280;
-
-/// Tile columns beside a side column of this width (its spacing and the
-/// separator take about 30 more pixels).
-pub fn menu_columns(body_width: i32, side_width: i32) -> i32 {
-    3.max(MENU_MAX_COLUMNS.min(floor_div(body_width - side_width - 30, MENU_TILE_WIDTH)))
-}
+pub const SESSION_SIDE_WIDTH: i32 = 260;
 
 /// Results read left to right, top to bottom; the incomplete final row is
 /// padded with `None` so the FlowBox keeps its column count.
@@ -156,7 +174,8 @@ pub fn count_text(count: usize) -> String {
 
 /// Row tooltip: name plus the description on a second line.
 pub fn tile_tooltip(entry: &AppEntry) -> String {
-    if entry.description.is_empty() {
+    // Many entries repeat their name as the description ("Epic Games Launcher").
+    if entry.description.is_empty() || entry.description.trim().eq_ignore_ascii_case(entry.name.trim()) {
         entry.name.clone()
     } else {
         format!("{}\n{}", entry.name, entry.description)
@@ -329,29 +348,52 @@ mod tests {
     /// test_app_menu_size_follows_monitor_and_frequent_row (size part).
     #[test]
     fn app_menu_size_follows_monitor() {
-        for (width, height, columns) in [(1280, 720, Some(3)), (1920, 1080, Some(3)), (3840, 2160, None)] {
+        for (width, height) in [(1280, 720), (1920, 1080), (3840, 2160)] {
             let m = MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(width, height) };
-            let (_body_width, body_height, computed) = app_menu_size(&m, width - 32, 0);
-            assert!(body_height <= height - 160, "{width}");
-            assert!(body_height >= 120);
-            match columns {
-                Some(c) => assert_eq!(computed, c, "{width}"),
-                None => {
-                    assert!(computed > 3);
-                    assert!(body_height > 440);
-                }
+            for side in [CATEGORY_SIDE_WIDTH, SESSION_SIDE_WIDTH] {
+                let (body_width, body_height, columns) = app_menu_size(&m, width - 32, 0, side, 1.0);
+                assert!(body_height <= height - 160, "{width}");
+                assert!(body_height >= 120);
+                assert!(body_height <= MENU_BODY_HEIGHT, "{width}: the menu does not grow with the screen");
+                assert_eq!(columns, 3, "{width}");
+                // Side column, its gap and three tiles: about the Windows 11 Start menu.
+                assert_eq!(body_width, side + 25 + 3 * 136 + 2 * 8, "{width}");
             }
         }
-        // Python arithmetic, step by step (1920x1080, bottom dock 56 + gap 8).
+        // 1920x1080, bottom dock 56 + gap 8: 600 tall; 180 + 25 + 408 + 16 wide.
         let m = MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(1920, 1080) };
-        assert_eq!(app_menu_size(&m, 1888, 34), (1166, 650, 3));
-        // 4K: width cap = int(3840 * .62) = 2380.
-        assert_eq!(app_menu_size(&metrics(3840, 2160), 3808, 0), (2380, 1393, 7));
-        // Tiny screens keep the floor values and three columns (Python // floors).
-        assert_eq!(app_menu_size(&metrics(300, 200), 100, 50), (200, 120, 3));
+        assert_eq!(app_menu_size(&m, 1888, 34, CATEGORY_SIDE_WIDTH, 1.0), (629, 600, 3));
+        assert_eq!(app_menu_size(&m, 1888, 34, SESSION_SIDE_WIDTH, 1.0), (709, 600, 3));
+        // 1280x720: the height leaves room for the header and search.
+        let small = MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(1280, 720) };
+        assert_eq!(app_menu_size(&small, 1248, 34, SESSION_SIDE_WIDTH, 1.0), (709, 480, 3));
+        // Larger text grows the tiles and the height, still three columns.
+        let (wide, tall, columns) = app_menu_size(&metrics(3840, 2160), 3808, 0, scaled(SESSION_SIDE_WIDTH, 1.5), 1.5);
+        assert_eq!((wide, tall, columns), (390 + 25 + 3 * 204 + 16, 900, 3));
+        // A narrow screen shrinks the width to what is available.
+        assert_eq!(app_menu_size(&metrics(640, 1080), 608, 32, SESSION_SIDE_WIDTH, 1.0).0, 576);
+        // Tiny screens keep the floor values and three columns.
+        assert_eq!(app_menu_size(&metrics(300, 200), 100, 50, CATEGORY_SIDE_WIDTH, 1.0), (200, 120, 3));
         // Bars on the same output reserve their zones; a vertical dock does not add its own.
         let vertical = MenuMetrics { horizontal: false, reserved: 40, dock_height: 900, ..metrics(1920, 1080) };
-        assert_eq!(app_menu_size(&vertical, 1500, 0).1, 665);
+        assert_eq!(app_menu_size(&vertical, 1500, 0, CATEGORY_SIDE_WIDTH, 1.0).1, 600);
+        let short = MenuMetrics { horizontal: false, reserved: 40, ..metrics(1920, 700) };
+        assert_eq!(app_menu_size(&short, 1500, 0, CATEGORY_SIDE_WIDTH, 1.0).1, 700 - 40 - 16 - 160);
+        // At the default size the body does not grow for the session actions.
+        assert_eq!(body_height_cap(&m, 1.0), 600);
+        assert_eq!(body_height_cap(&small, 1.0), 480);
+        assert_eq!(body_height_cap(&metrics(3840, 2160), 2.0), 1200);
+    }
+
+    #[test]
+    fn text_scale_follows_font_and_dpi() {
+        assert_eq!(text_scale(11.0, 96.0), 1.0);
+        assert_eq!(text_scale(10.0, 96.0), 1.0);
+        assert_eq!(text_scale(11.0, 144.0), 1.5);
+        assert_eq!(text_scale(16.5, 96.0), 1.5);
+        assert_eq!(text_scale(40.0, 96.0), 2.0);
+        assert_eq!(text_scale(11.0, 0.0), 1.0);
+        assert_eq!(scaled(MENU_ICON_SIZE, 1.25), 60);
     }
 
     #[test]
@@ -491,5 +533,7 @@ mod tests {
         assert_eq!(tile_tooltip(&entry), "Alpha");
         entry.description = "Does things".into();
         assert_eq!(tile_tooltip(&entry), "Alpha\nDoes things");
+        entry.description = "alpha ".into();
+        assert_eq!(tile_tooltip(&entry), "Alpha");
     }
 }

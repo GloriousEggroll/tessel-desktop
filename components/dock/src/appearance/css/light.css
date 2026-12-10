@@ -24,7 +24,8 @@ window.tessel-dock-surface { color: #23262d; }
 .tessel-dock-app-menu separator { background: rgba(0,0,0,0.10); }
 .tessel-dock-app-menu flowbox { color: #23262d; }
 .tessel-dock-app-menu flowboxchild:hover { background: rgba(0,0,0,0.06); }
-.tessel-dock-app-menu flowboxchild:selected { background: rgba(36,112,210,0.12); }
+.tessel-dock-app-menu flowboxchild:selected { background: rgba(36,112,210,0.14); box-shadow: inset 0 0 0 1px rgba(36,112,210,0.40); }
+.tessel-dock-app-menu .tessel-dock-app-description { color: #4a5260; }
 .tessel-dock-app-menu flowboxchild:focus { outline-color: #2470d2; }
 .tessel-dock-app-menu button.tessel-dock-app-pin { color: #6b7482; }
 .tessel-dock-app-menu button.tessel-dock-app-pin.pinned { color: #2470d2; }

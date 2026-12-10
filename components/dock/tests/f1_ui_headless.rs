@@ -794,7 +794,8 @@ fn grid_placement_order_and_keyboard(monitor: &gdk::Monitor) -> Result<(), Strin
         let xs: std::collections::BTreeSet<i32> = cells.iter().map(|c| c.allocation().x()).collect();
         let ys: std::collections::BTreeSet<i32> = cells.iter().map(|c| c.allocation().y()).collect();
         ensure!(xs.len() == 3 && ys.len() == 3, "{edge}: grid {xs:?} {ys:?}");
-        ensure!(popup.width() <= 1200, "{edge}: width {}", popup.width());
+        // About the size of the Windows 11 Start menu, three tiles wide.
+        ensure!(popup.width() <= 800, "{edge}: width {}", popup.width());
         // The menu is anchored on the dock edge with the side margin of position_popup.
         let anchored = match edge { "top" => Edge::Top, "left" => Edge::Left, "right" => Edge::Right, _ => Edge::Bottom };
         ensure!(popup.is_anchor(anchored) && popup.margin(anchored) == 8 + if matches!(edge, "top" | "bottom") { fake.dock.height() } else { 64 } + 7,
@@ -809,10 +810,22 @@ fn grid_placement_order_and_keyboard(monitor: &gdk::Monitor) -> Result<(), Strin
             }
             let name = find::<gtk::Label>(cell)[0].clone();
             let pin = buttons(cell)[0].clone();
-            let (name_x, _) = translate(&name, cell, 0.0, 0.0).unwrap();
-            let (pin_x, _) = translate(&pin, cell, 0.0, 0.0).unwrap();
-            ensure!(name_x + name.width() as f64 <= pin_x, "{edge}: name overlaps pin");
+            let (name_x, name_y) = translate(&name, cell, 0.0, 0.0).unwrap();
+            let (pin_x, pin_y) = translate(&pin, cell, 0.0, 0.0).unwrap();
+            ensure!(name_y >= pin_y + pin.height() as f64 || name_x + name.width() as f64 <= pin_x, "{edge}: name overlaps pin");
             ensure!(pin_x + pin.width() as f64 <= cell.width() as f64, "{edge}: pin outside tile");
+            ensure!(name_x >= 0.0 && name_x + name.width() as f64 <= cell.width() as f64, "{edge}: name inside tile");
+            // Larger tiles: a 48 px icon, the name and the description (two lines each, then ellipsized).
+            let image = find::<gtk::Image>(cell)[0].clone();
+            ensure!(image.pixel_size() == 48 && w.icon_size == 48, "{edge}: icon {}", image.pixel_size());
+            ensure!(name.lines() == 2 && name.wraps() && name.ellipsize() == gtk::pango::EllipsizeMode::End, "{edge}: name lines");
+            let description = find::<gtk::Label>(cell).into_iter().find(|l| l.has_css_class("tessel-dock-app-description"));
+            if desktop_id(cell).is_some_and(|id| id.starts_with("fixture-")) {
+                ensure!(description.as_ref().is_some_and(|d| d.text() == "A full application description" && d.lines() == 2), "{edge}: description");
+                let (_, description_y) = translate(description.as_ref().unwrap(), cell, 0.0, 0.0).unwrap();
+                ensure!(description_y >= name_y + name.height() as f64, "{edge}: description under the name");
+                ensure!(description_y + description.unwrap().height() as f64 <= cell.height() as f64, "{edge}: description inside tile");
+            }
             let id = desktop_id(cell).unwrap();
             let entry_name = fake.catalog.borrow().get(&id).unwrap().name.clone();
             ensure!(cell.tooltip_text().is_some_and(|t| t.contains(&entry_name)), "tooltip");
