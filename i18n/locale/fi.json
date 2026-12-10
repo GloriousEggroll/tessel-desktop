@@ -2884,5 +2884,13 @@
   "Move to {display}": "Siirrä näytölle {display}",
   "This display is no longer available.": "Tämä näyttö ei ole enää käytettävissä.",
   "The window could not be moved to that display.": "Ikkunaa ei voitu siirtää sille näytölle.",
-  "This compositor cannot move windows to another display.": "Tämä koostaja ei voi siirtää ikkunoita toiselle näytölle."
+  "This compositor cannot move windows to another display.": "Tämä koostaja ei voi siirtää ikkunoita toiselle näytölle.",
+  "Fixed size": "Kiinteä koko",
+  "Scale with panel": "Skaalaa paneelin mukaan",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Skaalaa paneelin mukaan tekee palkin kuvakkeista niin suuria kuin sen korkeus sallii. Telakat käyttävät aina kiinteää kokoa.",
+  "Bar height": "Palkin korkeus",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Palkin korkeus tai sen leveys vasemmassa tai oikeassa reunassa. Automaattinen sovittaa sen sisältöön. Koskee palkkeja, ei telakoita.",
+  "Scale icons with the panel": "Skaalaa kuvakkeet paneelin mukaan",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Tee palkin kuvakkeista niin suuria kuin sen korkeus sallii, tai pidä kiinteä kuvakekoko.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Aseta palkin korkeus pikseleinä tai anna sen mukautua sisältöön."
 }

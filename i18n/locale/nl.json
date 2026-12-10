@@ -2884,5 +2884,13 @@
   "Move to {display}": "Verplaatsen naar {display}",
   "This display is no longer available.": "Dit beeldscherm is niet meer beschikbaar.",
   "The window could not be moved to that display.": "Het venster kon niet naar dat beeldscherm worden verplaatst.",
-  "This compositor cannot move windows to another display.": "Deze compositor kan vensters niet naar een ander beeldscherm verplaatsen."
+  "This compositor cannot move windows to another display.": "Deze compositor kan vensters niet naar een ander beeldscherm verplaatsen.",
+  "Fixed size": "Vaste grootte",
+  "Scale with panel": "Meeschalen met het paneel",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Meeschalen met het paneel maakt de pictogrammen van een balk zo groot als de hoogte toelaat. Docks gebruiken altijd de vaste grootte.",
+  "Bar height": "Balkhoogte",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "De hoogte van de balk, of de breedte aan een linker- of rechterrand. Automatisch past zich aan de inhoud aan. Geldt voor balken, niet voor docks.",
+  "Scale icons with the panel": "Pictogrammen meeschalen met het paneel",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "De pictogrammen van een balk zo groot maken als de hoogte toelaat, of een vaste pictogramgrootte houden.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Stel de hoogte van de balk in pixels in, of laat deze zich aan de inhoud aanpassen."
 }

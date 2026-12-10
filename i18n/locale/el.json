@@ -2884,5 +2884,13 @@
   "Move to {display}": "Μετακίνηση σε {display}",
   "This display is no longer available.": "Αυτή η οθόνη δεν είναι πλέον διαθέσιμη.",
   "The window could not be moved to that display.": "Δεν ήταν δυνατή η μετακίνηση του παραθύρου σε εκείνη την οθόνη.",
-  "This compositor cannot move windows to another display.": "Αυτός ο συνθέτης δεν μπορεί να μετακινήσει παράθυρα σε άλλη οθόνη."
+  "This compositor cannot move windows to another display.": "Αυτός ο συνθέτης δεν μπορεί να μετακινήσει παράθυρα σε άλλη οθόνη.",
+  "Fixed size": "Σταθερό μέγεθος",
+  "Scale with panel": "Κλιμάκωση με τον πίνακα",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Η κλιμάκωση με τον πίνακα κάνει τα εικονίδια μιας γραμμής όσο μεγάλα επιτρέπει το ύψος της. Τα dock χρησιμοποιούν πάντα το σταθερό μέγεθος.",
+  "Bar height": "Ύψος γραμμής",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Το ύψος της γραμμής ή το πλάτος της σε αριστερή ή δεξιά άκρη. Το αυτόματο προσαρμόζεται στο περιεχόμενο. Ισχύει για γραμμές, όχι για dock.",
+  "Scale icons with the panel": "Κλιμάκωση εικονιδίων με τον πίνακα",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Κάντε τα εικονίδια μιας γραμμής όσο μεγάλα επιτρέπει το ύψος της ή κρατήστε σταθερό μέγεθος εικονιδίων.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Ορίστε το ύψος της γραμμής σε pixel ή αφήστε το να προσαρμόζεται στο περιεχόμενο."
 }

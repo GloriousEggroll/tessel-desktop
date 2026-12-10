@@ -2884,5 +2884,13 @@
   "Move to {display}": "Flyt til {display}",
   "This display is no longer available.": "Denne skærm er ikke længere tilgængelig.",
   "The window could not be moved to that display.": "Vinduet kunne ikke flyttes til den skærm.",
-  "This compositor cannot move windows to another display.": "Denne compositor kan ikke flytte vinduer til en anden skærm."
+  "This compositor cannot move windows to another display.": "Denne compositor kan ikke flytte vinduer til en anden skærm.",
+  "Fixed size": "Fast størrelse",
+  "Scale with panel": "Skalér med panelet",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Skalér med panelet gør bjælkens ikoner så store, som dens højde tillader. Docks bruger altid den faste størrelse.",
+  "Bar height": "Bjælkehøjde",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Bjælkens højde, eller dens bredde ved venstre eller højre kant. Automatisk tilpasser sig indholdet. Gælder bjælker, ikke docks.",
+  "Scale icons with the panel": "Skalér ikoner med panelet",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Gør bjælkens ikoner så store, som dens højde tillader, eller behold en fast ikonstørrelse.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Angiv bjælkens højde i pixels, eller lad den tilpasse sig indholdet."
 }

@@ -1034,5 +1034,13 @@
   "Move to {display}": "Move to {display}",
   "This display is no longer available.": "This display is no longer available.",
   "The window could not be moved to that display.": "The window could not be moved to that display.",
-  "This compositor cannot move windows to another display.": "This compositor cannot move windows to another display."
+  "This compositor cannot move windows to another display.": "This compositor cannot move windows to another display.",
+  "Fixed size": "Fixed size",
+  "Scale with panel": "Scale with panel",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.",
+  "Bar height": "Bar height",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.",
+  "Scale icons with the panel": "Scale icons with the panel",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Make a bar's icons as large as its height allows, or keep a fixed icon size.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Set the bar's height in pixels, or let it fit its contents."
 }

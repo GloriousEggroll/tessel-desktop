@@ -2884,5 +2884,13 @@
   "Move to {display}": "Mută pe {display}",
   "This display is no longer available.": "Acest ecran nu mai este disponibil.",
   "The window could not be moved to that display.": "Fereastra nu a putut fi mutată pe acel ecran.",
-  "This compositor cannot move windows to another display.": "Acest compozitor nu poate muta ferestre pe alt ecran."
+  "This compositor cannot move windows to another display.": "Acest compozitor nu poate muta ferestre pe alt ecran.",
+  "Fixed size": "Dimensiune fixă",
+  "Scale with panel": "Scalare cu panoul",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Scalare cu panoul face pictogramele unei bare cât de mari permite înălțimea ei. Docurile folosesc mereu dimensiunea fixă.",
+  "Bar height": "Înălțimea barei",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Înălțimea barei sau lățimea ei pe o margine stângă sau dreaptă. Automat se potrivește conținutului. Se aplică barelor, nu docurilor.",
+  "Scale icons with the panel": "Scalează pictogramele cu panoul",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Face pictogramele unei bare cât de mari permite înălțimea ei sau păstrează o dimensiune fixă a pictogramelor.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Setați înălțimea barei în pixeli sau lăsați-o să se potrivească conținutului."
 }

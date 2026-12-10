@@ -2884,5 +2884,13 @@
   "Move to {display}": "Mover para {display}",
   "This display is no longer available.": "Este ecrã já não está disponível.",
   "The window could not be moved to that display.": "Não foi possível mover a janela para esse ecrã.",
-  "This compositor cannot move windows to another display.": "Este compositor não consegue mover janelas para outro ecrã."
+  "This compositor cannot move windows to another display.": "Este compositor não consegue mover janelas para outro ecrã.",
+  "Fixed size": "Tamanho fixo",
+  "Scale with panel": "Ajustar ao painel",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Ajustar ao painel torna os ícones de uma barra tão grandes quanto a sua altura permite. As docks usam sempre o tamanho fixo.",
+  "Bar height": "Altura da barra",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "A altura da barra, ou a sua largura numa margem esquerda ou direita. Automático ajusta-se ao conteúdo. Aplica-se a barras, não a docks.",
+  "Scale icons with the panel": "Ajustar os ícones ao painel",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Tornar os ícones de uma barra tão grandes quanto a sua altura permite, ou manter um tamanho de ícone fixo.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Defina a altura da barra em píxeis ou deixe-a ajustar-se ao conteúdo."
 }

@@ -2884,5 +2884,13 @@
   "Move to {display}": "Přesunout na {display}",
   "This display is no longer available.": "Tato obrazovka již není k dispozici.",
   "The window could not be moved to that display.": "Okno se nepodařilo přesunout na tuto obrazovku.",
-  "This compositor cannot move windows to another display.": "Tento kompozitor neumí přesouvat okna na jinou obrazovku."
+  "This compositor cannot move windows to another display.": "Tento kompozitor neumí přesouvat okna na jinou obrazovku.",
+  "Fixed size": "Pevná velikost",
+  "Scale with panel": "Škálovat s panelem",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Škálovat s panelem zvětší ikony lišty, jak jen to její výška dovolí. Doky vždy používají pevnou velikost.",
+  "Bar height": "Výška lišty",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Výška lišty, nebo její šířka u levého či pravého okraje. Automaticky se přizpůsobí obsahu. Platí pro lišty, ne pro doky.",
+  "Scale icons with the panel": "Škálovat ikony s panelem",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Zvětšit ikony lišty, jak jen to její výška dovolí, nebo ponechat pevnou velikost ikon.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Nastavte výšku lišty v pixelech, nebo ji nechte přizpůsobit obsahu."
 }

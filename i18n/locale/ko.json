@@ -3063,5 +3063,13 @@
   "Move to {display}": "{display}(으)로 이동",
   "This display is no longer available.": "이 디스플레이는 더 이상 사용할 수 없습니다.",
   "The window could not be moved to that display.": "창을 해당 디스플레이로 이동할 수 없습니다.",
-  "This compositor cannot move windows to another display.": "이 컴포지터는 창을 다른 디스플레이로 이동할 수 없습니다."
+  "This compositor cannot move windows to another display.": "이 컴포지터는 창을 다른 디스플레이로 이동할 수 없습니다.",
+  "Fixed size": "고정 크기",
+  "Scale with panel": "패널에 맞춤",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "패널에 맞춤은 바의 아이콘을 높이가 허용하는 만큼 크게 만듭니다. 독은 항상 고정 크기를 사용합니다.",
+  "Bar height": "바 높이",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "바의 높이, 또는 왼쪽이나 오른쪽 가장자리에서는 너비입니다. 자동은 내용에 맞춥니다. 독이 아닌 바에 적용됩니다.",
+  "Scale icons with the panel": "아이콘을 패널에 맞춰 크기 조정",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "바의 아이콘을 높이가 허용하는 만큼 크게 하거나 고정된 아이콘 크기를 유지합니다.",
+  "Set the bar's height in pixels, or let it fit its contents.": "바 높이를 픽셀 단위로 설정하거나 내용에 맞추도록 합니다."
 }

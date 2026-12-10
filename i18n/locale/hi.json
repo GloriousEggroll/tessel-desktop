@@ -2884,5 +2884,13 @@
   "Move to {display}": "{display} पर ले जाएँ",
   "This display is no longer available.": "यह डिस्प्ले अब उपलब्ध नहीं है।",
   "The window could not be moved to that display.": "विंडो को उस डिस्प्ले पर नहीं ले जाया जा सका।",
-  "This compositor cannot move windows to another display.": "यह कंपोज़िटर विंडो को दूसरे डिस्प्ले पर नहीं ले जा सकता।"
+  "This compositor cannot move windows to another display.": "यह कंपोज़िटर विंडो को दूसरे डिस्प्ले पर नहीं ले जा सकता।",
+  "Fixed size": "निश्चित आकार",
+  "Scale with panel": "पैनल के साथ स्केल करें",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "पैनल के साथ स्केल करें बार के आइकन को उतना बड़ा बनाता है जितना उसकी ऊँचाई अनुमति देती है। डॉक हमेशा निश्चित आकार का उपयोग करते हैं।",
+  "Bar height": "बार की ऊँचाई",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "बार की ऊँचाई, या बाएँ या दाएँ किनारे पर उसकी चौड़ाई। स्वचालित उसकी सामग्री के अनुसार ढल जाता है। बार पर लागू होता है, डॉक पर नहीं।",
+  "Scale icons with the panel": "आइकन को पैनल के साथ स्केल करें",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "बार के आइकन को उतना बड़ा बनाएँ जितना उसकी ऊँचाई अनुमति देती है, या निश्चित आइकन आकार रखें।",
+  "Set the bar's height in pixels, or let it fit its contents.": "बार की ऊँचाई पिक्सेल में सेट करें, या उसे सामग्री के अनुसार ढलने दें।"
 }

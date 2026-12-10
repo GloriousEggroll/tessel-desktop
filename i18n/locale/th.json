@@ -2884,5 +2884,13 @@
   "Move to {display}": "ย้ายไปที่ {display}",
   "This display is no longer available.": "จอแสดงผลนี้ไม่พร้อมใช้งานแล้ว",
   "The window could not be moved to that display.": "ไม่สามารถย้ายหน้าต่างไปยังจอแสดงผลนั้นได้",
-  "This compositor cannot move windows to another display.": "คอมโพสิเตอร์นี้ไม่สามารถย้ายหน้าต่างไปยังจอแสดงผลอื่นได้"
+  "This compositor cannot move windows to another display.": "คอมโพสิเตอร์นี้ไม่สามารถย้ายหน้าต่างไปยังจอแสดงผลอื่นได้",
+  "Fixed size": "ขนาดคงที่",
+  "Scale with panel": "ปรับขนาดตามแผง",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "ปรับขนาดตามแผงจะทำให้ไอคอนของแถบใหญ่เท่าที่ความสูงของแถบอนุญาต ด็อกใช้ขนาดคงที่เสมอ",
+  "Bar height": "ความสูงของแถบ",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "ความสูงของแถบ หรือความกว้างเมื่ออยู่ที่ขอบซ้ายหรือขวา อัตโนมัติจะพอดีกับเนื้อหา ใช้กับแถบ ไม่ใช่ด็อก",
+  "Scale icons with the panel": "ปรับขนาดไอคอนตามแผง",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "ทำให้ไอคอนของแถบใหญ่เท่าที่ความสูงอนุญาต หรือคงขนาดไอคอนไว้คงที่",
+  "Set the bar's height in pixels, or let it fit its contents.": "ตั้งความสูงของแถบเป็นพิกเซล หรือให้พอดีกับเนื้อหา"
 }

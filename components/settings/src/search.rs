@@ -133,6 +133,8 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "dock", key: "monitor", title: "Show dock on", detail: "Select one monitor or clone the dock on all monitors.", keywords: "dock panel bar display monitor clone screen", labels: &["Show dock on"], target: "monitor", subpage: "" },
     Setting { section: "dock", key: "placement", title: "Placement", detail: "Choose screen edge and alignment for each dock.", keywords: "dock panel bar position edge alignment top bottom left right center", labels: &["Placement"], target: "", subpage: "" },
     Setting { section: "dock", key: "size", title: "Icon size", detail: "Adjust dock icon size.", keywords: "dock panel bar icon size pixels small large", labels: &["Icon size"], target: "size", subpage: "" },
+    Setting { section: "dock", key: "icon_sizing", title: "Scale icons with the panel", detail: "Make a bar's icons as large as its height allows, or keep a fixed icon size.", keywords: "dock panel bar taskbar icon icons size scale scaling scaled follow fit height fixed", labels: &["Scale with panel", "Fixed size"], target: "icon_sizing", subpage: "" },
+    Setting { section: "dock", key: "bar_height", title: "Bar height", detail: "Set the bar's height in pixels, or let it fit its contents.", keywords: "dock panel bar taskbar height size thickness thick thin tall short pixels automatic", labels: &["Bar height"], target: "bar_height", subpage: "" },
     Setting { section: "dock", key: "float", title: "Float mode", detail: "Keep a gap between the dock and screen edges.", keywords: "dock panel bar floating gap margin space edge", labels: &["Float mode"], target: "float_mode", subpage: "" },
     Setting { section: "dock", key: "corners", title: "Rounded corners", detail: "Round the dock outline.", keywords: "dock panel bar round rounded corner square", labels: &["Rounded corners"], target: "rounded_corners", subpage: "" },
     Setting { section: "dock", key: "autohide", title: "Auto-hide when inactive", detail: "Hide the dock until the pointer moves over its area.", keywords: "dock panel bar auto hide autohide reveal inactive", labels: &["Auto-hide when inactive"], target: "auto_hide", subpage: "" },
@@ -407,6 +409,13 @@ mod tests {
         assert_eq!(keys(&index, "Media")[0], ("dock", "media"));
         // The system tray (tray applications and applets in one group).
         assert_eq!(keys(&index, "System tray")[0], ("dock", "tray"));
+        // The bar's height and the icon sizing that follows it.
+        assert_eq!(keys(&index, "Bar height")[0], ("dock", "bar_height"));
+        assert_eq!(keys(&index, "Scale with panel")[0], ("dock", "icon_sizing"));
+        for query in ["panel height", "taskbar thickness"] {
+            assert!(keys(&index, query).contains(&("dock", "bar_height")), "{query}");
+        }
+        assert!(keys(&index, "scale icons").contains(&("dock", "icon_sizing")));
         // Its icon size is the first answer for its own name.
         assert_eq!(keys(&index, "System tray icon size")[0], ("dock", "tray_icon_size"));
         for query in ["more apps", "applets", "tray"] {

@@ -2884,5 +2884,13 @@
   "Move to {display}": "نقل إلى {display}",
   "This display is no longer available.": "هذه الشاشة لم تعد متاحة.",
   "The window could not be moved to that display.": "تعذّر نقل النافذة إلى تلك الشاشة.",
-  "This compositor cannot move windows to another display.": "لا يستطيع هذا المُركِّب نقل النوافذ إلى شاشة أخرى."
+  "This compositor cannot move windows to another display.": "لا يستطيع هذا المُركِّب نقل النوافذ إلى شاشة أخرى.",
+  "Fixed size": "حجم ثابت",
+  "Scale with panel": "التحجيم مع اللوحة",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "يجعل خيار التحجيم مع اللوحة أيقونات الشريط بأكبر حجم يسمح به ارتفاعه. تستخدم الأرصفة الحجم الثابت دائمًا.",
+  "Bar height": "ارتفاع الشريط",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "ارتفاع الشريط، أو عرضه على الحافة اليسرى أو اليمنى. التلقائي يناسب محتوياته. ينطبق على الأشرطة وليس على الأرصفة.",
+  "Scale icons with the panel": "تحجيم الأيقونات مع اللوحة",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "اجعل أيقونات الشريط بأكبر حجم يسمح به ارتفاعه، أو احتفظ بحجم أيقونات ثابت.",
+  "Set the bar's height in pixels, or let it fit its contents.": "عيّن ارتفاع الشريط بالبكسل، أو اتركه يناسب محتوياته."
 }

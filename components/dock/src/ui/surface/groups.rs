@@ -326,6 +326,8 @@ impl DockSurface {
         self.toggle_class(&self.panel, "tessel-dock-compact-bar",
                           self.bar_mode && (title_mode || (self.config.compact_bar && !self.is_app_dock)));
         self.toggle_class(&self.panel, "tessel-dock-vertical", !self.horizontal);
+        // A bar with a set height: its rules come with the background (style.rs).
+        self.toggle_class(&self.panel, "tessel-dock-sized-bar", self.sized_bar_height().is_some());
         if let Some(image) = groups.menu_button.child().and_downcast::<gtk::Image>() {
             image.set_pixel_size(self.item_icon_size());
         }
@@ -572,7 +574,10 @@ impl DockSurface {
             self.visible_groups.replace(Some(visible));
             // Keep a right-click target available when all groups are hidden.
             let size = if empty { self.config.icon_size as i32 + 18 } else { -1 };
-            self.panel.set_size_request(size, size);
+            // A bar with a set height keeps it with or without groups (its CSS
+            // minimum, see appearance::style::sized_bar_css).
+            let across = if self.sized_bar_height().is_some() { -1 } else { size };
+            if self.horizontal { self.panel.set_size_request(size, across) } else { self.panel.set_size_request(across, size) }
             let tooltip = empty.then(|| tr!("All dock groups are hidden · Right-click for settings"));
             self.panel.set_tooltip_text(tooltip.as_deref());
             self.queue_panel_layout();

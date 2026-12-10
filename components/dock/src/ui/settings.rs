@@ -47,8 +47,8 @@ use tessel_core::tr;
 
 use super::group_layout_settings::GroupLayoutControls;
 use crate::core::config::{
-    DockConfig, IntHint, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, HOVER_STYLES, MAGNIFICATION_SPREADS, TRAY_ICON_SIZES, UTILITY_ITEMS,
-    WORKSPACE_INDICATORS,
+    DockConfig, IntHint, BAR_HEIGHT_MAX, BAR_HEIGHT_MIN, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, HOVER_STYLES, MAGNIFICATION_SPREADS, TRAY_ICON_SIZES, UTILITY_ITEMS,
+    SCALED_BAR_DEFAULT_HEIGHT, WORKSPACE_INDICATORS,
 };
 use crate::core::group_layout::APP_DOCK_GROUPS;
 use crate::core::ordered::OrderedMap;
@@ -324,6 +324,10 @@ pub struct SettingsControls {
     pub app_dock_background_color: ColorPicker,
     pub app_dock_layout_controls: Rc<GroupLayoutControls>,
     pub size: gtk::SpinButton,
+    /// "fixed" (the Icon size spin) or "bar" (icons scale with the bar's height).
+    pub icon_sizing: gtk::ComboBoxText,
+    pub bar_height: gtk::SpinButton,
+    pub bar_height_automatic: gtk::CheckButton,
     pub compact_bar: gtk::Switch,
     pub bar_islands: gtk::Switch,
     pub notch_avoidance: gtk::ComboBoxText,
@@ -461,6 +465,14 @@ fn pixels(spin: &gtk::SpinButton, name: &str) -> gtk::Box {
     pack(&container, spin, false);
     pack(&container, &label(&tr!("px"), Some("settings-muted")), false);
     container
+}
+
+/// The saved (`icon_size_follows_bar`, `bar_height`) for the Icon size choice
+/// ("fixed" or "bar"), the Automatic box and the Bar height number: icons
+/// that scale with the bar always need a number.
+pub fn bar_size_choice(sizing: &str, automatic: bool, height: i64) -> (bool, i64) {
+    let follows = sizing == "bar";
+    (follows, if automatic && !follows { 0 } else { height.clamp(BAR_HEIGHT_MIN, BAR_HEIGHT_MAX) })
 }
 
 fn switch(active: bool) -> gtk::Switch {
@@ -672,7 +684,26 @@ impl SettingsWindow {
         b.section(&content, &tr!("Appearance"), "preferences-desktop-theme-symbolic", "appearance");
         let size = gtk::SpinButton::with_range(24.0, 80.0, 4.0);
         size.set_value(config.icon_size as f64);
-        b.row(&tr!("Icon size"), &pixels(&size, &tr!("Icon size")), None);
+        let sizing_choices = vec![("fixed".to_owned(), tr!("Fixed size")), ("bar".to_owned(), tr!("Scale with panel"))];
+        let icon_sizing = combo(&sizing_choices, if config.icon_size_follows_bar { "bar" } else { "fixed" });
+        accessible_name(&icon_sizing, &tr!("Icon size"));
+        let size_control = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        size_control.set_halign(gtk::Align::End);
+        pack(&size_control, &icon_sizing, false);
+        pack(&size_control, &pixels(&size, &tr!("Icon size")), false);
+        b.row(&tr!("Icon size"), &size_control,
+              Some(&tr!("Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.")));
+        let bar_height = gtk::SpinButton::with_range(BAR_HEIGHT_MIN as f64, BAR_HEIGHT_MAX as f64, 2.0);
+        bar_height.set_value(if config.bar_height > 0 { config.bar_height } else { SCALED_BAR_DEFAULT_HEIGHT } as f64);
+        let bar_height_automatic = gtk::CheckButton::with_label(&tr!("Automatic"));
+        bar_height_automatic.set_active(config.bar_height == 0);
+        accessible_name(&bar_height_automatic, &format!("{}: {}", tr!("Bar height"), tr!("Automatic")));
+        let height_control = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        height_control.set_halign(gtk::Align::End);
+        pack(&height_control, &bar_height_automatic, false);
+        pack(&height_control, &pixels(&bar_height, &tr!("Bar height")), false);
+        b.row(&tr!("Bar height"), &height_control,
+              Some(&tr!("The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.")));
         let compact_bar = switch(config.compact_bar);
         accessible_name(&compact_bar, &tr!("Compact bar"));
         b.row(&tr!("Compact bar"), &compact_bar, Some(&tr!("Use a thin bar with smaller text and status icons. Applies to bars, not docks.")));
@@ -1017,6 +1048,9 @@ impl SettingsWindow {
             app_dock_background_color,
             app_dock_layout_controls,
             size,
+            icon_sizing,
+            bar_height,
+            bar_height_automatic,
             compact_bar,
             bar_islands,
             notch_avoidance,
@@ -1207,6 +1241,15 @@ impl Inner {
         }
         this.update_bar_border_controls();
         {
+            let f = call(Inner::update_bar_size_controls);
+            c.icon_sizing.connect_changed(move |_| f());
+        }
+        {
+            let f = call(Inner::update_bar_size_controls);
+            c.bar_height_automatic.connect_toggled(move |_| f());
+        }
+        this.update_bar_size_controls();
+        {
             let f = call(Inner::preview_appearance);
             c.transparency.connect_value_changed(move |_| f());
         }
@@ -1382,6 +1425,10 @@ impl Inner {
         config.magnification_spread = active_id(&c.magnification_spread);
         config.magnification = c.magnification.is_active();
         config.compact_bar = c.compact_bar.is_active();
+        let (follows, height) = bar_size_choice(&active_id(&c.icon_sizing), c.bar_height_automatic.is_active(),
+                                                c.bar_height.value_as_int() as i64);
+        config.icon_size_follows_bar = follows;
+        config.bar_height = height;
         config.bar_islands = c.bar_islands.is_active();
         config.notch_avoidance = active_id(&c.notch_avoidance);
         // Keep the saved size unless magnification is in use.
@@ -1509,6 +1556,7 @@ impl Inner {
             alignment.set_sensitive(selected == "dock");
         }
         self.update_app_dock_controls();
+        self.update_bar_size_controls();
         c.layout_controls.set_context(&selected, &active_id(&c.application_display));
         self.preview_appearance();
     }
@@ -1564,6 +1612,21 @@ impl Inner {
         let c = &self.c;
         c.frost_strength.set_sensitive(c.frosted.is_active());
         c.transparency.set_tooltip_text(Some(&tr!("0% is opaque; 100% is fully transparent. Icons stay opaque.")));
+    }
+
+    /// Icon size and Bar height: in a bar whose icons scale with it the fixed
+    /// size is hidden and the height must be a number; docks use the fixed size.
+    fn update_bar_size_controls(&self) {
+        let c = &self.c;
+        let bar = self.mode_id() == "bar";
+        let scaling = bar && active_id(&c.icon_sizing) == "bar";
+        c.icon_sizing.set_sensitive(bar);
+        if let Some(control) = c.size.parent() {
+            control.set_visible(!scaling);
+        }
+        c.bar_height_automatic.set_visible(!scaling);
+        c.bar_height_automatic.set_sensitive(bar);
+        c.bar_height.set_sensitive(bar && (scaling || !c.bar_height_automatic.is_active()));
     }
 
     fn update_bar_border_controls(&self) {
@@ -1675,5 +1738,14 @@ mod tests {
         assert_eq!(py_round(74.0), 74);
         assert_eq!(title_case("bottom"), "Bottom");
         assert_eq!(format!("{:.0}%", 20.0), "20%");
+    }
+
+    #[test]
+    fn bar_size_choice_needs_a_height_when_icons_scale() {
+        assert_eq!(bar_size_choice("fixed", true, 48), (false, 0), "automatic");
+        assert_eq!(bar_size_choice("fixed", false, 48), (false, 48));
+        assert_eq!(bar_size_choice("bar", true, 40), (true, 40), "scaling ignores Automatic");
+        assert_eq!(bar_size_choice("bar", false, 400), (true, BAR_HEIGHT_MAX));
+        assert_eq!(bar_size_choice("bar", false, 2), (true, BAR_HEIGHT_MIN));
     }
 }

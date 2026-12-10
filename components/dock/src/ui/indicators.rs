@@ -296,19 +296,26 @@ pub fn weather_text(text: &str) -> &str {
 /// Python `round()` of a float (half to even).
 fn py_round(value: f64) -> i64 { value.round_ties_even() as i64 }
 
+/// The largest status or tray icon a bar with a set height has room for:
+/// the bar less its 2 px panel and 2 px button padding on each side.
+fn sized_bar_cap(config: &DockConfig, size: i32) -> i32 {
+    config.sized_bar_height().map_or(size, |height| size.min(height as i32 - 8))
+}
+
 /// Status icon pixels from the configured dock/bar icon size.
 pub fn status_icon_size(config: &DockConfig) -> i32 {
     let base = if config.icon_size == 0 { 40 } else { config.icon_size };
-    if config.compact_bar {
+    sized_bar_cap(config, if config.compact_bar {
         py_round(base as f64 * 0.4).clamp(12, 20) as i32
     } else {
         py_round(base as f64 * 0.5).clamp(14, 32) as i32
-    }
+    })
 }
 
 /// 16 px tray icons in the compact top bar (including title mode), else 22 px.
 pub fn tray_icon_size(panel_compact: bool, config: &DockConfig, is_app_dock: bool) -> i32 {
-    if panel_compact || (config.compact_bar && !is_app_dock) { 16 } else { 22 }
+    let size = if panel_compact || (config.compact_bar && !is_app_dock) { 16 } else { 22 };
+    if is_app_dock { size } else { sized_bar_cap(config, size) }
 }
 
 /// The system tray's icon pixels for `config.tray_icon_size`, shared by its
@@ -354,7 +361,7 @@ pub fn system_tray_layout(compact: bool, config: &DockConfig) -> Option<(i32, i3
         let wanted = if medium { scaled(0.7, 22, 32) } else { scaled(0.8, 24, 36) };
         ((item + 10).max(30) as i32, wanted, if medium { 2 } else { 1 }, 5)
     };
-    let icon = wanted.min(room - 2 * min_pad);
+    let icon = sized_bar_cap(config, wanted.min(room - 2 * min_pad));
     Some((icon, ((room - icon) / 2).clamp(min_pad, max_pad)))
 }
 
@@ -1543,6 +1550,10 @@ impl DockIndicators {
             }
         }
         let dots = dock.config().workspace_indicator != "names";
+        // Names across a left or right bar with a set width are cut short to
+        // fit it (the whole name is in the tooltip).
+        let name_chars = (!dock.horizontal() && !dock.is_app_dock()).then(|| dock.config().sized_bar_height()).flatten()
+            .map(|width| ((width as i32 - 12) / 8).max(1));
         for (index, entry) in entries.iter().enumerate() {
             let existing = self.0.workspace_buttons.borrow().get(&entry.id).cloned();
             let button = match existing {
@@ -1570,6 +1581,10 @@ impl DockIndicators {
                 }
             } else {
                 button.set_label(&label);
+                if let (Some(chars), Some(text)) = (name_chars, button.child().and_downcast::<gtk::Label>()) {
+                    text.set_ellipsize(pango::EllipsizeMode::End);
+                    text.set_max_width_chars(chars);
+                }
             }
             dock.toggle_class(button.upcast_ref(), "dots", dots);
             let title = tr!("Workspace {value1}", value1 = label.as_str());
@@ -1852,6 +1867,30 @@ mod tests {
         for (size, lookup) in [(12, 12), (16, 16), (20, 16), (22, 16), (24, 16), (25, 32), (28, 32), (32, 32), (36, 48)] {
             assert_eq!(theme_lookup_size(size, true), lookup, "{size}");
         }
+    }
+
+    #[test]
+    fn a_sized_bar_keeps_status_and_tray_icons_inside_its_height() {
+        let bar = |height: i64, follows: bool, tray: &str| DockConfig {
+            mode: "bar".into(), bar_height: height, icon_size_follows_bar: follows, tray_icon_size: tray.into(), ..DockConfig::default()
+        }.for_sized_bar();
+        // The 40 px Tessel bar (28 px icons) and the 48 px Win bar (24 px icons).
+        let tessel = bar(40, true, "medium");
+        assert_eq!((status_icon_size(&tessel), system_tray_layout(false, &tessel).map(|l| l.0)), (14, Some(22)));
+        let win = DockConfig { icon_size: 24, ..bar(48, false, "large") }.for_sized_bar();
+        assert_eq!(system_tray_layout(false, &win).map(|l| l.0), Some(24));
+        // At every height and size, icon + 2 px button padding fits inside the 2 px panel padding.
+        for height in [28, 30, 34, 40, 48, 64] {
+            for tray in ["small", "medium", "large"] {
+                let config = bar(height, true, tray);
+                let room = height as i32 - 8;
+                assert!(status_icon_size(&config) <= room, "{height} {tray}");
+                assert!(tray_icon_size(false, &config, false) <= room, "{height} {tray}");
+                assert!(system_tray_layout(false, &config).is_none_or(|(icon, _)| icon <= room), "{height} {tray}");
+            }
+        }
+        // The separate app dock keeps its sizes.
+        assert_eq!(tray_icon_size(false, &bar(28, true, "small"), true), 22);
     }
 
     #[test]

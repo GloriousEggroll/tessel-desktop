@@ -6,7 +6,7 @@ use gtk::prelude::*;
 use std::cell::RefCell;
 
 use super::DockSurface;
-use crate::appearance::style::{dock_css, DockCssRequest};
+use crate::appearance::style::{dock_css, sized_bar_css, DockCssRequest};
 use tessel_gtk::palette::{self, Rgb};
 
 /// Arguments of `set_background(...)`. `None` = Python's "argument omitted"
@@ -229,13 +229,16 @@ impl DockSurface {
             apps_frost_strength: m.apps_frost_strength.unwrap_or(50), apps_rounded_corners: m.apps_rounded_corners.unwrap_or(true),
             islands: self.config.uses_bar_islands() && self.bar_mode && !self.is_app_dock,
         });
-        let css = match css {
+        let mut css = match css {
             Ok(css) => css,
             Err(error) => {
                 eprintln!("Tessel Dock: {error}");
                 return;
             }
         };
+        if let Some(height) = self.sized_bar_height() {
+            css.panel.push_str(&sized_bar_css(&self.popup_class, height as i64, self.horizontal));
+        }
         let display = WidgetExt::display(&self.window);
         if self.styles.background.borrow().is_none() {
             // A widget-local provider does not style descendants: scope a

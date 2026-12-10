@@ -2884,5 +2884,13 @@
   "Move to {display}": "{display} ekranına taşı",
   "This display is no longer available.": "Bu ekran artık kullanılamıyor.",
   "The window could not be moved to that display.": "Pencere o ekrana taşınamadı.",
-  "This compositor cannot move windows to another display.": "Bu dizgici pencereleri başka bir ekrana taşıyamaz."
+  "This compositor cannot move windows to another display.": "Bu dizgici pencereleri başka bir ekrana taşıyamaz.",
+  "Fixed size": "Sabit boyut",
+  "Scale with panel": "Panelle ölçekle",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Panelle ölçekle, bir çubuğun simgelerini yüksekliğinin izin verdiği kadar büyük yapar. Dock'lar her zaman sabit boyutu kullanır.",
+  "Bar height": "Çubuk yüksekliği",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Çubuğun yüksekliği ya da sol veya sağ kenardayken genişliği. Otomatik, içeriğine uyar. Çubuklar için geçerlidir, dock'lar için değil.",
+  "Scale icons with the panel": "Simgeleri panelle ölçekle",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Bir çubuğun simgelerini yüksekliğinin izin verdiği kadar büyük yapın ya da sabit bir simge boyutu tutun.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Çubuğun yüksekliğini piksel olarak ayarlayın ya da içeriğine uymasına izin verin."
 }

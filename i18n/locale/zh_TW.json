@@ -3063,5 +3063,13 @@
   "Move to {display}": "移到 {display}",
   "This display is no longer available.": "此顯示器已無法使用。",
   "The window could not be moved to that display.": "無法將視窗移到該顯示器。",
-  "This compositor cannot move windows to another display.": "此合成器無法將視窗移到另一個顯示器。"
+  "This compositor cannot move windows to another display.": "此合成器無法將視窗移到另一個顯示器。",
+  "Fixed size": "固定大小",
+  "Scale with panel": "隨面板縮放",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "「隨面板縮放」會讓列上的圖示在其高度允許的範圍內盡量大。Dock 一律使用固定大小。",
+  "Bar height": "列高度",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "列的高度，位於左側或右側邊緣時則為寬度。「自動」會配合其內容。適用於列，不適用於 Dock。",
+  "Scale icons with the panel": "圖示隨面板縮放",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "讓列上的圖示在其高度允許的範圍內盡量大，或保持固定的圖示大小。",
+  "Set the bar's height in pixels, or let it fit its contents.": "以像素為單位設定列的高度，或讓它配合內容。"
 }

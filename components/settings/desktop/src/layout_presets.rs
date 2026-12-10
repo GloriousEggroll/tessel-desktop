@@ -23,7 +23,7 @@ pub const MAX_PRESET_BYTES: u64 = 256 * 1024;
 /// Names for the settings most people recognize; the rest are counted.
 pub const FIELD_LABELS: &[(&str, &str)] = &[
     ("mode", "Dock or panel style"), ("edge", "Position on screen"), ("alignment", "Icon alignment"),
-    ("icon_size", "Icon size"), ("separate_app_dock", "Separate app dock"), ("auto_hide", "Auto-hide"),
+    ("icon_size", "Icon size"), ("bar_height", "Bar height"), ("separate_app_dock", "Separate app dock"), ("auto_hide", "Auto-hide"),
     ("float_mode", "Floating dock"), ("magnification", "Magnification"), ("bar_islands", "Split bar into islands"), ("group_layouts", "Panel item arrangement"),
     ("group_visibility", "Panel items shown"), ("transparency", "Dock transparency"), ("frosted", "Dock blur"),
     ("match_wallpaper", "Match wallpaper colors"), ("apps_transparency", "Application transparency"),
@@ -560,12 +560,25 @@ mod tests {
             let config = merged_config(&DockConfig::default(), &preset.dock).unwrap();
             assert!(!config.uses_bar_islands(), "{key}");
             assert!(preset.dock.contains_key("bar_islands"), "{key} must say whether the bar is split");
+            // Choosing a layout also sets (or clears) the bar's height and icon sizing.
+            for size_key in ["bar_height", "icon_size_follows_bar", "icon_size"] {
+                assert!(preset.dock.contains_key(size_key), "{key} must say its {size_key}");
+            }
+            if *key == "win" {
+                // Windows 11: a 48 px taskbar with 24 px icons.
+                assert_eq!((config.bar_height, config.icon_size, config.icon_size_follows_bar), (48, 24, false));
+                assert_eq!(config.for_sized_bar().icon_size, 24);
+            } else if *key != "tessel" {
+                assert_eq!((config.bar_height, config.icon_size_follows_bar), (0, false), "{key}");
+            }
             if *key != "tessel" {
                 continue;
             }
             assert_eq!(preset.name, "Tessel");
             assert_eq!((config.mode.as_str(), config.edge.as_str()), ("bar", "bottom"));
-            assert!(!config.compact_bar && config.icon_size == 40, "as tall as the Win bar");
+            assert!(!config.compact_bar && config.bar_height == 40 && config.icon_size_follows_bar,
+                    "a 40 px bar whose icons scale with it");
+            assert_eq!(config.for_sized_bar().icon_size, 28);
             assert!(!config.uses_separate_app_dock() && !config.effective_float_mode());
             assert_eq!(preset.gapless, Some(false));
             let layout = &preset.dock["group_layouts"]["bar"];

@@ -3215,5 +3215,13 @@
   "Move to {display}": "Nach {display} verschieben",
   "This display is no longer available.": "Dieser Bildschirm ist nicht mehr verfügbar.",
   "The window could not be moved to that display.": "Das Fenster konnte nicht auf diesen Bildschirm verschoben werden.",
-  "This compositor cannot move windows to another display.": "Dieser Compositor kann Fenster nicht auf einen anderen Bildschirm verschieben."
+  "This compositor cannot move windows to another display.": "Dieser Compositor kann Fenster nicht auf einen anderen Bildschirm verschieben.",
+  "Fixed size": "Feste Größe",
+  "Scale with panel": "Mit Leiste skalieren",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Mit Leiste skalieren macht die Symbole einer Leiste so groß, wie ihre Höhe erlaubt. Docks verwenden immer die feste Größe.",
+  "Bar height": "Leistenhöhe",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Die Höhe der Leiste bzw. ihre Breite am linken oder rechten Rand. Automatisch passt sie an den Inhalt an. Gilt für Leisten, nicht für Docks.",
+  "Scale icons with the panel": "Symbole mit der Leiste skalieren",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Die Symbole einer Leiste so groß machen, wie ihre Höhe erlaubt, oder eine feste Symbolgröße behalten.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Die Höhe der Leiste in Pixeln festlegen oder sie an den Inhalt anpassen lassen."
 }

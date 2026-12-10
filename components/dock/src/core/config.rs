@@ -24,6 +24,10 @@
 //! - [`TRAY_ICON_SIZES`] / [`DEFAULT_TRAY_ICON_SIZE`]: the system tray's icon
 //!   size choice (`tray_icon_size`: small = the original sizes, medium (the
 //!   default, also for configs saved before the key existed), large).
+//! - Bar size (Tessel addition): `bar_height` (0 = automatic) and
+//!   `icon_size_follows_bar`; [`DockConfig::sized_bar_height`], [`bar_icon_size`],
+//!   [`DockConfig::for_sized_bar`] (the bar surface's copy), [`migrate_bar_height`]
+//!   (untouched Tessel/Win bars saved before the keys take the layouts' new size on load).
 //! - Constants [`GROUPS`], [`CORNERS`], [`DEFAULT_APPS`], [`ALWAYS_VISIBLE_APPS`], [`BORDER_SIDES`].
 
 use std::path::{Path, PathBuf};
@@ -178,6 +182,12 @@ pub struct DockConfig {
     pub hover_scale_int: IntHint,
     pub magnification: bool,
     pub compact_bar: bool,
+    /// A bar's height in logical pixels (its width on a left or right edge);
+    /// 0 = automatic, as tall as its contents. See [`DockConfig::sized_bar_height`].
+    pub bar_height: i64,
+    /// Icons scale with the bar's height ("Scale with the bar") instead of
+    /// using `icon_size` ("Fixed size"). See [`bar_icon_size`].
+    pub icon_size_follows_bar: bool,
     /// Draw the bar's start, center and end as separate islands.
     pub bar_islands: bool,
     /// Keep the middle of a top bar clear of a MacBook's camera notch:
@@ -244,7 +254,7 @@ const FIELD_NAMES: &[&str] = &[
     "app_dock_frosted", "app_dock_frost_strength", "app_dock_match_wallpaper", "app_dock_background_color",
     "app_dock_auto_hide", "app_dock_shine", "app_dock_shadow", "app_dock_group_layout", "application_display", "always_show_tray",
     "always_visible_apps", "tray_icon_size", "workspace_indicator", "utility_items", "group_layouts", "edge", "alignment", "monitor", "monitor_overrides", "icon_size", "gap",
-    "hover_scale", "magnification", "compact_bar", "bar_islands", "notch_avoidance", "transparency", "transparency_enabled", "frosted", "frost_strength",
+    "hover_scale", "magnification", "compact_bar", "bar_height", "icon_size_follows_bar", "bar_islands", "notch_avoidance", "transparency", "transparency_enabled", "frosted", "frost_strength",
     "apps_transparency", "apps_transparency_enabled", "apps_frosted", "apps_frost_strength", "apps_rounded_corners",
     "window_buttons_left", "colored_window_buttons", "window_shadows", "match_wallpaper", "background_color",
     "accent_color", "apps_background_color", "rounded_corners", "float_mode", "bar_rounded_corners", "bar_float_mode", "bar_border_enabled", "bar_border_sides",
@@ -301,6 +311,8 @@ impl Default for DockConfig {
             hover_scale_int: IntHint(false),
             magnification: false,
             compact_bar: false,
+            bar_height: 0,
+            icon_size_follows_bar: false,
             bar_islands: false,
             notch_avoidance: super::notch::DEFAULT.into(),
             transparency: 5,
@@ -398,6 +410,30 @@ fn dedupe(values: impl IntoIterator<Item = String>) -> Vec<String> {
     result
 }
 
+/// The smallest and largest set bar height (`bar_height`; 0 is automatic).
+pub const BAR_HEIGHT_MIN: i64 = 28;
+pub const BAR_HEIGHT_MAX: i64 = 128;
+/// The narrowest a left or right bar with a set size gets, so its two-line
+/// clock still fits across it (`bar_height` is a side bar's width).
+pub const SIDE_BAR_MIN_WIDTH: i64 = 48;
+/// The height a bar whose icons scale with it uses while its height is automatic.
+pub const SCALED_BAR_DEFAULT_HEIGHT: i64 = 40;
+/// Room a sized bar leaves around an application icon across the bar: 2 px
+/// of panel padding and 2 px of button padding on each side, the 1 px gap and
+/// the 3 px running indicator under the icon.
+pub const BAR_ICON_MARGIN: i64 = 12;
+/// The smallest application icon a sized bar draws.
+pub const BAR_ICON_MIN: i64 = 16;
+
+/// The application icon size a bar `height` pixels tall draws: the height
+/// minus [`BAR_ICON_MARGIN`] when icons scale with the bar (28 px in a 40 px
+/// bar, 36 px in a 48 px one), else the fixed `icon_size`, made smaller only
+/// where it would not fit.
+pub fn bar_icon_size(height: i64, icon_size: i64, follows_bar: bool) -> i64 {
+    let fits = (height - BAR_ICON_MARGIN).max(BAR_ICON_MIN);
+    if follows_bar { fits } else { icon_size.min(fits) }
+}
+
 fn string_list(value: &Value) -> Vec<String> {
     value.as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default()
 }
@@ -436,6 +472,35 @@ impl DockConfig {
     pub fn uses_bar_islands(&self) -> bool {
         self.bar_islands && self.mode == "bar"
     }
+    /// The height of a bar with a set size (its width on a left or right
+    /// edge, at least [`SIDE_BAR_MIN_WIDTH`] there): `bar_height`, or
+    /// [`SCALED_BAR_DEFAULT_HEIGHT`] while it is automatic and the icons scale
+    /// with the bar; `None` for an automatic bar and for docks (which size to
+    /// their icons).
+    pub fn sized_bar_height(&self) -> Option<i64> {
+        if self.mode != "bar" {
+            return None;
+        }
+        let height = if self.bar_height > 0 {
+            self.bar_height
+        } else if self.icon_size_follows_bar {
+            SCALED_BAR_DEFAULT_HEIGHT
+        } else {
+            return None;
+        };
+        Some(if matches!(self.edge.as_str(), "left" | "right") { height.max(SIDE_BAR_MIN_WIDTH) } else { height })
+    }
+
+    /// The bar's surface config: in a bar with a set height, `icon_size` is
+    /// the size it really draws ([`bar_icon_size`]), so the status icons, the
+    /// tray and everything sized from the icons follow it. Never saved.
+    pub fn for_sized_bar(&self) -> DockConfig {
+        match self.sized_bar_height() {
+            Some(height) => DockConfig { icon_size: bar_icon_size(height, self.icon_size, self.icon_size_follows_bar), ..self.clone() },
+            None => self.clone(),
+        }
+    }
+
     pub fn uses_separate_app_dock(&self) -> bool {
         self.separate_app_dock && self.mode == "bar" && self.edge == "top"
     }
@@ -458,6 +523,9 @@ impl DockConfig {
             match_wallpaper: self.app_dock_match_wallpaper,
             background_color: Some(self.app_dock_background_color.clone()),
             auto_hide: self.app_dock_auto_hide,
+            // The app dock sizes to its own icons.
+            bar_height: 0,
+            icon_size_follows_bar: false,
             ..self.clone()
         }
     }
@@ -536,6 +604,8 @@ impl DockConfig {
         );
         put("magnification", Value::from(self.magnification));
         put("compact_bar", Value::from(self.compact_bar));
+        put("bar_height", Value::from(self.bar_height));
+        put("icon_size_follows_bar", Value::from(self.icon_size_follows_bar));
         put("bar_islands", Value::from(self.bar_islands));
         put("notch_avoidance", Value::from(self.notch_avoidance.clone()));
         put("transparency", Value::from(self.transparency));
@@ -783,7 +853,11 @@ impl DockConfig {
                 return Err(format!("Invalid transparency setting: {name}."));
             }
         }
-        for name in ["magnification", "compact_bar", "bar_islands", "window_buttons_left", "colored_window_buttons", "window_shadows"] {
+        if !is_int(&c["bar_height"])
+            || !(c["bar_height"].as_i64() == Some(0) || int_in(&c["bar_height"], BAR_HEIGHT_MIN, BAR_HEIGHT_MAX)) {
+            return Err(format!("Choose Automatic or a bar height from {BAR_HEIGHT_MIN} to {BAR_HEIGHT_MAX} pixels."));
+        }
+        for name in ["magnification", "compact_bar", "icon_size_follows_bar", "bar_islands", "window_buttons_left", "colored_window_buttons", "window_shadows"] {
             if !c[name].is_boolean() {
                 return Err(format!("Invalid appearance setting: {name}."));
             }
@@ -899,6 +973,8 @@ impl DockConfig {
             hover_scale_int,
             magnification: flag("magnification"),
             compact_bar: flag("compact_bar"),
+            bar_height: int("bar_height"),
+            icon_size_follows_bar: flag("icon_size_follows_bar"),
             bar_islands: flag("bar_islands"),
             notch_avoidance: text(&c["notch_avoidance"]),
             transparency: int("transparency"),
@@ -1177,6 +1253,38 @@ pub fn preset_dock_settings(name: &str) -> Map<String, Value> {
     serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("dock").and_then(Value::as_object).cloned()).unwrap_or_default()
 }
 
+/// Presets whose bar got a set height ([`DockConfig::bar_height`]).
+const SIZED_BAR_PRESETS: &[&str] = &["tessel", "win"];
+
+/// Settings saved before `bar_height` existed, still on the Tessel or Win
+/// layout with that layout's old bar size untouched (a 40 px icon bar, not
+/// compact), take the layout's new bar height and icon sizing. Anything else
+/// is left alone: a changed icon size, the compact bar, a dock, another or no
+/// layout, or settings that already say a bar height or icon sizing. Applied
+/// on every load until the next save writes the keys.
+pub fn migrate_bar_height(value: &mut Value) {
+    let Some(saved) = value.as_object_mut() else { return };
+    if saved.contains_key("bar_height") || saved.contains_key("icon_size_follows_bar") {
+        return;
+    }
+    let Some(preset) = saved.get("layout_preset").and_then(Value::as_str).filter(|name| SIZED_BAR_PRESETS.contains(name)) else {
+        return;
+    };
+    let defaults = DockConfig::default();
+    let mode = saved.get("mode").and_then(Value::as_str).unwrap_or(&defaults.mode);
+    let icon_size = saved.get("icon_size").map_or(Some(defaults.icon_size), Value::as_i64);
+    let compact = saved.get("compact_bar").and_then(Value::as_bool).unwrap_or(defaults.compact_bar);
+    if mode != "bar" || icon_size != Some(40) || compact {
+        return;
+    }
+    let preset = preset_dock_settings(preset);
+    for key in ["bar_height", "icon_size_follows_bar", "icon_size"] {
+        if let Some(wanted) = preset.get(key) {
+            saved.insert(key.into(), wanted.clone());
+        }
+    }
+}
+
 /// The default settings with [`NEW_USER_LAYOUT`] applied.
 pub fn new_user_config() -> DockConfig {
     let layout: Value = serde_json::from_str(NEW_USER_LAYOUT).unwrap_or_default();
@@ -1246,6 +1354,7 @@ impl ConfigStore {
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut value: Value = super::pyjson_loads::loads(&text).map_err(Some)?;
         drop_unknown_groups(&mut value);
+        migrate_bar_height(&mut value);
         DockConfig::from_value(&value).map_err(Some)
     }
 

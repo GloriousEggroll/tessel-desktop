@@ -2884,5 +2884,13 @@
   "Move to {display}": "Flytt til {display}",
   "This display is no longer available.": "Denne skjermen er ikke lenger tilgjengelig.",
   "The window could not be moved to that display.": "Vinduet kunne ikke flyttes til den skjermen.",
-  "This compositor cannot move windows to another display.": "Denne kompositoren kan ikke flytte vinduer til en annen skjerm."
+  "This compositor cannot move windows to another display.": "Denne kompositoren kan ikke flytte vinduer til en annen skjerm.",
+  "Fixed size": "Fast størrelse",
+  "Scale with panel": "Skaler med panelet",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Skaler med panelet gjør ikonene i en linje så store som høyden tillater. Dokker bruker alltid den faste størrelsen.",
+  "Bar height": "Linjehøyde",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Høyden på linjen, eller bredden ved venstre eller høyre kant. Automatisk tilpasser seg innholdet. Gjelder linjer, ikke dokker.",
+  "Scale icons with the panel": "Skaler ikoner med panelet",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Gjør ikonene i en linje så store som høyden tillater, eller behold en fast ikonstørrelse.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Angi høyden på linjen i piksler, eller la den tilpasse seg innholdet."
 }

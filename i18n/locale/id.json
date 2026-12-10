@@ -2884,5 +2884,13 @@
   "Move to {display}": "Pindahkan ke {display}",
   "This display is no longer available.": "Layar ini tidak lagi tersedia.",
   "The window could not be moved to that display.": "Jendela tidak dapat dipindahkan ke layar tersebut.",
-  "This compositor cannot move windows to another display.": "Kompositor ini tidak dapat memindahkan jendela ke layar lain."
+  "This compositor cannot move windows to another display.": "Kompositor ini tidak dapat memindahkan jendela ke layar lain.",
+  "Fixed size": "Ukuran tetap",
+  "Scale with panel": "Skalakan dengan panel",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Skalakan dengan panel membuat ikon bilah sebesar yang diizinkan tingginya. Dok selalu menggunakan ukuran tetap.",
+  "Bar height": "Tinggi bilah",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Tinggi bilah, atau lebarnya di tepi kiri atau kanan. Otomatis menyesuaikan dengan isinya. Berlaku untuk bilah, bukan dok.",
+  "Scale icons with the panel": "Skalakan ikon dengan panel",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Buat ikon bilah sebesar yang diizinkan tingginya, atau pertahankan ukuran ikon tetap.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Atur tinggi bilah dalam piksel, atau biarkan menyesuaikan dengan isinya."
 }

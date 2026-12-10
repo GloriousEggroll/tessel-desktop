@@ -2884,5 +2884,13 @@
   "Move to {display}": "העברה אל {display}",
   "This display is no longer available.": "תצוגה זו אינה זמינה עוד.",
   "The window could not be moved to that display.": "לא ניתן היה להעביר את החלון לתצוגה זו.",
-  "This compositor cannot move windows to another display.": "מנהל התצוגה הזה אינו יכול להעביר חלונות לתצוגה אחרת."
+  "This compositor cannot move windows to another display.": "מנהל התצוגה הזה אינו יכול להעביר חלונות לתצוגה אחרת.",
+  "Fixed size": "גודל קבוע",
+  "Scale with panel": "התאמה לגודל הלוח",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "התאמה לגודל הלוח הופכת את הסמלים בסרגל לגדולים ככל שגובהו מאפשר. מעגנים משתמשים תמיד בגודל הקבוע.",
+  "Bar height": "גובה הסרגל",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "גובה הסרגל, או רוחבו בקצה השמאלי או הימני. אוטומטי מתאים את עצמו לתוכן. חל על סרגלים, לא על מעגנים.",
+  "Scale icons with the panel": "התאמת הסמלים לגודל הלוח",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "להפוך את הסמלים בסרגל לגדולים ככל שגובהו מאפשר, או לשמור על גודל סמלים קבוע.",
+  "Set the bar's height in pixels, or let it fit its contents.": "הגדירו את גובה הסרגל בפיקסלים, או תנו לו להתאים את עצמו לתוכן."
 }

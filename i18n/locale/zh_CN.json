@@ -3063,5 +3063,13 @@
   "Move to {display}": "移到 {display}",
   "This display is no longer available.": "此显示器已不可用。",
   "The window could not be moved to that display.": "无法将窗口移到该显示器。",
-  "This compositor cannot move windows to another display.": "此合成器无法将窗口移到另一个显示器。"
+  "This compositor cannot move windows to another display.": "此合成器无法将窗口移到另一个显示器。",
+  "Fixed size": "固定大小",
+  "Scale with panel": "随面板缩放",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "“随面板缩放”会让栏上的图标在其高度允许的范围内尽量大。程序坞始终使用固定大小。",
+  "Bar height": "栏高度",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "栏的高度，在左侧或右侧边缘时为宽度。“自动”会适应其内容。适用于栏，不适用于程序坞。",
+  "Scale icons with the panel": "图标随面板缩放",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "让栏上的图标在其高度允许的范围内尽量大，或保持固定的图标大小。",
+  "Set the bar's height in pixels, or let it fit its contents.": "以像素为单位设置栏的高度，或让其适应内容。"
 }

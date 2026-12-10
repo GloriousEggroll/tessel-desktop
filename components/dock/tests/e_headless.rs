@@ -1217,6 +1217,8 @@ fn more_apps_opens_a_popup_and_right_click_its_options() -> Result<(), String> {
     config["edge"] = Value::from("top");
     config["compact_bar"] = Value::from(true);
     config["icon_size"] = Value::from(28);
+    config["bar_height"] = Value::from(0);
+    config["icon_size_follows_bar"] = Value::from(false);
     config["group_layouts"]["bar"] = serde_json::json!({"start": ["app_menu", "workspaces", "pinned", "running", "files"],
         "center": ["clock", "weather"], "end": ["media", "service_apps", "session", "activities", "focused_title"]});
     let dock = Dock::start("more-apps", config)?;
@@ -1309,17 +1311,18 @@ fn search_button_opens_its_flyout() -> Result<(), String> {
     let layout: Value = serde_json::from_str(include_str!("../../settings/desktop/layouts/win.layout")).map_err(|e| e.to_string())?;
     let mut config = layout["dock"].clone();
     config["monitor"] = Value::from("HEADLESS-1");
-    let dock = Dock::start("search", config)?;
+    let dock = Dock::start("search", config.clone())?;
     let shot = |name: &str| { let _ = Command::new("grim").args(["-g", H1_REGION]).arg(out.join(name)).status(); };
-    // Above the bar, and the bar itself left and right of the Search box.
+    // Above the bar, and the bar itself (the layout's 48 px) left and right of the Search box.
+    let bar = config["bar_height"].as_i64().filter(|h| *h > 0).unwrap_or(60) as i32;
     let above = format!("{},20 900x560", H1 + 190);
-    let (bar_left, bar_right) = (format!("{},660 380x60", H1), format!("{},660 380x60", H1 + 900));
+    let (bar_left, bar_right) = (format!("{},{} 380x{bar}", H1, 720 - bar), format!("{},{} 380x{bar}", H1 + 900, 720 - bar));
     pointer(H1 + 100, 300);
     settle(0.4);
     let (closed, left, right) = (frame(&above), frame(&bar_left), frame(&bar_right));
     shot("0-closed.png");
     // Menu button, Search box and Home are centred: the box is around the middle.
-    pointer(H1 + 640, 690);
+    pointer(H1 + 640, 720 - bar / 2);
     settle(0.3);
     click("left");
     ensure!(wait_for(4.0, || frame(&above) != closed), "a click on Search opened nothing: {}", dock.log());
@@ -1415,6 +1418,80 @@ fn tray_icon_sizes_apply_live_and_never_thicken_the_panel() -> Result<(), String
     Ok(())
 }
 
+/// The dock settings of a built-in Desktop Layout, as Global Settings applies it.
+fn layout_dock(text: &str, name: &str) -> Value {
+    let mut dock = serde_json::from_str::<Value>(text).unwrap()["dock"].clone();
+    dock["layout_preset"] = Value::from(name);
+    dock
+}
+
+/// Bars with a set height (`bar_height`): the Tessel layout's 40 px bar with
+/// scaling icons and the Win layout's 48 px bar with 24 px icons reserve
+/// exactly that, also with every group shown, on every edge (a side bar's
+/// width), with islands and with workspace names; a live Apply changes it
+/// without a restart; an automatic bar is as tall as before. Shots go to
+/// `$TMPDIR/proof-bar-height`.
+fn sized_bars_reserve_exactly_their_height() -> Result<(), String> {
+    let out = root().join("proof-bar-height");
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let every = serde_json::json!({"app_menu": true, "search": true, "pinned": true, "running": true, "files": true,
+        "workspaces": true, "media": true, "service_apps": true, "weather": true, "clock": true, "notifications": true,
+        "session": true, "activities": true, "focused_title": true, "showdesktop": true});
+    let tessel = layout_dock(include_str!("../../settings/desktop/layouts/tessel.layout"), "tessel");
+    let win = layout_dock(include_str!("../../settings/desktop/layouts/win.layout"), "win");
+    let with = |base: &Value, extra: Value| {
+        let mut config = base.clone();
+        for (key, value) in extra.as_object().unwrap() {
+            config[key] = value.clone();
+        }
+        config
+    };
+    // (name, config, inset index: top 0, bottom 1, left 2, right 3, expected)
+    let cases = [
+        ("tessel", tessel.clone(), 1, 40),
+        ("win", win.clone(), 1, 48),
+        ("tessel-every-group", with(&tessel, serde_json::json!({"group_visibility": every, "tray_icon_size": "large",
+                                                                "workspace_indicator": "names"})), 1, 40),
+        ("win-every-group-islands", with(&win, serde_json::json!({"group_visibility": every, "bar_islands": true})), 1, 48),
+        ("top-28", with(&tessel, serde_json::json!({"edge": "top", "bar_height": 28, "group_visibility": every})), 0, 28),
+        ("top-28-fixed-40", with(&tessel, serde_json::json!({"edge": "top", "bar_height": 28, "icon_size_follows_bar": false})), 0, 28),
+        ("compact-40", with(&tessel, serde_json::json!({"compact_bar": true, "application_display": "title"})), 1, 40),
+        ("left-48", with(&tessel, serde_json::json!({"edge": "left", "bar_height": 48, "group_visibility": every,
+                                                     "workspace_indicator": "names"})), 2, 48),
+        ("right-28-is-48", with(&win, serde_json::json!({"edge": "right", "bar_height": 28})), 3, 48),
+    ];
+    let mut report = Vec::new();
+    for (name, config, index, expected) in cases {
+        let dock = Dock::start(&format!("bar-height-{name}"), config)?;
+        settle(1.5);
+        let inset = insets(&workareas()?, "HEADLESS-1").ok_or("missing monitor")?;
+        let _ = Command::new("grim").args(["-g", H1_REGION]).arg(out.join(format!("{name}.png"))).status();
+        report.push(format!("{name}: insets {inset:?}"));
+        ensure!(inset[index] == expected && inset.iter().enumerate().all(|(i, v)| i == index || *v == 0),
+                "{name}: reserved {inset:?}, expected {expected} on side {index}");
+        if name == "tessel" {
+            // Live: a taller bar, then automatic with fixed icons (today's 70 px bar).
+            for (changes, expected, wanted) in [
+                (serde_json::json!({"bar_height": 56}), serde_json::json!({"bar_height": 40}), 56),
+                (serde_json::json!({"bar_height": 0, "icon_size_follows_bar": false}),
+                 serde_json::json!({"bar_height": 56, "icon_size_follows_bar": true}), 70),
+            ] {
+                let request = serde_json::json!({"changes": changes, "expected": expected}).to_string();
+                settings_call("Apply", Some(&(request,).to_variant()))?;
+                ensure!(wait_for(10.0, || insets(&workareas().unwrap_or_default(), "HEADLESS-1").is_some_and(|i| i[1] == wanted)),
+                        "live {changes}: {:?}", insets(&workareas()?, "HEADLESS-1"));
+                report.push(format!("tessel live {changes}: {wanted}"));
+            }
+        }
+        dock.stop()?;
+    }
+    for line in report {
+        println!("{line}");
+    }
+    println!("proof {}", out.display());
+    Ok(())
+}
+
 fn main() {
     if std::env::var("TESSEL_DOCK_E_HEADLESS").as_deref() != Ok("1") {
         eprintln!("e_headless: skipped (run tests/run_e_headless.sh)");
@@ -1457,6 +1534,7 @@ fn main() {
         ("search_button_opens_its_flyout", search_button_opens_its_flyout),
         ("tray_icon_sizes_apply_live_and_never_thicken_the_panel", tray_icon_sizes_apply_live_and_never_thicken_the_panel),
         ("chosen_colors_publish_while_matching_is_off", chosen_colors_publish_while_matching_is_off),
+        ("sized_bars_reserve_exactly_their_height", sized_bars_reserve_exactly_their_height),
     ];
     let mut failed = 0;
     for (name, test) in tests {

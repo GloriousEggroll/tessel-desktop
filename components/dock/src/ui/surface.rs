@@ -191,6 +191,9 @@ impl DockSurface {
         let mut config = app.config().for_monitor(monitor_name);
         if app_dock {
             config = config.for_app_dock();
+        } else {
+            // A bar with a set height draws the icon size that fits it.
+            config = config.for_sized_bar();
         }
         let config = Rc::new(config);
         let bar_mode = config.mode == "bar" || (app_dock && config.app_dock_expand);
@@ -491,6 +494,16 @@ impl DockSurface {
 
     /// `edge_gap`: the float gap, or 0.
     pub fn edge_gap(&self) -> i32 { if self.float_mode.get() { self.config.gap as i32 } else { 0 } }
+
+    /// The bar's set height (its width on a side edge), when it has one
+    /// (`DockConfig::sized_bar_height`); `None` for docks, app docks and bars
+    /// sized by their contents.
+    pub fn sized_bar_height(&self) -> Option<i32> {
+        if !self.bar_mode || self.is_app_dock {
+            return None;
+        }
+        self.config.sized_bar_height().map(|height| height as i32)
+    }
 
     /// `item_icon_size`.
     pub fn item_icon_size(&self) -> i32 {

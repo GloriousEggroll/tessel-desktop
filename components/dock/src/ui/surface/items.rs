@@ -352,7 +352,13 @@ impl DockSurface {
         entry.app_image.set_pixel_size(self.item_icon_size());
         let compact = self.config.application_display == "title";
         self.toggle_class(&entry.button, "tessel-dock-compact-item", compact);
-        entry.item_box.set_spacing(if compact { 1 } else { 3 });
+        // A bar with a set height keeps 1 px between icon and indicator, and
+        // centres the icon and indicator in its buttons (a fixed icon size).
+        let sized = self.sized_bar_height().is_some();
+        entry.item_box.set_spacing(if compact || sized { 1 } else { 3 });
+        if sized {
+            if self.horizontal { entry.item_box.set_valign(gtk::Align::Center) } else { entry.item_box.set_halign(gtk::Align::Center) }
+        }
         let align = if compact { gtk::Align::Center } else { gtk::Align::Fill };
         if self.horizontal { entry.button.set_valign(align) } else { entry.button.set_halign(align) }
         if previous.as_ref().is_none_or(|p| p.count() != item.count()) {

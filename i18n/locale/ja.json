@@ -3063,5 +3063,13 @@
   "Move to {display}": "{display} に移動",
   "This display is no longer available.": "このディスプレイは利用できなくなりました。",
   "The window could not be moved to that display.": "ウィンドウをそのディスプレイに移動できませんでした。",
-  "This compositor cannot move windows to another display.": "このコンポジターはウィンドウを別のディスプレイに移動できません。"
+  "This compositor cannot move windows to another display.": "このコンポジターはウィンドウを別のディスプレイに移動できません。",
+  "Fixed size": "固定サイズ",
+  "Scale with panel": "パネルに合わせる",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "「パネルに合わせる」では、バーのアイコンが高さの許す限り大きくなります。ドックでは常に固定サイズを使用します。",
+  "Bar height": "バーの高さ",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "バーの高さ（左右の端では幅）です。「自動」では内容に合わせます。バーに適用され、ドックには適用されません。",
+  "Scale icons with the panel": "アイコンをパネルに合わせて拡大縮小",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "バーのアイコンを高さの許す限り大きくするか、固定のアイコンサイズを保ちます。",
+  "Set the bar's height in pixels, or let it fit its contents.": "バーの高さをピクセル単位で設定するか、内容に合わせます。"
 }

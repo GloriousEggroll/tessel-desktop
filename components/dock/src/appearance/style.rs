@@ -158,6 +158,74 @@ fn islands_css(panel_css: &str, scope: &str) -> String {
 ")
 }
 
+/// Text sizes in a bar with a set height (pixels): the stacked clock's time
+/// and date lines, the one-line clock, and status glyphs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SizedBarText {
+    pub time: i64,
+    pub date: i64,
+    pub inline: i64,
+    pub glyph: i64,
+}
+
+/// [`SizedBarText`] for a bar `height` pixels tall: the stacked clock takes
+/// about 60 % of the bar (13 and 11 px in a 40 px bar, 15 and 13 px in a
+/// 48 px one), so it fits with the padding at every allowed height. Across a
+/// left or right bar `height` is its width, which the clock's lines must fit
+/// along: "10:59 PM" in about 4.8 times its font size, "12/29/2026" in 5.8.
+pub fn sized_bar_text(height: i64, horizontal: bool) -> SizedBarText {
+    let scaled = |ratio: f64, low: i64, high: i64| ((height as f64 * ratio).round() as i64).clamp(low, high);
+    let mut text = SizedBarText { time: scaled(0.32, 9, 18), date: scaled(0.27, 8, 15), inline: scaled(0.3, 9, 16), glyph: scaled(0.4, 9, 20) };
+    if !horizontal {
+        let room = (height - 4) as f64;
+        text.time = text.time.min((room / 4.8) as i64).max(6);
+        text.date = text.date.min((room / 5.8) as i64).max(6);
+        text.inline = text.inline.min((room / 4.8) as i64).max(6);
+    }
+    text
+}
+
+/// Panel rules for a bar with a set height (`bar_height`, or icons that scale
+/// with the bar): the panel is exactly `height` pixels across (its width on a
+/// left or right edge), with 2 px of padding there, and every button and
+/// text shrinks its padding, minimum size and font to fit inside it. Loaded
+/// after [`dock_css`]'s panel rules in the clone's provider, which outranks
+/// css/dock.css (including the compact bar's rules).
+pub fn sized_bar_css(scope: &str, height: i64, horizontal: bool) -> String {
+    let p = format!(".{scope}.tessel-dock-panel.tessel-dock-sized-bar");
+    let inner = height - 4;
+    let text = sized_bar_text(height, horizontal);
+    let (across, along) = if horizontal { ("height", "width") } else { ("width", "height") };
+    // `padding: <across> <along>` for a horizontal bar, swapped for a vertical one.
+    let pad = |across: i32, along: i32| if horizontal { format!("{across}px {along}px") } else { format!("{along}px {across}px") };
+    let (side_a, side_b) = if horizontal { ("top", "bottom") } else { ("left", "right") };
+    let search = if horizontal {
+        format!("{p} button.tessel-dock-search {{ min-height: {}px; padding: 0 14px; }}\n", (height - 12).max(16))
+    } else {
+        String::new()
+    };
+    format!("
+{p} {{ padding: {panel}; min-{across}: {inner}px; min-{along}: 0; }}
+{p}.tessel-dock-islands {{ padding: 0; min-{across}: {height}px; }}
+{p}.tessel-dock-islands .tessel-dock-island {{ padding: {panel}; }}
+{p} button {{ min-{across}: 0; padding-{side_a}: 2px; padding-{side_b}: 2px; }}
+{p} button.tessel-dock-status, {p} button.tessel-dock-tray-item, {p} button.tessel-dock-tray-expander,
+{p} button.tessel-dock-compact-item {{ min-{across}: 0; min-{along}: 0; padding: {status}; }}
+{p} button.tessel-dock-workspace, {p} button.tessel-dock-workspace.dots {{ min-{across}: 0; padding: {status}; }}
+{p} .tessel-dock-media button.tessel-dock-media-control {{ min-{across}: 0; }}
+{p} button.tessel-dock-clock {{ min-{across}: 0; min-{along}: 0; padding: {clock}; }}
+{p} .tessel-dock-clock .tessel-dock-clock-time {{ font-size: {time}px; line-height: normal; }}
+{p} .tessel-dock-clock .tessel-dock-clock-date {{ font-size: {date}px; line-height: normal; }}
+{p} .tessel-dock-clock.clock-inline .tessel-dock-clock-time,
+{p} .tessel-dock-clock.clock-inline .tessel-dock-clock-date {{ font-size: {inline}px; line-height: normal; }}
+{p} .tessel-dock-status-glyph, {p} .status-capslock .tessel-dock-status-glyph {{ font-size: {glyph}px; }}
+{p} .status-weather .tessel-dock-status-glyph {{ font-size: {date}px; }}
+{p} .tessel-dock-focused-title {{ padding: {title}; }}
+{search}",
+        panel = pad(2, 6), status = pad(2, 4), clock = pad(0, 6), title = pad(0, 6),
+        time = text.time, date = text.date, inline = text.inline, glyph = text.glyph)
+}
+
 /// Panel CSS (provider at APPLICATION+2), then the popup and application-menu
 /// CSS that share a second provider (`popup + menu`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,6 +283,30 @@ pub fn dock_css(request: &DockCssRequest) -> Result<DockCss, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sized_bar_rules_fill_the_height_and_shrink_the_text() {
+        let css = sized_bar_css("tessel-dock-clone-1", 40, true);
+        let p = ".tessel-dock-clone-1.tessel-dock-panel.tessel-dock-sized-bar";
+        assert!(css.contains(&format!("{p} {{ padding: 2px 6px; min-height: 36px; min-width: 0; }}")), "{css}");
+        assert!(css.contains(&format!("{p}.tessel-dock-islands {{ padding: 0; min-height: 40px; }}")), "{css}");
+        assert!(css.contains(&format!("{p} button {{ min-height: 0; padding-top: 2px; padding-bottom: 2px; }}")), "{css}");
+        assert!(css.contains("font-size: 13px; line-height: normal; }") && css.contains("font-size: 11px; line-height: normal; }"), "{css}");
+        assert!(css.contains("button.tessel-dock-search { min-height: 28px;"), "{css}");
+        let side = sized_bar_css("tessel-dock-clone-2", 48, false);
+        assert!(side.contains("tessel-dock-sized-bar { padding: 6px 2px; min-width: 44px; min-height: 0; }"), "{side}");
+        assert!(side.contains("padding-left: 2px; padding-right: 2px;") && !side.contains("tessel-dock-search"), "{side}");
+        // Two clock lines (about 1.4 times their font size each, at the natural line height) fit inside the padding.
+        for height in crate::core::config::BAR_HEIGHT_MIN..=crate::core::config::BAR_HEIGHT_MAX {
+            let text = sized_bar_text(height, true);
+            assert!(((text.time + text.date) as f64 * 1.4) <= (height - 4) as f64, "{height}: {text:?}");
+        }
+        assert_eq!(sized_bar_text(40, true), SizedBarText { time: 13, date: 11, inline: 12, glyph: 16 });
+        assert_eq!(sized_bar_text(48, true), SizedBarText { time: 15, date: 13, inline: 14, glyph: 19 });
+        // A side bar's width limits the clock's line length instead.
+        assert_eq!(sized_bar_text(48, false), SizedBarText { time: 9, date: 7, inline: 9, glyph: 19 });
+        assert_eq!(sized_bar_text(96, false), SizedBarText { time: 18, date: 15, inline: 16, glyph: 20 });
+    }
 
     #[test]
     fn static_css_shape() {

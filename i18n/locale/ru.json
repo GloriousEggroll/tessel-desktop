@@ -2884,5 +2884,13 @@
   "Move to {display}": "Переместить на {display}",
   "This display is no longer available.": "Этот экран больше недоступен.",
   "The window could not be moved to that display.": "Не удалось переместить окно на этот экран.",
-  "This compositor cannot move windows to another display.": "Этот композитор не может перемещать окна на другой экран."
+  "This compositor cannot move windows to another display.": "Этот композитор не может перемещать окна на другой экран.",
+  "Fixed size": "Фиксированный размер",
+  "Scale with panel": "Масштабировать с панелью",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "«Масштабировать с панелью» делает значки панели настолько большими, насколько позволяет её высота. Доки всегда используют фиксированный размер.",
+  "Bar height": "Высота панели",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Высота панели или её ширина у левого или правого края. «Автоматически» подстраивается под содержимое. Применяется к панелям, а не к докам.",
+  "Scale icons with the panel": "Масштабировать значки с панелью",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Сделать значки панели настолько большими, насколько позволяет её высота, или сохранить фиксированный размер значков.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Задайте высоту панели в пикселях или позвольте ей подстраиваться под содержимое."
 }

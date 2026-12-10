@@ -387,6 +387,8 @@ impl DockPage {
             page.add_target("mode", &c.mode);
             page.add_target("monitor", &c.monitor);
             page.add_target("size", &c.size);
+            page.add_target("icon_sizing", &c.icon_sizing);
+            page.add_target("bar_height", &c.bar_height);
             page.add_target("float_mode", &c.float_mode);
             page.add_target("rounded_corners", &c.rounded_corners);
             page.add_target("auto_hide", &c.auto_hide);

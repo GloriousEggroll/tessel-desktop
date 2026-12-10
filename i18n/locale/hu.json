@@ -2884,5 +2884,13 @@
   "Move to {display}": "Áthelyezés ide: {display}",
   "This display is no longer available.": "Ez a kijelző már nem érhető el.",
   "The window could not be moved to that display.": "Az ablakot nem sikerült arra a kijelzőre áthelyezni.",
-  "This compositor cannot move windows to another display.": "Ez a kompozitor nem tud ablakokat másik kijelzőre áthelyezni."
+  "This compositor cannot move windows to another display.": "Ez a kompozitor nem tud ablakokat másik kijelzőre áthelyezni.",
+  "Fixed size": "Rögzített méret",
+  "Scale with panel": "Méretezés a panellel",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "A Méretezés a panellel a sáv ikonjait akkorára növeli, amekkorát a magassága enged. A dokkok mindig a rögzített méretet használják.",
+  "Bar height": "Sáv magassága",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "A sáv magassága, illetve bal vagy jobb szélen a szélessége. Az Automatikus a tartalmához igazodik. Sávokra vonatkozik, dokkokra nem.",
+  "Scale icons with the panel": "Ikonok méretezése a panellel",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "A sáv ikonjai akkorák legyenek, amekkorát a magassága enged, vagy maradjon rögzített ikonméret.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Állítsa be a sáv magasságát pixelben, vagy hagyja, hogy a tartalmához igazodjon."
 }

@@ -2884,5 +2884,13 @@
   "Move to {display}": "Flytta till {display}",
   "This display is no longer available.": "Den här skärmen är inte längre tillgänglig.",
   "The window could not be moved to that display.": "Fönstret kunde inte flyttas till den skärmen.",
-  "This compositor cannot move windows to another display.": "Den här kompositören kan inte flytta fönster till en annan skärm."
+  "This compositor cannot move windows to another display.": "Den här kompositören kan inte flytta fönster till en annan skärm.",
+  "Fixed size": "Fast storlek",
+  "Scale with panel": "Skala med panelen",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Skala med panelen gör ett fälts ikoner så stora som dess höjd tillåter. Dockor använder alltid den fasta storleken.",
+  "Bar height": "Fältets höjd",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Fältets höjd, eller dess bredd vid vänster eller höger kant. Automatisk anpassar sig efter innehållet. Gäller fält, inte dockor.",
+  "Scale icons with the panel": "Skala ikoner med panelen",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Gör ett fälts ikoner så stora som dess höjd tillåter, eller behåll en fast ikonstorlek.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Ange fältets höjd i pixlar, eller låt det anpassa sig efter innehållet."
 }

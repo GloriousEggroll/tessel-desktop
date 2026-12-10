@@ -2884,5 +2884,13 @@
   "Move to {display}": "Chuyển sang {display}",
   "This display is no longer available.": "Màn hình này không còn khả dụng.",
   "The window could not be moved to that display.": "Không thể chuyển cửa sổ sang màn hình đó.",
-  "This compositor cannot move windows to another display.": "Trình tổng hợp này không thể chuyển cửa sổ sang màn hình khác."
+  "This compositor cannot move windows to another display.": "Trình tổng hợp này không thể chuyển cửa sổ sang màn hình khác.",
+  "Fixed size": "Kích thước cố định",
+  "Scale with panel": "Co giãn theo bảng",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Co giãn theo bảng làm biểu tượng của thanh lớn nhất mà chiều cao của thanh cho phép. Dock luôn dùng kích thước cố định.",
+  "Bar height": "Chiều cao thanh",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Chiều cao của thanh, hoặc chiều rộng khi ở cạnh trái hay phải. Tự động sẽ vừa với nội dung. Áp dụng cho thanh, không cho dock.",
+  "Scale icons with the panel": "Co giãn biểu tượng theo bảng",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Làm biểu tượng của thanh lớn nhất mà chiều cao cho phép, hoặc giữ kích thước biểu tượng cố định.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Đặt chiều cao của thanh theo pixel, hoặc để nó vừa với nội dung."
 }

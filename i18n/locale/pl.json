@@ -2884,5 +2884,13 @@
   "Move to {display}": "Przenieś na {display}",
   "This display is no longer available.": "Ten ekran nie jest już dostępny.",
   "The window could not be moved to that display.": "Nie udało się przenieść okna na ten ekran.",
-  "This compositor cannot move windows to another display.": "Ten kompozytor nie może przenosić okien na inny ekran."
+  "This compositor cannot move windows to another display.": "Ten kompozytor nie może przenosić okien na inny ekran.",
+  "Fixed size": "Stały rozmiar",
+  "Scale with panel": "Skaluj z panelem",
+  "Scale with panel makes a bar's icons as large as its height allows. Docks always use the fixed size.": "Skaluj z panelem sprawia, że ikony paska są tak duże, jak pozwala jego wysokość. Doki zawsze używają stałego rozmiaru.",
+  "Bar height": "Wysokość paska",
+  "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Wysokość paska lub jego szerokość przy lewej albo prawej krawędzi. Automatycznie dopasowuje się do zawartości. Dotyczy pasków, nie doków.",
+  "Scale icons with the panel": "Skaluj ikony z panelem",
+  "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Ikony paska tak duże, jak pozwala jego wysokość, lub stały rozmiar ikon.",
+  "Set the bar's height in pixels, or let it fit its contents.": "Ustaw wysokość paska w pikselach lub pozwól mu dopasować się do zawartości."
 }

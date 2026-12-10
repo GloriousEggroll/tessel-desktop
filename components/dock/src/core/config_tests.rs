@@ -703,7 +703,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 74);
+    assert_eq!(field_names().len(), 76);
 }
 
 #[test]
@@ -946,4 +946,115 @@ fn the_applied_desktop_layout_is_remembered_and_new_users_start_on_tessel() {
     }
     assert_eq!(preset_dock_settings("my-own"), preset_dock_settings("tessel"));
     assert_ne!(preset_dock_settings("kde"), preset_dock_settings("tessel"));
+}
+
+#[test]
+fn bar_height_defaults_to_automatic_and_validates() {
+    let config = DockConfig::default();
+    assert_eq!((config.bar_height, config.icon_size_follows_bar), (0, false));
+    assert_eq!(DockConfig { mode: "bar".into(), ..config.clone() }.sized_bar_height(), None, "automatic: today's bar");
+    // Settings saved before the keys existed keep the automatic bar.
+    let old = from(json!({"mode": "bar", "icon_size": 40}));
+    assert_eq!((old.bar_height, old.icon_size_follows_bar, old.sized_bar_height()), (0, false, None));
+    for height in [0, BAR_HEIGHT_MIN, 40, 48, BAR_HEIGHT_MAX] {
+        assert_eq!(from(json!({"bar_height": height})).bar_height, height);
+    }
+    for bad in [json!(1), json!(BAR_HEIGHT_MIN - 1), json!(BAR_HEIGHT_MAX + 1), json!(-40), json!(40.5), json!("40"), json!(true)] {
+        assert_eq!(DockConfig::from_value(&json!({"bar_height": bad})).unwrap_err(),
+                   "Choose Automatic or a bar height from 28 to 128 pixels.", "{bad}");
+    }
+    assert_eq!(DockConfig::from_value(&json!({"icon_size_follows_bar": 1})).unwrap_err(),
+               "Invalid appearance setting: icon_size_follows_bar.");
+    let dir = TempDir::new();
+    let mut store = store(&dir);
+    let saved = DockConfig { mode: "bar".into(), bar_height: 48, icon_size: 24, ..DockConfig::default() };
+    store.save(&saved).unwrap();
+    let text = std::fs::read_to_string(dir.join("config.json")).unwrap();
+    assert!(text.contains("\"bar_height\": 48,\n  \"icon_size_follows_bar\": false,"), "{text}");
+    assert_eq!(store.load(None, None), saved);
+}
+
+#[test]
+fn a_sized_bar_derives_its_icon_size_and_docks_are_unaffected() {
+    // Scaling icons: the height less a 12 px margin, never below 16 px.
+    assert_eq!(bar_icon_size(40, 40, true), 28);
+    assert_eq!(bar_icon_size(48, 40, true), 36);
+    assert_eq!(bar_icon_size(BAR_HEIGHT_MIN, 40, true), 16);
+    assert_eq!(bar_icon_size(BAR_HEIGHT_MAX, 16, true), 116);
+    // A fixed size is centred in the bar, and shrinks only where it would not fit.
+    assert_eq!(bar_icon_size(48, 24, false), 24);
+    assert_eq!(bar_icon_size(40, 40, false), 28);
+    assert_eq!(bar_icon_size(128, 40, false), 40);
+    let bar = DockConfig { mode: "bar".into(), bar_height: 40, icon_size_follows_bar: true, ..DockConfig::default() };
+    assert_eq!(bar.sized_bar_height(), Some(40));
+    assert_eq!(bar.for_sized_bar().icon_size, 28);
+    assert_eq!(bar.for_sized_bar().bar_height, 40, "the surface copy keeps the height");
+    // Scaling with an automatic height uses 40 px.
+    let automatic = DockConfig { bar_height: 0, ..bar.clone() };
+    assert_eq!((automatic.sized_bar_height(), automatic.for_sized_bar().icon_size), (Some(SCALED_BAR_DEFAULT_HEIGHT), 28));
+    // A left or right bar is at least 48 px wide, so its clock fits.
+    let side = DockConfig { edge: "left".into(), ..bar.clone() };
+    assert_eq!((side.sized_bar_height(), side.for_sized_bar().icon_size), (Some(SIDE_BAR_MIN_WIDTH), 36));
+    assert_eq!(DockConfig { bar_height: 64, ..side.clone() }.sized_bar_height(), Some(64));
+    // Docks size to their icons; so does a top bar's separate app dock.
+    let dock = DockConfig { mode: "dock".into(), ..bar.clone() };
+    assert_eq!((dock.sized_bar_height(), dock.for_sized_bar()), (None, dock.clone()));
+    let app_dock = DockConfig { separate_app_dock: true, edge: "top".into(), ..bar.clone() }.for_app_dock();
+    assert_eq!((app_dock.bar_height, app_dock.icon_size_follows_bar, app_dock.sized_bar_height()), (0, false, None));
+    assert_eq!(app_dock.icon_size, 40);
+}
+
+#[test]
+fn new_users_get_the_40_px_tessel_bar_with_scaling_icons() {
+    let config = new_user_config();
+    assert_eq!((config.mode.as_str(), config.bar_height, config.icon_size_follows_bar), ("bar", 40, true));
+    assert_eq!(config.for_sized_bar().icon_size, 28);
+    let win = preset_dock_settings("win");
+    assert_eq!((win["bar_height"].as_i64(), win["icon_size"].as_i64(), win["icon_size_follows_bar"].as_bool()),
+               (Some(48), Some(24), Some(false)));
+}
+
+/// Settings written before `bar_height`: the Tessel and Win layouts' untouched
+/// 40 px bar moves to the layouts' new size; any change of size is kept.
+#[test]
+fn untouched_tessel_and_win_bars_take_the_new_size_on_load() {
+    let load = |saved: Value| {
+        let dir = TempDir::new();
+        std::fs::write(dir.join("config.json"), saved.to_string()).unwrap();
+        let config = store(&dir).load(None, None);
+        // Loading never writes.
+        assert_eq!(std::fs::read_to_string(dir.join("config.json")).unwrap(), saved.to_string());
+        (config.bar_height, config.icon_size_follows_bar, config.icon_size)
+    };
+    let tessel = json!({"version": 1, "mode": "bar", "icon_size": 40, "compact_bar": false, "layout_preset": "tessel"});
+    assert_eq!(load(tessel.clone()), (40, true, 40));
+    let win = json!({"version": 1, "mode": "bar", "icon_size": 40, "layout_preset": "win"});
+    assert_eq!(load(win.clone()), (48, false, 24));
+    // Missing size keys are the old defaults (40 px icons, not compact).
+    assert_eq!(load(json!({"mode": "bar", "layout_preset": "win"})), (48, false, 24));
+    // Kept: a changed icon size, the compact bar, a dock, other or no layouts.
+    let changed = |key: &str, value: Value| {
+        let mut saved = tessel.clone();
+        saved[key] = value;
+        load(saved)
+    };
+    assert_eq!(changed("icon_size", json!(48)), (0, false, 48));
+    assert_eq!(changed("compact_bar", json!(true)), (0, false, 40));
+    assert_eq!(changed("mode", json!("dock")), (0, false, 40));
+    assert_eq!(changed("layout_preset", json!("kde")), (0, false, 40));
+    assert_eq!(changed("layout_preset", json!("")), (0, false, 40));
+    // Settings that already say a bar size are the user's.
+    assert_eq!(changed("bar_height", json!(0)), (0, false, 40));
+    assert_eq!(changed("icon_size_follows_bar", json!(false)), (0, false, 40));
+    let mut chosen = win.clone();
+    chosen["bar_height"] = json!(56);
+    assert_eq!(load(chosen), (56, false, 40));
+    // The migrated settings save the new keys, after which they are the user's.
+    let dir = TempDir::new();
+    std::fs::write(dir.join("config.json"), tessel.to_string()).unwrap();
+    let mut store = store(&dir);
+    let migrated = store.load(None, None);
+    store.save(&migrated).unwrap();
+    let text = std::fs::read_to_string(dir.join("config.json")).unwrap();
+    assert!(text.contains("\"bar_height\": 40") && text.contains("\"icon_size_follows_bar\": true"), "{text}");
 }
