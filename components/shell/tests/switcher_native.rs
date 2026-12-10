@@ -73,6 +73,7 @@ impl Shell for Recorder {
     }
     fn apply_wallpaper(&self, _: &[String], _: Option<&str>, _: &str, _: &gdk::RGBA) {}
     fn set_desktop_icons(&self, _: bool) -> Result<(), String> { Ok(()) }
+    fn set_desktop_icon_size(&self, _: &str) -> Result<(), String> { Ok(()) }
 }
 
 struct Fixture {

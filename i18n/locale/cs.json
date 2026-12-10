@@ -2903,5 +2903,13 @@
   "Volume key step": "Krok kláves hlasitosti",
   "How much each press of the volume keys raises or lowers the output volume.": "O kolik každé stisknutí kláves hlasitosti zvýší nebo sníží výstupní hlasitost.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Zvolte, o kolik každé stisknutí kláves hlasitosti zvýší nebo sníží hlasitost.",
-  "Could not save the volume key step: {error}": "Krok kláves hlasitosti nelze uložit: {error}"
+  "Could not save the volume key step: {error}": "Krok kláves hlasitosti nelze uložit: {error}",
+  "Icon Size": "Velikost ikon",
+  "Small Icons": "Malé ikony",
+  "Medium Icons": "Střední ikony",
+  "Large Icons": "Velké ikony",
+  "Invalid desktop icon size": "Neplatná velikost ikon na ploše",
+  "Desktop icon size": "Velikost ikon na ploše",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Jak velké jsou ikony na ploše. Najdete ji také pod Velikost ikon v nabídce plochy po kliknutí pravým tlačítkem.",
+  "The desktop icon size could not be saved: {error}": "Velikost ikon na ploše nelze uložit: {error}"
 }

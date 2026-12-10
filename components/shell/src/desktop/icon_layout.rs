@@ -12,7 +12,92 @@ pub type Point = (i64, i64);
 pub type Region = (Rect, Rect);
 pub type Positions = Map<String, Value>;
 
-pub const CELL: (i64, i64) = (128, 128);
+/// The Medium icon cell (the only size before the Icon Size choice).
+pub const DEFAULT_CELL: (i64, i64) = (128, 128);
+
+thread_local! {
+    /// The cell of the chosen icon size. The desktop lives on the GTK
+    /// thread; every test thread starts at Medium.
+    static CELL: std::cell::Cell<(i64, i64)> = const { std::cell::Cell::new(DEFAULT_CELL) };
+}
+
+/// The icon cell in use now (width, height).
+pub fn cell() -> (i64, i64) {
+    CELL.with(|c| c.get())
+}
+
+/// Use another cell from now on (the desktop's Icon Size).
+pub fn set_cell(size: (i64, i64)) {
+    CELL.with(|c| c.set(size));
+}
+
+/// Run `f` with another cell, then put the previous one back.
+pub fn with_cell<T>(size: (i64, i64), f: impl FnOnce() -> T) -> T {
+    let previous = cell();
+    set_cell(size);
+    let result = f();
+    set_cell(previous);
+    result
+}
+
+/// The desktop's Icon Size (`_view_prefs.icon_size`). Medium is the look
+/// from before the choice existed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IconSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl IconSize {
+    pub const ALL: [IconSize; 3] = [IconSize::Small, IconSize::Medium, IconSize::Large];
+
+    /// The saved and requested name.
+    pub fn key(self) -> &'static str {
+        match self {
+            IconSize::Small => "small",
+            IconSize::Medium => "medium",
+            IconSize::Large => "large",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<IconSize> {
+        IconSize::ALL.into_iter().find(|size| size.key() == key)
+    }
+
+    /// A saved value: anything but a known name is Medium.
+    pub fn from_value(value: Option<&Value>) -> IconSize {
+        value.and_then(Value::as_str).and_then(IconSize::from_key).unwrap_or_default()
+    }
+
+    /// One icon's cell on the grid (width, height).
+    pub fn cell(self) -> (i64, i64) {
+        match self {
+            IconSize::Small => (96, 104),
+            IconSize::Medium => DEFAULT_CELL,
+            IconSize::Large => (160, 168),
+        }
+    }
+
+    /// The icon's size in pixels.
+    pub fn icon_pixels(self) -> i32 {
+        match self {
+            IconSize::Small => 48,
+            IconSize::Medium => 64,
+            IconSize::Large => 96,
+        }
+    }
+
+    /// The label's widest line, in characters (two lines at most).
+    pub fn label_chars(self) -> i32 {
+        match self {
+            IconSize::Small => 11,
+            IconSize::Medium => 14,
+            IconSize::Large => 18,
+        }
+    }
+}
 /// Keep the icon grid (and its labels) off the very edge of the usable area.
 pub const EDGE_MARGIN: i64 = 12;
 
@@ -26,7 +111,7 @@ pub fn inset_by(area: Rect, margin: i64) -> Rect {
 }
 
 pub fn contains(area: Rect, point: Point) -> bool {
-    contains_sized(area, point, CELL)
+    contains_sized(area, point, cell())
 }
 
 pub fn contains_sized(area: Rect, point: Point, size: (i64, i64)) -> bool {
@@ -37,7 +122,8 @@ pub fn contains_sized(area: Rect, point: Point, size: (i64, i64)) -> bool {
 
 pub fn clamp_point(point: Point, area: Rect) -> Point {
     let (x, y, width, height) = area;
-    (x.max(point.0.min(x + (width - CELL.0).max(0))), y.max(point.1.min(y + (height - CELL.1).max(0))))
+    let size = cell();
+    (x.max(point.0.min(x + (width - size.0).max(0))), y.max(point.1.min(y + (height - size.1).max(0))))
 }
 
 /// [`clamp_point`], then each coordinate the clamp had to move lands on the
@@ -48,19 +134,31 @@ pub fn clamp_point(point: Point, area: Rect) -> Point {
 pub fn clamp_to_cells(point: Point, area: Rect) -> Point {
     let clamped = clamp_point(point, area);
     let onto = |value: i64, moved: i64, origin: i64, size: i64| if moved == value { value } else { origin + (moved - origin).div_euclid(size) * size };
-    (onto(point.0, clamped.0, area.0, CELL.0), onto(point.1, clamped.1, area.1, CELL.1))
+    let size = cell();
+    (onto(point.0, clamped.0, area.0, size.0), onto(point.1, clamped.1, area.1, size.1))
 }
 
 /// Column-major cells of an area.
 pub fn cells(area: Rect) -> impl Iterator<Item = Point> {
     let (x, y, width, height) = area;
-    let columns = (width.div_euclid(CELL.0)).max(0);
-    let rows = (height.div_euclid(CELL.1)).max(0);
-    (0..columns).flat_map(move |column| (0..rows).map(move |row| (x + column * CELL.0, y + row * CELL.1)))
+    let size = cell();
+    let columns = (width.div_euclid(size.0)).max(0);
+    let rows = (height.div_euclid(size.1)).max(0);
+    (0..columns).flat_map(move |column| (0..rows).map(move |row| (x + column * size.0, y + row * size.1)))
 }
 
 pub fn overlaps<'a>(point: Point, occupied: impl IntoIterator<Item = &'a Point>) -> bool {
-    occupied.into_iter().any(|&(px, py)| (point.0 - px).abs() < CELL.0 && (point.1 - py).abs() < CELL.1)
+    let size = cell();
+    occupied.into_iter().any(|&(px, py)| (point.0 - px).abs() < size.0 && (point.1 - py).abs() < size.1)
+}
+
+/// A point on one grid moved to the same place on another, measured from the
+/// area's corner `origin`: an icon on column 3, row 2 stays on column 3, row
+/// 2 (and one placed freely keeps its share of a cell). Going back to the
+/// first grid gives the grid points back exactly.
+pub fn rescale_point(point: Point, origin: Point, from: (i64, i64), to: (i64, i64)) -> Point {
+    let along = |value: i64, origin: i64, from: i64, to: i64| origin + ((value - origin) as f64 * to as f64 / from.max(1) as f64).round() as i64;
+    (along(point.0, origin.0, from.0, to.0), along(point.1, origin.1, from.1, to.1))
 }
 
 /// A saved position as Python's validation sees it: a 2-list of finite
@@ -290,7 +388,7 @@ mod tests {
         // 1.5 with a bottom dock: the last rows must not overlap the rows above.
         let full = (0, 0, 2560, 1440);
         let area = inset((0, 0, 2560, 1440 - 46));
-        let rows = |y: i64| (y - area.1).rem_euclid(CELL.1) == 0;
+        let rows = |y: i64| (y - area.1).rem_euclid(cell().1) == 0;
         let positions = map(json!({"above": [12, 12 + 9 * 128], "below": [12, 12 + 14 * 128], "right": [3000, 12 + 128]}));
         let result = constrain_positions(&positions, &[(full, area)]);
         let below = point_of(&result["below"]).unwrap();
@@ -298,11 +396,67 @@ mod tests {
         assert_eq!(below.0, 12, "only the moved coordinate snaps");
         assert!(!overlaps(below, &[(12, 12 + 9 * 128)]));
         let right = point_of(&result["right"]).unwrap();
-        assert!(contains(area, right) && (right.0 - area.0).rem_euclid(CELL.0) == 0 && right.1 == 12 + 128, "{right:?}");
+        assert!(contains(area, right) && (right.0 - area.0).rem_euclid(cell().0) == 0 && right.1 == 12 + 128, "{right:?}");
         // Unmoved coordinates keep a free placement.
         assert_eq!(clamp_to_cells((50, 70), area), (50, 70));
-        assert_eq!(clamp_to_cells((50, 5000), area), (50, area.1 + (area.3 / CELL.1 - 1) * CELL.1));
+        assert_eq!(clamp_to_cells((50, 5000), area), (50, area.1 + (area.3 / cell().1 - 1) * cell().1));
         assert_eq!(clamp_to_cells((-9, 70), (0, 0, 100, 100)), (0, 0), "an area smaller than a cell keeps its origin");
+    }
+
+    #[test]
+    fn icon_sizes_parse_and_medium_is_the_old_look() {
+        assert_eq!(IconSize::default(), IconSize::Medium);
+        assert_eq!((IconSize::Medium.cell(), IconSize::Medium.icon_pixels(), IconSize::Medium.label_chars()), (DEFAULT_CELL, 64, 14));
+        assert_eq!(cell(), DEFAULT_CELL, "a new thread starts at Medium");
+        for size in IconSize::ALL {
+            assert_eq!(IconSize::from_key(size.key()), Some(size));
+            assert_eq!(IconSize::from_value(Some(&json!(size.key()))), size);
+        }
+        for value in [None, Some(json!("huge")), Some(json!(1)), Some(json!(null)), Some(json!("Large"))] {
+            assert_eq!(IconSize::from_value(value.as_ref()), IconSize::Medium, "{value:?}");
+        }
+        // Bigger icons get bigger cells and wider labels.
+        let [small, medium, large] = IconSize::ALL;
+        assert!(small.cell().0 < medium.cell().0 && medium.cell().0 < large.cell().0);
+        assert!(small.cell().1 < medium.cell().1 && medium.cell().1 < large.cell().1);
+        assert!(small.icon_pixels() < medium.icon_pixels() && medium.icon_pixels() < large.icon_pixels());
+        assert!(small.label_chars() < medium.label_chars() && medium.label_chars() < large.label_chars());
+        for size in IconSize::ALL {
+            // Icon, 8 px spacing, two label lines (about 18 px each) and the highlight fit.
+            assert!(size.icon_pixels() as i64 + 8 + 2 * 18 + 6 <= size.cell().1, "{size:?}");
+            // About 8 px a character: the label stays inside its cell.
+            assert!(size.label_chars() as i64 * 8 <= size.cell().0, "{size:?}");
+        }
+    }
+
+    #[test]
+    fn the_grid_follows_the_chosen_cell() {
+        let area = (12, 12, 1000, 700);
+        let large = IconSize::Large.cell();
+        with_cell(large, || {
+            assert_eq!(cell(), large);
+            assert_eq!(cells(area).take(2).collect::<Vec<_>>(), [(12, 12), (12, 12 + large.1)]);
+            assert_eq!(cells(area).count() as i64, (1000 / large.0) * (700 / large.1));
+            assert!(overlaps((12, 12 + 128), &[(12, 12)]), "128 px apart is inside one Large cell");
+            assert_eq!(clamp_to_cells((12, 5000), area), (12, 12 + (700 / large.1 - 1) * large.1));
+        });
+        assert_eq!(cell(), DEFAULT_CELL, "with_cell puts the old cell back");
+        assert!(!overlaps((12, 12 + 128), &[(12, 12)]));
+    }
+
+    #[test]
+    fn rescaled_points_keep_their_column_and_row() {
+        let origin = (12, 40);
+        let (medium, large, small) = (IconSize::Medium.cell(), IconSize::Large.cell(), IconSize::Small.cell());
+        let point = (12 + 3 * 128, 40 + 2 * 128);
+        assert_eq!(rescale_point(point, origin, medium, large), (12 + 3 * large.0, 40 + 2 * large.1));
+        assert_eq!(rescale_point(point, origin, medium, small), (12 + 3 * small.0, 40 + 2 * small.1));
+        for to in [large, small] {
+            assert_eq!(rescale_point(rescale_point(point, origin, medium, to), origin, to, medium), point, "and back");
+        }
+        assert_eq!(rescale_point(origin, origin, medium, large), origin);
+        // Off the grid: the same share of a cell.
+        assert_eq!(rescale_point((12 + 64, 40), origin, medium, large), (12 + 80, 40));
     }
 
     #[test]

@@ -1053,5 +1053,13 @@
   "Volume key step": "Volume key step",
   "How much each press of the volume keys raises or lowers the output volume.": "How much each press of the volume keys raises or lowers the output volume.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Choose how much each press of the volume keys raises or lowers the volume.",
-  "Could not save the volume key step: {error}": "Could not save the volume key step: {error}"
+  "Could not save the volume key step: {error}": "Could not save the volume key step: {error}",
+  "Icon Size": "Icon Size",
+  "Small Icons": "Small Icons",
+  "Medium Icons": "Medium Icons",
+  "Large Icons": "Large Icons",
+  "Invalid desktop icon size": "Invalid desktop icon size",
+  "Desktop icon size": "Desktop icon size",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.",
+  "The desktop icon size could not be saved: {error}": "The desktop icon size could not be saved: {error}"
 }

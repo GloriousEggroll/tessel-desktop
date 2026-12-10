@@ -1993,6 +1993,54 @@ fn layout_tests(app: &gtk::Application) {
         page.close();
         window.destroy();
     });
+    run("desktop_icon_size_dropdown_saves_the_desktop_choice", || {
+        use gs_desktop::layout_presets::{DesktopIconSizeBackend, IconSize};
+        let (page, window, ..) = setup(app);
+        // No desktop running here (no tessel-shell.sock): the saved choice in the private HOME.
+        assert!(!tessel_shell::server::socket_path().exists());
+        let real = presets::ShellDesktopIconSize;
+        let before = std::fs::read_to_string(tessel_shell::desktop::config::config_file()).ok();
+        assert_eq!(page.icon_size_drop.selected(), IconSize::ALL.iter().position(|s| *s == real.size().unwrap()).unwrap() as u32);
+        let names: Vec<String> = (0..3).map(|i| page.icon_size_drop.model().unwrap().item(i).and_downcast::<gtk::StringObject>().unwrap().string().to_string()).collect();
+        assert_eq!(names, ["Small", "Medium", "Large"]);
+        assert_eq!(std::fs::read_to_string(tessel_shell::desktop::config::config_file()).ok(), before, "reading writes nothing");
+        page.icon_size_drop.set_selected(2);
+        assert_eq!(real.size().unwrap(), IconSize::Large, "saved where the desktop reads it");
+        page.icon_size_drop.set_selected(0);
+        assert_eq!(real.size().unwrap(), IconSize::Small);
+        page.icon_size_drop.set_selected(1);
+        assert_eq!(real.size().unwrap(), IconSize::Medium);
+        // A failing save puts the drop-down back and says why.
+        struct Fake { size: Cell<IconSize>, fail: Cell<bool>, writes: RefCell<Vec<IconSize>> }
+        impl DesktopIconSizeBackend for Fake {
+            fn size(&self) -> Result<IconSize, String> { Ok(self.size.get()) }
+            fn set_size(&self, size: IconSize) -> Result<(), String> {
+                if self.fail.get() { return Err("disk full".into()); }
+                self.writes.borrow_mut().push(size);
+                self.size.set(size);
+                Ok(())
+            }
+        }
+        let fake = Rc::new(Fake { size: Cell::new(IconSize::Large), fail: Cell::new(false), writes: RefCell::default() });
+        page.set_icon_size_backend(fake.clone());
+        assert_eq!(page.icon_size_drop.selected(), 2);
+        assert!(fake.writes.borrow().is_empty());
+        page.icon_size_drop.set_selected(0);
+        assert_eq!(*fake.writes.borrow(), [IconSize::Small]);
+        fake.fail.set(true);
+        page.icon_size_drop.set_selected(1);
+        assert_eq!(page.icon_size_drop.selected(), 0, "a failed save puts the drop-down back");
+        assert!(page.icon_size_error.is_visible() && page.icon_size_error.text().contains("disk full"));
+        assert_eq!(*fake.writes.borrow(), [IconSize::Small]);
+        fake.fail.set(false);
+        fake.size.set(IconSize::Large);
+        page.refresh();
+        assert_eq!(page.icon_size_drop.selected(), 2, "page activation reads it again");
+        assert!(!page.icon_size_error.is_visible());
+        assert_eq!(*fake.writes.borrow(), [IconSize::Small], "reading it again saves nothing");
+        page.close();
+        window.destroy();
+    });
     run("layout_failure_is_shown", || {
         let (page, window, bridge, ..) = setup(app);
         *bridge.fail.lock().unwrap() = true;

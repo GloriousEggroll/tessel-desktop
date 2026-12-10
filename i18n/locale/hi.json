@@ -2903,5 +2903,13 @@
   "Volume key step": "वॉल्यूम कुंजी चरण",
   "How much each press of the volume keys raises or lowers the output volume.": "वॉल्यूम कुंजियों का हर दबाव आउटपुट वॉल्यूम को कितना बढ़ाता या घटाता है।",
   "Choose how much each press of the volume keys raises or lowers the volume.": "चुनें कि वॉल्यूम कुंजियों का हर दबाव वॉल्यूम को कितना बढ़ाए या घटाए।",
-  "Could not save the volume key step: {error}": "वॉल्यूम कुंजी चरण सहेजा नहीं जा सका: {error}"
+  "Could not save the volume key step: {error}": "वॉल्यूम कुंजी चरण सहेजा नहीं जा सका: {error}",
+  "Icon Size": "आइकन का आकार",
+  "Small Icons": "छोटे आइकन",
+  "Medium Icons": "मध्यम आइकन",
+  "Large Icons": "बड़े आइकन",
+  "Invalid desktop icon size": "डेस्कटॉप आइकन का आकार अमान्य है",
+  "Desktop icon size": "डेस्कटॉप आइकन का आकार",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "डेस्कटॉप पर आइकन कितने बड़े हों। यह डेस्कटॉप के राइट-क्लिक मेनू में आइकन का आकार के अंतर्गत भी है।",
+  "The desktop icon size could not be saved: {error}": "डेस्कटॉप आइकन का आकार सहेजा नहीं जा सका: {error}"
 }

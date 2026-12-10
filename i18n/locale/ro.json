@@ -2903,5 +2903,13 @@
   "Volume key step": "Pasul tastelor de volum",
   "How much each press of the volume keys raises or lowers the output volume.": "Cu cât crește sau scade volumul de ieșire fiecare apăsare a tastelor de volum.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Alegeți cu cât crește sau scade volumul fiecare apăsare a tastelor de volum.",
-  "Could not save the volume key step: {error}": "Pasul tastelor de volum nu a putut fi salvat: {error}"
+  "Could not save the volume key step: {error}": "Pasul tastelor de volum nu a putut fi salvat: {error}",
+  "Icon Size": "Dimensiunea pictogramelor",
+  "Small Icons": "Pictograme mici",
+  "Medium Icons": "Pictograme medii",
+  "Large Icons": "Pictograme mari",
+  "Invalid desktop icon size": "Dimensiune nevalidă pentru pictogramele de pe desktop",
+  "Desktop icon size": "Dimensiunea pictogramelor de pe desktop",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Cât de mari sunt pictogramele de pe birou. Se găsește și la Dimensiunea pictogramelor, în meniul de clic dreapta al biroului.",
+  "The desktop icon size could not be saved: {error}": "Dimensiunea pictogramelor de pe desktop nu a putut fi salvată: {error}"
 }

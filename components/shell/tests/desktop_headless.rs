@@ -703,7 +703,7 @@ fn interaction(env: &Env, app: &gtk::Application) {
     let model = menus::background_model(true);
     assert_eq!(menus::labels(&model), vec![
         vec!["Open Terminal", "Open File Manager", "Open Web Browser"],
-        vec!["Hide Icons", "Show Trash", "Align to Grid", "Show Hidden", "Sort by"],
+        vec!["Hide Icons", "Show Trash", "Align to Grid", "Show Hidden", "Sort by", "Icon Size"],
         vec!["Cut", "Copy", "Paste", "Move to Trash"],
         vec!["System Monitor", "Settings", "Change Wallpaper", "Configure Displays"],
     ]);
@@ -1219,6 +1219,120 @@ fn stacked_icons(app: &gtk::Application) {
     settle(0.1);
 }
 
+// ------------------------------------------------------------ icon size
+
+/// Icon Size (the background menu's Small/Medium/Large Icons): every
+/// monitor, the cell, icon and label sizes, the icons keep their columns and
+/// rows, back to Medium restores the layout, Global Settings' saved choice
+/// is followed, and a choice saved while the desktop was off is applied.
+fn icon_sizes(app: &gtk::Application) {
+    use tessel_shell::desktop::icon_layout::{cell, IconSize, DEFAULT_CELL};
+    const LONG: &str = "A rather long desktop file name that has to wrap and be shortened.txt";
+    reset_desktop(&["a.txt", "b.txt", "c.txt", "d.txt", LONG]);
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(Rc::new(Fixture::default())));
+    desktops.start();
+    settle(0.3);
+    let monitors = monitors_sorted();
+    let view = desktops.monitor_desktop(&monitors[0].connector().unwrap()).unwrap();
+    // Every icon (the long name too) is drawn inside its cell: labels never reach the next one.
+    let fits = |views: &[Rc<DesktopView>], size: IconSize| {
+        let (w, h) = size.cell();
+        let all = || views.iter().flat_map(|v| v.items.borrow().iter().map(|i| (i.name.clone(), i.widget.width(), i.widget.height())).collect::<Vec<_>>());
+        assert!(wait_until(|| all().all(|(_, width, _)| width > 0), 3.0), "laid out");
+        settle(0.1);
+        for (name, width, height) in all() {
+            assert!(width as i64 == w && height as i64 == h, "{size:?}: {name} is {width}x{height}, its cell {w}x{h}");
+        }
+    };
+    let right = desktops.monitor_desktop(&monitors[1].connector().unwrap()).unwrap();
+    let (first, second) = (geometry(&monitors[0]), geometry(&monitors[1]));
+    write_positions(json!({
+        "a.txt": [first.0 + M, first.1 + M], "b.txt": [first.0 + M + 128, first.1 + M + 256],
+        "c.txt": [first.0 + M + 384, first.1 + M], "d.txt": [second.0 + M + 128, second.1 + M + 128],
+        LONG: [first.0 + M + 128, first.1 + M],
+    }));
+    desktops.workareas_changed();
+    settle(0.2);
+    // Medium: the look from before the choice.
+    assert_eq!(desktops.icon_size(), IconSize::Medium);
+    assert_eq!(cell(), DEFAULT_CELL);
+    let item = view.item("a.txt").unwrap();
+    assert_eq!((item.widget.size_request(), item.image.pixel_size(), item.label.max_width_chars()), ((128, 128), 64, 14));
+    assert_eq!(view.act_icon_size.state().unwrap().get::<String>().as_deref(), Some("medium"));
+    fits(&desktops.grid_views(), IconSize::Medium);
+    let medium_layout = positions();
+    assert!(!std::fs::read_to_string(config::icon_store_file()).unwrap().contains("\"cell\""), "a Medium layout file is as before");
+
+    // Large Icons from the background menu: every monitor, saved.
+    menus::background_actions(&view).activate_action("icon_size", Some(&"large".to_variant()));
+    settle(0.2);
+    let large = IconSize::Large.cell();
+    assert_eq!((desktops.icon_size(), cell(), config::load_icon_size()), (IconSize::Large, large, IconSize::Large));
+    for v in desktops.grid_views() {
+        assert_eq!(v.act_icon_size.state().unwrap().get::<String>().as_deref(), Some("large"), "{:?}", v.connector());
+    }
+    for (v, name) in [(&view, "a.txt"), (&view, "b.txt"), (&right, "d.txt")] {
+        let item = v.item(name).unwrap();
+        assert_eq!((item.widget.size_request(), item.image.pixel_size(), item.label.max_width_chars()), ((large.0 as i32, large.1 as i32), 96, 18), "{name}");
+    }
+    assert_eq!(local_of(&view, "a.txt"), (M, M));
+    assert_eq!(local_of(&view, "b.txt"), (M + large.0, M + 2 * large.1), "same column and row");
+    assert_eq!(local_of(&view, "c.txt"), (M + 3 * large.0, M));
+    assert_eq!(local_of(&right, "d.txt"), (M + large.0, M + large.1));
+    assert_eq!(local_of(&view, LONG), (M + large.0, M));
+    fits(&desktops.grid_views(), IconSize::Large);
+    assert_unstacked(&desktops.grid_views(), "large");
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(config::icon_store_file()).unwrap()).unwrap();
+    assert_eq!(saved["cell"], json!([large.0, large.1]), "saved with its cell");
+    assert_eq!(point_of(&positions()["b.txt"]), Some((first.0 + M + large.0, first.1 + M + 2 * large.1)));
+    let prefs: Value = serde_json::from_str(&std::fs::read_to_string(config::config_file()).unwrap()).unwrap();
+    assert_eq!(prefs["_view_prefs"]["show_trash"], json!(false), "other view prefs are kept");
+    assert_eq!(prefs["_view_prefs"]["icon_size"], json!("large"));
+    // Dropping snaps to the Large grid.
+    assert_eq!(view.snap_to_grid(M + large.0 + 20, M + 10), (M + large.0, M));
+
+    // Back to Medium: exactly the layout from before.
+    view.act_icon_size.activate(Some(&"medium".to_variant()));
+    settle(0.2);
+    assert_eq!(positions(), medium_layout, "Large and back restores the layout");
+    assert_eq!(local_of(&view, "b.txt"), (M + 128, M + 256));
+    assert_eq!(view.item("a.txt").unwrap().widget.size_request(), (128, 128));
+    assert!(!std::fs::read_to_string(config::icon_store_file()).unwrap().contains("\"cell\""));
+
+    // Global Settings saves Small in wallpapers.json: the desktop follows.
+    config::set_icon_size(IconSize::Small).unwrap();
+    assert!(wait_until(|| desktops.icon_size() == IconSize::Small, 3.0), "follows the saved choice");
+    settle(0.1);
+    let small = IconSize::Small.cell();
+    assert_eq!(local_of(&view, "b.txt"), (M + small.0, M + 2 * small.1));
+    let item = view.item("c.txt").unwrap();
+    assert_eq!((item.widget.size_request(), item.image.pixel_size(), item.label.max_width_chars()), ((small.0 as i32, small.1 as i32), 48, 11));
+    assert_eq!(local_of(&view, LONG), (M + small.0, M));
+    fits(&desktops.grid_views(), IconSize::Small);
+    assert!(right.act_icon_size.state().unwrap().get::<String>().as_deref() == Some("small"));
+    desktops.shutdown();
+    settle(0.1);
+
+    // Large saved while the desktop was off (Global Settings' fallback): the
+    // Small layout file moves onto the Large grid when it starts.
+    config::set_icon_size(IconSize::Large).unwrap();
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(Rc::new(Fixture::default())));
+    desktops.start();
+    settle(0.3);
+    let view = desktops.monitor_desktop(&monitors[0].connector().unwrap()).unwrap();
+    assert_eq!(desktops.icon_size(), IconSize::Large);
+    assert_eq!(local_of(&view, "b.txt"), (M + large.0, M + 2 * large.1));
+    assert_eq!(view.item("b.txt").unwrap().image.pixel_size(), 96);
+    assert_eq!(view.act_icon_size.state().unwrap().get::<String>().as_deref(), Some("large"));
+    desktops.shutdown();
+    settle(0.1);
+    // Later scenarios start at Medium.
+    config::set_icon_size(IconSize::Medium).unwrap();
+    tessel_shell::desktop::icon_layout::set_cell(DEFAULT_CELL);
+}
+
 // ------------------------------------------------------------ trash icon
 
 /// The Trash icon: shown by default on the leftmost monitor, full/empty from
@@ -1410,6 +1524,7 @@ fn desktop_headless() {
     programs(&env, &app);
     stacked_icons(&app);
     trash_icon(&app);
+    icon_sizes(&app);
     overlapping_outputs(&app);
     println!("desktop_headless: all scenarios passed");
     let _ = std::fs::remove_dir_all(&root);

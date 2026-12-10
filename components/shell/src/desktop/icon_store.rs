@@ -9,9 +9,11 @@
 //! showed the same icons, and moving one on a monitor moved it on the other.
 //!
 //! File (`desktop_icons.json`):
-//! `{"version": 1, "monitors": {"<id>": {"connector": "DP-1", "icons": {"<name>": [x, y]}}}}`
+//! `{"version": 1, "monitors": {"<id>": {"connector": "DP-1", "icons": {"<name>": [x, y]}}}}`,
+//! plus `"cell": [w, h]` when the points are on another grid than Medium's
+//! 128 x 128 (the desktop's Icon Size).
 
-use super::icon_layout::{cells, clamp_point, clamp_to_cells, constrain_positions, contains, contains_sized, overlaps, point_of, point_value, Point, Positions, Rect};
+use super::icon_layout::{self, cells, clamp_point, clamp_to_cells, constrain_positions, contains, contains_sized, overlaps, point_of, point_value, Point, Positions, Rect, DEFAULT_CELL, EDGE_MARGIN};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -30,6 +32,9 @@ pub struct Section {
 pub struct Store {
     /// (monitor id, icons), in file order.
     pub monitors: Vec<(String, Section)>,
+    /// The cell the points were saved on; `None` = Medium (files from
+    /// before the Icon Size choice).
+    pub cell: Option<(i64, i64)>,
 }
 
 /// A monitor shown now.
@@ -94,6 +99,7 @@ pub fn monitor_ids(monitors: &[MonitorInfo]) -> Vec<String> {
 impl Store {
     pub fn from_value(value: &Value) -> Store {
         let mut store = Store::default();
+        store.cell = value.get("cell").and_then(point_of).filter(|&(w, h)| w > 0 && h > 0 && w <= 4096 && h <= 4096).filter(|&c| c != DEFAULT_CELL);
         let Some(monitors) = value.get("monitors").and_then(Value::as_object) else { return store };
         for (id, section) in monitors {
             let connector = section.get("connector").and_then(Value::as_str).unwrap_or_default().to_owned();
@@ -121,8 +127,21 @@ impl Store {
         }
         let mut root = Map::new();
         root.insert("version".into(), VERSION.into());
+        if self.grid() != DEFAULT_CELL {
+            root.insert("cell".into(), point_value(self.grid()));
+        }
         root.insert("monitors".into(), Value::Object(monitors));
         Value::Object(root)
+    }
+
+    /// The cell the points are on.
+    pub fn grid(&self) -> (i64, i64) {
+        self.cell.unwrap_or(DEFAULT_CELL)
+    }
+
+    /// Say the points are on this cell (Medium is written as no `cell`).
+    pub fn set_grid(&mut self, cell: (i64, i64)) {
+        self.cell = (cell != DEFAULT_CELL).then_some(cell);
     }
 
     /// The monitor id and local point of a name.
@@ -412,6 +431,38 @@ pub fn place_new(store: &mut Store, screens: &[Screen], names: &[String]) -> boo
     changed
 }
 
+/// The layout moved onto another icon cell (Icon Size): every icon keeps its
+/// column and row on its monitor, counted from that monitor's usable area
+/// (a monitor not connected now: from the edge margin). Icons that end up
+/// off the area or on another icon then move the way `arrange` moves them
+/// (into the area, then the nearest free cell). Back to the first cell, a
+/// layout that did not have to move comes back exactly.
+pub fn rescale(store: &Store, screens: &[Screen], to: (i64, i64)) -> Store {
+    let from = store.grid();
+    let mut out = store.clone();
+    out.set_grid(to);
+    if from == to {
+        return out;
+    }
+    let matched = store.resolve(screens);
+    for (k, (_, section)) in out.monitors.iter_mut().enumerate() {
+        let screen = matched.iter().position(|m| *m == Some(k)).map(|index| &screens[index]);
+        let origin = screen.map(|s| (s.local_area().0, s.local_area().1)).unwrap_or((EDGE_MARGIN, EDGE_MARGIN));
+        for value in section.icons.values_mut() {
+            if let Some(point) = point_of(value) {
+                *value = point_value(icon_layout::rescale_point(point, origin, from, to));
+            }
+        }
+        if let Some(screen) = screen {
+            section.icons = icon_layout::with_cell(to, || {
+                let icons = constrain_positions(&section.icons, &[(screen.local_geometry(), screen.local_area())]);
+                spread(&icons, screen.local_area())
+            });
+        }
+    }
+    out
+}
+
 /// Saved icons in global pixels for the screens shown now (tests, tools).
 pub fn global_points(store: &Store, screens: &[Screen]) -> Positions {
     let matched = store.resolve(screens);
@@ -651,6 +702,82 @@ mod tests {
         let migrated = Store::migrate(&legacy, &screens);
         let result = arrange(&migrated, &screens, &names(&["x", "y"]), &set_of(&["x", "y"]));
         assert_ne!(result.shown["x"].1, result.shown["y"].1);
+    }
+
+    #[test]
+    fn the_cell_is_saved_only_off_medium() {
+        let mut store = Store::default();
+        store.set("A", "DP-1", "a", (12, 12));
+        assert!(store.to_value().get("cell").is_none(), "Medium files stay as they were");
+        store.set_grid((160, 168));
+        assert_eq!(store.to_value()["cell"], json!([160, 168]));
+        assert_eq!(Store::from_value(&store.to_value()), store);
+        store.set_grid(DEFAULT_CELL);
+        assert_eq!(store.cell, None);
+        for bad in [json!("x"), json!([0, 10]), json!([-5, 10]), json!([128, 128]), json!([100000, 10])] {
+            let mut value = store.to_value();
+            value["cell"] = bad.clone();
+            assert_eq!(Store::from_value(&value).grid(), DEFAULT_CELL, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_new_icon_size_keeps_columns_and_rows_and_back_restores() {
+        use super::super::icon_layout::IconSize;
+        // A top bar: the area starts below it.
+        let mut a = screen("A", "DP-1", (0, 0, 1920, 1080));
+        a.area = super::super::icon_layout::inset((0, 40, 1920, 1040));
+        let screens = [a, screen("B", "DP-2", (1920, 0, 1280, 720))];
+        let mut store = Store::default();
+        for (name, (column, row)) in [("a", (0, 0)), ("b", (0, 1)), ("c", (3, 2)), ("d", (1, 0))] {
+            store.set("A", "DP-1", name, (12 + column * 128, 52 + row * 128));
+        }
+        store.set("B", "DP-2", "e", (12 + 128, 12));
+        store.set("Gone", "HDMI-A-1", "tv", (12 + 2 * 128, 12 + 128));
+        let large = IconSize::Large.cell();
+        let bigger = rescale(&store, &screens, large);
+        assert_eq!(bigger.grid(), large);
+        assert_eq!(bigger.find("c"), Some(("A", (12 + 3 * large.0, 52 + 2 * large.1))));
+        assert_eq!(bigger.find("b"), Some(("A", (12, 52 + large.1))));
+        assert_eq!(bigger.find("e"), Some(("B", (12 + large.0, 12))));
+        assert_eq!(bigger.find("tv"), Some(("Gone", (12 + 2 * large.0, 12 + large.1))), "a monitor not shown keeps its grid too");
+        let back = rescale(&bigger, &screens, DEFAULT_CELL);
+        assert_eq!(back, store, "size changed and back: the same layout");
+        let small = rescale(&store, &screens, IconSize::Small.cell());
+        assert_eq!(rescale(&small, &screens, DEFAULT_CELL), store);
+        assert_eq!(rescale(&store, &screens, DEFAULT_CELL), store, "the same cell changes nothing");
+    }
+
+    #[test]
+    fn icons_pushed_off_by_a_bigger_cell_reflow_onto_free_cells() {
+        use super::super::icon_layout::{with_cell, IconSize};
+        // 1280 x 720 minus margins: 9 x 5 Medium cells, 7 x 4 Large ones.
+        let screens = [screen("A", "DP-1", (0, 0, 1280, 720))];
+        let mut store = Store::default();
+        let mut names = Vec::new();
+        for column in 0..9 {
+            for row in 0..5 {
+                if (column + row) % 2 == 0 {
+                    let name = format!("{column}-{row}");
+                    store.set("A", "DP-1", &name, (12 + column * 128, 12 + row * 128));
+                    names.push(name);
+                }
+            }
+        }
+        let large = IconSize::Large.cell();
+        let bigger = rescale(&store, &screens, large);
+        let area = screens[0].local_area();
+        with_cell(large, || {
+            let points: Vec<Point> = names.iter().map(|n| bigger.find(n).unwrap().1).collect();
+            for (i, point) in points.iter().enumerate() {
+                assert!(contains(area, *point), "{} {point:?} is on the monitor", names[i]);
+                assert!(!overlaps(*point, &points[i + 1..]), "{} {point:?} overlaps", names[i]);
+            }
+        });
+        assert_eq!(bigger.find("0-0"), Some(("A", (12, 12))), "icons that fit stay on their column and row");
+        assert_eq!(bigger.find("2-2"), Some(("A", (12 + 2 * large.0, 12 + 2 * large.1))));
+        // 8-4 was past the last Large column and row: moved inside.
+        assert_ne!(bigger.find("8-4").unwrap().1, (12 + 8 * large.0, 12 + 4 * large.1));
     }
 
     #[test]

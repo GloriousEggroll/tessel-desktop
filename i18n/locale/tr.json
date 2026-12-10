@@ -2903,5 +2903,13 @@
   "Volume key step": "Ses tuşu adımı",
   "How much each press of the volume keys raises or lowers the output volume.": "Ses tuşlarına her basışın çıkış ses düzeyini ne kadar artırdığı veya azalttığı.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Ses tuşlarına her basışın ses düzeyini ne kadar artıracağını veya azaltacağını seçin.",
-  "Could not save the volume key step: {error}": "Ses tuşu adımı kaydedilemedi: {error}"
+  "Could not save the volume key step: {error}": "Ses tuşu adımı kaydedilemedi: {error}",
+  "Icon Size": "Simge Boyutu",
+  "Small Icons": "Küçük Simgeler",
+  "Medium Icons": "Orta Boy Simgeler",
+  "Large Icons": "Büyük Simgeler",
+  "Invalid desktop icon size": "Geçersiz masaüstü simgesi boyutu",
+  "Desktop icon size": "Masaüstü simgesi boyutu",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Masaüstündeki simgelerin ne kadar büyük olduğu. Masaüstünün sağ tıklama menüsünde Simge Boyutu altında da bulunur.",
+  "The desktop icon size could not be saved: {error}": "Masaüstü simgesi boyutu kaydedilemedi: {error}"
 }

@@ -2,7 +2,7 @@
 //! wallpaper picture, the icon grid and the drag-ghost layer.
 
 use super::config;
-use super::icon_layout::{self, clamp_point, inset, Point, Rect};
+use super::icon_layout::{self, cell, clamp_point, inset, IconSize, Point, Rect};
 use super::icon_store;
 use super::launch;
 use super::trash::{self, TRASH_KEY, TRASH_URI};
@@ -19,8 +19,6 @@ use std::path::Path;
 use std::rc::{Rc, Weak};
 use tessel_core::tr;
 
-pub const CELL_WIDTH: i64 = 128;
-pub const CELL_HEIGHT: i64 = 128;
 pub const DOUBLE_CLICK_MS: f64 = 350.0;
 pub const DOUBLE_CLICK_PX: i64 = 8;
 pub const PROTECTED: [&str; 4] = ["computer.desktop", "network.desktop", "trash-can.desktop", "user-home.desktop"];
@@ -189,6 +187,16 @@ pub struct Item {
     pub pos: Cell<(f64, f64)>,
 }
 
+impl Item {
+    /// The icon, label and cell of an Icon Size.
+    pub fn resize(&self, size: IconSize) {
+        self.image.set_pixel_size(size.icon_pixels());
+        self.label.set_max_width_chars(size.label_chars());
+        let (width, height) = size.cell();
+        self.widget.set_size_request(width as i32, height as i32);
+    }
+}
+
 /// A confirmation popover request (tests may intercept it).
 #[derive(Clone)]
 pub struct ConfirmRequest {
@@ -253,6 +261,8 @@ pub struct DesktopView {
     pub act_hide_icons: gio::SimpleAction,
     pub act_show_hidden: gio::SimpleAction,
     pub act_show_trash: gio::SimpleAction,
+    /// Icon Size (`win.icon_size`, target "small", "medium" or "large").
+    pub act_icon_size: gio::SimpleAction,
     pub state: RefCell<ViewState>,
     pub items: RefCell<Vec<Rc<Item>>>,
     pub desktop_monitor: RefCell<Option<gio::FileMonitor>>,
@@ -317,6 +327,7 @@ impl DesktopView {
         let act_hide_icons = gio::SimpleAction::new_stateful("toggle_hide_icons", None, &false.to_variant());
         let act_show_hidden = gio::SimpleAction::new_stateful("toggle_show_hidden", None, &false.to_variant());
         let act_show_trash = gio::SimpleAction::new_stateful("toggle_show_trash", None, &false.to_variant());
+        let act_icon_size = gio::SimpleAction::new_stateful("icon_size", Some(glib::VariantTy::STRING), &desktops.icon_size().key().to_variant());
         let view = Rc::new(Self {
             desktops: Rc::downgrade(desktops),
             window,
@@ -332,6 +343,7 @@ impl DesktopView {
             act_hide_icons,
             act_show_hidden,
             act_show_trash,
+            act_icon_size,
             state: RefCell::new(ViewState { align_to_grid: true, ..Default::default() }),
             items: RefCell::default(),
             desktop_monitor: RefCell::default(),
@@ -473,6 +485,28 @@ impl DesktopView {
         let w = Rc::downgrade(self);
         self.act_show_trash.connect_activate(move |_, _| if let Some(v) = w.upgrade() { v.toggle_show_trash() });
         self.actions.add_action(&self.act_show_trash);
+        let w = Rc::downgrade(self);
+        self.act_icon_size.connect_activate(move |_, target| {
+            let Some(size) = target.and_then(|t| t.str()).and_then(IconSize::from_key) else { return };
+            if let Some(d) = w.upgrade().and_then(|v| v.desktops()) {
+                if let Err(error) = d.set_icon_size(size) {
+                    eprintln!("Failed to save view prefs: {error}");
+                }
+            }
+        });
+        self.actions.add_action(&self.act_icon_size);
+    }
+
+    /// The icon size in use (shared by every monitor).
+    pub fn icon_size(&self) -> IconSize {
+        self.desktops().map(|d| d.icon_size()).unwrap_or_default()
+    }
+
+    /// Resize the icons shown now (their places come from `load_icons`).
+    pub fn apply_icon_size(&self, size: IconSize) {
+        for item in self.items.borrow().iter() {
+            item.resize(size);
+        }
     }
 
     // ------------------------------------------------------------ prefs
@@ -761,7 +795,8 @@ impl DesktopView {
     /// Snap inside the monitor's current usable desktop area.
     pub fn snap_to_grid(&self, x: i64, y: i64) -> Point {
         let (ax, ay, width, height) = self.icon_workarea();
-        let point = (ax + py_round((x - ax) as f64 / CELL_WIDTH as f64) * CELL_WIDTH, ay + py_round((y - ay) as f64 / CELL_HEIGHT as f64) * CELL_HEIGHT);
+        let (cell_width, cell_height) = cell();
+        let point = (ax + py_round((x - ax) as f64 / cell_width as f64) * cell_width, ay + py_round((y - ay) as f64 / cell_height as f64) * cell_height);
         // A rounded cell past the edge falls back to the last whole cell, not
         // to a point between rows (#32).
         icon_layout::clamp_to_cells(point, (ax, ay, width, height))
@@ -845,7 +880,6 @@ impl DesktopView {
         label.set_wrap(true);
         label.set_use_underline(false);
         label.set_lines(2);
-        label.set_max_width_chars(14);
         label.set_ellipsize(gtk::pango::EllipsizeMode::End);
         label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         label.set_vexpand(false);
@@ -871,7 +905,6 @@ impl DesktopView {
         widget.set_hexpand(false);
         widget.set_vexpand(true);
         widget.append(&item_box);
-        widget.set_size_request(CELL_WIDTH as i32, CELL_HEIGHT as i32);
         for w in [image.upcast_ref::<gtk::Widget>(), label.upcast_ref(), highlight.upcast_ref(), item_box.upcast_ref()] {
             w.set_can_target(false);
         }
@@ -887,6 +920,7 @@ impl DesktopView {
             signature,
             pos: Cell::new((0.0, 0.0)),
         });
+        item.resize(self.icon_size());
 
         let click = gtk::GestureClick::new();
         click.set_button(1);
@@ -990,7 +1024,7 @@ impl DesktopView {
                     } else {
                         let fullpath = desktop.join(&name).to_string_lossy().into_owned();
                         let mut display = display_name_for_file(&fullpath);
-                        let image = Self::image_for_file(&fullpath, 64);
+                        let image = Self::image_for_file(&fullpath, self.icon_size().icon_pixels());
                         let is_trash = is_trash_item(&name, &display);
                         if is_trash {
                             let (icon, label) = trash_label(desktops.trash_count());
@@ -1049,7 +1083,7 @@ impl DesktopView {
     /// The Trash icon: not a file; files and icons dropped on it go to the Trash.
     fn make_trash_item(self: &Rc<Self>, desktops: &Rc<DesktopsInner>) -> Rc<Item> {
         let image = gtk::Image::from_icon_name(trash::icon_name(desktops.trash_watcher().count()));
-        image.set_pixel_size(64);
+        image.set_pixel_size(desktops.icon_size().icon_pixels());
         let item = self.make_item(TRASH_KEY, &tr!("Trash"), image, TRASH_URI, true, (0, 0, 0, 0));
         item.widget.add_css_class("desktop-trash");
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::MOVE);
@@ -1097,7 +1131,8 @@ impl DesktopView {
         }
         let (x, y) = item.pos.get();
         let (lx, ly) = ((gx - target.origin.0) as f64, (gy - target.origin.1) as f64);
-        (x <= lx && lx < x + CELL_WIDTH as f64 && y <= ly && ly < y + CELL_HEIGHT as f64).then_some(target)
+        let (cell_width, cell_height) = cell();
+        (x <= lx && lx < x + cell_width as f64 && y <= ly && ly < y + cell_height as f64).then_some(target)
     }
 
     fn on_desktop_changed(&self, event: gio::FileMonitorEvent) {
@@ -1166,13 +1201,14 @@ impl DesktopView {
     /// `_grid_snapshot`: (name, row, col) of the grid's children in order.
     pub fn grid_snapshot(&self) -> Vec<(String, i64, i64)> {
         let (ax, ay, _, _) = self.icon_workarea();
+        let (cell_width, cell_height) = cell();
         let items = self.items.borrow();
         let mut snapshot = Vec::new();
         let mut child = self.grid.first_child();
         while let Some(widget) = child {
             if let Some(item) = items.iter().find(|i| i.widget.upcast_ref::<gtk::Widget>() == &widget) {
                 let (x, y) = item.pos.get();
-                snapshot.push((item.name.clone(), py_round((y - ay as f64) / CELL_HEIGHT as f64), py_round((x - ax as f64) / CELL_WIDTH as f64)));
+                snapshot.push((item.name.clone(), py_round((y - ay as f64) / cell_height as f64), py_round((x - ax as f64) / cell_width as f64)));
             }
             child = widget.next_sibling();
         }
@@ -2285,11 +2321,13 @@ impl DesktopView {
         ghost.set_valign(gtk::Align::Start);
         ghost.set_can_target(false);
         ghost.add_css_class("ghost-icon");
-        let image = Self::image_for_file(&source.fullpath, 64);
+        let size = self.icon_size();
+        let image = Self::image_for_file(&source.fullpath, size.icon_pixels());
         image.set_halign(gtk::Align::Center);
         let label = gtk::Label::new(Some(&source.display_name));
         label.set_wrap(true);
         label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_max_width_chars(size.label_chars());
         label.set_halign(gtk::Align::Center);
         ghost.append(&image);
         ghost.append(&label);

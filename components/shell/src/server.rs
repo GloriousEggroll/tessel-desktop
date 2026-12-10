@@ -23,7 +23,13 @@ pub trait Shell {
     fn apply_wallpaper(&self, keys: &[String], file_path: Option<&str>, mode: &str, color: &gdk::RGBA);
     /// Show or hide the desktop icons on every monitor and remember it.
     fn set_desktop_icons(&self, show: bool) -> Result<(), String>;
+    /// The desktop's Icon Size on every monitor, remembered: one of
+    /// [`DESKTOP_ICON_SIZES`].
+    fn set_desktop_icon_size(&self, size: &str) -> Result<(), String>;
 }
+
+/// The `desktop-icon-size` request's sizes (the desktop's Icon Size menu).
+pub const DESKTOP_ICON_SIZES: [&str; 3] = ["small", "medium", "large"];
 
 fn type_name(value: &Value) -> &'static str {
     match value {
@@ -105,6 +111,13 @@ pub fn dispatch(shell: &dyn Shell, line: Option<&str>) -> Value {
                 Err(error) => reply(false, error),
             },
             _ => reply(false, tr!("Invalid desktop icons setting")),
+        },
+        Some("desktop-icon-size") => match req.get("size").and_then(Value::as_str) {
+            Some(size) if DESKTOP_ICON_SIZES.contains(&size) => match shell.set_desktop_icon_size(size) {
+                Ok(()) => reply(true, "OK"),
+                Err(error) => reply(false, error),
+            },
+            _ => reply(false, tr!("Invalid desktop icon size")),
         },
         Some("set") => {
             let mon = req.get("monitor").cloned().unwrap_or(Value::Null);
@@ -298,6 +311,7 @@ mod tests {
     struct Fake {
         applied: RefCell<Vec<(Vec<String>, Option<String>, String, String)>>,
         icons: RefCell<Vec<bool>>,
+        icon_sizes: RefCell<Vec<String>>,
         switched: RefCell<Vec<bool>>,
         activities: RefCell<Vec<Option<Value>>>,
     }
@@ -322,6 +336,13 @@ mod tests {
         }
         fn set_desktop_icons(&self, show: bool) -> Result<(), String> {
             self.icons.borrow_mut().push(show);
+            Ok(())
+        }
+        fn set_desktop_icon_size(&self, size: &str) -> Result<(), String> {
+            if size == "medium" && self.icons.borrow().contains(&false) {
+                return Err("disk full".into());
+            }
+            self.icon_sizes.borrow_mut().push(size.into());
             Ok(())
         }
     }
@@ -390,6 +411,21 @@ mod tests {
         assert_eq!(run(&f, r#"{"cmd": "desktop-icons", "show": 1}"#), r#"{"ok": false, "msg": "Invalid desktop icons setting"}"#);
         assert_eq!(run(&f, r#"{"cmd": "desktop-icons"}"#), r#"{"ok": false, "msg": "Invalid desktop icons setting"}"#);
         assert_eq!(*f.icons.borrow(), vec![true, false]);
+    }
+
+    #[test]
+    fn desktop_icon_size_needs_a_known_size() {
+        let f = Fake::default();
+        assert_eq!(run(&f, r#"{"cmd": "desktop-icon-size", "size": "large"}"#), r#"{"ok": true, "msg": "OK"}"#);
+        assert_eq!(run(&f, r#"{"cmd": "desktop-icon-size", "size": "small"}"#), r#"{"ok": true, "msg": "OK"}"#);
+        assert_eq!(run(&f, r#"{"cmd": "desktop-icon-size", "size": "medium"}"#), r#"{"ok": true, "msg": "OK"}"#);
+        for bad in [r#"{"cmd": "desktop-icon-size", "size": "huge"}"#, r#"{"cmd": "desktop-icon-size", "size": "Large"}"#, r#"{"cmd": "desktop-icon-size", "size": 2}"#, r#"{"cmd": "desktop-icon-size"}"#] {
+            assert_eq!(run(&f, bad), r#"{"ok": false, "msg": "Invalid desktop icon size"}"#, "{bad}");
+        }
+        assert_eq!(*f.icon_sizes.borrow(), ["large", "small", "medium"]);
+        // A failure is passed on.
+        f.icons.borrow_mut().push(false);
+        assert_eq!(run(&f, r#"{"cmd": "desktop-icon-size", "size": "medium"}"#), r#"{"ok": false, "msg": "disk full"}"#);
     }
 
     #[test]

@@ -2903,5 +2903,13 @@
   "Volume key step": "Steg för volymknappar",
   "How much each press of the volume keys raises or lowers the output volume.": "Hur mycket varje tryck på volymknapparna höjer eller sänker utgångsvolymen.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Välj hur mycket varje tryck på volymknapparna höjer eller sänker volymen.",
-  "Could not save the volume key step: {error}": "Det gick inte att spara steget för volymknapparna: {error}"
+  "Could not save the volume key step: {error}": "Det gick inte att spara steget för volymknapparna: {error}",
+  "Icon Size": "Ikonstorlek",
+  "Small Icons": "Små ikoner",
+  "Medium Icons": "Mellanstora ikoner",
+  "Large Icons": "Stora ikoner",
+  "Invalid desktop icon size": "Ogiltig storlek för skrivbordsikoner",
+  "Desktop icon size": "Storlek på skrivbordsikoner",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Hur stora ikonerna på skrivbordet är. Finns även under Ikonstorlek i skrivbordets högerklicksmeny.",
+  "The desktop icon size could not be saved: {error}": "Storleken på skrivbordsikoner kunde inte sparas: {error}"
 }

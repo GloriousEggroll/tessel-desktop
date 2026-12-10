@@ -2903,5 +2903,13 @@
   "Volume key step": "Trin for lydstyrketaster",
   "How much each press of the volume keys raises or lowers the output volume.": "Hvor meget hvert tryk på lydstyrketasterne hæver eller sænker udgangslydstyrken.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Vælg, hvor meget hvert tryk på lydstyrketasterne hæver eller sænker lydstyrken.",
-  "Could not save the volume key step: {error}": "Kunne ikke gemme trinnet for lydstyrketasterne: {error}"
+  "Could not save the volume key step: {error}": "Kunne ikke gemme trinnet for lydstyrketasterne: {error}",
+  "Icon Size": "Ikonstørrelse",
+  "Small Icons": "Små ikoner",
+  "Medium Icons": "Mellemstore ikoner",
+  "Large Icons": "Store ikoner",
+  "Invalid desktop icon size": "Ugyldig størrelse for skrivebordsikoner",
+  "Desktop icon size": "Størrelse på skrivebordsikoner",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Hvor store ikonerne på skrivebordet er. Findes også under Ikonstørrelse i skrivebordets højreklikmenu.",
+  "The desktop icon size could not be saved: {error}": "Størrelsen på skrivebordsikoner kunne ikke gemmes: {error}"
 }

@@ -3234,5 +3234,13 @@
   "Volume key step": "Schrittweite der Lautstärketasten",
   "How much each press of the volume keys raises or lowers the output volume.": "Um wie viel jeder Druck auf die Lautstärketasten die Ausgabelautstärke erhöht oder verringert.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Legen Sie fest, um wie viel jeder Druck auf die Lautstärketasten die Lautstärke erhöht oder verringert.",
-  "Could not save the volume key step: {error}": "Die Schrittweite der Lautstärketasten konnte nicht gespeichert werden: {error}"
+  "Could not save the volume key step: {error}": "Die Schrittweite der Lautstärketasten konnte nicht gespeichert werden: {error}",
+  "Icon Size": "Symbolgröße",
+  "Small Icons": "Kleine Symbole",
+  "Medium Icons": "Mittlere Symbole",
+  "Large Icons": "Große Symbole",
+  "Invalid desktop icon size": "Ungültige Größe für Desktop-Symbole",
+  "Desktop icon size": "Größe der Desktop-Symbole",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Wie groß die Symbole auf dem Schreibtisch sind. Auch unter „Symbolgröße“ im Rechtsklickmenü des Schreibtischs.",
+  "The desktop icon size could not be saved: {error}": "Die Größe der Desktop-Symbole konnte nicht gespeichert werden: {error}"
 }

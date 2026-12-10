@@ -2903,5 +2903,13 @@
   "Volume key step": "خطوة مفاتيح الصوت",
   "How much each press of the volume keys raises or lowers the output volume.": "مقدار رفع أو خفض مستوى صوت الإخراج عند كل ضغطة على مفاتيح الصوت.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "اختر مقدار رفع أو خفض مستوى الصوت عند كل ضغطة على مفاتيح الصوت.",
-  "Could not save the volume key step: {error}": "تعذّر حفظ خطوة مفاتيح الصوت: {error}"
+  "Could not save the volume key step: {error}": "تعذّر حفظ خطوة مفاتيح الصوت: {error}",
+  "Icon Size": "حجم الأيقونات",
+  "Small Icons": "أيقونات صغيرة",
+  "Medium Icons": "أيقونات متوسطة",
+  "Large Icons": "أيقونات كبيرة",
+  "Invalid desktop icon size": "حجم أيقونات سطح المكتب غير صالح",
+  "Desktop icon size": "حجم أيقونات سطح المكتب",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "حجم الأيقونات على سطح المكتب. متاح أيضًا من «حجم الأيقونات» في قائمة النقر بزر الفأرة الأيمن على سطح المكتب.",
+  "The desktop icon size could not be saved: {error}": "تعذّر حفظ حجم أيقونات سطح المكتب: {error}"
 }

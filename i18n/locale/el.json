@@ -2903,5 +2903,13 @@
   "Volume key step": "Βήμα πλήκτρων έντασης",
   "How much each press of the volume keys raises or lowers the output volume.": "Πόσο αυξάνει ή μειώνει την ένταση εξόδου κάθε πάτημα των πλήκτρων έντασης.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Επιλέξτε πόσο αυξάνει ή μειώνει την ένταση κάθε πάτημα των πλήκτρων έντασης.",
-  "Could not save the volume key step: {error}": "Δεν ήταν δυνατή η αποθήκευση του βήματος των πλήκτρων έντασης: {error}"
+  "Could not save the volume key step: {error}": "Δεν ήταν δυνατή η αποθήκευση του βήματος των πλήκτρων έντασης: {error}",
+  "Icon Size": "Μέγεθος εικονιδίων",
+  "Small Icons": "Μικρά εικονίδια",
+  "Medium Icons": "Μεσαία εικονίδια",
+  "Large Icons": "Μεγάλα εικονίδια",
+  "Invalid desktop icon size": "Μη έγκυρο μέγεθος εικονιδίων επιφάνειας εργασίας",
+  "Desktop icon size": "Μέγεθος εικονιδίων επιφάνειας εργασίας",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Πόσο μεγάλα είναι τα εικονίδια στην επιφάνεια εργασίας. Υπάρχει επίσης στο Μέγεθος εικονιδίων του μενού δεξιού κλικ της επιφάνειας εργασίας.",
+  "The desktop icon size could not be saved: {error}": "Δεν ήταν δυνατή η αποθήκευση του μεγέθους εικονιδίων επιφάνειας εργασίας: {error}"
 }

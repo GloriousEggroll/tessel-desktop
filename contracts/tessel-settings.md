@@ -184,6 +184,14 @@ Every page that Python built from another component's module is built from that 
   activation; a failed save puts the switch back and shows `tr("Show Trash could not be saved: {error}")`. Backend
   injectable for tests (`set_trash_backend`, trait `layout_presets::DesktopTrashBackend`). Layout presets do not
   carry it.
+  Same card: drop-down "Desktop icon size" (`LayoutSettings::icon_size_drop`, search target `desktop_icon_size`):
+  `tr("Small")` / `tr("Medium")` / `tr("Large")`, showing `_view_prefs.icon_size` (`config::load_icon_size`, Medium
+  when missing or unknown). A new choice is sent to the running desktop as `{"cmd":"desktop-icon-size","size":…}`
+  on `tessel-shell.sock` (3 s timeout; the desktop resizes the icons, keeps their columns and rows and saves the
+  choice); when the socket does not exist it is saved with `config::set_icon_size` (merge-write) and the desktop
+  applies it when it starts. Read again on page activation; a failed save puts the drop-down back and shows
+  `tr("The desktop icon size could not be saved: {error}")`. Backend injectable for tests
+  (`set_icon_size_backend`, trait `layout_presets::DesktopIconSizeBackend`). Layout presets do not carry it.
 - Theme & Wallpaper chosen colors (Rust-only): "Accent color" and "Window background" in the Match wallpaper colors
   card write tessel-dock `accent_color` / `apps_background_color` (`#rrggbb` lowercase, `null` = built-in) through
   the dock settings bridge (APPEARANCE_FIELDS), applied at once and reverted when the save fails. Both rows are

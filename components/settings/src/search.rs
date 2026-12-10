@@ -200,6 +200,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "layout", key: "previous", title: "Restore previous layout", detail: "Return to the layout used before the last change.", keywords: "layout preset restore previous undo revert", labels: &["Restore previous layout"], target: "previous", subpage: "" },
     Setting { section: "layout", key: "theme_packs", title: "Theme packs", detail: "Save your current look and apply it again later.", keywords: "theme themes pack packs save look rice preset layout style appearance colors icons fonts wallpaper backup restore my own", labels: &["Theme packs", "Save Current Look"], target: "theme_packs", subpage: "" },
     Setting { section: "layout", key: "desktop_trash", title: "Show Trash on the desktop", detail: "Show a Trash icon on the desktop to open, empty or drop files on. Hide Icons hides it too.", keywords: "trash bin recycle wastebasket rubbish deleted files desktop icon show hide empty", labels: &["Show Trash on the desktop"], target: "desktop_trash", subpage: "" },
+    Setting { section: "layout", key: "desktop_icon_size", title: "Desktop icon size", detail: "Make the icons on the desktop small, medium or large, as in the desktop's Icon Size menu.", keywords: "desktop icons icon size small medium large big bigger smaller tiny huge zoom scale view", labels: &["Desktop icon size"], target: "desktop_icon_size", subpage: "" },
     Setting { section: "layout", key: "theme_packs_share", title: "Import or export a theme pack", detail: "Share your look as a file, or use one someone else made.", keywords: "theme themes pack share sharing export import file community rice download upload layout look save", labels: &["Import…", "Export…"], target: "theme_packs_import", subpage: "" },
     Setting { section: "keepawake", key: "duration", title: "Keep awake duration", detail: "Choose how long the session stays awake.", keywords: "inhibit idle awake duration time minutes hours until", labels: &["Duration"], target: "", subpage: "" },
     Setting { section: "lock", key: "battery", title: "Show battery level", detail: "Show the battery level on the lock screen.", keywords: "lock screen battery level charge percent", labels: &["Show battery level"], target: "battery", subpage: "" },
@@ -503,6 +504,15 @@ mod tests {
         assert_eq!(keys(&index, "Device name")[0], ("systeminfo", "device_name"));
         assert!(index.search("not_a_real_setting_zyx").is_empty());
         assert!(index.search("").is_empty());
+    }
+
+    #[test]
+    fn desktop_icon_size_is_found_by_its_words() {
+        let index = SearchIndex::new(SECTIONS, &plain);
+        for query in ["Desktop icon size", "desktop icons", "bigger desktop icons", "small icons", "large icons", "icon zoom"] {
+            assert!(keys(&index, query).contains(&("layout", "desktop_icon_size")), "{query}");
+        }
+        assert_eq!(keys(&index, "desktop icon size")[0], ("layout", "desktop_icon_size"));
     }
 
     #[test]

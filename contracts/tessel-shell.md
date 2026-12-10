@@ -106,6 +106,7 @@ Server code: tessel-shell:4136-4167 and 4016-4134.
 | `show-activities` | `monitor`: str or absent/null | `{"ok":bool,"msg":"" or tr("Activities are not ready or the requested monitor is unavailable.")}` |
 | `list-monitors` | – | `{"ok":true,"monitors":[connector…]}`. The key is `get_connector()` or `Monitor-<i+1>`. |
 | `desktop-icons` | `show`: bool. It must be a real bool, else `{"ok":false,"msg":tr("Invalid desktop icons setting")}`. | Shows or hides the desktop icons on every monitor, the same as Hide Icons in the desktop's menu, and saves it in `_view_prefs.hide_icons` (Show Hidden is kept). `{"ok":true,"msg":"OK"}`. Sent by Global Settings > Desktop Layout when a layout with `desktop_icons` is applied. |
+| `desktop-icon-size` | `size`: `"small"`, `"medium"` or `"large"` (a string, exactly), else `{"ok":false,"msg":tr("Invalid desktop icon size")}`. | Sets the desktop's Icon Size on every monitor, the same as Icon Size in the desktop's menu, and saves it in `_view_prefs.icon_size` (other view prefs kept). `{"ok":true,"msg":"OK"}`; a save error is `{"ok":false,"msg":<error>}`. With no desktop in the daemon the saved choice is written. Sent by Global Settings > Desktop Layout's "Desktop icon size"; when the socket does not exist Global Settings writes the saved choice itself. |
 | `set` | `monitor` (connector or `"all"`); `file` (str, `""` or **null**: `req.get("file") or ""`); `mode` (default `Fill`); `color` (CSS, default `black`) | Unknown monitor → `tr('Unknown: {value1}')`. Bad colour (Gdk.RGBA.parse) → `tr("Bad color '{value1}'")`. Missing file when mode≠Color Only → `tr("Missing file '{value1}'")`. Success → `{"ok":true,"msg":"OK"}`. |
 | `apply-json` | `json_path` | Read error → `tr('Read error: {value1}')`. Otherwise silently skips unknown monitors, bad colours and missing files, then returns `{"ok":true,"msg":"OK"}`. |
 
@@ -186,8 +187,8 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
 
 | Path | Format | Writers | Readers |
 |---|---|---|---|
-| `~/.config/tessel-shell/wallpapers.json` | JSON, indent=2. `{"<connector>": {"file_path": str\|null, "mode": "Fill\|Fit\|Stretch\|Center\|Tile\|Color Only", "color": "rgb(r,g,b)"\|"rgba(...)"}, "_view_prefs": {"hide_icons": bool, "show_hidden": bool, "show_trash": bool}}`. `show_trash` (the desktop's Trash icon) is on when the key is missing, for new users and for users from before the Trash icon; Global Settings > Desktop Layout writes it directly (merge-write) and the daemon file-monitors this file (150 ms settle) and applies a changed `show_trash` live. The colour is `Gdk.RGBA.to_string()`. `file_path` is null for Color Only. The writer merges with the existing file (read, update keys, rewrite, non-atomic). | daemon (tessel-shell:4328, 1430, 461) | `tessel-settings/desktop_pages.py:295` (read only; writes go via the socket), `tessel-dock/wallpaper_palette.py:339` (palette from the wallpaper, file-monitored), `tessel-lock/lock_config.py:119` (`file_path` for images). `apply-json` treats `_view_prefs` as an unknown monitor and skips it. |
-| `~/.config/tessel/shell/desktop_icons.json` | JSON, compact. `{"version": 1, "monitors": {"<monitor id>": {"connector": "<last connector>", "icons": {"<filename in ~/Desktop>": [x, y]}}}}`. The reserved key `"trash:///"` is the desktop's Trash icon (it holds `/`, which no file name can, so it never collides with a file); it is placed, dragged, spread out and saved like any icon, first in line for a free cell (a new user finds it in the top-left cell of the leftmost monitor), and it is dropped from the file while Show Trash is off, so a hidden Trash leaves no empty cell. Each icon lives on exactly one monitor; `x, y` are logical pixels from that monitor's top-left corner. The monitor id is the output description without its ` (<connector>)` suffix (make, model, serial: `"LG Electronics 27GN950 102NTGY1G887"`), else manufacturer + model, else the connector; identical screens without a serial keep the suffix. A saved monitor that no screen matches by id is matched to a screen on its last connector (and renamed). Icons of a monitor that is not connected show on the leftmost screen in free cells but stay saved on their own monitor until moved. Names no longer in ~/Desktop are dropped. Empty monitors are left out. Two icons never share a cell: a dropped icon whose cell is taken goes to the nearest free cell on that monitor (the icon already there stays; a group keeps its arrangement where its cells are free), and icons that share a cell in a loaded file are spread out the same way and saved. | daemon only. Rewritten (temp file + rename) only when the content changes, to avoid waking file monitors. | daemon |
+| `~/.config/tessel-shell/wallpapers.json` | JSON, indent=2. `{"<connector>": {"file_path": str\|null, "mode": "Fill\|Fit\|Stretch\|Center\|Tile\|Color Only", "color": "rgb(r,g,b)"\|"rgba(...)"}, "_view_prefs": {"hide_icons": bool, "show_hidden": bool, "show_trash": bool, "icon_size": "small"|"medium"|"large"}}`. `show_trash` (the desktop's Trash icon) is on when the key is missing, for new users and for users from before the Trash icon; Global Settings > Desktop Layout writes it directly (merge-write) and the daemon file-monitors this file (150 ms settle) and applies a changed `show_trash` live. `icon_size` (the desktop's Icon Size) is Medium when missing or not one of the three names; every writer merge-writes it (other keys kept) and the daemon applies a changed value from the file live too. The colour is `Gdk.RGBA.to_string()`. `file_path` is null for Color Only. The writer merges with the existing file (read, update keys, rewrite, non-atomic). | daemon (tessel-shell:4328, 1430, 461) | `tessel-settings/desktop_pages.py:295` (read only; writes go via the socket), `tessel-dock/wallpaper_palette.py:339` (palette from the wallpaper, file-monitored), `tessel-lock/lock_config.py:119` (`file_path` for images). `apply-json` treats `_view_prefs` as an unknown monitor and skips it. |
+| `~/.config/tessel/shell/desktop_icons.json` | JSON, compact. `{"version": 1, "cell": [w, h], "monitors": {"<monitor id>": {"connector": "<last connector>", "icons": {"<filename in ~/Desktop>": [x, y]}}}}`. `cell` is the icon cell the points were saved on; it is written only when it is not Medium's 128×128 (a file without it is on the 128 grid, as before Icon Size). When the daemon loads points saved on another cell than the one in use (Icon Size changed while it was not running), it moves them onto its cell first, like an Icon Size change. The reserved key `"trash:///"` is the desktop's Trash icon (it holds `/`, which no file name can, so it never collides with a file); it is placed, dragged, spread out and saved like any icon, first in line for a free cell (a new user finds it in the top-left cell of the leftmost monitor), and it is dropped from the file while Show Trash is off, so a hidden Trash leaves no empty cell. Each icon lives on exactly one monitor; `x, y` are logical pixels from that monitor's top-left corner. The monitor id is the output description without its ` (<connector>)` suffix (make, model, serial: `"LG Electronics 27GN950 102NTGY1G887"`), else manufacturer + model, else the connector; identical screens without a serial keep the suffix. A saved monitor that no screen matches by id is matched to a screen on its last connector (and renamed). Icons of a monitor that is not connected show on the leftmost screen in free cells but stay saved on their own monitor until moved. Names no longer in ~/Desktop are dropped. Empty monitors are left out. Two icons never share a cell: a dropped icon whose cell is taken goes to the nearest free cell on that monitor (the icon already there stays; a group keeps its arrangement where its cells are free), and icons that share a cell in a loaded file are spread out the same way and saved. | daemon only. Rewritten (temp file + rename) only when the content changes, to avoid waking file monitors. | daemon |
 | `~/.config/tessel/shell/desktop_view_order.json` (legacy) | JSON, compact. `{"<filename in ~/Desktop>": [global_x, global_y]}` in global compositor pixels. Every monitor showed the icons whose point lay on it, so overlapping outputs showed (and moved) the same icons on both. | none now: read once to migrate when `desktop_icons.json` does not exist (each icon goes to the monitor holding its point, the first if outputs overlap, else the nearest), then left unchanged so an older shell still finds its layout. | daemon (migration only) |
 | `~/Desktop/` | directory, watched with `Gio.FileMonitor` | user/daemon | |
 | `$XDG_CACHE_HOME/tessel-dock/palette.json` | Written by tessel-dock. Validated (tessel_shell_theme.py:13): ≤128 KiB, `version==1`, `is_dark` bool, `apps_transparency` int 0–100 (default 5), `apps_transparency_enabled` (default False), `apps_frost_strength` 0–100, `apps_frosted`, `apps_rounded_corners` (default True), `monitors[1..64]` each with `name`, `geometry[4 ints, w,h>0]` and `background/foreground/accent` [3 × 0–255]. Malformed input means plain GTK theme. Watched with a file monitor (WATCH_MOVES, rate limit 100 ms). | tessel-dock | tessel-shell daemon, prompt, capture picker |
@@ -226,9 +227,17 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
     so they stay above mpvpaper.
   - mpvpaper is stopped with terminate, wait 2 s, then kill.
   - If mpvpaper is missing, a notification is sent.
-- Icon cell is 128×128.
-  - Item: `Box`[`Box`[`Image` 64 px, `Box.label-highlight`[`Label.desktop-label`]]].
-  - Label: 2 lines, 14 chars max, END ellipsis, WORD_CHAR wrap, centered.
+- Icon cell follows Icon Size (`_view_prefs.icon_size`, `icon_layout::IconSize`); Medium is the look from before
+  the choice and the default:
+
+  | Size | Cell (w×h) | Icon | Label max chars |
+  |---|---|---|---|
+  | Small | 96×104 | 48 px | 11 |
+  | Medium | 128×128 | 64 px | 14 |
+  | Large | 160×168 | 96 px | 18 |
+
+  - Item: `Box`[`Box`[`Image` (icon px), `Box.label-highlight`[`Label.desktop-label`]]], size request = the cell.
+  - Label: 2 lines, max chars per size, END ellipsis, WORD_CHAR wrap, centered. Drag ghosts use the same sizes.
   - Selected: `.label-highlight.selected`. Rubber band: `.selection-box`. Progress toast: `.transfer-toast`.
 - CSS provider at USER priority (tessel-shell:365-411). Scrollbars are hidden globally on the display; the
   wallpaper settings window re-enables them.
@@ -244,7 +253,7 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
 #### Desktop menus
 Background right-click (tessel-shell:889) is a `PopoverMenu` with no arrow, in four sections:
 1. Open Terminal / Open File Manager / Open Web Browser
-2. Hide Icons (toggle) / Show Trash (toggle, `win.toggle_show_trash`) / Align to Grid (toggle) / Show Hidden (toggle) / Sort by ▸ By Name, By Type
+2. Hide Icons (toggle) / Show Trash (toggle, `win.toggle_show_trash`) / Align to Grid (toggle) / Show Hidden (toggle) / Sort by ▸ By Name, By Type / Icon Size ▸ Small Icons, Medium Icons, Large Icons (radio items of the stateful string action `win.icon_size`, targets `"small"`, `"medium"`, `"large"`; one action per view, all views kept in the same state)
 3. Cut / Copy / Paste / Move to Trash. Cut, Copy and Delete are disabled if the selection contains a protected item.
 4. System Monitor (`org.tessel.SystemMonitor.desktop`) / Settings (`org.tessel.GlobalSettings.desktop`) /
    Change Wallpaper / Configure Displays. Configure Displays appears only if `tessel-displays` is on PATH.
@@ -492,8 +501,8 @@ asynchronously (tessel-shell:1757). Paste prefers the gnome format.
 
 ## 8. Icon layout (`desktop_icon_layout.py`)
 - Each monitor's usable region is its tessel-dock workarea (fallback: full geometry) inset by `EDGE_MARGIN=12`.
-- `next_slot` scans monitors sorted by (x, y), column-major with 128-px cells. A cell overlaps another if
-  |dx|<128 and |dy|<128.
+- `next_slot` scans monitors sorted by (x, y), column-major with cells of the chosen Icon Size (128×128 at
+  Medium; `icon_layout::cell()`). A cell overlaps another if |dx|<cell width and |dy|<cell height.
   - When the desktop is full, it uses the clamped bottom-right of the last region.
 - `constrain_positions`:
   - Non-finite or malformed points are dropped.
@@ -518,6 +527,13 @@ asynchronously (tessel-shell:1757). Paste prefers the gnome format.
   monitors and persisted in `_view_prefs`. Show Trash the same (`show_trash`); a hidden desktop applies it when
   its icons are shown again.
 - Sort puts a shown Trash icon in the first cell, then the sorted files.
+- Icon Size (menu, `desktop-icon-size`, or the file): applied on every monitor at once and saved. Each icon keeps
+  its column and row on its monitor, counted from the monitor's usable area (a monitor not connected: from the
+  edge margin); a point off the grid keeps its share of a cell. Icons that then fall outside the area or on
+  another icon move as in `constrain_positions` and the stacked-icon spread (into the area, then the nearest free
+  cell). The new layout is saved like a drop (`desktop_icons.json`, with `cell`). Going to another size and back
+  gives the same layout when nothing had to move. Shown icons are resized in place (selection kept); a hidden
+  desktop gets the new sizes when its icons are shown again.
 
 ---
 

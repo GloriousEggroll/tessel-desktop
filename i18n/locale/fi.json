@@ -2903,5 +2903,13 @@
   "Volume key step": "Äänenvoimakkuusnäppäinten askel",
   "How much each press of the volume keys raises or lowers the output volume.": "Kuinka paljon kukin äänenvoimakkuusnäppäimen painallus nostaa tai laskee ulostulon äänenvoimakkuutta.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Valitse, kuinka paljon kukin äänenvoimakkuusnäppäimen painallus nostaa tai laskee äänenvoimakkuutta.",
-  "Could not save the volume key step: {error}": "Äänenvoimakkuusnäppäinten askelta ei voitu tallentaa: {error}"
+  "Could not save the volume key step: {error}": "Äänenvoimakkuusnäppäinten askelta ei voitu tallentaa: {error}",
+  "Icon Size": "Kuvakkeiden koko",
+  "Small Icons": "Pienet kuvakkeet",
+  "Medium Icons": "Keskikokoiset kuvakkeet",
+  "Large Icons": "Suuret kuvakkeet",
+  "Invalid desktop icon size": "Virheellinen työpöydän kuvakkeiden koko",
+  "Desktop icon size": "Työpöydän kuvakkeiden koko",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Kuinka suuria työpöydän kuvakkeet ovat. Löytyy myös työpöydän hiiren oikean painikkeen valikosta kohdasta Kuvakkeiden koko.",
+  "The desktop icon size could not be saved: {error}": "Työpöydän kuvakkeiden kokoa ei voitu tallentaa: {error}"
 }

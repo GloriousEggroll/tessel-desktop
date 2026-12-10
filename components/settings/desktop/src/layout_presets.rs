@@ -310,6 +310,36 @@ impl DesktopIconsBackend for ShellDesktopIcons {
     }
 }
 
+/// The desktop's Icon Size (`_view_prefs.icon_size`, also in the desktop's
+/// right-click menu under Icon Size).
+pub trait DesktopIconSizeBackend {
+    fn size(&self) -> Result<IconSize, String>;
+    fn set_size(&self, size: IconSize) -> Result<(), String>;
+}
+
+pub use tessel_shell::desktop::icon_layout::IconSize;
+
+/// The running desktop (it resizes the icons and saves the choice), or the
+/// saved choice when it is not running.
+pub struct ShellDesktopIconSize;
+
+impl DesktopIconSizeBackend for ShellDesktopIconSize {
+    fn size(&self) -> Result<IconSize, String> {
+        Ok(tessel_shell::desktop::config::load_icon_size())
+    }
+    fn set_size(&self, size: IconSize) -> Result<(), String> {
+        let request = serde_json::json!({"cmd": "desktop-icon-size", "size": size.key()});
+        // Asked from the page itself: a short wait.
+        match crate::theme::wallpaper_request_timeout(&request, 3.0) {
+            Ok(_) => Ok(()),
+            // No desktop to tell: it reads the saved choice when it starts.
+            Err(_) if !tessel_shell::server::socket_path().exists() =>
+                tessel_shell::desktop::config::set_icon_size(size).map_err(|e| e.to_string()),
+            Err(error) => Err(error),
+        }
+    }
+}
+
 /// Show Trash on the desktop (`_view_prefs.show_trash`, also in the
 /// desktop's right-click menu). Hide Icons hides the Trash too.
 pub trait DesktopTrashBackend {

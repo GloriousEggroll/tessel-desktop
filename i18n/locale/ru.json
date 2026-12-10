@@ -2903,5 +2903,13 @@
   "Volume key step": "Шаг клавиш громкости",
   "How much each press of the volume keys raises or lowers the output volume.": "На сколько каждое нажатие клавиш громкости повышает или понижает громкость вывода.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Выберите, на сколько каждое нажатие клавиш громкости повышает или понижает громкость.",
-  "Could not save the volume key step: {error}": "Не удалось сохранить шаг клавиш громкости: {error}"
+  "Could not save the volume key step: {error}": "Не удалось сохранить шаг клавиш громкости: {error}",
+  "Icon Size": "Размер значков",
+  "Small Icons": "Мелкие значки",
+  "Medium Icons": "Средние значки",
+  "Large Icons": "Крупные значки",
+  "Invalid desktop icon size": "Недопустимый размер значков рабочего стола",
+  "Desktop icon size": "Размер значков рабочего стола",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Размер значков на рабочем столе. Также доступен в пункте «Размер значков» контекстного меню рабочего стола.",
+  "The desktop icon size could not be saved: {error}": "Не удалось сохранить размер значков рабочего стола: {error}"
 }

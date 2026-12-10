@@ -2903,5 +2903,13 @@
   "Volume key step": "Hangerőgombok lépésköze",
   "How much each press of the volume keys raises or lowers the output volume.": "Mennyivel növeli vagy csökkenti a kimeneti hangerőt a hangerőgombok minden lenyomása.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Válassza ki, mennyivel növelje vagy csökkentse a hangerőt a hangerőgombok minden lenyomása.",
-  "Could not save the volume key step: {error}": "A hangerőgombok lépésköze nem menthető: {error}"
+  "Could not save the volume key step: {error}": "A hangerőgombok lépésköze nem menthető: {error}",
+  "Icon Size": "Ikonméret",
+  "Small Icons": "Kis ikonok",
+  "Medium Icons": "Közepes ikonok",
+  "Large Icons": "Nagy ikonok",
+  "Invalid desktop icon size": "Érvénytelen asztaliikon-méret",
+  "Desktop icon size": "Asztali ikonok mérete",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Mekkorák legyenek az ikonok az asztalon. Az asztal jobb gombos menüjében, az Ikonméret alatt is elérhető.",
+  "The desktop icon size could not be saved: {error}": "Az asztali ikonok mérete nem menthető: {error}"
 }

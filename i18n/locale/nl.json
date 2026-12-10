@@ -2903,5 +2903,13 @@
   "Volume key step": "Stapgrootte van volumetoetsen",
   "How much each press of the volume keys raises or lowers the output volume.": "Hoeveel elke druk op de volumetoetsen het uitvoervolume verhoogt of verlaagt.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Kies hoeveel elke druk op de volumetoetsen het volume verhoogt of verlaagt.",
-  "Could not save the volume key step: {error}": "Kan de stapgrootte van de volumetoetsen niet opslaan: {error}"
+  "Could not save the volume key step: {error}": "Kan de stapgrootte van de volumetoetsen niet opslaan: {error}",
+  "Icon Size": "Pictogramgrootte",
+  "Small Icons": "Kleine pictogrammen",
+  "Medium Icons": "Middelgrote pictogrammen",
+  "Large Icons": "Grote pictogrammen",
+  "Invalid desktop icon size": "Ongeldige grootte voor bureaubladpictogrammen",
+  "Desktop icon size": "Grootte van bureaubladpictogrammen",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Hoe groot de pictogrammen op het bureaublad zijn. Ook onder Pictogramgrootte in het rechtsklikmenu van het bureaublad.",
+  "The desktop icon size could not be saved: {error}": "De grootte van de bureaubladpictogrammen kan niet worden opgeslagen: {error}"
 }

@@ -2903,5 +2903,13 @@
   "Volume key step": "צעד מקשי עוצמת השמע",
   "How much each press of the volume keys raises or lowers the output volume.": "בכמה כל לחיצה על מקשי עוצמת השמע מגבירה או מנמיכה את עוצמת הפלט.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "בחרו בכמה כל לחיצה על מקשי עוצמת השמע מגבירה או מנמיכה את העוצמה.",
-  "Could not save the volume key step: {error}": "לא ניתן לשמור את צעד מקשי עוצמת השמע: {error}"
+  "Could not save the volume key step: {error}": "לא ניתן לשמור את צעד מקשי עוצמת השמע: {error}",
+  "Icon Size": "גודל סמלים",
+  "Small Icons": "סמלים קטנים",
+  "Medium Icons": "סמלים בינוניים",
+  "Large Icons": "סמלים גדולים",
+  "Invalid desktop icon size": "גודל סמלי שולחן העבודה אינו תקין",
+  "Desktop icon size": "גודל סמלי שולחן העבודה",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "מה גודל הסמלים בשולחן העבודה. זמין גם תחת גודל סמלים בתפריט הלחיצה הימנית של שולחן העבודה.",
+  "The desktop icon size could not be saved: {error}": "לא ניתן לשמור את גודל סמלי שולחן העבודה: {error}"
 }

@@ -39,6 +39,7 @@ pub fn background_model(configure_displays: bool) -> gio::Menu {
     sort.append(Some(&tr!("By Name")), Some("win.sort_by_name"));
     sort.append(Some(&tr!("By Type")), Some("win.sort_by_type"));
     view.append_item(&gio::MenuItem::new_submenu(Some(&tr!("Sort by")), &sort));
+    view.append_item(&gio::MenuItem::new_submenu(Some(&tr!("Icon Size")), &icon_size_model()));
     model.append_section(None, &view);
     let edit = gio::Menu::new();
     edit.append(Some(&tr!("Cut")), Some("win.cut"));
@@ -57,6 +58,23 @@ pub fn background_model(configure_displays: bool) -> gio::Menu {
     model
 }
 
+/// Icon Size: radio items for the stateful `win.icon_size` (string target).
+pub fn icon_size_model() -> gio::Menu {
+    use super::icon_layout::IconSize;
+    let menu = gio::Menu::new();
+    for size in IconSize::ALL {
+        let label = match size {
+            IconSize::Small => tr!("Small Icons"),
+            IconSize::Medium => tr!("Medium Icons"),
+            IconSize::Large => tr!("Large Icons"),
+        };
+        let item = gio::MenuItem::new(Some(&label), None);
+        item.set_action_and_target_value(Some("win.icon_size"), Some(&size.key().to_variant()));
+        menu.append_item(&item);
+    }
+    menu
+}
+
 /// The background menu's action group (exposed for tests).
 pub fn background_actions(view: &Rc<DesktopView>) -> gio::SimpleActionGroup {
     let any_protected = view.selected_names().iter().any(|key| is_protected_name(&config::desktop_dir().join(key).to_string_lossy()));
@@ -65,6 +83,7 @@ pub fn background_actions(view: &Rc<DesktopView>) -> gio::SimpleActionGroup {
     group.add_action(&view.act_hide_icons);
     group.add_action(&view.act_show_hidden);
     group.add_action(&view.act_show_trash);
+    group.add_action(&view.act_icon_size);
     let align = gio::SimpleAction::new_stateful("toggle_align_grid", None, &view.state.borrow().align_to_grid.to_variant());
     let weak = Rc::downgrade(view);
     align.connect_activate(move |action, _| {
@@ -195,4 +214,39 @@ pub fn labels(model: &impl IsA<gio::MenuModel>) -> Vec<Vec<String>> {
         }
     }
     sections
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn submenu(model: &gio::MenuModel, label: &str) -> gio::MenuModel {
+        for section in 0..model.n_items() {
+            let section = model.item_link(section, "section").unwrap();
+            for i in 0..section.n_items() {
+                if section.item_attribute_value(i, "label", None).and_then(|v| v.get::<String>()).as_deref() == Some(label) {
+                    return section.item_link(i, "submenu").expect("a submenu");
+                }
+            }
+        }
+        panic!("no {label}");
+    }
+
+    #[test]
+    fn icon_size_is_a_radio_submenu_next_to_sort_by() {
+        let model = background_model(false);
+        assert_eq!(labels(&model)[1], ["Hide Icons", "Show Trash", "Align to Grid", "Show Hidden", "Sort by", "Icon Size"]);
+        let sizes = submenu(model.upcast_ref(), "Icon Size");
+        assert_eq!(labels(&sizes), vec![vec!["Small Icons", "Medium Icons", "Large Icons"]]);
+        let targets: Vec<(String, String)> = (0..sizes.n_items())
+            .map(|i| {
+                let action = sizes.item_attribute_value(i, "action", None).and_then(|v| v.get::<String>()).unwrap();
+                let target = sizes.item_attribute_value(i, "target", None).and_then(|v| v.get::<String>()).unwrap();
+                (action, target)
+            })
+            .collect();
+        let expected: Vec<(String, String)> = ["small", "medium", "large"].iter().map(|t| ("win.icon_size".to_string(), t.to_string())).collect();
+        assert_eq!(targets, expected);
+        assert_eq!(labels(&submenu(model.upcast_ref(), "Sort by")), vec![vec!["By Name", "By Type"]]);
+    }
 }

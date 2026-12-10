@@ -2903,5 +2903,13 @@
   "Volume key step": "Trinn for volumtaster",
   "How much each press of the volume keys raises or lowers the output volume.": "Hvor mye hvert trykk på volumtastene øker eller senker utgangsvolumet.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Velg hvor mye hvert trykk på volumtastene øker eller senker volumet.",
-  "Could not save the volume key step: {error}": "Kunne ikke lagre trinnet for volumtastene: {error}"
+  "Could not save the volume key step: {error}": "Kunne ikke lagre trinnet for volumtastene: {error}",
+  "Icon Size": "Ikonstørrelse",
+  "Small Icons": "Små ikoner",
+  "Medium Icons": "Middels store ikoner",
+  "Large Icons": "Store ikoner",
+  "Invalid desktop icon size": "Ugyldig størrelse for skrivebordsikoner",
+  "Desktop icon size": "Størrelse på skrivebordsikoner",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Hvor store ikonene på skrivebordet er. Finnes også under Ikonstørrelse i skrivebordets høyreklikkmeny.",
+  "The desktop icon size could not be saved: {error}": "Størrelsen på skrivebordsikoner kunne ikke lagres: {error}"
 }

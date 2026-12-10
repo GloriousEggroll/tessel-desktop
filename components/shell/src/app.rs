@@ -296,6 +296,24 @@ impl Shell for AppShell {
             Err("The desktop is not part of this build.".into())
         }
     }
+    fn set_desktop_icon_size(&self, size: &str) -> Result<(), String> {
+        #[cfg(feature = "desktop")]
+        {
+            let Some(size) = crate::desktop::icon_layout::IconSize::from_key(size) else {
+                return Err(tessel_core::tr!("Invalid desktop icon size"));
+            };
+            let desktops = self.0.upgrade().and_then(|a| a.desktops.borrow().clone());
+            return match desktops {
+                Some(d) => d.set_icon_size(size),
+                None => crate::desktop::config::set_icon_size(size).map_err(|e| e.to_string()),
+            };
+        }
+        #[cfg(not(feature = "desktop"))]
+        {
+            let _ = size;
+            Err("The desktop is not part of this build.".into())
+        }
+    }
 }
 
 /// Swallow "GtkGizmo" warnings like the Python log filter.

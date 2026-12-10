@@ -13,7 +13,7 @@ use tessel_core::clock::{ClockPreferences, ClockPreferencesStore};
 use tessel_core::tr;
 
 use crate::bridge::{settings_fields, BridgeOptions, DockSettingsBridge, PresetBridge};
-use crate::layout_presets::{self as presets, ClockBackend, DesktopIconsBackend, DesktopTrashBackend, Preset, PresetIcon, TilingBackend, WorkspaceBackend};
+use crate::layout_presets::{self as presets, ClockBackend, DesktopIconSizeBackend, DesktopIconsBackend, DesktopTrashBackend, IconSize, Preset, PresetIcon, TilingBackend, WorkspaceBackend};
 use crate::theme_share::{LayoutBackends, ThemePackOptions, ThemePackSection, PACKS_CSS};
 use crate::util::{label, Runner};
 
@@ -98,6 +98,12 @@ pub struct LayoutSettings {
     /// The saved Show Trash: the switch saves only a different value, so
     /// putting it back after a failed save never saves again.
     trash_saved: Cell<bool>,
+    /// Desktop: "Desktop icon size" (Small, Medium, Large).
+    pub icon_size_drop: gtk::DropDown,
+    pub icon_size_error: gtk::Label,
+    icon_size_backend: RefCell<Rc<dyn DesktopIconSizeBackend>>,
+    /// The saved size: the drop-down saves only a different one.
+    icon_size_saved: Cell<IconSize>,
     previous_path: Option<PathBuf>,
     backends: Backends,
     runner: Runner,
@@ -119,6 +125,19 @@ fn default_clock() -> Option<Arc<dyn ClockBackend>> {
 
 fn default_icons() -> Option<Arc<dyn DesktopIconsBackend>> {
     Some(Arc::new(presets::ShellDesktopIcons))
+}
+
+/// The drop-down's name of a desktop icon size.
+pub fn icon_size_name(size: IconSize) -> String {
+    match size {
+        IconSize::Small => tr!("Small"),
+        IconSize::Medium => tr!("Medium"),
+        IconSize::Large => tr!("Large"),
+    }
+}
+
+fn icon_size_index(size: IconSize) -> u32 {
+    IconSize::ALL.iter().position(|s| *s == size).unwrap_or(1) as u32
 }
 
 fn picture(preset: &Preset) -> gtk::Picture {
@@ -209,6 +228,17 @@ impl LayoutSettings {
             Some(trash_switch.upcast_ref())).root);
         let trash_error = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(60).visible(false).css_classes(["error"]).build();
         trash_card.append(&trash_error);
+        let size_names: Vec<String> = IconSize::ALL.iter().map(|size| icon_size_name(*size)).collect();
+        let size_refs: Vec<&str> = size_names.iter().map(String::as_str).collect();
+        let icon_size_drop = gtk::DropDown::from_strings(&size_refs);
+        icon_size_drop.set_valign(gtk::Align::Center);
+        icon_size_drop.set_halign(gtk::Align::End);
+        icon_size_drop.set_selected(icon_size_index(IconSize::Medium));
+        trash_card.append(&setting_row(&tr!("Desktop icon size"),
+            Some(&tr!("How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.")),
+            Some(icon_size_drop.upcast_ref())).root);
+        let icon_size_error = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(60).visible(false).css_classes(["error"]).build();
+        trash_card.append(&icon_size_error);
         content.append(&trash_card);
         let packs_provider = tessel_gtk::utils::add_css(PACKS_CSS, Some(&WidgetExt::display(&widget)), gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         let packs = ThemePackSection::new(options.theme_packs, LayoutBackends {
@@ -223,6 +253,9 @@ impl LayoutSettings {
             selected_once: Cell::new(false), current: RefCell::new(None), previous: RefCell::new(None), packs,
             trash_switch: trash_switch.clone(), trash_error, trash_backend: RefCell::new(Rc::new(presets::ShellDesktopTrash)),
             trash_saved: Cell::new(true),
+            icon_size_drop: icon_size_drop.clone(), icon_size_error,
+            icon_size_backend: RefCell::new(Rc::new(presets::ShellDesktopIconSize)),
+            icon_size_saved: Cell::new(IconSize::Medium),
             previous_path: options.previous_path, backends, runner: options.runner, provider, packs_provider,
         });
         let weak = Rc::downgrade(&page);
@@ -260,6 +293,15 @@ impl LayoutSettings {
             if let Some(page) = weak.upgrade() {
                 if switch.is_active() != page.trash_saved.get() {
                     page.set_trash_shown(switch.is_active());
+                }
+            }
+        });
+        let weak = Rc::downgrade(&page);
+        icon_size_drop.connect_selected_notify(move |drop| {
+            if let Some(page) = weak.upgrade() {
+                let size = IconSize::ALL.get(drop.selected() as usize).copied();
+                if let Some(size) = size.filter(|size| *size != page.icon_size_saved.get()) {
+                    page.set_icon_size(size);
                 }
             }
         });
@@ -319,9 +361,50 @@ impl LayoutSettings {
         }
     }
 
+    /// Use another place for Icon Size (tests); read it again.
+    pub fn set_icon_size_backend(&self, backend: Rc<dyn DesktopIconSizeBackend>) {
+        self.icon_size_backend.replace(backend);
+        self.refresh_icon_size();
+    }
+
+    /// Show the saved Icon Size (a small file: read here).
+    pub fn refresh_icon_size(&self) {
+        let result = self.icon_size_backend.borrow().size();
+        match result {
+            Ok(size) => {
+                self.icon_size_saved.set(size);
+                self.icon_size_drop.set_selected(icon_size_index(size));
+                self.icon_size_error.set_visible(false);
+            }
+            Err(error) => self.show_icon_size_error(&error),
+        }
+    }
+
+    fn show_icon_size_error(&self, error: &str) {
+        self.icon_size_error.set_text(&tr!("The desktop icon size could not be saved: {error}", error = error));
+        self.icon_size_error.set_visible(true);
+    }
+
+    /// Resize the desktop icons and save the choice. A failure puts the drop-down back.
+    pub fn set_icon_size(&self, size: IconSize) {
+        let result = self.icon_size_backend.borrow().set_size(size);
+        match result {
+            Ok(()) => {
+                self.icon_size_saved.set(size);
+                self.icon_size_error.set_visible(false);
+            }
+            Err(error) => {
+                self.show_icon_size_error(&error);
+                let saved = self.icon_size_saved.get();
+                self.icon_size_drop.set_selected(icon_size_index(saved));
+            }
+        }
+    }
+
     /// Read the dock, workspaces, tiling and clock off the GTK thread.
     pub fn refresh(self: &Rc<Self>) {
         self.refresh_trash();
+        self.refresh_icon_size();
         if self.busy.get() || self.refreshing.get() {
             return;
         }
@@ -488,6 +571,7 @@ pub fn build_layout_page(host: &Host, options: LayoutOptions) -> Result<Settings
     page.add_target("theme_packs", &controller.packs.root);
     page.add_target("theme_packs_import", &controller.packs.import_button);
     page.add_target("desktop_trash", &controller.trash_switch);
+    page.add_target("desktop_icon_size", &controller.icon_size_drop);
     page.set_controller(controller);
     Ok(page)
 }

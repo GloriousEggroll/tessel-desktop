@@ -3082,5 +3082,13 @@
   "Volume key step": "音量鍵步進值",
   "How much each press of the volume keys raises or lowers the output volume.": "每次按下音量鍵時輸出音量提高或降低的幅度。",
   "Choose how much each press of the volume keys raises or lowers the volume.": "選擇每次按下音量鍵時音量提高或降低的幅度。",
-  "Could not save the volume key step: {error}": "無法儲存音量鍵步進值：{error}"
+  "Could not save the volume key step: {error}": "無法儲存音量鍵步進值：{error}",
+  "Icon Size": "圖示大小",
+  "Small Icons": "小圖示",
+  "Medium Icons": "中圖示",
+  "Large Icons": "大圖示",
+  "Invalid desktop icon size": "桌面圖示大小無效",
+  "Desktop icon size": "桌面圖示大小",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "桌面上圖示的大小。也可在桌面右鍵選單的「圖示大小」中變更。",
+  "The desktop icon size could not be saved: {error}": "無法儲存桌面圖示大小：{error}"
 }

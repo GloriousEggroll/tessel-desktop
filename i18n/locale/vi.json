@@ -2903,5 +2903,13 @@
   "Volume key step": "Bước phím âm lượng",
   "How much each press of the volume keys raises or lowers the output volume.": "Mức tăng hoặc giảm âm lượng đầu ra cho mỗi lần nhấn phím âm lượng.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Chọn mức tăng hoặc giảm âm lượng cho mỗi lần nhấn phím âm lượng.",
-  "Could not save the volume key step: {error}": "Không thể lưu bước phím âm lượng: {error}"
+  "Could not save the volume key step: {error}": "Không thể lưu bước phím âm lượng: {error}",
+  "Icon Size": "Kích thước biểu tượng",
+  "Small Icons": "Biểu tượng nhỏ",
+  "Medium Icons": "Biểu tượng vừa",
+  "Large Icons": "Biểu tượng lớn",
+  "Invalid desktop icon size": "Kích thước biểu tượng màn hình nền không hợp lệ",
+  "Desktop icon size": "Kích thước biểu tượng màn hình nền",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Độ lớn của các biểu tượng trên màn hình nền. Cũng có trong Kích thước biểu tượng ở menu chuột phải của màn hình nền.",
+  "The desktop icon size could not be saved: {error}": "Không thể lưu kích thước biểu tượng màn hình nền: {error}"
 }

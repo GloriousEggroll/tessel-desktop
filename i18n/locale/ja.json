@@ -3082,5 +3082,13 @@
   "Volume key step": "音量キーの変化量",
   "How much each press of the volume keys raises or lowers the output volume.": "音量キーを1回押すごとに出力音量を上げ下げする量です。",
   "Choose how much each press of the volume keys raises or lowers the volume.": "音量キーを1回押すごとに音量を上げ下げする量を選択します。",
-  "Could not save the volume key step: {error}": "音量キーの変化量を保存できませんでした: {error}"
+  "Could not save the volume key step: {error}": "音量キーの変化量を保存できませんでした: {error}",
+  "Icon Size": "アイコンのサイズ",
+  "Small Icons": "小アイコン",
+  "Medium Icons": "中アイコン",
+  "Large Icons": "大アイコン",
+  "Invalid desktop icon size": "デスクトップアイコンのサイズが無効です",
+  "Desktop icon size": "デスクトップアイコンのサイズ",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "デスクトップのアイコンの大きさです。デスクトップの右クリックメニューの「アイコンのサイズ」からも変更できます。",
+  "The desktop icon size could not be saved: {error}": "デスクトップアイコンのサイズを保存できませんでした: {error}"
 }

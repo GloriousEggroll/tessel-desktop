@@ -17,7 +17,7 @@ use gio::prelude::*;
 use gtk::gdk;
 use gtk::prelude::*;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use icon_layout::{inset, Point, Positions, Rect, Region};
+use icon_layout::{inset, IconSize, Point, Positions, Rect, Region};
 use icon_store::{MonitorInfo, Screen, Store};
 use std::cell::{Cell, RefCell};
 use std::ops::Deref;
@@ -81,6 +81,8 @@ pub struct DesktopsInner {
     workarea_refresh: RefCell<Option<glib::SourceId>>,
     icon_workareas: RefCell<Areas>,
     trash: RefCell<Option<crate::fileops::TrashWatcher>>,
+    /// The desktop's Icon Size on every monitor (`_view_prefs.icon_size`).
+    icon_size: Cell<IconSize>,
     /// `wallpapers.json` watch: Global Settings saves Show Trash there.
     prefs_monitor: RefCell<Option<(gio::FileMonitor, glib::SignalHandlerId)>>,
     prefs_check: RefCell<Option<glib::SourceId>>,
@@ -156,6 +158,7 @@ impl DesktopsInner {
             workarea_refresh: RefCell::default(),
             icon_workareas: RefCell::default(),
             trash: RefCell::default(),
+            icon_size: Cell::new(IconSize::default()),
             prefs_monitor: RefCell::default(),
             prefs_check: RefCell::default(),
             monitor_list: RefCell::default(),
@@ -169,6 +172,7 @@ impl DesktopsInner {
             me: RefCell::default(),
         });
         inner.me.replace(Rc::downgrade(&inner));
+        inner.use_icon_size(config::load_icon_size());
         inner
     }
 
@@ -186,6 +190,7 @@ impl DesktopsInner {
         if !self.grids.borrow().is_empty() {
             return;
         }
+        self.use_icon_size(config::load_icon_size());
         for (index, (_, monitor)) in self.monitors().into_iter().enumerate() {
             self.make_grid_window(&monitor, index as u32);
         }
@@ -473,9 +478,16 @@ impl DesktopsInner {
     }
 
     /// The saved per-monitor layout, or the old global one moved onto the
-    /// monitors shown now (saved by the next load).
+    /// monitors shown now (saved by the next load). Saved on another icon
+    /// cell (the size changed while the desktop was not running): moved
+    /// onto the cell in use, column for column.
     pub fn icon_store(&self) -> Store {
-        config::load_store().unwrap_or_else(|| Store::migrate(&config::load_legacy_positions(), &self.screens()))
+        let store = config::load_store().unwrap_or_else(|| Store::migrate(&config::load_legacy_positions(), &self.screens()));
+        let cell = icon_layout::cell();
+        if store.grid() == cell {
+            return store;
+        }
+        icon_store::rescale(&store, &self.screens(), cell)
     }
 
     /// Save one icon on one monitor, at a point local to that monitor (or
@@ -737,7 +749,7 @@ impl DesktopsInner {
         config::set_show_trash(show).map_err(|e| e.to_string())
     }
 
-    /// Follow Show Trash when another program (Global Settings) saves it in
+    /// Follow Show Trash and Icon Size when another program (Global Settings) saves it in
     /// `wallpapers.json`. Changes settle for 150 ms; our own writes change nothing.
     pub fn watch_view_prefs(&self) {
         if self.prefs_monitor.borrow().is_some() {
@@ -770,11 +782,15 @@ impl DesktopsInner {
         self.prefs_monitor.replace(Some((monitor, handler)));
     }
 
-    /// Apply a Show Trash saved by someone else.
+    /// Apply a Show Trash or Icon Size saved by someone else.
     pub fn view_prefs_changed(&self) {
         let show = config::load_show_trash();
         if self.grid_views().iter().any(|view| view.show_trash() != show) {
             self.set_show_trash_all(show);
+        }
+        let size = config::load_icon_size();
+        if size != self.icon_size.get() {
+            self.set_icon_size_all(size);
         }
     }
 
@@ -786,6 +802,45 @@ impl DesktopsInner {
             monitor.disconnect(handler);
             monitor.cancel();
         }
+    }
+
+    // ------------------------------------------------------------ icon size
+
+    pub fn icon_size(&self) -> IconSize {
+        self.icon_size.get()
+    }
+
+    /// The cell, icon and label sizes of `size` from now on (nothing redrawn).
+    fn use_icon_size(&self, size: IconSize) {
+        self.icon_size.set(size);
+        icon_layout::set_cell(size.cell());
+    }
+
+    /// Icon Size on every monitor: the icons keep their columns and rows
+    /// on the new grid (those that no longer fit move to free cells), and
+    /// the layout is saved. Not the saved choice (see `set_icon_size`).
+    pub fn set_icon_size_all(&self, size: IconSize) {
+        if size != self.icon_size.get() {
+            // Load on the old cell, move onto the new one, save.
+            let store = self.icon_store();
+            self.use_icon_size(size);
+            let screens = self.screens();
+            if !screens.is_empty() {
+                config::save_store(&icon_store::rescale(&store, &screens, size.cell()));
+            }
+        }
+        for view in self.grid_views() {
+            view.act_icon_size.set_state(&size.key().to_variant());
+            view.apply_icon_size(size);
+            view.load_icons();
+        }
+    }
+
+    /// The menu's Icon Size and the `desktop-icon-size` request: every
+    /// monitor, and the saved choice.
+    pub fn set_icon_size(&self, size: IconSize) -> Result<(), String> {
+        self.set_icon_size_all(size);
+        config::set_icon_size(size).map_err(|e| e.to_string())
     }
 
     /// The `desktop-icons` request: every monitor, and the saved choice.

@@ -2903,5 +2903,13 @@
   "Volume key step": "ระดับขั้นของปุ่มปรับเสียง",
   "How much each press of the volume keys raises or lowers the output volume.": "ปริมาณที่การกดปุ่มปรับเสียงแต่ละครั้งเพิ่มหรือลดระดับเสียงขาออก",
   "Choose how much each press of the volume keys raises or lowers the volume.": "เลือกปริมาณที่การกดปุ่มปรับเสียงแต่ละครั้งเพิ่มหรือลดระดับเสียง",
-  "Could not save the volume key step: {error}": "ไม่สามารถบันทึกระดับขั้นของปุ่มปรับเสียงได้: {error}"
+  "Could not save the volume key step: {error}": "ไม่สามารถบันทึกระดับขั้นของปุ่มปรับเสียงได้: {error}",
+  "Icon Size": "ขนาดไอคอน",
+  "Small Icons": "ไอคอนขนาดเล็ก",
+  "Medium Icons": "ไอคอนขนาดกลาง",
+  "Large Icons": "ไอคอนขนาดใหญ่",
+  "Invalid desktop icon size": "ขนาดไอคอนเดสก์ท็อปไม่ถูกต้อง",
+  "Desktop icon size": "ขนาดไอคอนเดสก์ท็อป",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "ขนาดของไอคอนบนเดสก์ท็อป ปรับได้จากขนาดไอคอนในเมนูคลิกขวาของเดสก์ท็อปด้วย",
+  "The desktop icon size could not be saved: {error}": "ไม่สามารถบันทึกขนาดไอคอนเดสก์ท็อป: {error}"
 }

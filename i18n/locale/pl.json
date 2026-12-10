@@ -2903,5 +2903,13 @@
   "Volume key step": "Krok klawiszy głośności",
   "How much each press of the volume keys raises or lowers the output volume.": "O ile każde naciśnięcie klawiszy głośności zwiększa lub zmniejsza głośność wyjścia.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Wybierz, o ile każde naciśnięcie klawiszy głośności zwiększa lub zmniejsza głośność.",
-  "Could not save the volume key step: {error}": "Nie można zapisać kroku klawiszy głośności: {error}"
+  "Could not save the volume key step: {error}": "Nie można zapisać kroku klawiszy głośności: {error}",
+  "Icon Size": "Rozmiar ikon",
+  "Small Icons": "Małe ikony",
+  "Medium Icons": "Średnie ikony",
+  "Large Icons": "Duże ikony",
+  "Invalid desktop icon size": "Nieprawidłowy rozmiar ikon pulpitu",
+  "Desktop icon size": "Rozmiar ikon pulpitu",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Jak duże są ikony na pulpicie. Dostępne też w pozycji Rozmiar ikon w menu pulpitu pod prawym przyciskiem myszy.",
+  "The desktop icon size could not be saved: {error}": "Nie można zapisać rozmiaru ikon pulpitu: {error}"
 }

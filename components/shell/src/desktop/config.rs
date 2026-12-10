@@ -3,7 +3,7 @@
 //! (ORDER_CONFIG). Byte format matches Python's `json.dump`: indent=2 for the
 //! wallpapers file, default separators (`", "`, `": "`) for positions.
 
-use super::icon_layout::Positions;
+use super::icon_layout::{IconSize, Positions};
 use super::icon_store::Store;
 use serde_json::{Map, Value};
 use std::path::PathBuf;
@@ -175,6 +175,40 @@ pub fn set_icons_shown(show: bool) -> std::io::Result<()> {
     save_view_prefs(!show, show_hidden)
 }
 
+/// Icon Size from a `_view_prefs` value: Medium unless a known size is saved.
+pub fn icon_size_from(prefs: Option<&Value>) -> IconSize {
+    IconSize::from_value(prefs.and_then(|p| p.get("icon_size")))
+}
+
+/// `_view_prefs.icon_size`: the desktop's Icon Size (default Medium).
+pub fn load_icon_size() -> IconSize {
+    icon_size_from(read_cfg().get(VIEW_PREFS))
+}
+
+/// Put Icon Size into the file's data, keeping every other key. False when
+/// there is nothing to write (already saved, or `_view_prefs` is not an object).
+pub fn merge_icon_size(data: &mut Map<String, Value>, size: IconSize) -> bool {
+    let prefs = data.entry(VIEW_PREFS.to_owned()).or_insert_with(|| Value::Object(Map::new()));
+    let Some(prefs) = prefs.as_object_mut() else {
+        // Not an object: leave the file as it is (like save_view_prefs).
+        return false;
+    };
+    if prefs.get("icon_size").and_then(Value::as_str) == Some(size.key()) {
+        return false;
+    }
+    prefs.insert("icon_size".into(), Value::String(size.key().into()));
+    true
+}
+
+/// Save Icon Size, keeping every other key (and the file, when it already says so).
+pub fn set_icon_size(size: IconSize) -> std::io::Result<()> {
+    let mut data = read_cfg();
+    if !merge_icon_size(&mut data, size) {
+        return Ok(());
+    }
+    write_cfg(&data)
+}
+
 // ---------------------------------------------------------------- positions
 
 /// Icon positions per monitor (`icon_store`). Replaces `desktop_view_order.json`,
@@ -193,7 +227,11 @@ pub fn load_store() -> Option<Store> {
 
 /// Write the layout unless the file already says the same (file monitors
 /// must not wake for unchanged snapshots). True when written.
+/// The points are on the cell the desktop uses now (Icon Size); the file says
+/// so, and the next load moves them when the size changed meanwhile.
 pub fn save_store(store: &Store) -> bool {
+    let mut store = store.clone();
+    store.set_grid(super::icon_layout::cell());
     let value = store.to_value();
     let path = icon_store_file();
     if let Some(current) = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
@@ -254,6 +292,37 @@ mod tests {
         assert!(!show_trash_from(Some(&json!({"show_trash": null}))));
         assert!(show_trash_from(Some(&json!({"show_trash": "yes"}))));
         assert!(show_trash_from(Some(&json!("not an object"))));
+    }
+
+    #[test]
+    fn icon_size_defaults_to_medium_and_follows_the_saved_choice() {
+        assert_eq!(icon_size_from(None), IconSize::Medium);
+        assert_eq!(icon_size_from(Some(&json!({"hide_icons": true, "show_hidden": false, "show_trash": true}))), IconSize::Medium, "a file from before the choice");
+        assert_eq!(icon_size_from(Some(&json!({"icon_size": "large"}))), IconSize::Large);
+        assert_eq!(icon_size_from(Some(&json!({"icon_size": "small"}))), IconSize::Small);
+        assert_eq!(icon_size_from(Some(&json!({"icon_size": "medium"}))), IconSize::Medium);
+        assert_eq!(icon_size_from(Some(&json!({"icon_size": "gigantic"}))), IconSize::Medium);
+        assert_eq!(icon_size_from(Some(&json!({"icon_size": 3}))), IconSize::Medium);
+        assert_eq!(icon_size_from(Some(&json!("not an object"))), IconSize::Medium);
+    }
+
+    #[test]
+    fn saving_icon_size_keeps_every_other_key() {
+        let mut data = json!({"HDMI-A-1": {"file_path": null, "mode": "Fill", "color": "black"}, "_view_prefs": {"hide_icons": true, "show_hidden": false, "show_trash": false, "future": 1}}).as_object().unwrap().clone();
+        assert!(merge_icon_size(&mut data, IconSize::Large));
+        assert_eq!(Value::Object(data.clone()), json!({"HDMI-A-1": {"file_path": null, "mode": "Fill", "color": "black"}, "_view_prefs": {"hide_icons": true, "show_hidden": false, "show_trash": false, "future": 1, "icon_size": "large"}}));
+        assert_eq!(icon_size_from(data.get(VIEW_PREFS)), IconSize::Large);
+        assert!(!merge_icon_size(&mut data, IconSize::Large), "already saved: no write");
+        assert!(merge_icon_size(&mut data, IconSize::Medium));
+        assert_eq!(data[VIEW_PREFS]["icon_size"], json!("medium"));
+        assert_eq!(data[VIEW_PREFS]["hide_icons"], json!(true));
+        // A new file gets just the choice; a broken one is left alone.
+        let mut empty = Map::new();
+        assert!(merge_icon_size(&mut empty, IconSize::Small));
+        assert_eq!(Value::Object(empty), json!({"_view_prefs": {"icon_size": "small"}}));
+        let mut odd = json!({"_view_prefs": [1]}).as_object().unwrap().clone();
+        assert!(!merge_icon_size(&mut odd, IconSize::Small));
+        assert_eq!(Value::Object(odd), json!({"_view_prefs": [1]}));
     }
 
     #[test]

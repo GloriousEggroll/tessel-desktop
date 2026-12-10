@@ -2903,5 +2903,13 @@
   "Volume key step": "Passo das teclas de volume",
   "How much each press of the volume keys raises or lowers the output volume.": "Quanto cada toque nas teclas de volume aumenta ou diminui o volume de saída.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Escolha quanto cada toque nas teclas de volume aumenta ou diminui o volume.",
-  "Could not save the volume key step: {error}": "Não foi possível salvar o passo das teclas de volume: {error}"
+  "Could not save the volume key step: {error}": "Não foi possível salvar o passo das teclas de volume: {error}",
+  "Icon Size": "Tamanho dos ícones",
+  "Small Icons": "Ícones pequenos",
+  "Medium Icons": "Ícones médios",
+  "Large Icons": "Ícones grandes",
+  "Invalid desktop icon size": "Tamanho dos ícones da área de trabalho inválido",
+  "Desktop icon size": "Tamanho dos ícones da área de trabalho",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "O tamanho dos ícones na área de trabalho. Também em Tamanho dos ícones, no menu do botão direito da área de trabalho.",
+  "The desktop icon size could not be saved: {error}": "Não foi possível salvar o tamanho dos ícones da área de trabalho: {error}"
 }

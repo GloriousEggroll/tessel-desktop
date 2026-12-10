@@ -2903,5 +2903,13 @@
   "Volume key step": "Langkah tombol volume",
   "How much each press of the volume keys raises or lowers the output volume.": "Seberapa besar setiap tekanan tombol volume menaikkan atau menurunkan volume keluaran.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Pilih seberapa besar setiap tekanan tombol volume menaikkan atau menurunkan volume.",
-  "Could not save the volume key step: {error}": "Tidak dapat menyimpan langkah tombol volume: {error}"
+  "Could not save the volume key step: {error}": "Tidak dapat menyimpan langkah tombol volume: {error}",
+  "Icon Size": "Ukuran Ikon",
+  "Small Icons": "Ikon Kecil",
+  "Medium Icons": "Ikon Sedang",
+  "Large Icons": "Ikon Besar",
+  "Invalid desktop icon size": "Ukuran ikon desktop tidak valid",
+  "Desktop icon size": "Ukuran ikon desktop",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Seberapa besar ikon di desktop. Juga ada di Ukuran Ikon pada menu klik kanan desktop.",
+  "The desktop icon size could not be saved: {error}": "Ukuran ikon desktop tidak dapat disimpan: {error}"
 }

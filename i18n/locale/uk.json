@@ -2903,5 +2903,13 @@
   "Volume key step": "Крок клавіш гучності",
   "How much each press of the volume keys raises or lowers the output volume.": "На скільки кожне натискання клавіш гучності підвищує або знижує гучність виводу.",
   "Choose how much each press of the volume keys raises or lowers the volume.": "Виберіть, на скільки кожне натискання клавіш гучності підвищує або знижує гучність.",
-  "Could not save the volume key step: {error}": "Не вдалося зберегти крок клавіш гучності: {error}"
+  "Could not save the volume key step: {error}": "Не вдалося зберегти крок клавіш гучності: {error}",
+  "Icon Size": "Розмір значків",
+  "Small Icons": "Дрібні значки",
+  "Medium Icons": "Середні значки",
+  "Large Icons": "Великі значки",
+  "Invalid desktop icon size": "Неприпустимий розмір значків стільниці",
+  "Desktop icon size": "Розмір значків стільниці",
+  "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Розмір значків на стільниці. Також доступний у пункті «Розмір значків» контекстного меню стільниці.",
+  "The desktop icon size could not be saved: {error}": "Не вдалося зберегти розмір значків стільниці: {error}"
 }
