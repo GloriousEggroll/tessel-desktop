@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "बार की ऊँचाई, या बाएँ या दाएँ किनारे पर उसकी चौड़ाई। स्वचालित उसकी सामग्री के अनुसार ढल जाता है। बार पर लागू होता है, डॉक पर नहीं।",
   "Scale icons with the panel": "आइकन को पैनल के साथ स्केल करें",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "बार के आइकन को उतना बड़ा बनाएँ जितना उसकी ऊँचाई अनुमति देती है, या निश्चित आइकन आकार रखें।",
-  "Set the bar's height in pixels, or let it fit its contents.": "बार की ऊँचाई पिक्सेल में सेट करें, या उसे सामग्री के अनुसार ढलने दें।"
+  "Set the bar's height in pixels, or let it fit its contents.": "बार की ऊँचाई पिक्सेल में सेट करें, या उसे सामग्री के अनुसार ढलने दें।",
+  "Show Trash": "रद्दी दिखाएँ",
+  "Could not open the Trash": "रद्दी खोली नहीं जा सकी",
+  "Show Trash on the desktop": "डेस्कटॉप पर रद्दी दिखाएँ",
+  "Show Trash could not be saved: {error}": "रद्दी दिखाएँ सहेजा नहीं जा सका: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "डेस्कटॉप पर रद्दी का आइकन: इसे खोलें, खाली करें, या इस पर फ़ाइलें छोड़ें। डेस्कटॉप मेनू में आइकन छिपाएँ इसे भी छिपा देता है।"
 }

@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Výška lišty, nebo její šířka u levého či pravého okraje. Automaticky se přizpůsobí obsahu. Platí pro lišty, ne pro doky.",
   "Scale icons with the panel": "Škálovat ikony s panelem",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Zvětšit ikony lišty, jak jen to její výška dovolí, nebo ponechat pevnou velikost ikon.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Nastavte výšku lišty v pixelech, nebo ji nechte přizpůsobit obsahu."
+  "Set the bar's height in pixels, or let it fit its contents.": "Nastavte výšku lišty v pixelech, nebo ji nechte přizpůsobit obsahu.",
+  "Show Trash": "Zobrazit koš",
+  "Could not open the Trash": "Koš nelze otevřít",
+  "Show Trash on the desktop": "Zobrazit koš na ploše",
+  "Show Trash could not be saved: {error}": "Zobrazení koše nelze uložit: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ikona koše na ploše: otevřete ho, vyprázdněte nebo na něj přetáhněte soubory. Volba Skrýt ikony v nabídce plochy skryje i ji."
 }

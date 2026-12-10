@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "L'altezza della barra, o la sua larghezza su un bordo sinistro o destro. Automatica si adatta al contenuto. Vale per le barre, non per i dock.",
   "Scale icons with the panel": "Adatta le icone al pannello",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Rendi le icone di una barra grandi quanto lo consente la sua altezza, oppure mantieni una dimensione fissa delle icone.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Imposta l'altezza della barra in pixel, oppure lasciala adattare al contenuto."
+  "Set the bar's height in pixels, or let it fit its contents.": "Imposta l'altezza della barra in pixel, oppure lasciala adattare al contenuto.",
+  "Show Trash": "Mostra cestino",
+  "Could not open the Trash": "Impossibile aprire il cestino",
+  "Show Trash on the desktop": "Mostra il cestino sulla scrivania",
+  "Show Trash could not be saved: {error}": "Impossibile salvare Mostra cestino: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Un'icona del cestino sulla scrivania: aprilo, svuotalo o trascinaci sopra dei file. Anche Nascondi icone nel menu della scrivania lo nasconde."
 }

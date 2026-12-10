@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "De hoogte van de balk, of de breedte aan een linker- of rechterrand. Automatisch past zich aan de inhoud aan. Geldt voor balken, niet voor docks.",
   "Scale icons with the panel": "Pictogrammen meeschalen met het paneel",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "De pictogrammen van een balk zo groot maken als de hoogte toelaat, of een vaste pictogramgrootte houden.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Stel de hoogte van de balk in pixels in, of laat deze zich aan de inhoud aanpassen."
+  "Set the bar's height in pixels, or let it fit its contents.": "Stel de hoogte van de balk in pixels in, of laat deze zich aan de inhoud aanpassen.",
+  "Show Trash": "Prullenbak tonen",
+  "Could not open the Trash": "Kan de prullenbak niet openen",
+  "Show Trash on the desktop": "Prullenbak op het bureaublad tonen",
+  "Show Trash could not be saved: {error}": "Prullenbak tonen kan niet worden opgeslagen: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Een prullenbakpictogram op het bureaublad: open hem, leeg hem of zet er bestanden op neer. Pictogrammen verbergen in het bureaubladmenu verbergt hem ook."
 }

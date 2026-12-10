@@ -70,7 +70,9 @@ fn reset_desktop(files: &[&str]) {
     }
     let _ = std::fs::remove_file(config::order_config());
     let _ = std::fs::remove_file(config::icon_store_file());
-    let _ = std::fs::remove_file(config::config_file());
+    // The scenarios below count files; the Trash icon has its own (`trash_icon`).
+    std::fs::create_dir_all(config::config_file().parent().unwrap()).unwrap();
+    std::fs::write(config::config_file(), json!({"_view_prefs": {"show_trash": false}}).to_string()).unwrap();
 }
 
 fn fake(bin: &Path, name: &str, body: &str) {
@@ -373,7 +375,7 @@ fn visibility(app: &gtk::Application) {
     reset_desktop(&["left.txt", "right.txt", ".secret.txt"]);
     let before: Vec<(String, Vec<u8>)> = std::fs::read_dir(desktop()).unwrap().map(|e| e.unwrap()).map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::read(e.path()).unwrap())).collect();
     std::fs::create_dir_all(config::config_file().parent().unwrap()).unwrap();
-    std::fs::write(config::config_file(), json!({"HEADLESS-9": {"file_path": null, "mode": "Color Only", "color": "rgb(0,0,0)"}, "_view_prefs": {"hide_icons": true, "show_hidden": false}}).to_string()).unwrap();
+    std::fs::write(config::config_file(), json!({"HEADLESS-9": {"file_path": null, "mode": "Color Only", "color": "rgb(0,0,0)"}, "_view_prefs": {"hide_icons": true, "show_hidden": false, "show_trash": false}}).to_string()).unwrap();
     let inner = DesktopsInner::new(app);
     let monitors = monitors_sorted();
     let mut views = Vec::new();
@@ -437,7 +439,7 @@ fn visibility(app: &gtk::Application) {
     let shown: std::collections::BTreeSet<String> = views.iter().flat_map(|v| v.item_names()).collect();
     assert_eq!(shown, ["new.txt".to_string(), "right.txt".into(), ".secret.txt".into()].into());
     let cfg: Value = serde_json::from_str(&std::fs::read_to_string(config::config_file()).unwrap()).unwrap();
-    assert_eq!(cfg["_view_prefs"], json!({"hide_icons": false, "show_hidden": true}));
+    assert_eq!(cfg["_view_prefs"], json!({"hide_icons": false, "show_hidden": true, "show_trash": false}));
     // The `desktop-icons` request (a desktop layout): every monitor, saved, Show Hidden kept.
     inner.set_icons_shown(false).unwrap();
     for view in &views {
@@ -445,12 +447,12 @@ fn visibility(app: &gtk::Application) {
         assert_eq!(view.act_hide_icons.state().unwrap().get::<bool>(), Some(true));
     }
     let cfg: Value = serde_json::from_str(&std::fs::read_to_string(config::config_file()).unwrap()).unwrap();
-    assert_eq!(cfg["_view_prefs"], json!({"hide_icons": true, "show_hidden": true}));
+    assert_eq!(cfg["_view_prefs"], json!({"hide_icons": true, "show_hidden": true, "show_trash": false}));
     inner.set_icons_shown(true).unwrap();
     inner.set_icons_shown(true).unwrap();
     assert!(views.iter().all(|view| !view.hide_icons_enabled()));
     let cfg: Value = serde_json::from_str(&std::fs::read_to_string(config::config_file()).unwrap()).unwrap();
-    assert_eq!(cfg["_view_prefs"], json!({"hide_icons": false, "show_hidden": true}));
+    assert_eq!(cfg["_view_prefs"], json!({"hide_icons": false, "show_hidden": true, "show_trash": false}));
     // Ctrl+H is the window's own shortcut for the same action.
     assert!(views[0].actions.lookup_action("toggle_show_hidden").is_some());
     inner.shutdown();
@@ -701,7 +703,7 @@ fn interaction(env: &Env, app: &gtk::Application) {
     let model = menus::background_model(true);
     assert_eq!(menus::labels(&model), vec![
         vec!["Open Terminal", "Open File Manager", "Open Web Browser"],
-        vec!["Hide Icons", "Align to Grid", "Show Hidden", "Sort by"],
+        vec!["Hide Icons", "Show Trash", "Align to Grid", "Show Hidden", "Sort by"],
         vec!["Cut", "Copy", "Paste", "Move to Trash"],
         vec!["System Monitor", "Settings", "Change Wallpaper", "Configure Displays"],
     ]);
@@ -1217,6 +1219,162 @@ fn stacked_icons(app: &gtk::Application) {
     settle(0.1);
 }
 
+// ------------------------------------------------------------ trash icon
+
+/// The Trash icon: shown by default on the leftmost monitor, full/empty from
+/// the private Trash folder (no gvfs: GIO_USE_VFS=local), Show Trash and Hide
+/// Icons, its saved place, drops on it, Open and Empty Trash.
+fn trash_icon(app: &gtk::Application) {
+    use tessel_shell::desktop::trash::{self, TRASH_KEY, TRASH_URI};
+    reset_desktop(&["a.txt", "b.txt", "c.txt"]);
+    let _ = std::fs::remove_file(config::config_file()); // a new user: Show Trash is on
+    let bin = trash::home_trash();
+    assert!(bin.starts_with(tessel_core::paths::home()), "the private Trash only");
+    let _ = std::fs::remove_dir_all(&bin);
+    assert!(!trash::gvfs_trash(), "this run has no gvfs: the Trash folder is watched directly");
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(Rc::new(Fixture::default())));
+    desktops.start();
+    settle(0.3);
+    let monitors = monitors_sorted();
+    let left = desktops.monitor_desktop(&monitors[0].connector().unwrap()).unwrap();
+    let views = desktops.grid_views();
+    let shown_count = |views: &[Rc<DesktopView>]| views.iter().filter(|v| v.item(TRASH_KEY).is_some_and(|i| i.widget.parent().is_some() && i.widget.get_visible())).count();
+    // One Trash icon, on the leftmost monitor, in its first cell, saved under its key.
+    assert_eq!(shown_count(&views), 1, "{:?}", shown_on(&views));
+    let item = left.item(TRASH_KEY).expect("the Trash icon is on the leftmost monitor");
+    assert_eq!(item.label.text(), "Trash");
+    assert_eq!(item.image.icon_name().unwrap(), "user-trash");
+    assert!(item.is_trash && item.fullpath == TRASH_URI);
+    assert_eq!(local_of(&left, TRASH_KEY), (M, M));
+    let first = geometry(&monitors[0]);
+    assert_eq!(point_of(&positions()[TRASH_KEY]), Some((first.0 + M, first.1 + M)));
+    assert_unstacked(&views, "trash and files");
+    assert!(bin.join("files").is_dir() && bin.join("info").is_dir(), "the Trash folder is made to be watched");
+    let watcher = desktops.trash_watcher();
+    assert!(watcher.is_monitoring());
+    assert!(left.act_show_trash.state().unwrap().get::<bool>().unwrap());
+
+    // Full when something is in the (private) Trash, empty again when it is gone.
+    std::fs::write(bin.join("files/outside.txt"), "x").unwrap();
+    assert!(wait_until(|| item.image.icon_name().as_deref() == Some("user-trash-full"), 3.0), "full icon");
+    assert_eq!(item.label.text(), "Trash", "the name stays");
+    std::fs::remove_file(bin.join("files/outside.txt")).unwrap();
+    assert!(wait_until(|| item.image.icon_name().as_deref() == Some("user-trash"), 3.0), "empty icon");
+
+    // Files dropped on it (from another app) go to the Trash.
+    assert!(left.trash_files(vec![gio::File::for_path(desktop().join("a.txt"))]));
+    assert!(wait_until(|| !desktop().join("a.txt").exists() && bin.join("files/a.txt").exists() && bin.join("info/a.txt.trashinfo").exists(), 5.0), "dropped file trashed");
+    assert!(wait_until(|| item.image.icon_name().as_deref() == Some("user-trash-full"), 3.0));
+    assert!(!left.trash_files(vec![gio::File::for_uri(TRASH_URI)]), "the Trash is never put in the Trash");
+    // A desktop icon let go over it goes to the Trash; the Trash stays where it is.
+    settle(0.3);
+    let b = local_of(&left, "b.txt");
+    let delta = (M - b.0 + 30, M - b.1 + 30);
+    left.set_drag_state(false, vec![("b.txt".into(), b)], delta);
+    left.drag_end(&desktop().join("b.txt").to_string_lossy());
+    assert!(wait_until(|| !desktop().join("b.txt").exists() && bin.join("files/b.txt").exists(), 5.0), "icon dropped on the Trash");
+    settle(0.3);
+    assert_eq!(local_of(&left, TRASH_KEY), (M, M));
+    assert!(left.item("b.txt").is_none());
+
+    // Not a file: no Rename/Cut/Copy/Move to Trash, Delete asks nothing.
+    let prompts: Rc<RefCell<Vec<ConfirmRequest>>> = Rc::default();
+    let p = prompts.clone();
+    left.confirm_hook.replace(Some(Rc::new(move |r| p.borrow_mut().push(r))));
+    left.set_selected_names([TRASH_KEY.to_string()]);
+    let none = gdk::ModifierType::empty();
+    left.key_press(gdk::Key::Delete, none);
+    assert!(prompts.borrow().is_empty(), "the Trash icon is never moved to the Trash");
+    let group = menus::background_actions(&left);
+    for name in ["cut", "copy", "delete_item"] {
+        assert!(!group.lookup_action(name).unwrap().is_enabled(), "{name}");
+    }
+    left.state.borrow_mut().context_item = Some(TRASH_URI.to_owned());
+    left.action_rename_item(None);
+    assert!(item.highlight.first_child().unwrap().downcast_ref::<gtk::Label>().is_some(), "no rename entry");
+    let (menu, group) = menus::item_actions(&left, TRASH_URI);
+    assert_eq!(menus::labels(&menu), vec![vec!["Open", "Empty Trash…"]]);
+    assert!(group.lookup_action("empty_trash").unwrap().is_enabled());
+    assert!(group.lookup_action("rename").is_none() && group.lookup_action("delete").is_none());
+    // Enter and a double click open trash:/// in the file manager.
+    let opened: Rc<RefCell<Vec<String>>> = Rc::default();
+    let o = opened.clone();
+    left.launch_hook.replace(Some(Rc::new(move |path| o.borrow_mut().push(path.to_owned()))));
+    left.key_press(gdk::Key::Return, none);
+    assert!(!left.release_at(1000.0, (20, 20), TRASH_URI));
+    assert!(left.release_at(1100.0, (21, 20), TRASH_URI));
+    assert_eq!(*opened.borrow(), [TRASH_URI, TRASH_URI]);
+    left.launch_hook.replace(None);
+    // Keyboard and rubber band treat it like an icon.
+    left.clear_selection();
+    left.key_press(gdk::Key::Right, none);
+    assert_eq!(left.selected_names(), [TRASH_KEY.to_string()].into(), "the top-left icon");
+    left.update_selection_in_rect(0, 0, M + 10, M + 10);
+    assert!(left.selected_names().contains(TRASH_KEY));
+
+    // Empty Trash asks first; Cancel keeps everything.
+    left.action_empty_trash();
+    assert_eq!(prompts.borrow().len(), 1);
+    let ask = prompts.borrow()[0].clone();
+    assert_eq!((ask.title.as_str(), ask.buttons.clone()), ("Empty Trash", vec!["Cancel".to_string(), "Empty Trash".into()]));
+    (ask.callback)(Some(0), false);
+    settle(0.3);
+    assert!(bin.join("files/a.txt").exists() && bin.join("files/b.txt").exists());
+    (ask.callback)(Some(1), false);
+    assert!(wait_until(|| std::fs::read_dir(bin.join("files")).unwrap().count() == 0 && std::fs::read_dir(bin.join("info")).unwrap().count() == 0, 5.0), "emptied");
+    assert!(wait_until(|| item.image.icon_name().as_deref() == Some("user-trash"), 3.0));
+    let (_, group) = menus::item_actions(&left, TRASH_URI);
+    assert!(!group.lookup_action("empty_trash").unwrap().is_enabled(), "nothing to empty");
+
+    // Dragged: saved there; dropped on another icon: the nearest free cell.
+    left.set_drag_state(false, vec![(TRASH_KEY.into(), (M, M))], (256, 128));
+    left.drag_end(TRASH_URI);
+    settle(0.3);
+    assert_eq!(local_of(&left, TRASH_KEY), (M + 256, M + 128));
+    assert_eq!(point_of(&positions()[TRASH_KEY]), Some((first.0 + M + 256, first.1 + M + 128)));
+    let c = local_of(&left, "c.txt");
+    left.set_drag_state(false, vec![(TRASH_KEY.into(), (M + 256, M + 128))], (c.0 - M - 256, c.1 - M - 128));
+    left.drag_end(TRASH_URI);
+    settle(0.3);
+    assert_eq!(local_of(&left, "c.txt"), c, "the icon already there stays");
+    assert_unstacked(&desktops.grid_views(), "trash dropped on an icon");
+
+    // Show Trash off (the menu's check item): gone everywhere, saved; on: back.
+    left.act_show_trash.activate(None);
+    assert_eq!(shown_count(&desktops.grid_views()), 0);
+    assert!(!config::load_show_trash());
+    assert!(desktops.grid_views().iter().all(|v| v.act_show_trash.state().unwrap().get::<bool>() == Some(false)));
+    left.act_show_trash.activate(None);
+    assert_eq!(shown_count(&desktops.grid_views()), 1);
+    assert!(config::load_show_trash());
+
+    // Hide Icons hides it too, even with Show Trash on; showing icons brings it back.
+    left.act_hide_icons.activate(None);
+    assert!(left.show_trash());
+    assert_eq!(shown_count(&desktops.grid_views()), 0, "Hide Icons wins");
+    left.act_hide_icons.activate(None);
+    assert_eq!(shown_count(&desktops.grid_views()), 1);
+    // ...but not when Show Trash was turned off meanwhile.
+    left.act_hide_icons.activate(None);
+    left.act_show_trash.activate(None);
+    left.act_hide_icons.activate(None);
+    assert_eq!(shown_count(&desktops.grid_views()), 0, "Show Trash off stays off");
+    assert!(left.item("c.txt").is_some_and(|i| i.widget.get_visible()), "the other icons are back");
+
+    // Global Settings saves Show Trash in wallpapers.json: the desktop follows.
+    config::set_show_trash(true).unwrap();
+    assert!(wait_until(|| shown_count(&desktops.grid_views()) == 1, 3.0), "follows the saved choice");
+    assert_unstacked(&desktops.grid_views(), "shown again");
+    config::set_show_trash(false).unwrap();
+    assert!(wait_until(|| shown_count(&desktops.grid_views()) == 0, 3.0));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(config::icon_store_file()).unwrap()).unwrap();
+    assert!(!saved.to_string().contains(TRASH_KEY), "a hidden Trash gives its cell back");
+    desktops.shutdown();
+    settle(0.1);
+    let _ = std::fs::remove_dir_all(&bin);
+}
+
 #[test]
 fn desktop_headless() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
@@ -1251,6 +1409,7 @@ fn desktop_headless() {
     similar_names(&app);
     programs(&env, &app);
     stacked_icons(&app);
+    trash_icon(&app);
     overlapping_outputs(&app);
     println!("desktop_headless: all scenarios passed");
     let _ = std::fs::remove_dir_all(&root);

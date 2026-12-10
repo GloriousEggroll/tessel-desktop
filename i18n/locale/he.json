@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "גובה הסרגל, או רוחבו בקצה השמאלי או הימני. אוטומטי מתאים את עצמו לתוכן. חל על סרגלים, לא על מעגנים.",
   "Scale icons with the panel": "התאמת הסמלים לגודל הלוח",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "להפוך את הסמלים בסרגל לגדולים ככל שגובהו מאפשר, או לשמור על גודל סמלים קבוע.",
-  "Set the bar's height in pixels, or let it fit its contents.": "הגדירו את גובה הסרגל בפיקסלים, או תנו לו להתאים את עצמו לתוכן."
+  "Set the bar's height in pixels, or let it fit its contents.": "הגדירו את גובה הסרגל בפיקסלים, או תנו לו להתאים את עצמו לתוכן.",
+  "Show Trash": "הצגת האשפה",
+  "Could not open the Trash": "לא ניתן לפתוח את האשפה",
+  "Show Trash on the desktop": "הצגת האשפה בשולחן העבודה",
+  "Show Trash could not be saved: {error}": "לא ניתן לשמור את הצגת האשפה: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "סמל אשפה בשולחן העבודה: אפשר לפתוח אותה, לרוקן אותה או לשחרר עליה קבצים. „הסתרת סמלים” בתפריט שולחן העבודה מסתירה גם אותה."
 }

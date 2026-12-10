@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "A altura da barra, ou a sua largura numa margem esquerda ou direita. Automático ajusta-se ao conteúdo. Aplica-se a barras, não a docks.",
   "Scale icons with the panel": "Ajustar os ícones ao painel",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Tornar os ícones de uma barra tão grandes quanto a sua altura permite, ou manter um tamanho de ícone fixo.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Defina a altura da barra em píxeis ou deixe-a ajustar-se ao conteúdo."
+  "Set the bar's height in pixels, or let it fit its contents.": "Defina a altura da barra em píxeis ou deixe-a ajustar-se ao conteúdo.",
+  "Show Trash": "Mostrar lixo",
+  "Could not open the Trash": "Não foi possível abrir o lixo",
+  "Show Trash on the desktop": "Mostrar o lixo na área de trabalho",
+  "Show Trash could not be saved: {error}": "Não foi possível guardar Mostrar lixo: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Um ícone do lixo na área de trabalho: abra-o, esvazie-o ou largue ficheiros sobre ele. Ocultar ícones no menu da área de trabalho também o oculta."
 }

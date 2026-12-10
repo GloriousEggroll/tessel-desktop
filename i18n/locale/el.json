@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Το ύψος της γραμμής ή το πλάτος της σε αριστερή ή δεξιά άκρη. Το αυτόματο προσαρμόζεται στο περιεχόμενο. Ισχύει για γραμμές, όχι για dock.",
   "Scale icons with the panel": "Κλιμάκωση εικονιδίων με τον πίνακα",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Κάντε τα εικονίδια μιας γραμμής όσο μεγάλα επιτρέπει το ύψος της ή κρατήστε σταθερό μέγεθος εικονιδίων.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Ορίστε το ύψος της γραμμής σε pixel ή αφήστε το να προσαρμόζεται στο περιεχόμενο."
+  "Set the bar's height in pixels, or let it fit its contents.": "Ορίστε το ύψος της γραμμής σε pixel ή αφήστε το να προσαρμόζεται στο περιεχόμενο.",
+  "Show Trash": "Εμφάνιση απορριμμάτων",
+  "Could not open the Trash": "Δεν ήταν δυνατό το άνοιγμα των απορριμμάτων",
+  "Show Trash on the desktop": "Εμφάνιση απορριμμάτων στην επιφάνεια εργασίας",
+  "Show Trash could not be saved: {error}": "Δεν ήταν δυνατή η αποθήκευση της εμφάνισης απορριμμάτων: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ένα εικονίδιο απορριμμάτων στην επιφάνεια εργασίας: ανοίξτε το, αδειάστε το ή αφήστε αρχεία πάνω του. Η Απόκρυψη εικονιδίων στο μενού της επιφάνειας εργασίας το κρύβει επίσης."
 }

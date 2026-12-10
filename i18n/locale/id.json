@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Tinggi bilah, atau lebarnya di tepi kiri atau kanan. Otomatis menyesuaikan dengan isinya. Berlaku untuk bilah, bukan dok.",
   "Scale icons with the panel": "Skalakan ikon dengan panel",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Buat ikon bilah sebesar yang diizinkan tingginya, atau pertahankan ukuran ikon tetap.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Atur tinggi bilah dalam piksel, atau biarkan menyesuaikan dengan isinya."
+  "Set the bar's height in pixels, or let it fit its contents.": "Atur tinggi bilah dalam piksel, atau biarkan menyesuaikan dengan isinya.",
+  "Show Trash": "Tampilkan Tempat Sampah",
+  "Could not open the Trash": "Tidak dapat membuka Tempat Sampah",
+  "Show Trash on the desktop": "Tampilkan Tempat Sampah di desktop",
+  "Show Trash could not be saved: {error}": "Tampilkan Tempat Sampah tidak dapat disimpan: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ikon Tempat Sampah di desktop: buka, kosongkan, atau jatuhkan berkas ke atasnya. Sembunyikan Ikon di menu desktop juga menyembunyikannya."
 }

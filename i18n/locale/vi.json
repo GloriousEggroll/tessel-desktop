@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Chiều cao của thanh, hoặc chiều rộng khi ở cạnh trái hay phải. Tự động sẽ vừa với nội dung. Áp dụng cho thanh, không cho dock.",
   "Scale icons with the panel": "Co giãn biểu tượng theo bảng",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Làm biểu tượng của thanh lớn nhất mà chiều cao cho phép, hoặc giữ kích thước biểu tượng cố định.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Đặt chiều cao của thanh theo pixel, hoặc để nó vừa với nội dung."
+  "Set the bar's height in pixels, or let it fit its contents.": "Đặt chiều cao của thanh theo pixel, hoặc để nó vừa với nội dung.",
+  "Show Trash": "Hiện Thùng rác",
+  "Could not open the Trash": "Không thể mở Thùng rác",
+  "Show Trash on the desktop": "Hiện Thùng rác trên màn hình nền",
+  "Show Trash could not be saved: {error}": "Không thể lưu Hiện Thùng rác: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Biểu tượng Thùng rác trên màn hình nền: mở, dọn sạch hoặc thả tệp lên đó. Ẩn biểu tượng trong menu màn hình nền cũng ẩn nó."
 }

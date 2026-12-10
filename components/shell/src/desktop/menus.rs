@@ -32,6 +32,7 @@ pub fn background_model(configure_displays: bool) -> gio::Menu {
     model.append_section(None, &launch);
     let view = gio::Menu::new();
     view.append(Some(&tr!("Hide Icons")), Some("win.toggle_hide_icons"));
+    view.append(Some(&tr!("Show Trash")), Some("win.toggle_show_trash"));
     view.append(Some(&tr!("Align to Grid")), Some("win.toggle_align_grid"));
     view.append(Some(&tr!("Show Hidden")), Some("win.toggle_show_hidden"));
     let sort = gio::Menu::new();
@@ -63,6 +64,7 @@ pub fn background_actions(view: &Rc<DesktopView>) -> gio::SimpleActionGroup {
     // Shared view actions: every open menu reflects changes from other monitors.
     group.add_action(&view.act_hide_icons);
     group.add_action(&view.act_show_hidden);
+    group.add_action(&view.act_show_trash);
     let align = gio::SimpleAction::new_stateful("toggle_align_grid", None, &view.state.borrow().align_to_grid.to_variant());
     let weak = Rc::downgrade(view);
     align.connect_activate(move |action, _| {
@@ -125,10 +127,22 @@ pub fn multi_menu(view: &Rc<DesktopView>) {
     view.popup_menu(&popover);
 }
 
-/// Item menu: Trash = Open / Empty Trash; otherwise Open / Rename / Cut /
-/// Copy / Move to Trash (all but Open disabled for protected items; Rename
-/// also unless exactly one item is selected).
+/// Item menu: the Trash icon = Open / Empty Trash… (asks first; off while
+/// the Trash is known to be empty); a Trash launcher = Open / Empty Trash;
+/// otherwise Open / Rename / Cut / Copy / Move to Trash (all but Open
+/// disabled for protected items; Rename also unless exactly one item is
+/// selected).
 pub fn item_actions(view: &Rc<DesktopView>, fullpath: &str) -> (gio::Menu, gio::SimpleActionGroup) {
+    if fullpath == super::trash::TRASH_URI {
+        let menu = gio::Menu::new();
+        menu.append(Some(&tr!("Open")), Some("win.open_item"));
+        menu.append(Some(&tr!("Empty Trash…")), Some("ctx.empty_trash"));
+        let group = gio::SimpleActionGroup::new();
+        let empty = action(&group, view, "empty_trash", |v| v.action_empty_trash());
+        let count = view.desktops().and_then(|d| d.trash_watcher_if_any()).and_then(|w| w.count());
+        empty.set_enabled(count != Some(0));
+        return (menu, group);
+    }
     let basename = std::path::Path::new(fullpath).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     let menu = gio::Menu::new();
     menu.append(Some(&tr!("Open")), Some("win.open_item"));

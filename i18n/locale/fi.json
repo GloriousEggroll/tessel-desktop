@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Palkin korkeus tai sen leveys vasemmassa tai oikeassa reunassa. Automaattinen sovittaa sen sisältöön. Koskee palkkeja, ei telakoita.",
   "Scale icons with the panel": "Skaalaa kuvakkeet paneelin mukaan",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Tee palkin kuvakkeista niin suuria kuin sen korkeus sallii, tai pidä kiinteä kuvakekoko.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Aseta palkin korkeus pikseleinä tai anna sen mukautua sisältöön."
+  "Set the bar's height in pixels, or let it fit its contents.": "Aseta palkin korkeus pikseleinä tai anna sen mukautua sisältöön.",
+  "Show Trash": "Näytä roskakori",
+  "Could not open the Trash": "Roskakoria ei voitu avata",
+  "Show Trash on the desktop": "Näytä roskakori työpöydällä",
+  "Show Trash could not be saved: {error}": "Roskakorin näyttämistä ei voitu tallentaa: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Roskakorin kuvake työpöydällä: avaa se, tyhjennä se tai pudota tiedostoja sen päälle. Työpöydän valikon Piilota kuvakkeet piilottaa myös sen."
 }

@@ -3071,5 +3071,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "栏的高度，在左侧或右侧边缘时为宽度。“自动”会适应其内容。适用于栏，不适用于程序坞。",
   "Scale icons with the panel": "图标随面板缩放",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "让栏上的图标在其高度允许的范围内尽量大，或保持固定的图标大小。",
-  "Set the bar's height in pixels, or let it fit its contents.": "以像素为单位设置栏的高度，或让其适应内容。"
+  "Set the bar's height in pixels, or let it fit its contents.": "以像素为单位设置栏的高度，或让其适应内容。",
+  "Show Trash": "显示回收站",
+  "Could not open the Trash": "无法打开回收站",
+  "Show Trash on the desktop": "在桌面上显示回收站",
+  "Show Trash could not be saved: {error}": "无法保存“显示回收站”：{error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "桌面上的回收站图标：可以打开、清空，或把文件拖放到上面。桌面菜单中的“隐藏图标”也会隐藏它。"
 }

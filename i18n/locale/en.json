@@ -1042,5 +1042,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.",
   "Scale icons with the panel": "Scale icons with the panel",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Make a bar's icons as large as its height allows, or keep a fixed icon size.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Set the bar's height in pixels, or let it fit its contents."
+  "Set the bar's height in pixels, or let it fit its contents.": "Set the bar's height in pixels, or let it fit its contents.",
+  "Show Trash": "Show Trash",
+  "Could not open the Trash": "Could not open the Trash",
+  "Show Trash on the desktop": "Show Trash on the desktop",
+  "Show Trash could not be saved: {error}": "Show Trash could not be saved: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too."
 }

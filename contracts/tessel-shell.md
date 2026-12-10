@@ -186,8 +186,8 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
 
 | Path | Format | Writers | Readers |
 |---|---|---|---|
-| `~/.config/tessel-shell/wallpapers.json` | JSON, indent=2. `{"<connector>": {"file_path": str\|null, "mode": "Fill\|Fit\|Stretch\|Center\|Tile\|Color Only", "color": "rgb(r,g,b)"\|"rgba(...)"}, "_view_prefs": {"hide_icons": bool, "show_hidden": bool}}`. The colour is `Gdk.RGBA.to_string()`. `file_path` is null for Color Only. The writer merges with the existing file (read, update keys, rewrite, non-atomic). | daemon (tessel-shell:4328, 1430, 461) | `tessel-settings/desktop_pages.py:295` (read only; writes go via the socket), `tessel-dock/wallpaper_palette.py:339` (palette from the wallpaper, file-monitored), `tessel-lock/lock_config.py:119` (`file_path` for images). `apply-json` treats `_view_prefs` as an unknown monitor and skips it. |
-| `~/.config/tessel/shell/desktop_icons.json` | JSON, compact. `{"version": 1, "monitors": {"<monitor id>": {"connector": "<last connector>", "icons": {"<filename in ~/Desktop>": [x, y]}}}}`. Each icon lives on exactly one monitor; `x, y` are logical pixels from that monitor's top-left corner. The monitor id is the output description without its ` (<connector>)` suffix (make, model, serial: `"LG Electronics 27GN950 102NTGY1G887"`), else manufacturer + model, else the connector; identical screens without a serial keep the suffix. A saved monitor that no screen matches by id is matched to a screen on its last connector (and renamed). Icons of a monitor that is not connected show on the leftmost screen in free cells but stay saved on their own monitor until moved. Names no longer in ~/Desktop are dropped. Empty monitors are left out. Two icons never share a cell: a dropped icon whose cell is taken goes to the nearest free cell on that monitor (the icon already there stays; a group keeps its arrangement where its cells are free), and icons that share a cell in a loaded file are spread out the same way and saved. | daemon only. Rewritten (temp file + rename) only when the content changes, to avoid waking file monitors. | daemon |
+| `~/.config/tessel-shell/wallpapers.json` | JSON, indent=2. `{"<connector>": {"file_path": str\|null, "mode": "Fill\|Fit\|Stretch\|Center\|Tile\|Color Only", "color": "rgb(r,g,b)"\|"rgba(...)"}, "_view_prefs": {"hide_icons": bool, "show_hidden": bool, "show_trash": bool}}`. `show_trash` (the desktop's Trash icon) is on when the key is missing, for new users and for users from before the Trash icon; Global Settings > Desktop Layout writes it directly (merge-write) and the daemon file-monitors this file (150 ms settle) and applies a changed `show_trash` live. The colour is `Gdk.RGBA.to_string()`. `file_path` is null for Color Only. The writer merges with the existing file (read, update keys, rewrite, non-atomic). | daemon (tessel-shell:4328, 1430, 461) | `tessel-settings/desktop_pages.py:295` (read only; writes go via the socket), `tessel-dock/wallpaper_palette.py:339` (palette from the wallpaper, file-monitored), `tessel-lock/lock_config.py:119` (`file_path` for images). `apply-json` treats `_view_prefs` as an unknown monitor and skips it. |
+| `~/.config/tessel/shell/desktop_icons.json` | JSON, compact. `{"version": 1, "monitors": {"<monitor id>": {"connector": "<last connector>", "icons": {"<filename in ~/Desktop>": [x, y]}}}}`. The reserved key `"trash:///"` is the desktop's Trash icon (it holds `/`, which no file name can, so it never collides with a file); it is placed, dragged, spread out and saved like any icon, first in line for a free cell (a new user finds it in the top-left cell of the leftmost monitor), and it is dropped from the file while Show Trash is off, so a hidden Trash leaves no empty cell. Each icon lives on exactly one monitor; `x, y` are logical pixels from that monitor's top-left corner. The monitor id is the output description without its ` (<connector>)` suffix (make, model, serial: `"LG Electronics 27GN950 102NTGY1G887"`), else manufacturer + model, else the connector; identical screens without a serial keep the suffix. A saved monitor that no screen matches by id is matched to a screen on its last connector (and renamed). Icons of a monitor that is not connected show on the leftmost screen in free cells but stay saved on their own monitor until moved. Names no longer in ~/Desktop are dropped. Empty monitors are left out. Two icons never share a cell: a dropped icon whose cell is taken goes to the nearest free cell on that monitor (the icon already there stays; a group keeps its arrangement where its cells are free), and icons that share a cell in a loaded file are spread out the same way and saved. | daemon only. Rewritten (temp file + rename) only when the content changes, to avoid waking file monitors. | daemon |
 | `~/.config/tessel/shell/desktop_view_order.json` (legacy) | JSON, compact. `{"<filename in ~/Desktop>": [global_x, global_y]}` in global compositor pixels. Every monitor showed the icons whose point lay on it, so overlapping outputs showed (and moved) the same icons on both. | none now: read once to migrate when `desktop_icons.json` does not exist (each icon goes to the monitor holding its point, the first if outputs overlap, else the nearest), then left unchanged so an older shell still finds its layout. | daemon (migration only) |
 | `~/Desktop/` | directory, watched with `Gio.FileMonitor` | user/daemon | |
 | `$XDG_CACHE_HOME/tessel-dock/palette.json` | Written by tessel-dock. Validated (tessel_shell_theme.py:13): ≤128 KiB, `version==1`, `is_dark` bool, `apps_transparency` int 0–100 (default 5), `apps_transparency_enabled` (default False), `apps_frost_strength` 0–100, `apps_frosted`, `apps_rounded_corners` (default True), `monitors[1..64]` each with `name`, `geometry[4 ints, w,h>0]` and `background/foreground/accent` [3 × 0–255]. Malformed input means plain GTK theme. Watched with a file monitor (WATCH_MOVES, rate limit 100 ms). | tessel-dock | tessel-shell daemon, prompt, capture picker |
@@ -195,7 +195,7 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
 | `~/.config/xdg-desktop-portal-tessel/{wlroots,tessel-wc}` | INI. `[screencast] chooser_type=dmenu`, `chooser_cmd=exec '<launcher>'` | install_capture_picker | xdpw. Inherits from the first of local/desktop, local/config, /etc/xdg/…/desktop, /etc/xdg/…/config. Only these two keys are replaced; a trailing `[screencast]` section is appended if needed (capture_portal_config.py). |
 | `$XDG_CACHE_HOME/tessel/tessel-overview` | build artefact | build_overview | installers |
 | `~/.local/state/tessel-shell/backups/switcher-*`, `~/.local/state/tessel/backups/overview-*` | installer backups + `manifest.json` | installers | |
-| `trash:///` | GIO `trash::item-count` | | TrashWatcher. 150 ms debounce, async, shared by all monitors. |
+| `trash:///` | GIO `trash::item-count` | | TrashWatcher. 150 ms debounce, async, shared by all monitors. Without GVFS (no `trash` URI scheme, e.g. `GIO_USE_VFS=local`) or when `trash:///` cannot be watched, the desktop watches `$XDG_DATA_HOME/Trash/files` directly (made with `files/` and `info/`, mode 0700, if missing) and counts its entries. |
 
 ---
 
@@ -244,21 +244,44 @@ exits 1. Errors print `Tessel Shell: <err>` to stderr and exit 1.
 #### Desktop menus
 Background right-click (tessel-shell:889) is a `PopoverMenu` with no arrow, in four sections:
 1. Open Terminal / Open File Manager / Open Web Browser
-2. Hide Icons (toggle) / Align to Grid (toggle) / Show Hidden (toggle) / Sort by ▸ By Name, By Type
+2. Hide Icons (toggle) / Show Trash (toggle, `win.toggle_show_trash`) / Align to Grid (toggle) / Show Hidden (toggle) / Sort by ▸ By Name, By Type
 3. Cut / Copy / Paste / Move to Trash. Cut, Copy and Delete are disabled if the selection contains a protected item.
 4. System Monitor (`org.tessel.SystemMonitor.desktop`) / Settings (`org.tessel.GlobalSettings.desktop`) /
    Change Wallpaper / Configure Displays. Configure Displays appears only if `tessel-displays` is on PATH.
 
 Item menu (tessel-shell:3063):
-- Trash: Open / Empty Trash
+- The Trash icon: Open / Empty Trash… (`ctx.empty_trash`; disabled while the Trash is known to be empty).
+- A Trash launcher file: Open / Empty Trash
 - Everything else: Open / Rename / Cut / Copy / Move to Trash.
 - **Protected** items (never cut/copied/moved/deleted): `computer.desktop`, `network.desktop`,
   `trash-can.desktop`, `user-home.desktop` (case-insensitive basename, tessel-shell:3048).
 - An item is "trash" if its name starts with `trash` or its display name contains `trash`. Its icon is
   `user-trash` or `user-trash-full`, and its label is `tr("Trash")` or `tr('Trash ({value1})')`.
 
+#### Trash icon
+- One Trash icon per desktop (not a file in ~/Desktop): item name and `desktop_icons.json` key `"trash:///"`,
+  "path" `trash:///`, label `tr("Trash")`, icon `user-trash` when the Trash is empty or its count is not known yet,
+  `user-trash-full` otherwise, updated live from the shared TrashWatcher. Widget class `.desktop-trash`.
+- Shown when `trash::visible(hide_icons, show_trash)`: Show Trash on and Hide Icons off. Hide Icons hides it
+  whatever Show Trash says; showing the icons again shows it only if Show Trash is on. Show Trash is mirrored on
+  all monitors, saved in `_view_prefs.show_trash` and applied live (menu, or Global Settings through the file).
+- Double-click, Enter (which opens every selected icon) and Open open `trash:///` with `launch::launch_uri` (the
+  default `trash:` handler, else the file manager), like the dock's Trash. Failure: notification
+  `tr("Could not open the Trash")`.
+- Empty Trash… asks first (`tr("Empty Trash")`, `tr("Are you sure you want to permanently delete all items in
+  the Trash?")`, Cancel / Empty Trash). Confirmed: through GVFS (top-level `trash:///` children deleted) when the
+  `trash` scheme is supported, else the home Trash folder on a worker thread: each `files/` entry (folders
+  recursively, links themselves), then its `info/<name>.trashinfo`, then `.trashinfo` records left without an
+  item and `directorysizes`. `files/` and `info/` stay; a `files/` or `info/` that is not a folder is refused.
+- Files dragged from other apps (`GdkFileList`) and desktop icons let go with the pointer over it are moved to the
+  Trash (`g_file_trash`, no question: they can be restored); the icons keep their saved places. Protected
+  launchers and `trash:` URIs are skipped. Dragging the Trash icon itself only moves it.
+- It is protected: never renamed, cut, copied or moved to the Trash (Delete skips it, so a selection of only the
+  Trash asks nothing). Selection, the rubber band and arrow keys treat it like any icon.
+
 #### Keyboard on the desktop
 - Esc clears the selection.
+- Enter (Return, KP_Enter, ISO_Enter) opens the selected icons.
 - Delete/KP_Delete moves the selection to Trash (with confirmation).
 - Ctrl+C, Ctrl+X, Ctrl+V work as clipboard shortcuts.
 - Ctrl+H toggles Show Hidden.
@@ -492,7 +515,9 @@ asynchronously (tessel-shell:1757). Paste prefers the gnome format.
   rebuilt only if the (x, y, w, h) snapshot changed. The switcher is never destroyed by a rebuild.
 - Hide Icons only changes visibility and clears the selection. Turning it off triggers `load_icons()`, which
   picks up files added while hidden. Show Hidden reloads with dotfiles. Both states are mirrored across all
-  monitors and persisted in `_view_prefs`.
+  monitors and persisted in `_view_prefs`. Show Trash the same (`show_trash`); a hidden desktop applies it when
+  its icons are shown again.
+- Sort puts a shown Trash icon in the first cell, then the sorted files.
 
 ---
 

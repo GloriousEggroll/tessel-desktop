@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "ارتفاع الشريط، أو عرضه على الحافة اليسرى أو اليمنى. التلقائي يناسب محتوياته. ينطبق على الأشرطة وليس على الأرصفة.",
   "Scale icons with the panel": "تحجيم الأيقونات مع اللوحة",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "اجعل أيقونات الشريط بأكبر حجم يسمح به ارتفاعه، أو احتفظ بحجم أيقونات ثابت.",
-  "Set the bar's height in pixels, or let it fit its contents.": "عيّن ارتفاع الشريط بالبكسل، أو اتركه يناسب محتوياته."
+  "Set the bar's height in pixels, or let it fit its contents.": "عيّن ارتفاع الشريط بالبكسل، أو اتركه يناسب محتوياته.",
+  "Show Trash": "إظهار سلة المهملات",
+  "Could not open the Trash": "تعذّر فتح سلة المهملات",
+  "Show Trash on the desktop": "إظهار سلة المهملات على سطح المكتب",
+  "Show Trash could not be saved: {error}": "تعذّر حفظ إظهار سلة المهملات: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "أيقونة سلة المهملات على سطح المكتب: افتحها أو أفرغها أو أفلت الملفات عليها. يخفيها خيار «إخفاء الأيقونات» في قائمة سطح المكتب أيضًا."
 }

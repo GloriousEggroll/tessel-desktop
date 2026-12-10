@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Висота панелі або її ширина біля лівого чи правого краю. «Автоматично» підлаштовується під вміст. Застосовується до панелей, а не до доків.",
   "Scale icons with the panel": "Масштабувати значки з панеллю",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Зробити значки панелі такими великими, як дозволяє її висота, або зберегти фіксований розмір значків.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Задайте висоту панелі в пікселях або дозвольте їй підлаштовуватися під вміст."
+  "Set the bar's height in pixels, or let it fit its contents.": "Задайте висоту панелі в пікселях або дозвольте їй підлаштовуватися під вміст.",
+  "Show Trash": "Показувати смітник",
+  "Could not open the Trash": "Не вдалося відкрити смітник",
+  "Show Trash on the desktop": "Показувати смітник на стільниці",
+  "Show Trash could not be saved: {error}": "Не вдалося зберегти показ смітника: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Значок смітника на стільниці: відкрийте його, спорожніть або перетягніть на нього файли. «Сховати значки» в меню стільниці приховує і його."
 }

@@ -5,6 +5,7 @@ use super::config;
 use super::icon_layout::{self, clamp_point, inset, Point, Rect};
 use super::icon_store;
 use super::launch;
+use super::trash::{self, TRASH_KEY, TRASH_URI};
 use super::wallpaper;
 use super::DesktopsInner;
 use crate::fileops::{self, Action, ConflictReply, ConflictResolver, FileTransfer, ListenerId, Mode, TransferItem, TransferResult, KEEP_BOTH, REPLACE, SKIP};
@@ -50,6 +51,10 @@ pub const VIEW_CSS: &str = r#"
             color: inherit;
             text-shadow: none;
         }
+        .desktop-trash:drop(active) .label-highlight {
+            background-color: alpha(@theme_selected_bg_color, 0.6);
+            border-radius: 8px;
+        }
         scrolledwindow scrollbar {
             min-width: 0;
             min-height: 0;
@@ -94,6 +99,10 @@ pub fn py_round(value: f64) -> i64 {
 }
 
 pub fn is_protected_name(path: &str) -> bool {
+    // The Trash icon (its URI, or its key joined to the desktop folder).
+    if path.ends_with(TRASH_KEY) {
+        return true;
+    }
     let base = Path::new(path).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     PROTECTED.contains(&base.as_str())
 }
@@ -113,6 +122,15 @@ pub fn display_name_for_file(path: &str) -> String {
         }
     }
     Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_owned())
+}
+
+/// The item key a handler's path stands for: the file name, or the Trash
+/// icon's reserved key for its URI.
+pub fn item_key(fullpath: &str) -> String {
+    if fullpath == TRASH_URI {
+        return TRASH_KEY.to_owned();
+    }
+    Path::new(fullpath).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// Trash items: name starts with `trash` or the display name contains it.
@@ -187,6 +205,8 @@ pub struct ConfirmRequest {
 pub struct ViewState {
     pub show_hidden: bool,
     pub hide_icons_enabled: bool,
+    /// Show Trash (`_view_prefs.show_trash`); Hide Icons still hides it.
+    pub show_trash: bool,
     pub align_to_grid: bool,
     pub selected_names: BTreeSet<String>,
     pub selection_order: Vec<String>,
@@ -203,6 +223,8 @@ pub struct ViewState {
     pub drag_names: Vec<String>,
     pub drag_delta: (i64, i64),
     pub drag_offset: (f64, f64),
+    /// Where the pointer took hold of the dragged icon (icon-local).
+    pub drag_grab: (f64, f64),
     pub drag_start_global: Option<(i64, i64)>,
     pub drag_box: Option<gtk::Box>,
     pub drag_start: (f64, f64),
@@ -230,6 +252,7 @@ pub struct DesktopView {
     pub actions: gio::SimpleActionGroup,
     pub act_hide_icons: gio::SimpleAction,
     pub act_show_hidden: gio::SimpleAction,
+    pub act_show_trash: gio::SimpleAction,
     pub state: RefCell<ViewState>,
     pub items: RefCell<Vec<Rc<Item>>>,
     pub desktop_monitor: RefCell<Option<gio::FileMonitor>>,
@@ -293,6 +316,7 @@ impl DesktopView {
 
         let act_hide_icons = gio::SimpleAction::new_stateful("toggle_hide_icons", None, &false.to_variant());
         let act_show_hidden = gio::SimpleAction::new_stateful("toggle_show_hidden", None, &false.to_variant());
+        let act_show_trash = gio::SimpleAction::new_stateful("toggle_show_trash", None, &false.to_variant());
         let view = Rc::new(Self {
             desktops: Rc::downgrade(desktops),
             window,
@@ -307,6 +331,7 @@ impl DesktopView {
             actions,
             act_hide_icons,
             act_show_hidden,
+            act_show_trash,
             state: RefCell::new(ViewState { align_to_grid: true, ..Default::default() }),
             items: RefCell::default(),
             desktop_monitor: RefCell::default(),
@@ -445,6 +470,9 @@ impl DesktopView {
             v.save_view_prefs();
         });
         self.actions.add_action(&self.act_show_hidden);
+        let w = Rc::downgrade(self);
+        self.act_show_trash.connect_activate(move |_, _| if let Some(v) = w.upgrade() { v.toggle_show_trash() });
+        self.actions.add_action(&self.act_show_trash);
     }
 
     // ------------------------------------------------------------ prefs
@@ -461,11 +489,14 @@ impl DesktopView {
 
     pub fn load_view_prefs(&self) {
         let (hide, show) = config::load_view_prefs();
+        let show_trash = config::load_show_trash();
         {
             let mut s = self.state.borrow_mut();
             s.hide_icons_enabled = hide;
             s.show_hidden = show;
+            s.show_trash = show_trash;
         }
+        self.act_show_trash.set_state(&show_trash.to_variant());
         for item in self.items.borrow().iter() {
             item.widget.set_visible(!hide);
         }
@@ -479,6 +510,29 @@ impl DesktopView {
 
     pub fn show_hidden(&self) -> bool {
         self.state.borrow().show_hidden
+    }
+
+    pub fn show_trash(&self) -> bool {
+        self.state.borrow().show_trash
+    }
+
+    /// Whether this desktop shows its Trash icon now.
+    pub fn trash_visible(&self) -> bool {
+        let s = self.state.borrow();
+        trash::visible(s.hide_icons_enabled, s.show_trash)
+    }
+
+    /// The menu's Show Trash: every monitor, saved.
+    pub fn toggle_show_trash(&self) {
+        let state = !self.show_trash();
+        match self.desktops() {
+            Some(d) => {
+                if let Err(error) = d.set_trash_shown(state) {
+                    eprintln!("Failed to save view prefs: {error}");
+                }
+            }
+            None => self.state.borrow_mut().show_trash = state,
+        }
     }
 
     pub fn toggle_hide_icons(&self) {
@@ -507,6 +561,9 @@ impl DesktopView {
 
     /// `_launch_path`: a .desktop file or a file/dir with its default handler.
     pub fn launch_path(&self, path: &str) {
+        if path == TRASH_URI {
+            return self.open_trash();
+        }
         if !path.ends_with(".desktop") && self.launch_program_path(path) {
             return;
         }
@@ -530,6 +587,17 @@ impl DesktopView {
         if let Err(error) = result {
             let base = Path::new(path.trim_end_matches('/')).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| path.to_owned());
             notify(&tr!("Could not open '{name}'", name = base), &error);
+        }
+    }
+
+    /// Open the Trash in the default file manager, as the dock's Trash does.
+    pub fn open_trash(&self) {
+        if let Some(hook) = self.launch_hook.borrow().clone() {
+            return hook(TRASH_URI);
+        }
+        let context = self.launch_environment_context();
+        if let Err(error) = launch::launch_uri(TRASH_URI, Some(&context), Some(self.launch_failed_cb())) {
+            notify(&tr!("Could not open the Trash"), &error);
         }
     }
 
@@ -846,10 +914,10 @@ impl DesktopView {
         let drag = gtk::GestureDrag::new();
         drag.set_propagation_phase(gtk::PropagationPhase::Bubble);
         let (w, path) = (Rc::downgrade(self), fullpath.to_owned());
-        drag.connect_drag_begin(move |g, _, _| {
+        drag.connect_drag_begin(move |g, x, y| {
             g.set_state(gtk::EventSequenceState::Claimed);
             if let Some(v) = w.upgrade() {
-                v.on_drag_begin(&path)
+                v.on_drag_begin(&path, (x, y))
             }
         });
         let (w, path) = (Rc::downgrade(self), fullpath.to_owned());
@@ -875,6 +943,12 @@ impl DesktopView {
         let Ok(entries) = std::fs::read_dir(&desktop) else { return };
         let mut files: Vec<(String, Signature)> = Vec::new();
         let mut existing = HashSet::new();
+        // The Trash icon first: new users find it in the first free cell. A
+        // hidden Trash gives its cell back (no empty hole among the icons).
+        if self.trash_visible() {
+            files.push((TRASH_KEY.to_owned(), (0, 0, 0, 0)));
+            existing.insert(TRASH_KEY.to_owned());
+        }
         for entry in entries {
             let Ok(entry) = entry else { return };
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -911,16 +985,20 @@ impl DesktopView {
                     item
                 }
                 None => {
-                    let fullpath = desktop.join(&name).to_string_lossy().into_owned();
-                    let mut display = display_name_for_file(&fullpath);
-                    let image = Self::image_for_file(&fullpath, 64);
-                    let is_trash = is_trash_item(&name, &display);
-                    if is_trash {
-                        let (icon, label) = trash_label(desktops.trash_count());
-                        image.set_icon_name(Some(icon));
-                        display = label;
-                    }
-                    let item = self.make_item(&name, &display, image, &fullpath, is_trash, signature);
+                    let item = if name == TRASH_KEY {
+                        self.make_trash_item(&desktops)
+                    } else {
+                        let fullpath = desktop.join(&name).to_string_lossy().into_owned();
+                        let mut display = display_name_for_file(&fullpath);
+                        let image = Self::image_for_file(&fullpath, 64);
+                        let is_trash = is_trash_item(&name, &display);
+                        if is_trash {
+                            let (icon, label) = trash_label(desktops.trash_count());
+                            image.set_icon_name(Some(icon));
+                            display = label;
+                        }
+                        self.make_item(&name, &display, image, &fullpath, is_trash, signature)
+                    };
                     {
                         let mut items = self.items.borrow_mut();
                         match items.iter().position(|i| i.name == name) {
@@ -957,10 +1035,69 @@ impl DesktopView {
             return;
         }
         for item in self.items.borrow().iter().filter(|i| i.is_trash) {
+            if item.name == TRASH_KEY {
+                // The Trash icon: full or empty; its name stays "Trash".
+                item.image.set_icon_name(Some(trash::icon_name(Some(count))));
+                continue;
+            }
             let (icon, label) = trash_label(count);
             item.image.set_icon_name(Some(icon));
             item.label.set_text(&label);
         }
+    }
+
+    /// The Trash icon: not a file; files and icons dropped on it go to the Trash.
+    fn make_trash_item(self: &Rc<Self>, desktops: &Rc<DesktopsInner>) -> Rc<Item> {
+        let image = gtk::Image::from_icon_name(trash::icon_name(desktops.trash_watcher().count()));
+        image.set_pixel_size(64);
+        let item = self.make_item(TRASH_KEY, &tr!("Trash"), image, TRASH_URI, true, (0, 0, 0, 0));
+        item.widget.add_css_class("desktop-trash");
+        let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::MOVE);
+        drop.set_preload(true);
+        let w = Rc::downgrade(self);
+        drop.connect_drop(move |_, value, _, _| {
+            let Some(view) = w.upgrade() else { return false };
+            let Ok(list) = value.get::<gdk::FileList>() else { return false };
+            view.trash_files(list.files())
+        });
+        item.widget.add_controller(drop);
+        item
+    }
+
+    /// Move files to the Trash (no question: they can be restored). The
+    /// desktop's own special launchers are left where they are. False when
+    /// nothing could be trashed.
+    pub fn trash_files(self: &Rc<Self>, files: Vec<gio::File>) -> bool {
+        let files: Vec<gio::File> = files.into_iter().filter(|f| !f.has_uri_scheme("trash") && !f.path().is_some_and(|p| is_protected_name(&p.to_string_lossy()))).collect();
+        if files.is_empty() {
+            return false;
+        }
+        for file in files {
+            let name = file.basename().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| file.uri().to_string());
+            let weak = Rc::downgrade(self);
+            file.trash_async(glib::Priority::DEFAULT, gio::Cancellable::NONE, move |result| {
+                if let Err(error) = result {
+                    notify(&tr!("Could not move '{name}' to the Trash", name = name.as_str()), error.message());
+                }
+                if let Some(view) = weak.upgrade() {
+                    view.refresh_desktop_icons();
+                }
+            });
+        }
+        true
+    }
+
+    /// The Trash icon under a global point, on whichever desktop holds it.
+    fn trash_at(&self, gx: i64, gy: i64) -> Option<Rc<DesktopView>> {
+        let d = self.desktops()?;
+        let target = d.grid_for_point_from(self, gx, gy)?;
+        let item = target.item(TRASH_KEY)?;
+        if item.widget.parent().is_none() || !item.widget.is_visible() {
+            return None;
+        }
+        let (x, y) = item.pos.get();
+        let (lx, ly) = ((gx - target.origin.0) as f64, (gy - target.origin.1) as f64);
+        (x <= lx && lx < x + CELL_WIDTH as f64 && y <= ly && ly < y + CELL_HEIGHT as f64).then_some(target)
     }
 
     fn on_desktop_changed(&self, event: gio::FileMonitorEvent) {
@@ -1208,7 +1345,7 @@ impl DesktopView {
 
     /// The timing core of `on_file_release` (tests drive the clock).
     pub fn release_at(&self, now: f64, pos: (i64, i64), fullpath: &str) -> bool {
-        let name = Path::new(fullpath).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = item_key(fullpath);
         let double = {
             let s = self.state.borrow();
             let (dx, dy) = (pos.0 - s.dc_last_pos.0, pos.1 - s.dc_last_pos.1);
@@ -1238,6 +1375,10 @@ impl DesktopView {
                 self.clear_selection();
                 true
             }
+            gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter => {
+                self.open_selected();
+                true
+            }
             gdk::Key::Delete | gdk::Key::KP_Delete => {
                 self.delete_selected_item();
                 true
@@ -1253,6 +1394,21 @@ impl DesktopView {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Enter: open the selected icons (the Trash icon opens the Trash).
+    pub fn open_selected(&self) {
+        let (order, selected) = {
+            let s = self.state.borrow();
+            (s.selection_order.clone(), s.selected_names.clone())
+        };
+        let mut names: Vec<String> = order.into_iter().filter(|n| selected.contains(n)).collect();
+        names.extend(selected.into_iter().filter(|n| !names.contains(n)).collect::<Vec<_>>());
+        for name in names {
+            if let Some(item) = self.item(&name) {
+                self.launch_path(&item.fullpath);
+            }
         }
     }
 
@@ -1761,7 +1917,7 @@ impl DesktopView {
                     return;
                 }
                 let weak = weak.clone();
-                fileops::empty_trash_async(None, move |error| {
+                trash::empty_async(move |error| {
                     if let Some(error) = error {
                         notify(&tr!("Could not empty the Trash"), &error);
                     }
@@ -1776,7 +1932,8 @@ impl DesktopView {
     }
 
     pub fn delete_selected_item(self: &Rc<Self>) {
-        let names: Vec<String> = self.state.borrow().selected_names.iter().cloned().collect();
+        // The Trash icon is not a file: it is never moved to the Trash.
+        let names: Vec<String> = self.state.borrow().selected_names.iter().filter(|n| *n != TRASH_KEY).cloned().collect();
         if names.is_empty() {
             return;
         }
@@ -1792,7 +1949,7 @@ impl DesktopView {
                     return;
                 }
                 let desktop = config::desktop_dir();
-                for name in view.selected_names() {
+                for name in view.selected_names().into_iter().filter(|n| n != TRASH_KEY) {
                     let path = desktop.join(&name);
                     if is_protected_name(&path.to_string_lossy()) || std::fs::symlink_metadata(&path).is_err() {
                         continue;
@@ -1877,6 +2034,9 @@ impl DesktopView {
     }
 
     pub fn start_rename(self: &Rc<Self>, item: &Rc<Item>) {
+        if item.name == TRASH_KEY {
+            return;
+        }
         let entry = gtk::Entry::new();
         EditableExt::set_text(&entry, &item.label.text());
         entry.set_hexpand(true);
@@ -2006,8 +2166,8 @@ impl DesktopView {
         None
     }
 
-    fn on_drag_begin(self: &Rc<Self>, fullpath: &str) {
-        let key = Path::new(fullpath).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    fn on_drag_begin(self: &Rc<Self>, fullpath: &str, grab: (f64, f64)) {
+        let key = item_key(fullpath);
         let Some(widget) = self.item(&key).map(|i| i.widget.clone()) else { return };
         if widget.parent().is_none() {
             return;
@@ -2016,6 +2176,7 @@ impl DesktopView {
             let mut s = self.state.borrow_mut();
             s.drag_delta = (0, 0);
             s.drag_offset = (0.0, 0.0);
+            s.drag_grab = grab;
             s.multi_dragging = s.selected_names.contains(&key) && s.selected_names.len() > 1;
             s.dragging = true;
             s.rubber_drag_blocked = true;
@@ -2086,7 +2247,7 @@ impl DesktopView {
                 }
             }
         } else {
-            let key = Path::new(fullpath).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let key = item_key(fullpath);
             let (bx, by) = base.iter().find(|(n, _)| *n == key).map(|(_, p)| *p).unwrap_or((0, 0));
             if let Some(item) = self.item(&key) {
                 self.place(&item, (bx + dx) as f64, (by + dy) as f64);
@@ -2187,7 +2348,7 @@ impl DesktopView {
         if !self.state.borrow().dragging {
             return;
         }
-        let key = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let key = item_key(path);
         let Some(widget) = self.item(&key).map(|i| i.widget.clone()) else { return };
         if widget.parent().is_none() {
             return;
@@ -2198,9 +2359,9 @@ impl DesktopView {
             let delta = self.current_delta();
             self.state.borrow_mut().drag_delta = delta;
         }
-        let (multi, base, (dx, dy), preserved) = {
+        let (multi, base, (dx, dy), preserved, grab) = {
             let s = self.state.borrow();
-            (s.multi_dragging, s.drag_base.clone(), s.drag_delta, s.selected_names.clone())
+            (s.multi_dragging, s.drag_base.clone(), s.drag_delta, s.selected_names.clone(), s.drag_grab)
         };
         if multi {
             for (name, _) in &base {
@@ -2212,6 +2373,31 @@ impl DesktopView {
             widget.set_opacity(1.0);
         }
         let d = self.desktops();
+        // Icons let go over the Trash icon go to the Trash and keep their places.
+        let dragged: Vec<String> = if multi && !base.is_empty() { base.iter().map(|(n, _)| n.clone()).collect() } else { vec![key.clone()] };
+        if !dragged.iter().any(|n| n == TRASH_KEY) {
+            let (kx, ky) = base.iter().find(|(n, _)| *n == key).map(|(_, p)| *p).unwrap_or_else(|| {
+                let (x, y) = self.item(&key).map(|i| i.pos.get()).unwrap_or_default();
+                (x as i64, y as i64)
+            });
+            let pointer = (self.origin.0 + kx + dx + grab.0 as i64, self.origin.1 + ky + dy + grab.1 as i64);
+            if self.trash_at(pointer.0, pointer.1).is_some() {
+                let desktop = config::desktop_dir();
+                let files: Vec<gio::File> = dragged.iter().map(|n| gio::File::for_path(desktop.join(n))).collect();
+                self.reset_drag();
+                self.clear_selection();
+                self.trash_files(files);
+                let weak = self.desktops.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(d) = weak.upgrade() {
+                        for view in d.grid_views() {
+                            view.load_icons();
+                        }
+                    }
+                });
+                return;
+            }
+        }
         // Every dropped icon: its target monitor and cell (#54: never on another icon).
         let target_of = |name: &str, (bx, by): (i64, i64)| {
             let (gx, gy) = (bx + dx + self.origin.0, by + dy + self.origin.1);
@@ -2412,6 +2598,10 @@ mod tests {
         assert_eq!([py_round(0.5), py_round(1.5), py_round(2.5), py_round(-0.5), py_round(-1.5), py_round(0.49), py_round(2.51)], [0, 2, 2, 0, -2, 0, 3]);
         assert!(is_protected_name("/h/Desktop/Computer.desktop") && is_protected_name("trash-can.desktop"));
         assert!(!is_protected_name("/h/Desktop/notes.txt"));
+        // The Trash icon: by its URI, and by its key joined to the desktop folder.
+        assert!(is_protected_name(TRASH_URI) && is_protected_name(&Path::new("/h/Desktop").join(TRASH_KEY).to_string_lossy()));
+        assert!(!is_protected_name("/h/Desktop/trash:"));
+        assert_eq!((item_key(TRASH_URI), item_key("/h/Desktop/a.txt")), (TRASH_KEY.to_owned(), "a.txt".to_owned()));
         assert!(is_trash_item("Trash.desktop", "x") && is_trash_item("x", "My TRASH") && !is_trash_item("a", "b"));
         assert_eq!(wl_copy_argvs("cut", &["file:///a".into(), "file:///b".into()]), [
             vec!["wl-copy".to_string(), "-t".into(), "x-special/gnome-copied-files".into(), "cut\nfile:///a\nfile:///b".into()],

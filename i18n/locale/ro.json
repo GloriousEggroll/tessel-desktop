@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Înălțimea barei sau lățimea ei pe o margine stângă sau dreaptă. Automat se potrivește conținutului. Se aplică barelor, nu docurilor.",
   "Scale icons with the panel": "Scalează pictogramele cu panoul",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Face pictogramele unei bare cât de mari permite înălțimea ei sau păstrează o dimensiune fixă a pictogramelor.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Setați înălțimea barei în pixeli sau lăsați-o să se potrivească conținutului."
+  "Set the bar's height in pixels, or let it fit its contents.": "Setați înălțimea barei în pixeli sau lăsați-o să se potrivească conținutului.",
+  "Show Trash": "Afișează coșul de gunoi",
+  "Could not open the Trash": "Nu s-a putut deschide coșul de gunoi",
+  "Show Trash on the desktop": "Afișează coșul de gunoi pe birou",
+  "Show Trash could not be saved: {error}": "Afișarea coșului de gunoi nu a putut fi salvată: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "O pictogramă a coșului de gunoi pe birou: deschide-l, golește-l sau trage fișiere peste el. Ascunde pictogramele din meniul biroului îl ascunde și pe el."
 }

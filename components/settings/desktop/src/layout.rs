@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use gs_base::style::{choose, page_header, Toast};
+use gs_base::style::{card, choose, page_header, setting_row, Toast};
 use gs_base::{Host, SettingsPage};
 use gtk::prelude::*;
 use gtk::pango;
@@ -13,7 +13,7 @@ use tessel_core::clock::{ClockPreferences, ClockPreferencesStore};
 use tessel_core::tr;
 
 use crate::bridge::{settings_fields, BridgeOptions, DockSettingsBridge, PresetBridge};
-use crate::layout_presets::{self as presets, ClockBackend, DesktopIconsBackend, Preset, PresetIcon, TilingBackend, WorkspaceBackend};
+use crate::layout_presets::{self as presets, ClockBackend, DesktopIconsBackend, DesktopTrashBackend, Preset, PresetIcon, TilingBackend, WorkspaceBackend};
 use crate::theme_share::{LayoutBackends, ThemePackOptions, ThemePackSection, PACKS_CSS};
 use crate::util::{label, Runner};
 
@@ -91,6 +91,13 @@ pub struct LayoutSettings {
     pub previous: RefCell<Option<Preset>>,
     /// "Theme packs" under the presets.
     pub packs: Rc<ThemePackSection>,
+    /// Desktop: "Show Trash on the desktop".
+    pub trash_switch: gtk::Switch,
+    pub trash_error: gtk::Label,
+    trash_backend: RefCell<Rc<dyn DesktopTrashBackend>>,
+    /// The saved Show Trash: the switch saves only a different value, so
+    /// putting it back after a failed save never saves again.
+    trash_saved: Cell<bool>,
     previous_path: Option<PathBuf>,
     backends: Backends,
     runner: Runner,
@@ -192,6 +199,17 @@ impl LayoutSettings {
         for problem in &problems {
             content.append(&label(problem, Some("error")));
         }
+        // Desktop: the Trash icon (Hide Icons in the desktop's menu hides it too).
+        content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        content.append(&label(&tr!("Desktop"), Some("gs-section-title")));
+        let trash_card = card(8);
+        let trash_switch = gtk::Switch::builder().valign(gtk::Align::Center).halign(gtk::Align::End).build();
+        trash_card.append(&setting_row(&tr!("Show Trash on the desktop"),
+            Some(&tr!("A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.")),
+            Some(trash_switch.upcast_ref())).root);
+        let trash_error = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(60).visible(false).css_classes(["error"]).build();
+        trash_card.append(&trash_error);
+        content.append(&trash_card);
         let packs_provider = tessel_gtk::utils::add_css(PACKS_CSS, Some(&WidgetExt::display(&widget)), gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         let packs = ThemePackSection::new(options.theme_packs, LayoutBackends {
             bridge: backends.bridge.clone(), workspaces: backends.workspaces.clone(), tiling: backends.tiling.clone(),
@@ -203,6 +221,8 @@ impl LayoutSettings {
             widget, flow: flow.clone(), apply_button: apply_button.clone(), restore_button: restore_button.clone(), status,
             toast, cards, presets: preset_list, busy: Cell::new(false), refreshing: Cell::new(false),
             selected_once: Cell::new(false), current: RefCell::new(None), previous: RefCell::new(None), packs,
+            trash_switch: trash_switch.clone(), trash_error, trash_backend: RefCell::new(Rc::new(presets::ShellDesktopTrash)),
+            trash_saved: Cell::new(true),
             previous_path: options.previous_path, backends, runner: options.runner, provider, packs_provider,
         });
         let weak = Rc::downgrade(&page);
@@ -235,6 +255,14 @@ impl LayoutSettings {
                 page.restore_previous();
             }
         });
+        let weak = Rc::downgrade(&page);
+        trash_switch.connect_active_notify(move |switch| {
+            if let Some(page) = weak.upgrade() {
+                if switch.is_active() != page.trash_saved.get() {
+                    page.set_trash_shown(switch.is_active());
+                }
+            }
+        });
         page.refresh();
         Ok(page)
     }
@@ -251,8 +279,49 @@ impl LayoutSettings {
         self.flow.selected_children().first().and_then(|child| self.card_of(child)).map(|card| card.preset.clone())
     }
 
+    /// Use another place for Show Trash (tests); read it again.
+    pub fn set_trash_backend(&self, backend: Rc<dyn DesktopTrashBackend>) {
+        self.trash_backend.replace(backend);
+        self.refresh_trash();
+    }
+
+    /// Show the saved Show Trash choice (a small file: read here).
+    pub fn refresh_trash(&self) {
+        let result = self.trash_backend.borrow().shown();
+        match result {
+            Ok(shown) => {
+                self.trash_saved.set(shown);
+                self.trash_switch.set_active(shown);
+                self.trash_error.set_visible(false);
+            }
+            Err(error) => self.show_trash_error(&error),
+        }
+    }
+
+    fn show_trash_error(&self, error: &str) {
+        self.trash_error.set_text(&tr!("Show Trash could not be saved: {error}", error = error));
+        self.trash_error.set_visible(true);
+    }
+
+    /// Save Show Trash; the running desktop follows it. A failure puts the switch back.
+    pub fn set_trash_shown(&self, shown: bool) {
+        let result = self.trash_backend.borrow().set_shown(shown);
+        match result {
+            Ok(()) => {
+                self.trash_saved.set(shown);
+                self.trash_error.set_visible(false);
+            }
+            Err(error) => {
+                self.show_trash_error(&error);
+                let saved = self.trash_saved.get();
+                self.trash_switch.set_active(saved);
+            }
+        }
+    }
+
     /// Read the dock, workspaces, tiling and clock off the GTK thread.
     pub fn refresh(self: &Rc<Self>) {
+        self.refresh_trash();
         if self.busy.get() || self.refreshing.get() {
             return;
         }
@@ -418,6 +487,7 @@ pub fn build_layout_page(host: &Host, options: LayoutOptions) -> Result<Settings
     page.add_target("previous", &controller.restore_button);
     page.add_target("theme_packs", &controller.packs.root);
     page.add_target("theme_packs_import", &controller.packs.import_button);
+    page.add_target("desktop_trash", &controller.trash_switch);
     page.set_controller(controller);
     Ok(page)
 }

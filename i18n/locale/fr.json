@@ -3223,5 +3223,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "La hauteur de la barre, ou sa largeur sur un bord gauche ou droit. Automatique s'adapte à son contenu. S'applique aux barres, pas aux docks.",
   "Scale icons with the panel": "Adapter les icônes au panneau",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Rendre les icônes d'une barre aussi grandes que sa hauteur le permet, ou garder une taille d'icône fixe.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Définissez la hauteur de la barre en pixels, ou laissez-la s'adapter à son contenu."
+  "Set the bar's height in pixels, or let it fit its contents.": "Définissez la hauteur de la barre en pixels, ou laissez-la s'adapter à son contenu.",
+  "Show Trash": "Afficher la corbeille",
+  "Could not open the Trash": "Impossible d’ouvrir la corbeille",
+  "Show Trash on the desktop": "Afficher la corbeille sur le bureau",
+  "Show Trash could not be saved: {error}": "Impossible d’enregistrer Afficher la corbeille : {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Une icône de corbeille sur le bureau : ouvrez-la, videz-la ou déposez-y des fichiers. Masquer les icônes dans le menu du bureau la masque aussi."
 }

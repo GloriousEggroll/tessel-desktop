@@ -3071,5 +3071,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "バーの高さ（左右の端では幅）です。「自動」では内容に合わせます。バーに適用され、ドックには適用されません。",
   "Scale icons with the panel": "アイコンをパネルに合わせて拡大縮小",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "バーのアイコンを高さの許す限り大きくするか、固定のアイコンサイズを保ちます。",
-  "Set the bar's height in pixels, or let it fit its contents.": "バーの高さをピクセル単位で設定するか、内容に合わせます。"
+  "Set the bar's height in pixels, or let it fit its contents.": "バーの高さをピクセル単位で設定するか、内容に合わせます。",
+  "Show Trash": "ゴミ箱を表示",
+  "Could not open the Trash": "ゴミ箱を開けませんでした",
+  "Show Trash on the desktop": "デスクトップにゴミ箱を表示",
+  "Show Trash could not be saved: {error}": "ゴミ箱の表示設定を保存できませんでした: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "デスクトップのゴミ箱アイコン: 開く、空にする、ファイルをドロップすることができます。デスクトップのメニューの「アイコンを隠す」でこれも隠れます。"
 }

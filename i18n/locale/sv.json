@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Fältets höjd, eller dess bredd vid vänster eller höger kant. Automatisk anpassar sig efter innehållet. Gäller fält, inte dockor.",
   "Scale icons with the panel": "Skala ikoner med panelen",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Gör ett fälts ikoner så stora som dess höjd tillåter, eller behåll en fast ikonstorlek.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Ange fältets höjd i pixlar, eller låt det anpassa sig efter innehållet."
+  "Set the bar's height in pixels, or let it fit its contents.": "Ange fältets höjd i pixlar, eller låt det anpassa sig efter innehållet.",
+  "Show Trash": "Visa papperskorg",
+  "Could not open the Trash": "Kunde inte öppna papperskorgen",
+  "Show Trash on the desktop": "Visa papperskorgen på skrivbordet",
+  "Show Trash could not be saved: {error}": "Visa papperskorg kunde inte sparas: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "En papperskorgsikon på skrivbordet: öppna den, töm den eller släpp filer på den. Dölj ikoner i skrivbordets meny döljer den också."
 }

@@ -8,6 +8,7 @@ pub mod icon_store;
 pub mod launch;
 pub mod menus;
 pub mod settings;
+pub mod trash;
 pub mod view;
 pub mod wallpaper;
 pub mod workarea;
@@ -80,6 +81,9 @@ pub struct DesktopsInner {
     workarea_refresh: RefCell<Option<glib::SourceId>>,
     icon_workareas: RefCell<Areas>,
     trash: RefCell<Option<crate::fileops::TrashWatcher>>,
+    /// `wallpapers.json` watch: Global Settings saves Show Trash there.
+    prefs_monitor: RefCell<Option<(gio::FileMonitor, glib::SignalHandlerId)>>,
+    prefs_check: RefCell<Option<glib::SourceId>>,
     monitor_list: RefCell<Option<(gio::ListModel, glib::SignalHandlerId)>>,
     geometry_handlers: RefCell<Vec<(gdk::Monitor, glib::SignalHandlerId)>>,
     monitor_check: RefCell<Option<glib::SourceId>>,
@@ -152,6 +156,8 @@ impl DesktopsInner {
             workarea_refresh: RefCell::default(),
             icon_workareas: RefCell::default(),
             trash: RefCell::default(),
+            prefs_monitor: RefCell::default(),
+            prefs_check: RefCell::default(),
             monitor_list: RefCell::default(),
             geometry_handlers: RefCell::default(),
             monitor_check: RefCell::default(),
@@ -192,6 +198,7 @@ impl DesktopsInner {
         self.workareas_changed();
         self.monitor_snapshot.replace(self.snapshot_monitors());
         self.watch_monitors();
+        self.watch_view_prefs();
     }
 
     pub fn workarea_source(&self) -> Option<Rc<dyn WorkareaSource>> {
@@ -353,8 +360,10 @@ impl DesktopsInner {
 
     // --------------------------------------------------------------- trash
 
+    /// One watcher for every view: GVFS `trash:///` when it can be watched,
+    /// else the home Trash folder (no gvfsd needed).
     pub fn trash_watcher(&self) -> crate::fileops::TrashWatcher {
-        self.trash.borrow_mut().get_or_insert_with(crate::fileops::TrashWatcher::new).clone()
+        self.trash.borrow_mut().get_or_insert_with(|| crate::fileops::TrashWatcher::with_backend(Box::new(trash::DesktopTrash::new()))).clone()
     }
 
     pub fn trash_watcher_if_any(&self) -> Option<crate::fileops::TrashWatcher> {
@@ -707,6 +716,78 @@ impl DesktopsInner {
         }
     }
 
+    /// Show or hide the Trash icon on every monitor (not saved). Hide Icons
+    /// still hides it: a hidden desktop shows it when the icons come back.
+    pub fn set_show_trash_all(&self, state: bool) {
+        for view in self.grid_views() {
+            view.state.borrow_mut().show_trash = state;
+            view.act_show_trash.set_state(&state.to_variant());
+            if !state {
+                let mut s = view.state.borrow_mut();
+                s.selected_names.remove(trash::TRASH_KEY);
+                s.selection_order.retain(|n| n != trash::TRASH_KEY);
+            }
+            view.load_icons();
+        }
+    }
+
+    /// Show Trash on every monitor, and the saved choice.
+    pub fn set_trash_shown(&self, show: bool) -> Result<(), String> {
+        self.set_show_trash_all(show);
+        config::set_show_trash(show).map_err(|e| e.to_string())
+    }
+
+    /// Follow Show Trash when another program (Global Settings) saves it in
+    /// `wallpapers.json`. Changes settle for 150 ms; our own writes change nothing.
+    pub fn watch_view_prefs(&self) {
+        if self.prefs_monitor.borrow().is_some() {
+            return;
+        }
+        let path = config::config_file();
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let Ok(monitor) = gio::File::for_path(&path).monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
+        let weak = self.weak();
+        let handler = monitor.connect_changed(move |_, _, _, event| {
+            use gio::FileMonitorEvent as E;
+            if !matches!(event, E::ChangesDoneHint | E::Created | E::Deleted | E::Renamed | E::MovedIn | E::MovedOut) {
+                return;
+            }
+            let Some(d) = weak.upgrade() else { return };
+            if d.prefs_check.borrow().is_some() {
+                return;
+            }
+            let later = d.weak();
+            let id = glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
+                if let Some(d) = later.upgrade() {
+                    d.prefs_check.replace(None);
+                    d.view_prefs_changed();
+                }
+            });
+            d.prefs_check.replace(Some(id));
+        });
+        self.prefs_monitor.replace(Some((monitor, handler)));
+    }
+
+    /// Apply a Show Trash saved by someone else.
+    pub fn view_prefs_changed(&self) {
+        let show = config::load_show_trash();
+        if self.grid_views().iter().any(|view| view.show_trash() != show) {
+            self.set_show_trash_all(show);
+        }
+    }
+
+    pub fn unwatch_view_prefs(&self) {
+        if let Some(id) = self.prefs_check.take() {
+            id.remove();
+        }
+        if let Some((monitor, handler)) = self.prefs_monitor.take() {
+            monitor.disconnect(handler);
+            monitor.cancel();
+        }
+    }
+
     /// The `desktop-icons` request: every monitor, and the saved choice.
     pub fn set_icons_shown(&self, show: bool) -> Result<(), String> {
         if self.grid_views().iter().any(|view| view.hide_icons_enabled() == show) {
@@ -784,6 +865,10 @@ impl DesktopsInner {
         if screens.is_empty() {
             return;
         }
+        // A shown Trash icon keeps a place: the first.
+        let trash_shown = self.primary_grid().is_some_and(|p| trash::visible(p.hide_icons_enabled(), p.show_trash()));
+        let sorted: Vec<String> = trash_shown.then(|| trash::TRASH_KEY.to_owned()).into_iter().chain(sorted.iter().cloned()).collect();
+        let sorted = &sorted[..];
         config::save_store(&icon_store::fill(sorted, &screens));
         for view in self.grid_views() {
             view.load_icons();
@@ -824,6 +909,7 @@ impl DesktopsInner {
             source.close();
         }
         self.unwatch_monitors();
+        self.unwatch_view_prefs();
         if let Some(trash) = self.trash.take() {
             trash.close();
         }

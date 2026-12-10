@@ -3223,5 +3223,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "La altura de la barra, o su anchura en un borde izquierdo o derecho. Automático se ajusta a su contenido. Se aplica a barras, no a docks.",
   "Scale icons with the panel": "Escalar los iconos con el panel",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Hacer que los iconos de una barra sean tan grandes como permita su altura, o mantener un tamaño de icono fijo.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Establece la altura de la barra en píxeles o deja que se ajuste a su contenido."
+  "Set the bar's height in pixels, or let it fit its contents.": "Establece la altura de la barra en píxeles o deja que se ajuste a su contenido.",
+  "Show Trash": "Mostrar papelera",
+  "Could not open the Trash": "No se pudo abrir la papelera",
+  "Show Trash on the desktop": "Mostrar la papelera en el escritorio",
+  "Show Trash could not be saved: {error}": "No se pudo guardar Mostrar papelera: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Un icono de la papelera en el escritorio: ábrela, vacíala o suelta archivos sobre ella. Ocultar iconos en el menú del escritorio también la oculta."
 }

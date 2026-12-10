@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Çubuğun yüksekliği ya da sol veya sağ kenardayken genişliği. Otomatik, içeriğine uyar. Çubuklar için geçerlidir, dock'lar için değil.",
   "Scale icons with the panel": "Simgeleri panelle ölçekle",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Bir çubuğun simgelerini yüksekliğinin izin verdiği kadar büyük yapın ya da sabit bir simge boyutu tutun.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Çubuğun yüksekliğini piksel olarak ayarlayın ya da içeriğine uymasına izin verin."
+  "Set the bar's height in pixels, or let it fit its contents.": "Çubuğun yüksekliğini piksel olarak ayarlayın ya da içeriğine uymasına izin verin.",
+  "Show Trash": "Çöp Kutusunu Göster",
+  "Could not open the Trash": "Çöp Kutusu açılamadı",
+  "Show Trash on the desktop": "Çöp Kutusunu masaüstünde göster",
+  "Show Trash could not be saved: {error}": "Çöp Kutusunu Göster kaydedilemedi: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Masaüstünde bir Çöp Kutusu simgesi: açın, boşaltın veya üzerine dosya bırakın. Masaüstü menüsündeki Simgeleri Gizle onu da gizler."
 }

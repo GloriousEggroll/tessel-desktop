@@ -3071,5 +3071,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "列的高度，位於左側或右側邊緣時則為寬度。「自動」會配合其內容。適用於列，不適用於 Dock。",
   "Scale icons with the panel": "圖示隨面板縮放",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "讓列上的圖示在其高度允許的範圍內盡量大，或保持固定的圖示大小。",
-  "Set the bar's height in pixels, or let it fit its contents.": "以像素為單位設定列的高度，或讓它配合內容。"
+  "Set the bar's height in pixels, or let it fit its contents.": "以像素為單位設定列的高度，或讓它配合內容。",
+  "Show Trash": "顯示垃圾桶",
+  "Could not open the Trash": "無法開啟垃圾桶",
+  "Show Trash on the desktop": "在桌面上顯示垃圾桶",
+  "Show Trash could not be saved: {error}": "無法儲存「顯示垃圾桶」：{error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "桌面上的垃圾桶圖示：可以開啟、清空，或將檔案拖放到上面。桌面選單中的「隱藏圖示」也會隱藏它。"
 }

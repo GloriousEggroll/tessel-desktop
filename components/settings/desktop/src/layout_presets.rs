@@ -310,6 +310,25 @@ impl DesktopIconsBackend for ShellDesktopIcons {
     }
 }
 
+/// Show Trash on the desktop (`_view_prefs.show_trash`, also in the
+/// desktop's right-click menu). Hide Icons hides the Trash too.
+pub trait DesktopTrashBackend {
+    fn shown(&self) -> Result<bool, String>;
+    fn set_shown(&self, shown: bool) -> Result<(), String>;
+}
+
+/// The saved choice; the running desktop watches the file and follows it.
+pub struct ShellDesktopTrash;
+
+impl DesktopTrashBackend for ShellDesktopTrash {
+    fn shown(&self) -> Result<bool, String> {
+        Ok(tessel_shell::desktop::config::load_show_trash())
+    }
+    fn set_shown(&self, shown: bool) -> Result<(), String> {
+        tessel_shell::desktop::config::set_show_trash(shown).map_err(|e| e.to_string())
+    }
+}
+
 pub trait ClockBackend: Send + Sync {
     fn load(&self) -> Result<ClockPreferences, String>;
     fn update(&self, changes: &Map<String, Value>) -> Result<(), String>;

@@ -3223,5 +3223,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Die Höhe der Leiste bzw. ihre Breite am linken oder rechten Rand. Automatisch passt sie an den Inhalt an. Gilt für Leisten, nicht für Docks.",
   "Scale icons with the panel": "Symbole mit der Leiste skalieren",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Die Symbole einer Leiste so groß machen, wie ihre Höhe erlaubt, oder eine feste Symbolgröße behalten.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Die Höhe der Leiste in Pixeln festlegen oder sie an den Inhalt anpassen lassen."
+  "Set the bar's height in pixels, or let it fit its contents.": "Die Höhe der Leiste in Pixeln festlegen oder sie an den Inhalt anpassen lassen.",
+  "Show Trash": "Papierkorb anzeigen",
+  "Could not open the Trash": "Papierkorb konnte nicht geöffnet werden",
+  "Show Trash on the desktop": "Papierkorb auf dem Schreibtisch anzeigen",
+  "Show Trash could not be saved: {error}": "„Papierkorb anzeigen“ konnte nicht gespeichert werden: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ein Papierkorb-Symbol auf dem Schreibtisch: öffnen, leeren oder Dateien darauf ziehen. „Symbole ausblenden“ im Schreibtischmenü blendet ihn ebenfalls aus."
 }

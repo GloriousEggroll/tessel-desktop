@@ -137,6 +137,35 @@ pub fn save_view_prefs(hide_icons: bool, show_hidden: bool) -> std::io::Result<(
     write_cfg(&data)
 }
 
+/// Show Trash from a `_view_prefs` value: on unless the key says otherwise
+/// (new users and users from before the Trash icon both get it).
+pub fn show_trash_from(prefs: Option<&Value>) -> bool {
+    match prefs.and_then(|p| p.get("show_trash")) {
+        Some(value) => tessel_core::pyjson::truthy(value),
+        None => true,
+    }
+}
+
+/// `_view_prefs.show_trash`: the Trash icon on the desktop (default on).
+pub fn load_show_trash() -> bool {
+    show_trash_from(read_cfg().get(VIEW_PREFS))
+}
+
+/// Save Show Trash, keeping every other key (Hide Icons and Show Hidden too).
+pub fn set_show_trash(show: bool) -> std::io::Result<()> {
+    let mut data = read_cfg();
+    let prefs = data.entry(VIEW_PREFS.to_owned()).or_insert_with(|| Value::Object(Map::new()));
+    let Some(prefs) = prefs.as_object_mut() else {
+        // Not an object: leave the file as it is (like save_view_prefs).
+        return Ok(());
+    };
+    if prefs.get("show_trash") == Some(&Value::Bool(show)) {
+        return Ok(());
+    }
+    prefs.insert("show_trash".into(), Value::Bool(show));
+    write_cfg(&data)
+}
+
 /// Save only the Hide Icons choice (Show Hidden stays as saved).
 pub fn set_icons_shown(show: bool) -> std::io::Result<()> {
     let (hidden, show_hidden) = load_view_prefs();
@@ -212,6 +241,20 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn show_trash_defaults_on_and_follows_the_saved_choice() {
+        // New users (no file) and existing users (prefs from before the Trash icon).
+        assert!(show_trash_from(None));
+        assert!(show_trash_from(Some(&json!({"hide_icons": true, "show_hidden": false}))));
+        assert!(!show_trash_from(Some(&json!({"show_trash": false}))));
+        assert!(show_trash_from(Some(&json!({"show_trash": true}))));
+        // Python truthiness, like the other view prefs.
+        assert!(!show_trash_from(Some(&json!({"show_trash": 0}))));
+        assert!(!show_trash_from(Some(&json!({"show_trash": null}))));
+        assert!(show_trash_from(Some(&json!({"show_trash": "yes"}))));
+        assert!(show_trash_from(Some(&json!("not an object"))));
+    }
 
     #[test]
     fn byte_formats_match_python_json_dump() {

@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Høyden på linjen, eller bredden ved venstre eller høyre kant. Automatisk tilpasser seg innholdet. Gjelder linjer, ikke dokker.",
   "Scale icons with the panel": "Skaler ikoner med panelet",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Gjør ikonene i en linje så store som høyden tillater, eller behold en fast ikonstørrelse.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Angi høyden på linjen i piksler, eller la den tilpasse seg innholdet."
+  "Set the bar's height in pixels, or let it fit its contents.": "Angi høyden på linjen i piksler, eller la den tilpasse seg innholdet.",
+  "Show Trash": "Vis papirkurv",
+  "Could not open the Trash": "Kunne ikke åpne papirkurven",
+  "Show Trash on the desktop": "Vis papirkurven på skrivebordet",
+  "Show Trash could not be saved: {error}": "Vis papirkurv kunne ikke lagres: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Et papirkurvikon på skrivebordet: åpne den, tøm den eller slipp filer på den. Skjul ikoner i skrivebordsmenyen skjuler den også."
 }

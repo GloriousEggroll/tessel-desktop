@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "ความสูงของแถบ หรือความกว้างเมื่ออยู่ที่ขอบซ้ายหรือขวา อัตโนมัติจะพอดีกับเนื้อหา ใช้กับแถบ ไม่ใช่ด็อก",
   "Scale icons with the panel": "ปรับขนาดไอคอนตามแผง",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "ทำให้ไอคอนของแถบใหญ่เท่าที่ความสูงอนุญาต หรือคงขนาดไอคอนไว้คงที่",
-  "Set the bar's height in pixels, or let it fit its contents.": "ตั้งความสูงของแถบเป็นพิกเซล หรือให้พอดีกับเนื้อหา"
+  "Set the bar's height in pixels, or let it fit its contents.": "ตั้งความสูงของแถบเป็นพิกเซล หรือให้พอดีกับเนื้อหา",
+  "Show Trash": "แสดงถังขยะ",
+  "Could not open the Trash": "ไม่สามารถเปิดถังขยะ",
+  "Show Trash on the desktop": "แสดงถังขยะบนเดสก์ท็อป",
+  "Show Trash could not be saved: {error}": "ไม่สามารถบันทึกการแสดงถังขยะ: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "ไอคอนถังขยะบนเดสก์ท็อป: เปิด ล้าง หรือลากไฟล์มาวางบนไอคอนได้ ซ่อนไอคอนในเมนูเดสก์ท็อปจะซ่อนไอคอนนี้ด้วย"
 }

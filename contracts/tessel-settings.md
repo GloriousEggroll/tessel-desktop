@@ -176,6 +176,14 @@ Every page that Python built from another component's module is built from that 
   `reset` of the three keys, `gtk-font-name` removed from both ini files, title fonts back to
   `tessel-configure-session`'s Sans 10 SemiBold. Samples in the interface and monospace fonts. Search targets
   `font_interface`, `font_document`, `font_monospace`, `font_titlebar`.
+- Desktop Layout "Desktop" card (Rust-only, `gs_desktop::layout`, between the layout actions and Theme packs): switch
+  "Show Trash on the desktop" (`LayoutSettings::trash_switch`, search target `desktop_trash`). Reads and merge-writes
+  `_view_prefs.show_trash` in `~/.config/tessel/shell/wallpapers.json` through `tessel_shell::desktop::config`
+  (`load_show_trash` / `set_show_trash`, default on when the key is missing); the running desktop file-monitors that
+  file and shows or hides its Trash icon live. Hide Icons in the desktop's menu still hides the Trash. Read again on page
+  activation; a failed save puts the switch back and shows `tr("Show Trash could not be saved: {error}")`. Backend
+  injectable for tests (`set_trash_backend`, trait `layout_presets::DesktopTrashBackend`). Layout presets do not
+  carry it.
 - Theme & Wallpaper chosen colors (Rust-only): "Accent color" and "Window background" in the Match wallpaper colors
   card write tessel-dock `accent_color` / `apps_background_color` (`#rrggbb` lowercase, `null` = built-in) through
   the dock settings bridge (APPEARANCE_FIELDS), applied at once and reverted when the save fails. Both rows are

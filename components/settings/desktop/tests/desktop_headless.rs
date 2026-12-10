@@ -1953,6 +1953,46 @@ fn layout_tests(app: &gtk::Application) {
         page.close();
         window.destroy();
     });
+    run("show_trash_switch_saves_the_desktop_choice", || {
+        let (page, window, ..) = setup(app);
+        // The real place: the desktop's view prefs in the private HOME (on for a new user).
+        let real = presets::ShellDesktopTrash;
+        use gs_desktop::layout_presets::DesktopTrashBackend;
+        assert_eq!(page.trash_switch.is_active(), real.shown().unwrap());
+        page.trash_switch.set_active(false);
+        assert!(!real.shown().unwrap(), "saved where the desktop reads it");
+        page.trash_switch.set_active(true);
+        assert!(real.shown().unwrap());
+        // A failing save puts the switch back and says why; reading writes nothing.
+        struct Fake { shown: Cell<bool>, fail: Cell<bool>, writes: RefCell<Vec<bool>> }
+        impl DesktopTrashBackend for Fake {
+            fn shown(&self) -> Result<bool, String> { Ok(self.shown.get()) }
+            fn set_shown(&self, shown: bool) -> Result<(), String> {
+                if self.fail.get() { return Err("disk full".into()); }
+                self.writes.borrow_mut().push(shown);
+                self.shown.set(shown);
+                Ok(())
+            }
+        }
+        let fake = Rc::new(Fake { shown: Cell::new(false), fail: Cell::new(false), writes: RefCell::default() });
+        page.set_trash_backend(fake.clone());
+        assert!(!page.trash_switch.is_active());
+        assert!(fake.writes.borrow().is_empty());
+        page.trash_switch.set_active(true);
+        assert_eq!(*fake.writes.borrow(), [true]);
+        fake.fail.set(true);
+        page.trash_switch.set_active(false);
+        assert!(page.trash_switch.is_active(), "a failed save puts the switch back");
+        assert!(page.trash_error.is_visible() && page.trash_error.text().contains("disk full"));
+        assert_eq!(*fake.writes.borrow(), [true]);
+        fake.fail.set(false);
+        fake.shown.set(false);
+        page.refresh();
+        assert!(!page.trash_switch.is_active(), "page activation reads it again");
+        assert!(!page.trash_error.is_visible());
+        page.close();
+        window.destroy();
+    });
     run("layout_failure_is_shown", || {
         let (page, window, bridge, ..) = setup(app);
         *bridge.fail.lock().unwrap() = true;

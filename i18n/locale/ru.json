@@ -2892,5 +2892,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "Высота панели или её ширина у левого или правого края. «Автоматически» подстраивается под содержимое. Применяется к панелям, а не к докам.",
   "Scale icons with the panel": "Масштабировать значки с панелью",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "Сделать значки панели настолько большими, насколько позволяет её высота, или сохранить фиксированный размер значков.",
-  "Set the bar's height in pixels, or let it fit its contents.": "Задайте высоту панели в пикселях или позвольте ей подстраиваться под содержимое."
+  "Set the bar's height in pixels, or let it fit its contents.": "Задайте высоту панели в пикселях или позвольте ей подстраиваться под содержимое.",
+  "Show Trash": "Показывать корзину",
+  "Could not open the Trash": "Не удалось открыть корзину",
+  "Show Trash on the desktop": "Показывать корзину на рабочем столе",
+  "Show Trash could not be saved: {error}": "Не удалось сохранить показ корзины: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Значок корзины на рабочем столе: откройте её, очистите или перетащите на неё файлы. «Скрыть значки» в меню рабочего стола скрывает и её."
 }

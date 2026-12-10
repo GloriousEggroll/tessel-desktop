@@ -3071,5 +3071,10 @@
   "The height of the bar, or its width on a left or right edge. Automatic fits its contents. Applies to bars, not docks.": "바의 높이, 또는 왼쪽이나 오른쪽 가장자리에서는 너비입니다. 자동은 내용에 맞춥니다. 독이 아닌 바에 적용됩니다.",
   "Scale icons with the panel": "아이콘을 패널에 맞춰 크기 조정",
   "Make a bar's icons as large as its height allows, or keep a fixed icon size.": "바의 아이콘을 높이가 허용하는 만큼 크게 하거나 고정된 아이콘 크기를 유지합니다.",
-  "Set the bar's height in pixels, or let it fit its contents.": "바 높이를 픽셀 단위로 설정하거나 내용에 맞추도록 합니다."
+  "Set the bar's height in pixels, or let it fit its contents.": "바 높이를 픽셀 단위로 설정하거나 내용에 맞추도록 합니다.",
+  "Show Trash": "휴지통 표시",
+  "Could not open the Trash": "휴지통을 열 수 없습니다",
+  "Show Trash on the desktop": "바탕 화면에 휴지통 표시",
+  "Show Trash could not be saved: {error}": "휴지통 표시를 저장할 수 없습니다: {error}",
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "바탕 화면의 휴지통 아이콘: 열거나, 비우거나, 파일을 끌어다 놓을 수 있습니다. 바탕 화면 메뉴의 아이콘 숨기기도 이것을 숨깁니다."
 }
