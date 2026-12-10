@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 914b63c58d8caf45acad7314a65c02d9b1303bc5}
+%{!?commit:%global commit b8d92d4d1c2e0b951d5292dddc1cb0227a94a3be}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        44%{?dist}
+Release:        45%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-45
+- The saved Theme style applies at login without waiting for the settings portal (#62)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-44
 - Scrolling on the audio icon uses the configured volume step (#60)
 
