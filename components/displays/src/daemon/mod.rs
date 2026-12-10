@@ -867,6 +867,7 @@ pub fn login_screen_cfg(text: &str) -> Result<Cfg, String> {
     cfg.callback.clear();
     cfg.vrr_off.clear();
     cfg.vrr_always.clear();
+    cfg.vrr_auto.clear();
     cfg.threshold = Level::Warning;
     Ok(cfg)
 }
@@ -1049,8 +1050,10 @@ mod tests {
     fn the_state_names_each_screens_adaptive_sync_mode_and_capability() {
         let mut daemon = daemon_with_head(Cfg::default());
         let value = daemon.head_value(&daemon.heads[0]);
-        assert_eq!(value["VRR_MODE"], json!("auto"));
+        assert_eq!(value["VRR_MODE"], json!("off"), "in no list is off");
         assert!(value.get("VRR_CAPABLE").is_none(), "unknown is left out");
+        daemon.cfg.vrr_auto = vec!["DP-2".into()];
+        assert_eq!(daemon.head_value(&daemon.heads[0])["VRR_MODE"], json!("auto"));
         assert_eq!(value["CURRENT"]["VRR"], json!(true), "VRR is what the screen does right now");
         daemon.cfg.vrr_always = vec!["DP-2".into()];
         daemon.heads[0].vrr_capable = Some(false);
@@ -1176,7 +1179,7 @@ mod tests {
         layout::desire(&daemon.cfg, &mut daemon.heads, None);
         // (The twin has no entries of its own: its best mode, 240 Hz, and scale 1.)
         assert_eq!((daemon.heads[0].des.mode, daemon.heads[0].des.scale, daemon.heads[1].des.scale), (Some(21), 256, 384));
-        assert_eq!(daemon.head_value(&daemon.heads[0])["VRR_MODE"], json!("auto"));
+        assert_eq!(daemon.head_value(&daemon.heads[0])["VRR_MODE"], json!("off"));
         assert_eq!(daemon.file_text, file, "nothing is written by itself");
     }
 

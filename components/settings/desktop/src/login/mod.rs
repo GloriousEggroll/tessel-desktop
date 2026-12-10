@@ -383,14 +383,14 @@ mod tests {
     use serde_json::json;
 
     const CFG: &str = "ARRANGE: ROW\nALIGN: MIDDLE\nORDER:\n- HDMI-A-1\n- Dell Inc. AW3225QF (DP-2)\nSCALE:\n  DP-2: 1.25\nTRANSFORM:\n  HDMI-A-1: 90\n\
-MODE:\n  DP-2:\n    WIDTH: 3840\n    HEIGHT: 2160\n    HZ: 59.94\nVRR_ALWAYS:\n- DP-2\nVRR_OFF:\n- HDMI-A-1\n\
+MODE:\n  DP-2:\n    WIDTH: 3840\n    HEIGHT: 2160\n    HZ: 59.94\nVRR_ALWAYS:\n- DP-2\nVRR_OFF:\n- HDMI-A-1\nVRR_AUTO:\n- DP-3\n\
 CALLBACK_CMD: \"# tessel-displays primary output begin\\n# output: DP-2\\nxrandr --output DP-2 --primary\\n# tessel-displays primary output end\\nnotify-send x\"\n\
 LOG_THRESHOLD: DEBUG\n";
 
     #[test]
     fn the_request_keeps_only_the_layout_and_the_primary_output() {
         let layout = layout_request(CFG, Some("DP-2")).unwrap();
-        for key in ["CALLBACK_CMD", "VRR_ALWAYS", "VRR_OFF", "LOG_THRESHOLD"] {
+        for key in ["CALLBACK_CMD", "VRR_ALWAYS", "VRR_OFF", "VRR_AUTO", "LOG_THRESHOLD"] {
             assert!(!layout.contains_key(key), "{key}");
         }
         assert!(layout.keys().all(|key| login_displays::KEYS.contains(&key.as_str())));

@@ -26,7 +26,7 @@ const MAX_NAME: usize = 256;
 const MAX_CONDITIONS: usize = 8;
 
 /// The cfg.yaml keys that arrange screens. Never CALLBACK_CMD (a shell command),
-/// VRR_OFF / VRR_ALWAYS (they rewrite the compositor's rc.xml) or LOG_THRESHOLD.
+/// VRR_OFF / VRR_ALWAYS / VRR_AUTO (they rewrite the compositor's rc.xml) or LOG_THRESHOLD.
 pub const KEYS: [&str; 16] = ["PRIMARY", "ARRANGE", "ALIGN", "ORDER", "SCALING", "SCALE_ROUND_TO", "SCALE_ROUND_STRATEGY",
                               "AUTO_SCALE", "AUTO_SCALE_DPI", "AUTO_SCALE_MIN", "AUTO_SCALE_MAX", "SCALE", "MODE", "TRANSFORM",
                               "LAPTOP_LID_MONITOR", "DISABLED"];
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn commands_and_rc_xml_settings_are_refused() {
-        for key in ["CALLBACK_CMD", "VRR_OFF", "VRR_ALWAYS", "LOG_THRESHOLD", "primary", "X"] {
+        for key in ["CALLBACK_CMD", "VRR_OFF", "VRR_ALWAYS", "VRR_AUTO", "LOG_THRESHOLD", "primary", "X"] {
             let mut value = layout();
             value[key] = json!("touch /tmp/x");
             assert!(validate(&value).unwrap_err().starts_with("Unknown display setting: "), "{key}");

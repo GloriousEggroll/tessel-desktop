@@ -525,16 +525,17 @@ fn state(desc: &str, name: &str) -> DesiredState {
                    hdr_changed: false, scale: 1.0, scale_auto: false, transform: Some("STANDARD".into()) }
 }
 
-/// A fake daemon: CFG_SET adds VRR_OFF and VRR_ALWAYS members, CFG_DEL removes them.
+/// A fake daemon: CFG_SET adds VRR_OFF, VRR_ALWAYS and VRR_AUTO members, CFG_DEL removes them.
 #[derive(Default)]
 struct VrrLists {
     off: Vec<String>,
     always: Vec<String>,
+    auto: Vec<String>,
 }
 
 impl VrrLists {
     fn apply(&mut self, plan: &model::SavePlan) {
-        for (key, list) in [("VRR_OFF", &mut self.off), ("VRR_ALWAYS", &mut self.always)] {
+        for (key, list) in [("VRR_OFF", &mut self.off), ("VRR_ALWAYS", &mut self.always), ("VRR_AUTO", &mut self.auto)] {
             if let Some(items) = plan.del_cfg.get(key).and_then(Value::as_array) {
                 list.retain(|d| !items.iter().any(|i| i == d));
             }
@@ -555,18 +556,20 @@ impl VrrLists {
             VrrMode::Off
         } else if self.always.iter().any(|d| d == desc) {
             VrrMode::Always
-        } else {
+        } else if self.auto.iter().any(|d| d == desc) {
             VrrMode::Auto
+        } else {
+            VrrMode::Off
         }
     }
 
     fn cfg(&self) -> Value {
-        json!({"VRR_OFF": self.off, "VRR_ALWAYS": self.always})
+        json!({"VRR_OFF": self.off, "VRR_ALWAYS": self.always, "VRR_AUTO": self.auto})
     }
 }
 
 #[test]
-fn every_adaptive_sync_change_saves_both_lists() {
+fn every_adaptive_sync_change_saves_all_three_lists() {
     let (a, name) = ("Same model DP-1", "DP-1");
     let none = BTreeMap::new();
     for from in [VrrMode::Auto, VrrMode::Always, VrrMode::Off] {
@@ -575,7 +578,7 @@ fn every_adaptive_sync_change_saves_both_lists() {
             match from {
                 VrrMode::Off => lists.off = vec![a.into(), name.into()],
                 VrrMode::Always => lists.always = vec![a.into(), name.into()],
-                VrrMode::Auto => {}
+                VrrMode::Auto => lists.auto = vec![a.into(), name.into()],
             }
             let mut screen = state(a, name);
             screen.vrr = to;
@@ -583,13 +586,14 @@ fn every_adaptive_sync_change_saves_both_lists() {
             let plan = model::save_plan(Some(&lists.cfg()), &[Some(screen)], "", None, &none, &[]);
             lists.apply(&plan);
             assert_eq!(lists.mode(a), to, "{from:?} -> {to:?}: {plan:?}");
-            assert!(!lists.off.iter().chain(&lists.always).any(|d| d == name) || from == to,
+            assert!(!lists.off.iter().chain(&lists.always).chain(&lists.auto).any(|d| d == name) || from == to,
                     "{from:?} -> {to:?}: the connector-name entry is removed too");
             let expected = |mode: VrrMode| if to == mode && from != to { Some(json!([a])) } else { None };
             assert_eq!(plan.cfg.get("VRR_OFF").cloned(), expected(VrrMode::Off), "{from:?} -> {to:?}");
             assert_eq!(plan.cfg.get("VRR_ALWAYS").cloned(), expected(VrrMode::Always), "{from:?} -> {to:?}");
+            assert_eq!(plan.cfg.get("VRR_AUTO").cloned(), expected(VrrMode::Auto), "{from:?} -> {to:?}");
             if from == to {
-                assert!(plan.del_cfg.get("VRR_OFF").is_none() && plan.del_cfg.get("VRR_ALWAYS").is_none());
+                assert!(["VRR_OFF", "VRR_ALWAYS", "VRR_AUTO"].iter().all(|key| plan.del_cfg.get(*key).is_none()));
             }
         }
     }
@@ -598,13 +602,14 @@ fn every_adaptive_sync_change_saves_both_lists() {
     let plan = model::save_plan(None, &[Some(screen)], "", None, &none, &[]);
     assert_eq!(plan.del_cfg["VRR_OFF"], json!([a, name]));
     assert_eq!(plan.del_cfg["VRR_ALWAYS"], json!([a, name]));
+    assert_eq!(plan.cfg["VRR_AUTO"], json!([a]), "Automatic is saved now that Off is the default");
 }
 
 #[test]
 fn vrr_changes_in_two_stale_editors_preserve_the_other_monitor() {
     let (a, b) = ("Same model DP-1", "Same model HDMI-A-1");
     let cfg = json!({"AUTO_SCALE": false, "CUSTOM_KEEP": {"untouched": true}, "VRR_OFF": [a, b]});
-    let mut lists = VrrLists { off: vec![a.to_owned(), b.to_owned()], always: Vec::new() };
+    let mut lists = VrrLists { off: vec![a.to_owned(), b.to_owned()], ..Default::default() };
     let none = BTreeMap::new();
     // First editor sets the first monitor to Always.
     let mut first = [state(a, "DP-1"), state(b, "HDMI-A-1")];
@@ -628,7 +633,7 @@ fn vrr_changes_in_two_stale_editors_preserve_the_other_monitor() {
     // An unrelated Apply re-sends neither setting.
     first[0].vrr_changed = false;
     let plan = model::save_plan(Some(&cfg), &first.clone().map(Some), "", None, &none, &[]);
-    for key in ["VRR_OFF", "VRR_ALWAYS"] {
+    for key in ["VRR_OFF", "VRR_ALWAYS", "VRR_AUTO"] {
         assert!(plan.cfg.get(key).is_none() && plan.del_cfg.get(key).is_none(), "{key}");
     }
     second[1].vrr = VrrMode::Off;
@@ -639,7 +644,9 @@ fn vrr_changes_in_two_stale_editors_preserve_the_other_monitor() {
 #[test]
 fn the_window_reads_the_daemons_vrr_mode_then_the_lists() {
     let head = json!({"NAME": "DP-1", "DESCRIPTION": "Dell Inc. AW3225QF (DP-1)"});
-    assert_eq!(model::vrr_mode_of(&head, &json!({}), &[]), VrrMode::Auto);
+    assert_eq!(model::vrr_mode_of(&head, &json!({}), &[]), VrrMode::Off, "in no list is Off, as in KDE");
+    assert_eq!(model::vrr_mode_of(&head, &json!({"VRR_AUTO": ["DP-1"]}), &[]), VrrMode::Auto);
+    assert_eq!(model::vrr_mode_of(&head, &json!({"VRR_AUTO": ["DP-1"], "VRR_ALWAYS": ["DP-1"]}), &[]), VrrMode::Always);
     assert_eq!(model::vrr_mode_of(&head, &json!({"VRR_ALWAYS": ["!^DP-"]}), &[]), VrrMode::Always);
     assert_eq!(model::vrr_mode_of(&head, &json!({"VRR_ALWAYS": ["DP-1"], "VRR_OFF": ["aw3225qf"]}), &[]), VrrMode::Off, "both lists is Off");
     let mut reported = head.clone();
@@ -802,12 +809,13 @@ fn revert_restores_values_and_removes_what_apply_added() {
 #[test]
 fn revert_restores_each_screens_adaptive_sync_mode() {
     // Before: A Off, B Always, C Automatic. Apply: A Always, B Automatic, C Off.
-    let before = json!({"VRR_OFF": ["A"], "VRR_ALWAYS": ["B"]});
-    let after = json!({"VRR_OFF": ["C"], "VRR_ALWAYS": ["A"]});
+    let before = json!({"VRR_OFF": ["A"], "VRR_ALWAYS": ["B"], "VRR_AUTO": ["C"]});
+    let after = json!({"VRR_OFF": ["C"], "VRR_ALWAYS": ["A"], "VRR_AUTO": ["B"]});
     let (set, del) = crate::model::revert_plan(&before, &after, &[]);
     assert_eq!(del["VRR_OFF"], json!(["C"]));
     assert_eq!(del["VRR_ALWAYS"], json!(["A"]));
-    let mut lists = VrrLists { off: vec!["C".into()], always: vec!["A".into()] };
+    assert_eq!(del["VRR_AUTO"], json!(["B"]));
+    let mut lists = VrrLists { off: vec!["C".into()], always: vec!["A".into()], auto: vec!["B".into()] };
     lists.apply(&model::SavePlan { cfg: set, del_cfg: del, hdr_overrides: BTreeMap::new(), hdr_changed: vec![], enabled_changed: vec![] });
     assert_eq!((lists.mode("A"), lists.mode("B"), lists.mode("C")), (VrrMode::Off, VrrMode::Always, VrrMode::Auto));
 }
@@ -990,7 +998,7 @@ fn the_window_shows_the_settings_a_moved_monitor_gets() {
     let entries: Vec<(&str, &str)> = layout.entries.iter().map(|e| (e.name.as_str(), e.transform.as_str())).collect();
     assert_eq!(entries, [("HDMI-A-7", "90"), ("DP-7", "0")], "the saved order and rotation");
     assert_eq!(model::vrr_mode_of(&heads[0], &cfg, &heads), VrrMode::Off, "an older daemon's state: the lists");
-    assert_eq!(model::vrr_mode_of(&heads[1], &cfg, &heads), VrrMode::Auto);
+    assert_eq!(model::vrr_mode_of(&heads[1], &cfg, &heads), VrrMode::Off);
     // On a connector of its own the monitor's own entries are shown; a regex or name that matches wins too.
     let heads = moved_heads("DP-2", "HDMI-A-2");
     let shown = model::resolved_cfg(&cfg, &heads);
@@ -1066,21 +1074,22 @@ fn identical_monitors_keep_every_entry_when_saved() {
 }
 
 #[test]
-fn adaptive_sync_set_back_to_automatic_leaves_no_entry_for_the_monitor() {
+fn adaptive_sync_on_a_moved_monitor_leaves_only_its_new_entry() {
     let heads = moved_heads("DP-4", "HDMI-A-3");
     let desc = on(MSI, "DP-4");
     for to in [VrrMode::Auto, VrrMode::Always, VrrMode::Off] {
-        let mut lists = VrrLists { off: vec![on(MSI, "DP-2"), "Other Screen 1 (DP-9)".into()], always: vec![on(MSI, "DP-1")] };
+        let mut lists = VrrLists { off: vec![on(MSI, "DP-2"), "Other Screen 1 (DP-9)".into()], always: vec![on(MSI, "DP-1")], auto: Vec::new() };
         let shown = model::vrr_mode_of(&heads[0], &lists.cfg(), &heads);
         assert_eq!(shown, VrrMode::Off, "the stale DP-2 entry applies, as the daemon reports");
         let mut screen = state(&desc, "DP-4");
         (screen.vrr, screen.vrr_changed) = (to, to != shown);
         let plan = model::save_plan(Some(&lists.cfg()), &[Some(screen)], "", None, &BTreeMap::new(), &heads);
         lists.apply(&plan);
-        let expected = |mode: VrrMode| if mode == to && to != VrrMode::Auto { vec![desc.clone()] } else { Vec::new() };
+        let expected = |mode: VrrMode| if mode == to { vec![desc.clone()] } else { Vec::new() };
         let others = |list: &[String]| list.iter().filter(|d| d.starts_with(MSI)).cloned().collect::<Vec<_>>();
         if to != VrrMode::Off {
-            assert_eq!((others(&lists.off), others(&lists.always)), (expected(VrrMode::Off), expected(VrrMode::Always)), "{to:?}: {plan:?}");
+            assert_eq!((others(&lists.off), others(&lists.always), others(&lists.auto)),
+                       (expected(VrrMode::Off), expected(VrrMode::Always), expected(VrrMode::Auto)), "{to:?}: {plan:?}");
         }
         assert_eq!(model::vrr_mode_of(&heads[0], &lists.cfg(), &heads), to, "{to:?}");
         assert!(lists.off.contains(&"Other Screen 1 (DP-9)".to_owned()), "another monitor's entry stays");
@@ -1099,7 +1108,7 @@ fn the_adaptive_sync_block_names_the_new_connector() {
         let modes = layout::vrr_modes(&cfg, &screens);
         labwc::sync_adaptive_sync_with(&path, &modes, &fsx::os_replace, &|| (true, None)).unwrap();
         let block = labwc::parse_adaptive_sync_block(&std::fs::read_to_string(&path).unwrap());
-        assert_eq!(block.into_iter().collect::<Vec<_>>(), [(dp.to_owned(), "no".to_owned()), (hdmi.to_owned(), "fullscreen".to_owned())]);
+        assert_eq!(block.into_iter().collect::<Vec<_>>(), [(dp.to_owned(), "no".to_owned()), (hdmi.to_owned(), "no".to_owned())]);
     }
 }
 

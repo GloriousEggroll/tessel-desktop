@@ -725,13 +725,14 @@ fn vrr_changes_in_two_stale_editors_preserve_the_other_monitor(app: &gtk::Applic
                       "STATE": {"HEADS": [monitor("DP-1", 1920), monitor("HDMI-A-1", 1600)]}});
     let (first, second) = (f.window_with(data.clone()), f.window_with(data));
     assert!(first.monitor_widgets.borrow().iter().all(|w| w.vrr_mode() == VrrMode::Off), "read from VRR_OFF");
-    // The daemon's two lists, as CFG_SET and CFG_DEL change them.
+    // The daemon's three lists, as CFG_SET and CFG_DEL change them.
     let lists: Rc<RefCell<BTreeMap<&str, Vec<String>>>> =
-        Rc::new(RefCell::new(BTreeMap::from([("VRR_OFF", descriptions.to_vec()), ("VRR_ALWAYS", Vec::new())])));
+        Rc::new(RefCell::new(BTreeMap::from([("VRR_OFF", descriptions.to_vec()), ("VRR_ALWAYS", Vec::new()), ("VRR_AUTO", Vec::new())])));
     let mode = |lists: &BTreeMap<&str, Vec<String>>, desc: &str| {
         if lists["VRR_OFF"].iter().any(|d| d == desc) { VrrMode::Off }
         else if lists["VRR_ALWAYS"].iter().any(|d| d == desc) { VrrMode::Always }
-        else { VrrMode::Auto }
+        else if lists["VRR_AUTO"].iter().any(|d| d == desc) { VrrMode::Auto }
+        else { VrrMode::Off }
     };
     let operations: Rc<RefCell<Vec<(String, Value)>>> = Rc::default();
     for window in [&first, &second] {
@@ -766,7 +767,7 @@ fn vrr_changes_in_two_stale_editors_preserve_the_other_monitor(app: &gtk::Applic
     // A subsequent unrelated Apply must not re-send either setting.
     operations.borrow_mut().clear();
     first.save_config();
-    assert!(operations.borrow().iter().all(|(_, cfg)| cfg.get("VRR_OFF").is_none() && cfg.get("VRR_ALWAYS").is_none()));
+    assert!(operations.borrow().iter().all(|(_, cfg)| ["VRR_OFF", "VRR_ALWAYS", "VRR_AUTO"].iter().all(|key| cfg.get(*key).is_none())));
     second.monitor_widgets.borrow()[1].set_vrr_mode(VrrMode::Off);
     second.save_config();
     assert_eq!((mode(&lists.borrow(), &descriptions[0]), mode(&lists.borrow(), &descriptions[1])), (VrrMode::Always, VrrMode::Off));
@@ -1031,8 +1032,10 @@ fn vrr_mode_and_capability_come_from_the_daemon_state(app: &gtk::Application) {
     let automatic = "On only while an app is fullscreen on this screen.";
     {
         let widget = window.monitor_widgets.borrow()[0].clone();
-        assert_eq!(widget.vrr_mode(), VrrMode::Auto, "in neither list is Automatic");
+        assert_eq!(widget.vrr_mode(), VrrMode::Off, "in no list is Off, as in KDE");
         assert!(widget.vrr_combo.is_sensitive(), "unknown capability is capable");
+        assert!(!widget.vrr_hint.is_visible());
+        widget.set_vrr_mode(VrrMode::Auto);
         assert!(widget.vrr_hint.is_visible() && widget.vrr_hint.text() == automatic);
         let items: Vec<String> = (0..3).map(|i| widget.vrr_combo.model().unwrap().item(i).and_downcast::<gtk::StringObject>().unwrap().string().into()).collect();
         assert_eq!(items, ["Automatic", "Always", "Off"]);

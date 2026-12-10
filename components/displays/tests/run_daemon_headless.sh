@@ -74,7 +74,9 @@ vrr "VRR_OFF !^HEADLESS: both off"
 ipc 'OP: CFG_SET\nCFG:\n  VRR_ALWAYS:\n  - HEADLESS-2\n' > /dev/null
 vrr "CFG_SET VRR_ALWAYS HEADLESS-2: VRR_OFF still wins"
 ipc 'OP: CFG_DEL\nCFG:\n  VRR_OFF:\n  - "!^HEADLESS"\n' > /dev/null
-vrr "CFG_DEL VRR_OFF: HEADLESS-1 automatic, HEADLESS-2 always"
+vrr "CFG_DEL VRR_OFF: HEADLESS-1 off (in no list), HEADLESS-2 always"
+ipc 'OP: CFG_SET\nCFG:\n  VRR_AUTO:\n  - HEADLESS-1\n' > /dev/null
+vrr "CFG_SET VRR_AUTO HEADLESS-1: HEADLESS-1 automatic"
 ipc 'OP: GET\n' > "$R/tmp/get"
 ipc 'OP: CFG_SET\nCFG:\n  ARRANGE: COLUMN\n  ALIGN: RIGHT\n  SCALE:\n    HEADLESS-1: 1.5\n' > "$R/tmp/set"
 layout "CFG_SET: column, right, new scale"

@@ -146,21 +146,23 @@ fn condition_met(condition: &Condition, heads: &[Head], lid: Lid, ignore_closed:
         }
 }
 
-/// The head's adaptive sync choice: in VRR_OFF is Off (also when it is in
-/// VRR_ALWAYS too), in VRR_ALWAYS is Always, in neither is Automatic. Entries
-/// saved for this monitor under another connector count only when no entry
-/// in either list matches it otherwise.
+/// The head's adaptive sync choice: in VRR_OFF is Off (whatever other list
+/// it is in too), else in VRR_ALWAYS is Always, else in VRR_AUTO is
+/// Automatic, else Off. Entries saved for this monitor under another
+/// connector count only when no entry in any list matches it otherwise.
 pub fn vrr_mode(cfg: &Cfg, head: &Head, heads: &[Head]) -> VrrMode {
     let pick = |test: &dyn Fn(&str) -> bool| {
         if cfg.vrr_off.iter().any(|name| test(name)) {
             Some(VrrMode::Off)
         } else if cfg.vrr_always.iter().any(|name| test(name)) {
             Some(VrrMode::Always)
+        } else if cfg.vrr_auto.iter().any(|name| test(name)) {
+            Some(VrrMode::Auto)
         } else {
             None
         }
     };
-    pick(&|name| matches(head, name)).or_else(|| pick(&|name| matches_moved(head, heads, name))).unwrap_or(VrrMode::Auto)
+    pick(&|name| matches(head, name)).or_else(|| pick(&|name| matches_moved(head, heads, name))).unwrap_or_default()
 }
 
 /// Connector name and adaptive sync choice of every connected head, for tessel-wc.
@@ -1008,15 +1010,17 @@ mod tests {
     }
 
     #[test]
-    fn vrr_mode_comes_from_the_two_lists_and_off_wins() {
+    fn vrr_mode_comes_from_the_three_lists_and_off_wins() {
         let heads = pair();
         let mut cfg = Cfg::default();
-        assert_eq!((vrr_mode(&cfg, &heads[0], &heads), vrr_mode(&cfg, &heads[1], &heads)), (VrrMode::Auto, VrrMode::Auto), "in neither list");
+        assert_eq!((vrr_mode(&cfg, &heads[0], &heads), vrr_mode(&cfg, &heads[1], &heads)), (VrrMode::Off, VrrMode::Off), "in no list is off");
+        cfg.vrr_auto = vec!["HDMI-A-1".into(), "!^DP-".into()];
+        assert_eq!((vrr_mode(&cfg, &heads[0], &heads), vrr_mode(&cfg, &heads[1], &heads)), (VrrMode::Auto, VrrMode::Auto), "in VRR_AUTO");
         cfg.vrr_off = vec!["UGU UGREEN-UHD 0x01000E00 (HDMI-A-1)".into()];
         cfg.vrr_always = vec!["!^DP-".into()];
         assert_eq!((vrr_mode(&cfg, &heads[0], &heads), vrr_mode(&cfg, &heads[1], &heads)), (VrrMode::Off, VrrMode::Always), "by description and regex");
         cfg.vrr_always.push("HDMI-A-1".into());
-        assert_eq!(vrr_mode(&cfg, &heads[0], &heads), VrrMode::Off, "in both lists is Off");
+        assert_eq!(vrr_mode(&cfg, &heads[0], &heads), VrrMode::Off, "in every list is Off");
         let modes = vrr_modes(&cfg, &heads);
         assert_eq!(modes.into_iter().collect::<Vec<_>>(), [("DP-2".to_owned(), VrrMode::Always), ("HDMI-A-1".to_owned(), VrrMode::Off)]);
         let mut unnamed = heads.clone();
@@ -1220,11 +1224,16 @@ VRR_OFF:
         let cfg = moved_cfg();
         for (dp, hdmi) in BOOTS {
             let heads = at(dp, hdmi);
-            assert_eq!((vrr_mode(&cfg, &heads[0], &heads), vrr_mode(&cfg, &heads[1], &heads)), (VrrMode::Off, VrrMode::Auto), "{dp}");
+            assert_eq!((vrr_mode(&cfg, &heads[0], &heads), vrr_mode(&cfg, &heads[1], &heads)), (VrrMode::Off, VrrMode::Off), "{dp}");
             let modes: Vec<_> = vrr_modes(&cfg, &heads).into_iter().collect();
-            assert_eq!(modes, [(dp.to_owned(), VrrMode::Off), (hdmi.to_owned(), VrrMode::Auto)], "the adaptive sync block names {dp}");
+            assert_eq!(modes, [(dp.to_owned(), VrrMode::Off), (hdmi.to_owned(), VrrMode::Off)], "the adaptive sync block names {dp}");
         }
         let mut cfg = cfg;
+        cfg.vrr_auto = vec![format!("{MSI} (DP-4)")];
+        let mode = |cfg: &Cfg, dp| { let heads = at(dp, "HDMI-A-2"); vrr_mode(cfg, &heads[0], &heads) };
+        assert_eq!((mode(&cfg, "DP-4"), mode(&cfg, "DP-7")), (VrrMode::Auto, VrrMode::Off),
+                   "a VRR_AUTO entry for the connector wins over a moved VRR_OFF one; between moved ones Off wins");
+        cfg.vrr_auto.clear();
         cfg.vrr_always = vec![format!("{MSI} (DP-4)")];
         let mode = |cfg: &Cfg, dp| { let heads = at(dp, "HDMI-A-2"); vrr_mode(cfg, &heads[0], &heads) };
         assert_eq!((mode(&cfg, "DP-2"), mode(&cfg, "DP-4"), mode(&cfg, "DP-7")), (VrrMode::Off, VrrMode::Always, VrrMode::Off),

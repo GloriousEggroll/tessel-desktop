@@ -47,13 +47,14 @@ pub fn state_heads(data: &Value) -> Vec<Value> {
 }
 
 /// The adaptive sync choice of a head in the daemon's state: its `VRR_MODE`,
-/// or, from an older daemon, what `VRR_OFF` and `VRR_ALWAYS` in `cfg` say.
+/// or, from an older daemon, what `VRR_OFF`, `VRR_ALWAYS` and `VRR_AUTO` in
+/// `cfg` say.
 pub fn vrr_mode_of(head: &Value, cfg: &Value, heads: &[Value]) -> VrrMode {
     if let Some(mode) = head.get("VRR_MODE").and_then(Value::as_str).and_then(VrrMode::from_name) {
         return mode;
     }
     let names = |key: &str| cfg.get(key).and_then(Value::as_array).map(|items| items.iter().map(py_str).collect()).unwrap_or_default();
-    let lists = Cfg { vrr_off: names("VRR_OFF"), vrr_always: names("VRR_ALWAYS"), ..Default::default() };
+    let lists = Cfg { vrr_off: names("VRR_OFF"), vrr_always: names("VRR_ALWAYS"), vrr_auto: names("VRR_AUTO"), ..Default::default() };
     layout::vrr_mode(&lists, &screen(head), &screens(heads))
 }
 
@@ -708,22 +709,24 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
     let mut scale_overrides = take_object(cfg.get("SCALE").filter(|v| truthy(v)));
     let mut transform_overrides = original_transforms.clone();
     let mut disabled_overrides = original_disabled.clone();
-    // CFG_SET adds members to VRR_OFF and VRR_ALWAYS; sending an old full list
-    // would change other monitors back after a change in another editor.
+    // CFG_SET adds members to VRR_OFF, VRR_ALWAYS and VRR_AUTO; sending an old
+    // full list would change other monitors back after a change in another editor.
     let mut vrr_off: Vec<Value> = Vec::new();
     let mut vrr_always: Vec<Value> = Vec::new();
+    let mut vrr_auto: Vec<Value> = Vec::new();
     let mut transforms_to_delete = Map::new();
     let mut disabled_to_delete = Map::new();
     let mut scales_to_delete = Map::new();
     let mut any_auto_scale = false;
     let mut vrr_off_to_delete: Vec<String> = Vec::new();
     let mut vrr_always_to_delete: Vec<String> = Vec::new();
+    let mut vrr_auto_to_delete: Vec<String> = Vec::new();
     let mut modes_to_delete = Map::new();
     let screens = screens(heads);
     let list_names = |key: &str| -> Vec<String> {
         original_cfg.get(key).and_then(Value::as_array).map(|items| items.iter().map(py_str).collect()).unwrap_or_default()
     };
-    let (saved_vrr_off, saved_vrr_always) = (list_names("VRR_OFF"), list_names("VRR_ALWAYS"));
+    let (saved_vrr_off, saved_vrr_always, saved_vrr_auto) = (list_names("VRR_OFF"), list_names("VRR_ALWAYS"), list_names("VRR_AUTO"));
 
     for (index, state) in states.iter().enumerate() {
         let Some(state) = state else { continue };
@@ -784,19 +787,17 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
             keys.extend(state.name.clone().filter(|n| !n.is_empty()));
             vrr_off_to_delete.extend(moved_names(&saved_vrr_off, &screen, &screens));
             vrr_always_to_delete.extend(moved_names(&saved_vrr_always, &screen, &screens));
-            match state.vrr {
-                VrrMode::Auto => {
-                    vrr_off_to_delete.extend(keys.clone());
-                    vrr_always_to_delete.extend(keys);
-                }
-                VrrMode::Always => {
-                    vrr_always.push(Value::String(desc.clone()));
-                    vrr_off_to_delete.extend(keys);
-                }
-                VrrMode::Off => {
-                    vrr_off.push(Value::String(desc.clone()));
-                    vrr_always_to_delete.extend(keys);
-                }
+            vrr_auto_to_delete.extend(moved_names(&saved_vrr_auto, &screen, &screens));
+            // Off is also saved, though it is the default: a pattern in
+            // another list may match the screen.
+            let (list, others) = match state.vrr {
+                VrrMode::Auto => (&mut vrr_auto, [&mut vrr_off_to_delete, &mut vrr_always_to_delete]),
+                VrrMode::Always => (&mut vrr_always, [&mut vrr_off_to_delete, &mut vrr_auto_to_delete]),
+                VrrMode::Off => (&mut vrr_off, [&mut vrr_always_to_delete, &mut vrr_auto_to_delete]),
+            };
+            list.push(Value::String(desc.clone()));
+            for other in others {
+                other.extend(keys.iter().cloned());
             }
         }
         if state.scale_auto {
@@ -856,6 +857,8 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
     set_or_remove(&mut cfg, "VRR_OFF", Value::Array(vrr_off), keep);
     let keep = !vrr_always.is_empty();
     set_or_remove(&mut cfg, "VRR_ALWAYS", Value::Array(vrr_always), keep);
+    let keep = !vrr_auto.is_empty();
+    set_or_remove(&mut cfg, "VRR_AUTO", Value::Array(vrr_auto), keep);
     set_or_remove(&mut cfg, "CALLBACK_CMD", Value::String(callback.to_owned()), !callback.is_empty());
 
     let mut del_cfg = Map::new();
@@ -871,7 +874,7 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
     if !scales_to_delete.is_empty() {
         del_cfg.insert("SCALE".into(), Value::Object(scales_to_delete));
     }
-    for (key, items) in [("VRR_OFF", vrr_off_to_delete), ("VRR_ALWAYS", vrr_always_to_delete)] {
+    for (key, items) in [("VRR_OFF", vrr_off_to_delete), ("VRR_ALWAYS", vrr_always_to_delete), ("VRR_AUTO", vrr_auto_to_delete)] {
         let mut unique: Vec<String> = Vec::new();
         for item in items {
             if !unique.contains(&item) {
@@ -951,7 +954,7 @@ pub fn revert_plan(before: &Value, after: &Value, enabled: &[(String, bool)]) ->
             entry[description.as_str()] = Value::Null;
         }
     }
-    for key in ["VRR_OFF", "VRR_ALWAYS"] {
+    for key in ["VRR_OFF", "VRR_ALWAYS", "VRR_AUTO"] {
         let list = |config: &Value| -> Vec<Value> { config.get(key).and_then(Value::as_array).cloned().unwrap_or_default() };
         let saved = list(before);
         let added: Vec<Value> = list(after).into_iter().filter(|item| !saved.contains(item)).collect();
