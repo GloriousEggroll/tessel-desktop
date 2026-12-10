@@ -413,6 +413,10 @@ pub fn theme_css(scope: &str, entry: &MonitorPalette, is_dark: bool, options: &T
     rules.push(rule(&root, &[".connection-status", ".connected-count", ".badge.connected"], format!("color: {green};")));
     rules.push(rule(&root, &[".error", ".event-bar.error", ".status.error", "button.destructive-action"], format!("color: {error};")));
     rules.push(rule(&root, &["separator"], format!("background-color: {line};")));
+    // A pane divider is an 8px grab area that draws only a 1px line, so it
+    // keeps GTK's transparent fill and takes the palette line as that image.
+    rules.push(rule(&root, &["paned > separator"], format!("background-color: transparent; background-image: image({line});")));
+    rules.push(rule(&root, &["paned > separator.wide"], format!("background-color: transparent; background-image: image({line}), image({line});")));
     rules.push(rule(&root, &["switch"], format!("background-image: none; background-color: {line}; border-color: {line}; border-radius: 9999px;")));
     // Knobs are white in every state with a soft shadow, as in GNOME and macOS;
     // only the track changes, taking the accent once checked.
@@ -939,6 +943,9 @@ mod tests {
                 assert!(slider.contains(part));
             }
             assert!(data.contains("outline: 2px solid alpha(rgb(105,167,255), 0.55)"));
+            // Pane dividers keep a transparent grab area and draw only GTK's 1px line.
+            let divider = data.lines().find(|l| l.contains(" paned > separator {")).unwrap();
+            assert!(divider.contains("background-color: transparent;") && divider.contains("background-image: image(rgb("));
             for (amount, alpha) in [(0, "1.000"), (50, "0.500"), (100, "0.000")] {
                 let data = theme_css("tessel-dock-companion-123", &entry, dark, &ThemeOptions { transparency: amount, ..Default::default() }).unwrap();
                 assert!(data.contains(&format!("background-color: rgba(30,15,50,{alpha});")));
