@@ -9,6 +9,8 @@ use tessel_audio::api::AudioApi;
 use tessel_audio::app::{AudioApplication, BackendFactory, APPLICATION_ID};
 use tessel_audio::fake::{self, Call, FakeAudioBackend, FakeMode};
 use tessel_audio::model::Node;
+use tessel_audio::preferences;
+use tessel_audio::volume_keys::KeyAction;
 use tessel_audio::ui::popup::VolumePopup;
 use tessel_audio::ui::settings::AudioSettingsWindow;
 use gtk::prelude::*;
@@ -670,6 +672,7 @@ fn command(app: &AudioApplication, option: &str, text: &str) {
 }
 
 fn key_only(a: &AudioApplication, f: &FakeAudioBackend) {
+    let _ = std::fs::remove_file(preferences::config_path());
     let keys = a.0.volume_keys.borrow().clone().unwrap();
     assert!(a.key_held(), "The first keyboard launch must hold its startup request");
     assert!(a.0.popup.borrow().is_none() && a.0.settings.borrow().is_none());
@@ -691,6 +694,15 @@ fn key_only(a: &AudioApplication, f: &FakeAudioBackend) {
     command(a, "--toggle-mute", "75%");
     assert!(!f.state().nodes[&20].mute);
     command(a, "--volume-down", "70%");
+    // The step is configurable; the running primary (which only receives
+    // forwarded argv) picks a changed setting up at the next key.
+    preferences::set_volume_step(10, None).unwrap();
+    command(a, "--volume-up", "80%");
+    assert!((f.state().nodes[&20].volume - 0.8).abs() < 1e-5);
+    preferences::set_volume_step(2, None).unwrap();
+    command(a, "--volume-down", "78%");
+    let _ = std::fs::remove_file(preferences::config_path());
+    command(a, "--volume-down", "73%");
     assert_eq!(a.0.osd.borrow().as_ref().unwrap().window().unwrap(), window, "Repeated keys should update one indicator");
     assert!(a.0.popup.borrow().is_none() && a.0.settings.borrow().is_none());
     assert_eq!(a.0.backends_created.get(), 1);
@@ -803,6 +815,45 @@ fn remote_launch_reuses_backend_and_routes_between_windows() {
     assert!(tessel_core::single_instance::name_has_owner(&connection, APPLICATION_ID));
 }
 
+fn volume_step_control_persists_and_applies_to_the_running_keys() {
+    let path = preferences::config_path();
+    let _ = std::fs::remove_file(&path);
+    let h = Harness::new(FakeMode::Populated);
+    let window = h.settings();
+    let spin = window.volume_step.clone();
+    let outputs = window.stack.child_by_name("outputs").unwrap();
+    assert!(spin.is_ancestor(&outputs), "the control lives on the Output Devices page");
+    assert_eq!(spin.value_as_int(), 5, "default step");
+    assert_eq!((spin.adjustment().lower(), spin.adjustment().upper()), (1.0, 25.0));
+    assert_accessible_label(&spin);
+    window.stack.set_visible_child_name("outputs");
+    wait_for(|| spin.is_mapped(), "volume step control", 3.0);
+    spin.set_value(10.0);
+    assert_eq!(preferences::volume_step(None), 10);
+    let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(stored["volume_step"], 10);
+    // The volume keys of this same running instance use it at once.
+    let before = h.node(fake::SPEAKERS).volume;
+    h.app.adjust_volume(KeyAction::Up);
+    wait_for(|| (h.node(fake::SPEAKERS).volume - (before + 0.10)).abs() < 1e-6, "10% volume key step", 3.0);
+    h.app.adjust_volume(KeyAction::Down);
+    wait_for(|| (h.node(fake::SPEAKERS).volume - before).abs() < 1e-6, "10% volume key step down", 3.0);
+    // Out-of-range input is clamped by the control.
+    spin.set_value(40.0);
+    assert_eq!(preferences::volume_step(None), 25);
+    // A change made elsewhere (Global Settings) shows when the page is shown again.
+    preferences::set_volume_step(3, None).unwrap();
+    window.stack.set_visible_child_name("playback");
+    wait_for(|| !spin.is_mapped(), "outputs page hidden", 3.0);
+    window.stack.set_visible_child_name("outputs");
+    wait_for(|| spin.is_mapped() && spin.value_as_int() == 3, "externally changed step", 3.0);
+    // Malformed settings fall back to 5.
+    std::fs::write(&path, "{broken").unwrap();
+    window.sync_volume_step();
+    assert_eq!(spin.value_as_int(), 5);
+    let _ = std::fs::remove_file(&path);
+}
+
 fn unavailable_backend_shows_error_in_both_views() {
     let h = Harness::new(FakeMode::Unavailable);
     let window = h.settings();
@@ -838,6 +889,7 @@ const CASES: &[Case] = &[
     ("popup_resident_keeps_backend", popup_resident_keeps_backend),
     ("remote_launch_reuses_backend_and_routes_between_windows", remote_launch_reuses_backend_and_routes_between_windows),
     ("unavailable_backend_shows_error_in_both_views", unavailable_backend_shows_error_in_both_views),
+    ("volume_step_control_persists_and_applies_to_the_running_keys", volume_step_control_persists_and_applies_to_the_running_keys),
 ];
 
 fn main() {

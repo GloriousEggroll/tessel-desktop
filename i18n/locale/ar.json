@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "تعذّر حفظ إظهار سلة المهملات: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "أيقونة سلة المهملات على سطح المكتب: افتحها أو أفرغها أو أفلت الملفات عليها. يخفيها خيار «إخفاء الأيقونات» في قائمة سطح المكتب أيضًا.",
   "The libratbag service (ratbagd) is installed but could not be started.": "خدمة libratbag ‏(ratbagd) مثبتة ولكن تعذّر تشغيلها.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer مثبت ولكن تعذّر تشغيله. تتم قراءة المعدل الحالي من برنامج تشغيل الفأرة."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer مثبت ولكن تعذّر تشغيله. تتم قراءة المعدل الحالي من برنامج تشغيل الفأرة.",
+  "Volume key step": "خطوة مفاتيح الصوت",
+  "How much each press of the volume keys raises or lowers the output volume.": "مقدار رفع أو خفض مستوى صوت الإخراج عند كل ضغطة على مفاتيح الصوت.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "اختر مقدار رفع أو خفض مستوى الصوت عند كل ضغطة على مفاتيح الصوت.",
+  "Could not save the volume key step: {error}": "تعذّر حفظ خطوة مفاتيح الصوت: {error}"
 }

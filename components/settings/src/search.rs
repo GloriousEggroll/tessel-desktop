@@ -178,6 +178,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "power", key: "low_battery", title: "Low battery", detail: "Choose when to warn that the battery is low.", keywords: "power battery low warning notification percent level", labels: &["Low battery"], target: "", subpage: "" },
     Setting { section: "power", key: "critical_battery", title: "Critical battery action", detail: "Choose what happens when the battery is almost empty.", keywords: "power battery critical warning notification hibernate shutdown suspend empty", labels: &["Critical battery action"], target: "", subpage: "" },
     Setting { section: "audio", key: "mic_meter", title: "Microphone level meter", detail: "See the input level while you speak to test a microphone.", keywords: "sound audio input level mic microphone peak meter test volume", labels: &["Microphone level meter"], target: "", subpage: "inputs" },
+    Setting { section: "audio", key: "volume_step", title: "Volume key step", detail: "Choose how much each press of the volume keys raises or lowers the volume.", keywords: "sound audio volume step increment increase decrease raise lower louder quieter keys keyboard media hotkey percent percentage amount", labels: &["Volume key step"], target: "", subpage: "outputs" },
     Setting { section: "audio", key: "tray_switch", title: "Switch output/input device from tray", detail: "Change the default output or input device from the tray menu.", keywords: "sound audio default output input device speakers headset headphones microphone dropdown tray switch", labels: &["Switch output/input device from tray"], target: "", subpage: "" },
     Setting { section: "network", key: "captive_portal", title: "Hotspot sign-in", detail: "Get a sign-in notification when a Wi-Fi network needs a captive portal login.", keywords: "network captive portal hotspot sign in login notification wifi public hotel airport", labels: &["Hotspot sign-in", "Captive portal", "Sign-in notification"], target: "", subpage: "" },
     Setting { section: "datetime", key: "first_weekday", title: "First day of the week", detail: "Choose the day that starts the week in calendars.", keywords: "date time calendar first day of week week start monday sunday saturday", labels: &["First day of the week"], target: "", subpage: "" },
@@ -406,6 +407,7 @@ mod tests {
         }
         assert_eq!(index.search("Time format")[0].key, "format");
         assert_eq!(index.search("Audio")[0].key, "__section__");
+        assert_eq!(keys(&index, "Volume key step")[0], ("audio", "volume_step"));
         // The panel's Media switch is the first answer for "Media".
         assert_eq!(keys(&index, "Media")[0], ("dock", "media"));
         // The system tray (tray applications and applets in one group).
@@ -441,6 +443,8 @@ mod tests {
             ("tray", "dock", "tray_icon_size"), ("icon size", "dock", "tray_icon_size"),
             ("system tray", "dock", "tray_icon_size"), ("tray icon size", "dock", "tray_icon_size"),
             ("bigger tray icons", "dock", "tray_icon_size"),
+            ("volume step", "audio", "volume_step"), ("volume increment", "audio", "volume_step"),
+            ("volume keys percent", "audio", "volume_step"), ("louder", "audio", "volume_step"),
         ] {
             assert!(keys(&index, query).contains(&(section, key)), "{query}");
         }

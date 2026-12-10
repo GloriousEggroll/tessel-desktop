@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Zobrazení koše nelze uložit: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ikona koše na ploše: otevřete ho, vyprázdněte nebo na něj přetáhněte soubory. Volba Skrýt ikony v nabídce plochy skryje i ji.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Služba libratbag (ratbagd) je nainstalována, ale nepodařilo se ji spustit.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer je nainstalován, ale nepodařilo se jej spustit. Aktuální frekvence se čte z ovladače myši."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer je nainstalován, ale nepodařilo se jej spustit. Aktuální frekvence se čte z ovladače myši.",
+  "Volume key step": "Krok kláves hlasitosti",
+  "How much each press of the volume keys raises or lowers the output volume.": "O kolik každé stisknutí kláves hlasitosti zvýší nebo sníží výstupní hlasitost.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Zvolte, o kolik každé stisknutí kláves hlasitosti zvýší nebo sníží hlasitost.",
+  "Could not save the volume key step: {error}": "Krok kláves hlasitosti nelze uložit: {error}"
 }

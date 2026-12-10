@@ -9,6 +9,7 @@ pub mod fake;
 pub mod graph;
 pub mod level;
 pub mod model;
+pub mod preferences;
 pub mod service;
 pub mod store;
 pub mod supervisor;

@@ -132,6 +132,9 @@ impl AudioApplication {
         let weak = self.weak();
         let keys = VolumeKeys::new(backend.clone(), move |shown| Self::with(&weak, |a| a.show_adjustment(shown)),
                                    Rc::new(GlibScheduler::default()), crate::timer::monotonic);
+        // Re-read at every key burst: later launches only forward argv here,
+        // so the setting must not be cached by this long-lived primary.
+        keys.set_step_source(|| crate::preferences::volume_step_fraction(None));
         *self.0.volume_keys.borrow_mut() = Some(keys);
         backend.start();
     }

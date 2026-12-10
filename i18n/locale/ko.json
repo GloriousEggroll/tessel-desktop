@@ -3078,5 +3078,9 @@
   "Show Trash could not be saved: {error}": "휴지통 표시를 저장할 수 없습니다: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "바탕 화면의 휴지통 아이콘: 열거나, 비우거나, 파일을 끌어다 놓을 수 있습니다. 바탕 화면 메뉴의 아이콘 숨기기도 이것을 숨깁니다.",
   "The libratbag service (ratbagd) is installed but could not be started.": "libratbag 서비스(ratbagd)가 설치되어 있지만 시작할 수 없습니다.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer가 설치되어 있지만 시작할 수 없습니다. 현재 속도는 마우스 드라이버에서 읽습니다."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer가 설치되어 있지만 시작할 수 없습니다. 현재 속도는 마우스 드라이버에서 읽습니다.",
+  "Volume key step": "볼륨 키 단계",
+  "How much each press of the volume keys raises or lowers the output volume.": "볼륨 키를 한 번 누를 때마다 출력 볼륨을 올리거나 내리는 양입니다.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "볼륨 키를 한 번 누를 때마다 볼륨을 올리거나 내리는 양을 선택합니다.",
+  "Could not save the volume key step: {error}": "볼륨 키 단계를 저장할 수 없습니다: {error}"
 }

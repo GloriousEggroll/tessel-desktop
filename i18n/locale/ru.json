@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Не удалось сохранить показ корзины: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Значок корзины на рабочем столе: откройте её, очистите или перетащите на неё файлы. «Скрыть значки» в меню рабочего стола скрывает и её.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Служба libratbag (ratbagd) установлена, но её не удалось запустить.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer установлен, но его не удалось запустить. Текущая частота считывается из драйвера мыши."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer установлен, но его не удалось запустить. Текущая частота считывается из драйвера мыши.",
+  "Volume key step": "Шаг клавиш громкости",
+  "How much each press of the volume keys raises or lowers the output volume.": "На сколько каждое нажатие клавиш громкости повышает или понижает громкость вывода.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Выберите, на сколько каждое нажатие клавиш громкости повышает или понижает громкость.",
+  "Could not save the volume key step: {error}": "Не удалось сохранить шаг клавиш громкости: {error}"
 }

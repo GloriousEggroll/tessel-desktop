@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Tampilkan Tempat Sampah tidak dapat disimpan: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ikon Tempat Sampah di desktop: buka, kosongkan, atau jatuhkan berkas ke atasnya. Sembunyikan Ikon di menu desktop juga menyembunyikannya.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Layanan libratbag (ratbagd) terpasang tetapi tidak dapat dijalankan.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer terpasang tetapi tidak dapat dijalankan. Laju saat ini dibaca dari driver mouse."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer terpasang tetapi tidak dapat dijalankan. Laju saat ini dibaca dari driver mouse.",
+  "Volume key step": "Langkah tombol volume",
+  "How much each press of the volume keys raises or lowers the output volume.": "Seberapa besar setiap tekanan tombol volume menaikkan atau menurunkan volume keluaran.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Pilih seberapa besar setiap tekanan tombol volume menaikkan atau menurunkan volume.",
+  "Could not save the volume key step: {error}": "Tidak dapat menyimpan langkah tombol volume: {error}"
 }

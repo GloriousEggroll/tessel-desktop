@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Prullenbak tonen kan niet worden opgeslagen: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Een prullenbakpictogram op het bureaublad: open hem, leeg hem of zet er bestanden op neer. Pictogrammen verbergen in het bureaubladmenu verbergt hem ook.",
   "The libratbag service (ratbagd) is installed but could not be started.": "De libratbag-service (ratbagd) is geïnstalleerd, maar kon niet worden gestart.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer is geïnstalleerd, maar kon niet worden gestart. De huidige frequentie wordt uit het muisstuurprogramma gelezen."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer is geïnstalleerd, maar kon niet worden gestart. De huidige frequentie wordt uit het muisstuurprogramma gelezen.",
+  "Volume key step": "Stapgrootte van volumetoetsen",
+  "How much each press of the volume keys raises or lowers the output volume.": "Hoeveel elke druk op de volumetoetsen het uitvoervolume verhoogt of verlaagt.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Kies hoeveel elke druk op de volumetoetsen het volume verhoogt of verlaagt.",
+  "Could not save the volume key step: {error}": "Kan de stapgrootte van de volumetoetsen niet opslaan: {error}"
 }

@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Çöp Kutusunu Göster kaydedilemedi: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Masaüstünde bir Çöp Kutusu simgesi: açın, boşaltın veya üzerine dosya bırakın. Masaüstü menüsündeki Simgeleri Gizle onu da gizler.",
   "The libratbag service (ratbagd) is installed but could not be started.": "libratbag hizmeti (ratbagd) yüklü ancak başlatılamadı.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer yüklü ancak başlatılamadı. Geçerli hız fare sürücüsünden okunur."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer yüklü ancak başlatılamadı. Geçerli hız fare sürücüsünden okunur.",
+  "Volume key step": "Ses tuşu adımı",
+  "How much each press of the volume keys raises or lowers the output volume.": "Ses tuşlarına her basışın çıkış ses düzeyini ne kadar artırdığı veya azalttığı.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Ses tuşlarına her basışın ses düzeyini ne kadar artıracağını veya azaltacağını seçin.",
+  "Could not save the volume key step: {error}": "Ses tuşu adımı kaydedilemedi: {error}"
 }

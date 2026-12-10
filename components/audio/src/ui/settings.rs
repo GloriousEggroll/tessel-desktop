@@ -6,13 +6,45 @@ use super::common::*;
 use super::rows::{DeviceRow, LoopbackDialog, LoopbackRow, NodeRow};
 use crate::api::{Action, AudioApi};
 use crate::model::Node;
+use crate::preferences;
 use gtk::prelude::*;
 use indexmap::IndexMap;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use tessel_core::tr;
 use tessel_gtk::gtk;
 use tessel_gtk::utils::{append, children, headerbar};
+
+fn volume_step_button() -> gtk::SpinButton {
+    let button = gtk::SpinButton::with_range(preferences::MIN_VOLUME_STEP as f64, preferences::MAX_VOLUME_STEP as f64, 1.0);
+    button.set_digits(0);
+    button.set_numeric(true);
+    button.set_valign(gtk::Align::Center);
+    button.set_value(preferences::volume_step(None) as f64);
+    button.update_property(&[gtk::accessible::Property::Label(&tr!("Volume key step"))]);
+    button
+}
+
+/// One row: title, spin button and "%", with the explanation below. The title
+/// shares its parent with the spin button so the settings search spotlight
+/// highlights and focuses the control.
+fn volume_step_row(button: &gtk::SpinButton) -> gtk::Box {
+    let section = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    section.set_margin_bottom(16);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let title = label(&tr!("Volume key step"), None);
+    title.set_hexpand(true);
+    title.set_xalign(0.0);
+    append(&line, &title, true, false);
+    append(&line, button, false, false);
+    append(&line, &label("%", None), false, false);
+    append(&section, &line, false, false);
+    let helper = label(&tr!("How much each press of the volume keys raises or lowers the output volume."), Some("muted"));
+    helper.set_ellipsize(gtk::pango::EllipsizeMode::None);
+    helper.set_wrap(true);
+    append(&section, &helper, false, false);
+    section
+}
 
 /// (key, title, icon, media class / "loopbacks" / None = devices, empty text).
 /// Some empty texts are untranslated literals in Python; kept for parity.
@@ -39,6 +71,12 @@ pub struct AudioSettingsWindow {
     pub loopback_dialog: RefCell<Option<Rc<LoopbackDialog>>>,
     pub pages: RefCell<IndexMap<&'static str, (gtk::Box, gtk::Label)>>,
     pub add_loopback_button: gtk::Button,
+    /// "Volume key step" (percent, `preferences::volume_step`), on the
+    /// Output Devices page.
+    pub volume_step: gtk::SpinButton,
+    /// Set while the control shows the stored value, so that showing it never
+    /// writes (a malformed file stays untouched until the user picks a step).
+    volume_step_syncing: Rc<Cell<bool>>,
     pub status_label: gtk::Label,
     /// `window._settings_host`: the Global Settings window that embeds these
     /// controls; dialogs are transient for it instead of the hidden window.
@@ -98,6 +136,7 @@ impl AudioSettingsWindow {
         let add_loopback_button = gtk::Button::with_label(&tr!("Add Loopback"));
         style(&add_loopback_button, &["primary"]);
         add_loopback_button.set_valign(gtk::Align::Start);
+        let volume_step = volume_step_button();
         let mut page_map = IndexMap::new();
         let mut names = Vec::new();
         for (key, title, symbol, _class, empty_text) in pages() {
@@ -125,6 +164,9 @@ impl AudioSettingsWindow {
             } else {
                 append(&page, &title_label, false, false);
             }
+            if key == "outputs" {
+                append(&page, &volume_step_row(&volume_step), false, false);
+            }
             let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
             append(&page, &rows, false, false);
             let empty = gtk::Label::new(Some(&empty_text));
@@ -150,11 +192,25 @@ impl AudioSettingsWindow {
         let this = Rc::new(Self {
             weak: RefCell::new(Weak::new()), backend, window, stack, navigation, node_rows: RefCell::default(), device_rows: RefCell::default(),
             loopback_rows: RefCell::default(), loopback_dialog: RefCell::new(None), pages: RefCell::new(page_map), add_loopback_button,
-            status_label, settings_host: RefCell::new(None), css,
+            volume_step, volume_step_syncing: Rc::default(), status_label, settings_host: RefCell::new(None), css,
         });
         *this.weak.borrow_mut() = Rc::downgrade(&this);
         let weak = Rc::downgrade(&this);
         this.add_loopback_button.connect_clicked(move |_| if let Some(w) = weak.upgrade() { w.add_loopback() });
+        let weak = Rc::downgrade(&this);
+        this.volume_step.connect_value_changed(move |button| {
+            let Some(this) = weak.upgrade() else { return };
+            if this.volume_step_syncing.get() {
+                return;
+            }
+            if let Err(error) = preferences::set_volume_step(button.value_as_int().max(0) as u32, None) {
+                this.set_error(&tr!("Could not save the volume key step: {error}", error = error));
+            }
+        });
+        // Another window (Global Settings or Audio Settings) may have changed
+        // it; show the stored value whenever the page is shown again.
+        let weak = Rc::downgrade(&this);
+        this.volume_step.connect_map(move |_| if let Some(this) = weak.upgrade() { this.sync_volume_step() });
         let weak = Rc::downgrade(&this);
         this.window.connect_unrealize(move |window| {
             if let Some(this) = weak.upgrade() {
@@ -324,6 +380,13 @@ impl AudioSettingsWindow {
     /// `window._css` (released by Global Settings when the embedded page closes).
     pub fn css_provider(&self) -> &gtk::CssProvider {
         &self.css
+    }
+
+    /// Show the stored volume key step (it is read from disk, never cached).
+    pub fn sync_volume_step(&self) {
+        self.volume_step_syncing.set(true);
+        self.volume_step.set_value(preferences::volume_step(None) as f64);
+        self.volume_step_syncing.set(false);
     }
 
     pub fn page_titles(&self) -> Vec<String> {

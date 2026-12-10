@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Roskakorin näyttämistä ei voitu tallentaa: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Roskakorin kuvake työpöydällä: avaa se, tyhjennä se tai pudota tiedostoja sen päälle. Työpöydän valikon Piilota kuvakkeet piilottaa myös sen.",
   "The libratbag service (ratbagd) is installed but could not be started.": "libratbag-palvelu (ratbagd) on asennettu, mutta sitä ei voitu käynnistää.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer on asennettu, mutta sitä ei voitu käynnistää. Nykyinen taajuus luetaan hiiren ajurista."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer on asennettu, mutta sitä ei voitu käynnistää. Nykyinen taajuus luetaan hiiren ajurista.",
+  "Volume key step": "Äänenvoimakkuusnäppäinten askel",
+  "How much each press of the volume keys raises or lowers the output volume.": "Kuinka paljon kukin äänenvoimakkuusnäppäimen painallus nostaa tai laskee ulostulon äänenvoimakkuutta.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Valitse, kuinka paljon kukin äänenvoimakkuusnäppäimen painallus nostaa tai laskee äänenvoimakkuutta.",
+  "Could not save the volume key step: {error}": "Äänenvoimakkuusnäppäinten askelta ei voitu tallentaa: {error}"
 }

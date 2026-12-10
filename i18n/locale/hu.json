@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "A kuka megjelenítése nem menthető: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Kuka ikon az asztalon: nyissa meg, ürítse ki, vagy húzzon rá fájlokat. Az asztal menüjének Ikonok elrejtése pontja ezt is elrejti.",
   "The libratbag service (ratbagd) is installed but could not be started.": "A libratbag szolgáltatás (ratbagd) telepítve van, de nem sikerült elindítani.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "Az OpenRazer telepítve van, de nem sikerült elindítani. Az aktuális értéket az egér illesztőprogramjából olvassuk ki."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "Az OpenRazer telepítve van, de nem sikerült elindítani. Az aktuális értéket az egér illesztőprogramjából olvassuk ki.",
+  "Volume key step": "Hangerőgombok lépésköze",
+  "How much each press of the volume keys raises or lowers the output volume.": "Mennyivel növeli vagy csökkenti a kimeneti hangerőt a hangerőgombok minden lenyomása.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Válassza ki, mennyivel növelje vagy csökkentse a hangerőt a hangerőgombok minden lenyomása.",
+  "Could not save the volume key step: {error}": "A hangerőgombok lépésköze nem menthető: {error}"
 }

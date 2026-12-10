@@ -261,6 +261,21 @@ pub struct Services {
     /// tessel-printers (and its status stream) is installed; without it the
     /// Printers applet is hidden and no stream is started.
     pub printers_installed: Rc<dyn Fn() -> bool>,
+    /// Percent per scroll notch on the audio icon: tessel-audio's volume-key
+    /// step (`volume_step` in ~/.config/tessel/audio/settings.json), read at each burst.
+    pub audio_step: Rc<dyn Fn() -> i64>,
+}
+
+/// tessel-audio's stored volume step: whole percent clamped to 1–25, default 5
+/// (the same rules as `tessel_audio::preferences::parse_volume_step`).
+pub fn audio_volume_step(path: &std::path::Path) -> i64 {
+    let value = std::fs::metadata(path).ok().filter(|meta| meta.len() <= 64 * 1024)
+        .and_then(|_| std::fs::read(path).ok())
+        .and_then(|data| serde_json::from_slice::<Value>(&data).ok());
+    match value.as_ref().and_then(|v| v.get("volume_step")).and_then(Value::as_f64).filter(|n| n.is_finite()) {
+        Some(step) => step.round().clamp(1.0, 25.0) as i64,
+        None => 5,
+    }
 }
 
 struct RealKeepAwake(tessel_core::service_settings::SettingsClient);
@@ -373,6 +388,7 @@ impl Services {
             printers_installed: Rc::new(|| {
                 ["tessel-printers-status", "tessel-printers"].iter().all(|name| installed(&tessel_core::paths::program(name)))
             }),
+            audio_step: Rc::new(|| audio_volume_step(&tessel_core::paths::component_config_dir("audio").join("settings.json"))),
         }
     }
 }
@@ -851,7 +867,7 @@ impl StatusBackend {
             return;
         }
         self.0.audio_steps.set(0);
-        let amount = format!("{}%{}", steps.abs() * 5, if steps > 0 { '+' } else { '-' });
+        let amount = format!("{}%{}", steps.abs() * (self.0.services.audio_step)(), if steps > 0 { '+' } else { '-' });
         self.run_action("audio", ["/usr/bin/wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@"].map(String::from)
             .into_iter().chain([amount]).collect(), "audio");
     }

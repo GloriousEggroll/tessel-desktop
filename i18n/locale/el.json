@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Δεν ήταν δυνατή η αποθήκευση της εμφάνισης απορριμμάτων: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ένα εικονίδιο απορριμμάτων στην επιφάνεια εργασίας: ανοίξτε το, αδειάστε το ή αφήστε αρχεία πάνω του. Η Απόκρυψη εικονιδίων στο μενού της επιφάνειας εργασίας το κρύβει επίσης.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Η υπηρεσία libratbag (ratbagd) είναι εγκατεστημένη αλλά δεν ήταν δυνατή η εκκίνησή της.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "Το OpenRazer είναι εγκατεστημένο αλλά δεν ήταν δυνατή η εκκίνησή του. Ο τρέχων ρυθμός διαβάζεται από τον οδηγό του ποντικιού."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "Το OpenRazer είναι εγκατεστημένο αλλά δεν ήταν δυνατή η εκκίνησή του. Ο τρέχων ρυθμός διαβάζεται από τον οδηγό του ποντικιού.",
+  "Volume key step": "Βήμα πλήκτρων έντασης",
+  "How much each press of the volume keys raises or lowers the output volume.": "Πόσο αυξάνει ή μειώνει την ένταση εξόδου κάθε πάτημα των πλήκτρων έντασης.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Επιλέξτε πόσο αυξάνει ή μειώνει την ένταση κάθε πάτημα των πλήκτρων έντασης.",
+  "Could not save the volume key step: {error}": "Δεν ήταν δυνατή η αποθήκευση του βήματος των πλήκτρων έντασης: {error}"
 }

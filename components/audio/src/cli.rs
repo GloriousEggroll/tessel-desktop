@@ -41,10 +41,11 @@ options:
   -h, --help            show this help message and exit
   --popup               open the Waybar volume menu
   --settings            open audio settings (default)
-  --volume-up           increase output volume by 5% and show the volume
+  --volume-up           increase output volume by the configured step (default
+                        5%, set in Audio Settings) and show the volume
                         indicator
-  --volume-down         decrease output volume by 5% and show the volume
-                        indicator
+  --volume-down         decrease output volume by the configured step
+                        (default 5%) and show the volume indicator
   --toggle-mute         toggle output mute and show the volume indicator
   --popup-edge {top,bottom,left,right}
   --popup-offset POPUP_OFFSET

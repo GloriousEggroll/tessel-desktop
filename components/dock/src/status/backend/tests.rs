@@ -68,6 +68,8 @@ struct Fixture {
     media: Rc<RefCell<Vec<(Rc<FakeClient>, Rc<dyn Fn(Status)>)>>>,
     /// What `Services::printers_installed` answers (installed by default).
     printers_installed: Rc<Cell<bool>>,
+    /// What `Services::audio_step` answers (5 by default).
+    audio_step: Rc<Cell<i64>>,
 }
 
 impl Fixture {
@@ -90,6 +92,7 @@ impl Fixture {
         });
         let media: Rc<RefCell<Vec<(Rc<FakeClient>, Rc<dyn Fn(Status)>)>>> = Rc::default();
         let printers_installed = Rc::new(Cell::new(true));
+        let audio_step = Rc::new(Cell::new(5));
         let (k, d, dc, m) = (keep_awake.clone(), discovery.clone(), discovery_changed.clone(), media.clone());
         let services = Services {
             keep_awake: Rc::new(move |_changed| k.clone() as Rc<dyn KeepAwakeSource>),
@@ -103,12 +106,13 @@ impl Fixture {
             bluetooth: Rc::new(NoBluetooth),
             tessel_capture_exists: Rc::new(|| false),
             printers_installed: { let p = printers_installed.clone(); Rc::new(move || p.get()) },
+            audio_step: { let a = audio_step.clone(); Rc::new(move || a.get()) },
         };
         let (e, c) = (errors.clone(), changed.clone());
         let backend = StatusBackend::new(move || c.set(c.get() + 1), Some(Box::new(move |error: &str| e.borrow_mut().push(error.into()))),
             StatusOptions { program: Rc::new(|name| std::path::Path::new("/test bin").join(name)), job_factory: factory, scheduler: scheduler.clone(), services, on_show_desktop: None,
                            media: media_enabled });
-        Self { backend, scheduler, created, errors, changed, keep_awake, discovery, discovery_changed, media, printers_installed }
+        Self { backend, scheduler, created, errors, changed, keep_awake, discovery, discovery_changed, media, printers_installed, audio_step }
     }
 
     fn job(&self, name: &str) -> Rc<FakeJob> {
@@ -394,6 +398,33 @@ fn scroll_serializes_and_coalesces_burst_without_shell() {
     f.backend.audio_scroll(100.0);
     f.job("action-audio").finish(None);
     assert_eq!(f.job("action-audio").command.last().unwrap(), "100%+");
+}
+
+#[test]
+fn scroll_uses_the_configured_volume_step_at_each_burst() {
+    let f = Fixture::new();
+    f.audio_step.set(2);
+    f.backend.audio_scroll(1.0);
+    assert_eq!(f.job("action-audio").command.last().unwrap(), "2%+");
+    f.job("action-audio").finish(None);
+    f.audio_step.set(10);
+    f.backend.audio_scroll(-1.0);
+    assert_eq!(f.job("action-audio").command.last().unwrap(), "10%-");
+}
+
+#[test]
+fn audio_volume_step_reads_tessel_audio_settings() {
+    // Beside the build output, never in TMPDIR or the user's config.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch").join(format!("dock-audio-step-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    assert_eq!(audio_volume_step(&path), 5);
+    for (text, step) in [("{\"volume_step\": 2}", 2), ("{\"volume_step\": 40}", 25), ("{\"volume_step\": 0}", 1),
+                         ("{\"volume_step\": 7.6}", 8), ("{\"volume_step\": \"3\"}", 5), ("{\"volume_step\": true}", 5), ("not json", 5)] {
+        std::fs::write(&path, text).unwrap();
+        assert_eq!(audio_volume_step(&path), step, "{text}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

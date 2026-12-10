@@ -3230,5 +3230,9 @@
   "Show Trash could not be saved: {error}": "Impossible d’enregistrer Afficher la corbeille : {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Une icône de corbeille sur le bureau : ouvrez-la, videz-la ou déposez-y des fichiers. Masquer les icônes dans le menu du bureau la masque aussi.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Le service libratbag (ratbagd) est installé mais n’a pas pu être démarré.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer est installé mais n’a pas pu être démarré. La fréquence actuelle est lue depuis le pilote de la souris."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer est installé mais n’a pas pu être démarré. La fréquence actuelle est lue depuis le pilote de la souris.",
+  "Volume key step": "Pas des touches de volume",
+  "How much each press of the volume keys raises or lowers the output volume.": "De combien chaque appui sur les touches de volume augmente ou diminue le volume de sortie.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Choisissez de combien chaque appui sur les touches de volume augmente ou diminue le volume.",
+  "Could not save the volume key step: {error}": "Impossible d’enregistrer le pas des touches de volume : {error}"
 }

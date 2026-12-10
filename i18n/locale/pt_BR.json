@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Não foi possível salvar Mostrar lixeira: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Um ícone da lixeira na área de trabalho: abra-a, esvazie-a ou solte arquivos nela. Ocultar ícones no menu da área de trabalho também a oculta.",
   "The libratbag service (ratbagd) is installed but could not be started.": "O serviço libratbag (ratbagd) está instalado, mas não pôde ser iniciado.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "O OpenRazer está instalado, mas não pôde ser iniciado. A taxa atual é lida do driver do mouse."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "O OpenRazer está instalado, mas não pôde ser iniciado. A taxa atual é lida do driver do mouse.",
+  "Volume key step": "Passo das teclas de volume",
+  "How much each press of the volume keys raises or lowers the output volume.": "Quanto cada toque nas teclas de volume aumenta ou diminui o volume de saída.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Escolha quanto cada toque nas teclas de volume aumenta ou diminui o volume.",
+  "Could not save the volume key step: {error}": "Não foi possível salvar o passo das teclas de volume: {error}"
 }

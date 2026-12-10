@@ -3230,5 +3230,9 @@
   "Show Trash could not be saved: {error}": "„Papierkorb anzeigen“ konnte nicht gespeichert werden: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ein Papierkorb-Symbol auf dem Schreibtisch: öffnen, leeren oder Dateien darauf ziehen. „Symbole ausblenden“ im Schreibtischmenü blendet ihn ebenfalls aus.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Der libratbag-Dienst (ratbagd) ist installiert, konnte aber nicht gestartet werden.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer ist installiert, konnte aber nicht gestartet werden. Die aktuelle Rate wird aus dem Maustreiber gelesen."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer ist installiert, konnte aber nicht gestartet werden. Die aktuelle Rate wird aus dem Maustreiber gelesen.",
+  "Volume key step": "Schrittweite der Lautstärketasten",
+  "How much each press of the volume keys raises or lowers the output volume.": "Um wie viel jeder Druck auf die Lautstärketasten die Ausgabelautstärke erhöht oder verringert.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Legen Sie fest, um wie viel jeder Druck auf die Lautstärketasten die Lautstärke erhöht oder verringert.",
+  "Could not save the volume key step: {error}": "Die Schrittweite der Lautstärketasten konnte nicht gespeichert werden: {error}"
 }

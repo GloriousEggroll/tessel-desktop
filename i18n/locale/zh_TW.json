@@ -3078,5 +3078,9 @@
   "Show Trash could not be saved: {error}": "無法儲存「顯示垃圾桶」：{error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "桌面上的垃圾桶圖示：可以開啟、清空，或將檔案拖放到上面。桌面選單中的「隱藏圖示」也會隱藏它。",
   "The libratbag service (ratbagd) is installed but could not be started.": "已安裝 libratbag 服務 (ratbagd)，但無法啟動。",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "已安裝 OpenRazer，但無法啟動。目前速率從滑鼠驅動程式讀取。"
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "已安裝 OpenRazer，但無法啟動。目前速率從滑鼠驅動程式讀取。",
+  "Volume key step": "音量鍵步進值",
+  "How much each press of the volume keys raises or lowers the output volume.": "每次按下音量鍵時輸出音量提高或降低的幅度。",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "選擇每次按下音量鍵時音量提高或降低的幅度。",
+  "Could not save the volume key step: {error}": "無法儲存音量鍵步進值：{error}"
 }

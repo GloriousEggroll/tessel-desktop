@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Nie można zapisać ustawienia Pokaż kosz: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ikona kosza na pulpicie: otwórz go, opróżnij lub upuść na niego pliki. Opcja Ukryj ikony w menu pulpitu również go ukrywa.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Usługa libratbag (ratbagd) jest zainstalowana, ale nie udało się jej uruchomić.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer jest zainstalowany, ale nie udało się go uruchomić. Bieżąca częstotliwość jest odczytywana ze sterownika myszy."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer jest zainstalowany, ale nie udało się go uruchomić. Bieżąca częstotliwość jest odczytywana ze sterownika myszy.",
+  "Volume key step": "Krok klawiszy głośności",
+  "How much each press of the volume keys raises or lowers the output volume.": "O ile każde naciśnięcie klawiszy głośności zwiększa lub zmniejsza głośność wyjścia.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Wybierz, o ile każde naciśnięcie klawiszy głośności zwiększa lub zmniejsza głośność.",
+  "Could not save the volume key step: {error}": "Nie można zapisać kroku klawiszy głośności: {error}"
 }

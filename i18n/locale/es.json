@@ -3230,5 +3230,9 @@
   "Show Trash could not be saved: {error}": "No se pudo guardar Mostrar papelera: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Un icono de la papelera en el escritorio: ábrela, vacíala o suelta archivos sobre ella. Ocultar iconos en el menú del escritorio también la oculta.",
   "The libratbag service (ratbagd) is installed but could not be started.": "El servicio libratbag (ratbagd) está instalado, pero no se pudo iniciar.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer está instalado, pero no se pudo iniciar. La frecuencia actual se lee del controlador del ratón."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer está instalado, pero no se pudo iniciar. La frecuencia actual se lee del controlador del ratón.",
+  "Volume key step": "Paso de las teclas de volumen",
+  "How much each press of the volume keys raises or lowers the output volume.": "Cuánto sube o baja el volumen de salida cada pulsación de las teclas de volumen.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Elija cuánto sube o baja el volumen cada pulsación de las teclas de volumen.",
+  "Could not save the volume key step: {error}": "No se pudo guardar el paso de las teclas de volumen: {error}"
 }

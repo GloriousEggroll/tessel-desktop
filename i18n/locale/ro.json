@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Afișarea coșului de gunoi nu a putut fi salvată: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "O pictogramă a coșului de gunoi pe birou: deschide-l, golește-l sau trage fișiere peste el. Ascunde pictogramele din meniul biroului îl ascunde și pe el.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Serviciul libratbag (ratbagd) este instalat, dar nu a putut fi pornit.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer este instalat, dar nu a putut fi pornit. Rata curentă este citită din driverul mouse-ului."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer este instalat, dar nu a putut fi pornit. Rata curentă este citită din driverul mouse-ului.",
+  "Volume key step": "Pasul tastelor de volum",
+  "How much each press of the volume keys raises or lowers the output volume.": "Cu cât crește sau scade volumul de ieșire fiecare apăsare a tastelor de volum.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Alegeți cu cât crește sau scade volumul fiecare apăsare a tastelor de volum.",
+  "Could not save the volume key step: {error}": "Pasul tastelor de volum nu a putut fi salvat: {error}"
 }

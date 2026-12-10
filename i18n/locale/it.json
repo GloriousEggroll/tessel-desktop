@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Impossibile salvare Mostra cestino: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Un'icona del cestino sulla scrivania: aprilo, svuotalo o trascinaci sopra dei file. Anche Nascondi icone nel menu della scrivania lo nasconde.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Il servizio libratbag (ratbagd) è installato ma non è stato possibile avviarlo.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer è installato ma non è stato possibile avviarlo. La frequenza attuale viene letta dal driver del mouse."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer è installato ma non è stato possibile avviarlo. La frequenza attuale viene letta dal driver del mouse.",
+  "Volume key step": "Passo dei tasti del volume",
+  "How much each press of the volume keys raises or lowers the output volume.": "Di quanto ogni pressione dei tasti del volume alza o abbassa il volume di uscita.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Scegli di quanto ogni pressione dei tasti del volume alza o abbassa il volume.",
+  "Could not save the volume key step: {error}": "Impossibile salvare il passo dei tasti del volume: {error}"
 }

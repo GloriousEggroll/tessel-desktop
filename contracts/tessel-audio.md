@@ -12,7 +12,7 @@ Source: `~/tessel-bluetooth/tessel-audio/` (refs are `file:line` there). Two bin
 | (none) / `--settings` | present the Audio Settings window (default; also `do_activate`) | audio_manager.py:36,90,73 |
 | `--popup` | open/raise layer-shell volume popup; app `hold()`s while popup exists | :35,115-130 |
 | `--popup-edge {top,bottom,left,right}` (default bottom), `--popup-offset N` (int ≥0, default 76; negative → argparse error) | popup placement; a different (edge,offset) destroys and recreates the popup | :40-44,120-123 |
-| `--volume-up` / `--volume-down` / `--toggle-mute` | ±5 pp (clamped 0–150 %) or toggle mute on default sink, show OSD 1.5 s; never opens a window; process exits when OSD dismisses if no popup held | :37-39,86-87,94-113 |
+| `--volume-up` / `--volume-down` / `--toggle-mute` | ± the configured volume key step (default 5 pp, 1–25; `settings.json` `volume_step`, re-read by the running primary at every key burst; issue #60) (clamped 0–150 %) or toggle mute on default sink, show OSD 1.5 s; never opens a window; process exits when OSD dismisses if no popup held | :37-39,86-87,94-113 |
 - Modes are a mutually-exclusive group (:34). Options are validated locally before any audio connection (`main` :221-225); `do_local_command_line` returns `False` so **all argv are forwarded to the primary instance** via `org.gtk.Application.CommandLine` (:76-79). Second launches reuse the primary's single backend.
 - `GLib.set_prgname("org.tessel.AudioManager")` (:52) → Wayland app_id = `org.tessel.AudioManager`.
 - Raise of settings window on tessel-wc: `wlrctl toplevel focus app_id:org.tessel.AudioManager "title:Audio Settings"` (translated title), retried up to 4× every 100 ms on failure (:172-200).
@@ -77,6 +77,7 @@ No custom D-Bus interface, sockets or signals.
 | `…/loopbacks.lock` | flock(EX) around every read-modify-write, 0600 | empty | :81-90 |
 | `…/loopbacks.service.lock` | service single-instance flock | empty | loopback_service.py:211 |
 | `…/.loopbacks-*.json` | temp file → fsync → `os.replace` → fsync dir | | :92-112 |
+| `${XDG_CONFIG_HOME:-~/.config}/tessel/audio/settings.json` | R (primary, at every volume-key burst; Audio Settings when the Output Devices page is shown) / W (Audio Settings "Volume key step" spin button 1–25, also embedded in Global Settings > Audio; merges its key, atomic replace) | `{"volume_step": <int percent>}`; missing/malformed/non-number → 5, numbers rounded and clamped to 1–25 | Rust-only (`preferences.rs`, issue #60) |
 
 loopbacks.json (version must be int 1, keys exactly `version`,`loopbacks`; entry keys exactly `id,name,target_name,target_description`; id canonical UUID4 string; name 1–120 chars, target 1–1024, description 1–512, stripped, no C0/DEL; ≤64 entries; names unique case-insensitively; file ≤256 KiB; written `indent=2, ensure_ascii=False` + `\n`):
 ```json

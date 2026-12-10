@@ -5,6 +5,8 @@ use crate::api::AudioApi;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+/// The default step (5 %); the running primary reads the configured one
+/// (`preferences::volume_step_fraction`) at every key burst.
 pub const STEP: f64 = 0.05;
 pub const MAXIMUM: f64 = 1.5;
 
@@ -57,6 +59,7 @@ pub struct Inner {
     show: Box<dyn Fn(Shown)>,
     scheduler: Rc<dyn Scheduler>,
     clock: Box<dyn Fn() -> f64>,
+    step: RefCell<Box<dyn Fn() -> f64>>,
     queued: RefCell<Vec<KeyAction>>,
     target: RefCell<Option<Target>>,
     targets: Cell<u64>,
@@ -82,11 +85,24 @@ impl VolumeKeys {
     pub fn new(backend: Rc<dyn AudioApi>, show: impl Fn(Shown) + 'static, scheduler: Rc<dyn Scheduler>, clock: impl Fn() -> f64 + 'static) -> Self {
         let inner = Rc::new(Inner {
             weak: RefCell::new(Weak::new()), backend, show: Box::new(show), scheduler, clock: Box::new(clock),
+            step: RefCell::new(Box::new(|| STEP)),
             queued: RefCell::default(), target: RefCell::new(None), targets: Cell::new(0), timer: Cell::new(0),
             deadline: Cell::new(0.0), sending: Cell::new(false), closed: Cell::new(false),
         });
         *inner.weak.borrow_mut() = Rc::downgrade(&inner);
         Self(inner)
+    }
+
+    /// Where each key burst gets its step (a fraction of full volume, e.g.
+    /// 0.05). Called once per applied burst, so a changed setting applies to
+    /// the next key press. Non-finite or non-positive values mean [`STEP`].
+    pub fn set_step_source(&self, source: impl Fn() -> f64 + 'static) {
+        *self.0.step.borrow_mut() = Box::new(source);
+    }
+
+    fn step(&self) -> f64 {
+        let step = (self.0.step.borrow())();
+        if step.is_finite() && step > 0.0 { step.min(MAXIMUM) } else { STEP }
     }
 
     pub fn pending(&self) -> bool {
@@ -144,11 +160,12 @@ impl VolumeKeys {
             return;
         };
         let (mut volume, mut muted) = (node.volume, node.mute);
+        let step = self.step();
         for action in actions {
             match action {
                 KeyAction::Mute => muted = !muted,
-                KeyAction::Up => volume = round6(volume + STEP).clamp(0.0, MAXIMUM),
-                KeyAction::Down => volume = round6(volume - STEP).clamp(0.0, MAXIMUM),
+                KeyAction::Up => volume = round6(volume + step).clamp(0.0, MAXIMUM),
+                KeyAction::Down => volume = round6(volume - step).clamp(0.0, MAXIMUM),
             }
         }
         let serial = self.0.targets.get() + 1;
@@ -597,6 +614,46 @@ mod tests {
         t.keys.changed();
         assert!(!t.keys.pending());
         assert_eq!(t.last(), shown(None, None, "PipeWire disconnected"));
+    }
+
+    #[test]
+    fn configured_step_is_read_at_each_key_and_applies_to_up_and_down() {
+        let t = T::new();
+        let step = Rc::new(Cell::new(0.10));
+        let source = step.clone();
+        t.keys.set_step_source(move || source.get());
+        t.request("up");
+        t.confirm();
+        assert_eq!(t.backend.node().volume, 0.6);
+        assert_eq!(t.last().value, Some(60.0));
+        t.request("down");
+        t.request("down");
+        t.confirm();
+        t.confirm();
+        assert_eq!(t.volumes(), [0.6, 0.5, 0.4]);
+        // A changed setting applies to the next key press of the same instance.
+        step.set(0.01);
+        t.request("up");
+        t.confirm();
+        assert_eq!(t.backend.node().volume, 0.41);
+        step.set(0.25);
+        t.backend.node().volume = 1.4;
+        t.request("up");
+        t.confirm();
+        assert_eq!(t.backend.node().volume, MAXIMUM);
+        t.request("down");
+        t.confirm();
+        assert_eq!(t.backend.node().volume, 1.25);
+    }
+
+    #[test]
+    fn invalid_step_source_falls_back_to_five_percent() {
+        for bad in [0.0, -0.1, f64::NAN, f64::INFINITY] {
+            let t = T::new();
+            t.keys.set_step_source(move || bad);
+            t.request("up");
+            assert_eq!(t.volumes(), [0.55], "{bad}");
+        }
     }
 
     #[test]

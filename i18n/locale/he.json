@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "לא ניתן לשמור את הצגת האשפה: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "סמל אשפה בשולחן העבודה: אפשר לפתוח אותה, לרוקן אותה או לשחרר עליה קבצים. „הסתרת סמלים” בתפריט שולחן העבודה מסתירה גם אותה.",
   "The libratbag service (ratbagd) is installed but could not be started.": "השירות libratbag ‏(ratbagd) מותקן אך לא ניתן היה להפעיל אותו.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer מותקן אך לא ניתן היה להפעיל אותו. הקצב הנוכחי נקרא ממנהל ההתקן של העכבר."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer מותקן אך לא ניתן היה להפעיל אותו. הקצב הנוכחי נקרא ממנהל ההתקן של העכבר.",
+  "Volume key step": "צעד מקשי עוצמת השמע",
+  "How much each press of the volume keys raises or lowers the output volume.": "בכמה כל לחיצה על מקשי עוצמת השמע מגבירה או מנמיכה את עוצמת הפלט.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "בחרו בכמה כל לחיצה על מקשי עוצמת השמע מגבירה או מנמיכה את העוצמה.",
+  "Could not save the volume key step: {error}": "לא ניתן לשמור את צעד מקשי עוצמת השמע: {error}"
 }

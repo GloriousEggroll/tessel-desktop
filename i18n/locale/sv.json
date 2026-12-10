@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Visa papperskorg kunde inte sparas: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "En papperskorgsikon på skrivbordet: öppna den, töm den eller släpp filer på den. Dölj ikoner i skrivbordets meny döljer den också.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Tjänsten libratbag (ratbagd) är installerad men kunde inte startas.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer är installerat men kunde inte startas. Den aktuella frekvensen läses från musens drivrutin."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer är installerat men kunde inte startas. Den aktuella frekvensen läses från musens drivrutin.",
+  "Volume key step": "Steg för volymknappar",
+  "How much each press of the volume keys raises or lowers the output volume.": "Hur mycket varje tryck på volymknapparna höjer eller sänker utgångsvolymen.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Välj hur mycket varje tryck på volymknapparna höjer eller sänker volymen.",
+  "Could not save the volume key step: {error}": "Det gick inte att spara steget för volymknapparna: {error}"
 }

@@ -2899,5 +2899,9 @@
   "Show Trash could not be saved: {error}": "Vis papirkurv kunne ikke lagres: {error}",
   "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Et papirkurvikon på skrivebordet: åpne den, tøm den eller slipp filer på den. Skjul ikoner i skrivebordsmenyen skjuler den også.",
   "The libratbag service (ratbagd) is installed but could not be started.": "Tjenesten libratbag (ratbagd) er installert, men kunne ikke startes.",
-  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer er installert, men kunne ikke startes. Gjeldende rate leses fra musedriveren."
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer er installert, men kunne ikke startes. Gjeldende rate leses fra musedriveren.",
+  "Volume key step": "Trinn for volumtaster",
+  "How much each press of the volume keys raises or lowers the output volume.": "Hvor mye hvert trykk på volumtastene øker eller senker utgangsvolumet.",
+  "Choose how much each press of the volume keys raises or lowers the volume.": "Velg hvor mye hvert trykk på volumtastene øker eller senker volumet.",
+  "Could not save the volume key step: {error}": "Kunne ikke lagre trinnet for volumtastene: {error}"
 }
