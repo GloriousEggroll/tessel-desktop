@@ -17,6 +17,7 @@ pub mod ownership;
 pub mod pane;
 pub mod service_menu;
 pub mod shortcuts;
+pub mod thumbnailers;
 pub mod thumbnails;
 pub mod tile;
 pub mod window;

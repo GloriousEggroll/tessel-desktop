@@ -233,7 +233,7 @@ literals** (kept so in Rust); file_jobs.py and `item_count` use `tr()`.
 
 ## 6. Application window and panes (tessel-files)
 Source: files_ui.py, files_pane.py, files_columns.py, location_completion.LocationCompletion, file_goto.GoAnywhere,
-ark_drop.py, file_keys.latin_keyval. Rust: `components/files/src/{app,window,pane,columns,completion,goto,ark_drop,keys,thumbnails,tile,cli}.rs`.
+ark_drop.py, file_keys.latin_keyval. Rust: `components/files/src/{app,window,pane,columns,completion,goto,ark_drop,keys,thumbnails,thumbnailers,tile,cli}.rs`.
 
 - **Application** (`FilesApplication`): unique `org.tessel.Files`, `HANDLES_COMMAND_LINE`. Startup: Tessel Dock
   `AppearanceController` (Papirus light/dark), `files_style.CSS` at APPLICATION, `NAVIGATION_CSS` at APPLICATION+31,
@@ -282,6 +282,25 @@ ark_drop.py, file_keys.latin_keyval. Rust: `components/files/src/{app,window,pan
   `org.kde.ark.DndExtract.extractSelectedFilesTo(s)` on the source's unique name (path `/DndExtract/…`, 10 s timeout).
 - **Thumbnails**: two decodes at a time, 96-texture cache, cached thumbnails only when valid, originals ≤32 MiB, embedded
   orientation applied, scrolled-away requests cancelled.
+- **Thumbnail generation** (Rust-only, issue #63, `src/thumbnailers.rs`): only with Show Previews on and only for rows
+  being bound (visible). A file with no valid GIO thumbnail whose candidates do not decode here (non-images, broken or
+  > 32 MiB images) is handed to its freedesktop thumbnailer: `.thumbnailer` files (`[Thumbnailer Entry]` `TryExec`,
+  `Exec`, `MimeType`) from `$XDG_DATA_HOME/thumbnailers` then each `$XDG_DATA_DIRS/thumbnailers`; a file name found
+  earlier hides the same name later, entries whose TryExec/Exec program is missing are dropped, the directories are
+  read again when one of their mtimes changes. Match: exact MIME (or alias, `g_content_type_equals`) first, then the
+  first thumbnailer of a parent type (`g_content_type_is_a`; never via `text/plain` or `application/octet-stream`),
+  earliest directory wins. Only `file://` URIs with a path, never inside `$XDG_CACHE_HOME/thumbnails`, never on a
+  `filesystem::remote` filesystem. Size directory from the requested icon size: ≤128 `normal`, ≤256 `large`, ≤512
+  `x-large`, else `xx-large` (`%s` = 128/256/512/1024). `Exec` codes per shell word: `%i` path, `%u` URI, `%o` output,
+  `%s` size, `%%`. Output goes to `<size>/<md5(uri)>-tessel-<pid>-<n>.png` and is renamed to `<size>/<md5(uri)>.png`
+  (0600, directories 0700); a PNG within the size carrying the right `Thumb::URI`/`Thumb::MTime` is kept as written,
+  anything else is scaled down/re-saved with `Thumb::URI`, `Thumb::MTime`, `Software=Tessel Files`. At most two
+  thumbnailers at once (separate from the two decode slots); queued runs of scrolled-away rows are dropped, running ones
+  finish into the cache. Each runs in its own process group with stdout/stderr silenced; after 30 s the group gets
+  SIGKILL. Non-zero exit, timeout, missing or undecodable output → fail marker `fail/tessel-files/<md5(uri)>.png`
+  (1×1 PNG with `Thumb::URI`/`Thumb::MTime`); a valid marker for the file's mtime skips it until the file changes.
+  A valid thumbnail already in the size directory is used without running anything. The generated PNG is then
+  decoded like a cached thumbnail and replaces the icon. No new preference: Show Previews (`show_previews`) covers it.
 - **Rust-only**: `tessel-files --launch-helper …` (helper modes, see §4; `--launch-helper --app-catalog <mode> <target>` runs
   Tessel Dock's app_catalog helper for opening files); an argparse error in the primary's command-line handler is reported to the
   caller's stderr with exit 2 (Python raised SystemExit inside the vfunc).

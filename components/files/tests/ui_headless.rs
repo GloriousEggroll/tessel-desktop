@@ -1487,6 +1487,7 @@ fn more_checks() -> Vec<(&'static str, Check)> {
         ("test_invalid_cache_is_ignored_and_camera_orientation_is_respected", test_invalid_cache_is_ignored_and_camera_orientation_is_respected),
         ("test_scrolled_away_requests_cancel_without_decoding_backlog", test_scrolled_away_requests_cancel_without_decoding_backlog),
         ("test_corrupt_image_keeps_icon_and_does_not_cache_failed_decode", test_corrupt_image_keeps_icon_and_does_not_cache_failed_decode),
+        ("test_missing_thumbnail_is_generated_by_a_registered_thumbnailer", test_missing_thumbnail_is_generated_by_a_registered_thumbnailer),
         ("test_split_opens_one_tab_with_two_distinct_folders", test_split_opens_one_tab_with_two_distinct_folders),
         ("test_reveal_scrolls_to_capture_in_all_presentations", test_reveal_scrolls_to_capture_in_all_presentations),
         ("test_reveal_groups_same_parent_without_losing_selected_items", test_reveal_groups_same_parent_without_losing_selected_items),
@@ -2202,7 +2203,7 @@ fn test_broken_cached_thumbnail_falls_back_to_jpeg_original(f: &mut Fixture) -> 
     let item = make_image(&f.source.join("recover.jpg"), 320, 180, None);
     let broken = f.root.join("broken-cache.png");
     std::fs::write(&broken, b"incomplete cached thumbnail").unwrap();
-    let key = tessel_files::thumbnails::Key { paths: vec![], size: 64, modified: item.modified(), usec: 0, nsec: 0, bytes: item.size() };
+    let key = tessel_files::thumbnails::Key { uri: item.uri(), paths: vec![], size: 64, modified: item.modified(), usec: 0, nsec: 0, bytes: item.size() };
     let paths = vec![broken.to_string_lossy().into_owned(), item.path().unwrap().to_string_lossy().into_owned()];
     let _cancel = service.request_key(tessel_files::thumbnails::Key { paths: paths.clone(), ..key }, paths, 64, notify);
     wait!(|| !results.borrow().is_empty());
@@ -2274,6 +2275,81 @@ fn test_corrupt_image_keeps_icon_and_does_not_cache_failed_decode(f: &mut Fixtur
     ensure!(tile.picture().unwrap().gicon().is_some());
     service.close();
     Ok(())
+}
+
+/// Issue #63: a file without a cached thumbnail gets one from its registered
+/// thumbnailer (a fake script in the private $XDG_DATA_HOME/thumbnailers), the
+/// icon is replaced, the PNG carries Thumb::URI/MTime; a failing thumbnailer
+/// leaves a fail marker and is not run again for the same file.
+fn test_missing_thumbnail_is_generated_by_a_registered_thumbnailer(f: &mut Fixture) -> Outcome {
+    use std::os::unix::fs::PermissionsExt;
+    let data_home = PathBuf::from(std::env::var("XDG_DATA_HOME").map_err(|_| "XDG_DATA_HOME unset")?);
+    let cache = PathBuf::from(std::env::var("XDG_CACHE_HOME").map_err(|_| "XDG_CACHE_HOME unset")?).join("thumbnails");
+    ensure!(data_home.starts_with("/run/user/1000/cbt/") && cache.starts_with("/run/user/1000/cbt/"), "private XDG dirs only");
+    let fixed = f.root.join("fixed-thumbnail.png");
+    let pixbuf = gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, false, 8, 96, 48).unwrap();
+    pixbuf.fill(0x2a7f62ff);
+    pixbuf.savev(&fixed, "png", &[]).unwrap();
+    let (good_log, bad_log) = (f.root.join("good-calls.log"), f.root.join("bad-calls.log"));
+    let good = f.root.join("fake-thumbnailer");
+    let bad = f.root.join("failing-thumbnailer");
+    std::fs::write(&good, format!("#!/bin/sh\necho \"$@\" >> '{}'\ncp '{}' \"$2\"\n", good_log.display(), fixed.display())).unwrap();
+    std::fs::write(&bad, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 1\n", bad_log.display())).unwrap();
+    for script in [&good, &bad] {
+        std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let dir = data_home.join("thumbnailers");
+    std::fs::create_dir_all(&dir).unwrap();
+    write(&dir.join("tessel-ui-test.thumbnailer"), &format!("[Thumbnailer Entry]\nTryExec={0}\nExec={0} %i %o %s\nMimeType=text/csv;\n", good.display()));
+    write(&dir.join("tessel-ui-test-fail.thumbnailer"), &format!("[Thumbnailer Entry]\nExec={} %i %o %s\nMimeType=text/tab-separated-values;\n", bad.display()));
+    let cleanup = |dir: &Path| {
+        let _ = std::fs::remove_file(dir.join("tessel-ui-test.thumbnailer"));
+        let _ = std::fs::remove_file(dir.join("tessel-ui-test-fail.thumbnailer"));
+    };
+    let result = (|| -> Outcome {
+        let csv = f.source.join("table.csv");
+        let tsv = f.source.join("table.tsv");
+        write(&csv, "a,b\n1,2\n");
+        write(&tsv, "a\tb\n1\t2\n");
+        let (csv_uri, tsv_uri) = (uri(&csv), uri(&tsv));
+        let item = tessel_files_model::FileItem::query(&file(&csv), None::<&gio::Cancellable>).unwrap();
+        ensure_eq!(item.content_type(), "text/csv");
+        ensure!(!item.thumbnail_valid(), "no thumbnail before the test");
+        f.window.action("icons");
+        let pane = f.pane();
+        let texture_of = |u: &str| tile::tile_for_uri(pane.icons.upcast_ref(), u)
+            .and_then(|t| t.picture()).and_then(|p| p.paintable()).and_then(|p| p.downcast::<gdk::Texture>().ok());
+        wait!(15.0, || texture_of(&csv_uri).is_some());
+        let texture = texture_of(&csv_uri).unwrap();
+        let size = pane.option_int("icon_size", 64) as i32;
+        ensure_eq!((texture.width(), texture.height()), (size, size / 2));
+        let md5 = |u: &str| glib::compute_checksum_for_string(glib::ChecksumType::Md5, u).unwrap().to_string();
+        let thumbnail = cache.join("normal").join(format!("{}.png", md5(&csv_uri)));
+        let saved = gtk::gdk_pixbuf::Pixbuf::from_file(&thumbnail).map_err(|e| format!("{}: {e}", thumbnail.display()))?;
+        ensure_eq!(saved.option("tEXt::Thumb::URI").map(|s| s.to_string()), Some(csv_uri.clone()));
+        ensure_eq!(saved.option("tEXt::Thumb::MTime").map(|s| s.to_string()), Some(item.modified().to_string()));
+        let calls = std::fs::read_to_string(&good_log).unwrap_or_default();
+        ensure_eq!(calls.lines().count(), 1);
+        ensure!(calls.starts_with(&format!("{} ", csv.display())) && calls.trim_end().ends_with(" 128"), "{calls}");
+        // The failing thumbnailer ran once, left a marker and the file keeps its icon.
+        let marker = cache.join("fail/tessel-files").join(format!("{}.png", md5(&tsv_uri)));
+        wait!(15.0, || marker.exists());
+        settle(0.3);
+        ensure!(texture_of(&tsv_uri).is_none());
+        ensure!(tile::tile_for_uri(pane.icons.upcast_ref(), &tsv_uri).and_then(|t| t.picture()).and_then(|p| p.gicon()).is_some());
+        // Rebinding every row (another view and back) neither retries the failure nor reruns the good one.
+        f.window.action("compact");
+        settle(0.5);
+        f.window.action("icons");
+        wait!(|| texture_of(&csv_uri).is_some());
+        settle(0.5);
+        ensure_eq!(std::fs::read_to_string(&bad_log).unwrap_or_default().lines().count(), 1);
+        ensure_eq!(std::fs::read_to_string(&good_log).unwrap_or_default().lines().count(), 1);
+        ensure_eq!(f.app.thumbnails.generating_len(), 0);
+        Ok(())
+    })();
+    cleanup(&dir);
+    result
 }
 
 // --------------------------------------------------------- test_files_launch
