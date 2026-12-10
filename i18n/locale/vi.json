@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Không thể mở Thùng rác",
   "Show Trash on the desktop": "Hiện Thùng rác trên màn hình nền",
   "Show Trash could not be saved: {error}": "Không thể lưu Hiện Thùng rác: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Biểu tượng Thùng rác trên màn hình nền: mở, dọn sạch hoặc thả tệp lên đó. Ẩn biểu tượng trong menu màn hình nền cũng ẩn nó."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Biểu tượng Thùng rác trên màn hình nền: mở, dọn sạch hoặc thả tệp lên đó. Ẩn biểu tượng trong menu màn hình nền cũng ẩn nó.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "Dịch vụ libratbag (ratbagd) đã được cài đặt nhưng không thể khởi động.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer đã được cài đặt nhưng không thể khởi động. Tốc độ hiện tại được đọc từ trình điều khiển chuột."
 }

@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "לא ניתן לפתוח את האשפה",
   "Show Trash on the desktop": "הצגת האשפה בשולחן העבודה",
   "Show Trash could not be saved: {error}": "לא ניתן לשמור את הצגת האשפה: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "סמל אשפה בשולחן העבודה: אפשר לפתוח אותה, לרוקן אותה או לשחרר עליה קבצים. „הסתרת סמלים” בתפריט שולחן העבודה מסתירה גם אותה."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "סמל אשפה בשולחן העבודה: אפשר לפתוח אותה, לרוקן אותה או לשחרר עליה קבצים. „הסתרת סמלים” בתפריט שולחן העבודה מסתירה גם אותה.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "השירות libratbag ‏(ratbagd) מותקן אך לא ניתן היה להפעיל אותו.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer מותקן אך לא ניתן היה להפעיל אותו. הקצב הנוכחי נקרא ממנהל ההתקן של העכבר."
 }

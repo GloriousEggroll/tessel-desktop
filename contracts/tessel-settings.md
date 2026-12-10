@@ -117,7 +117,7 @@ Every page that Python built from another component's module is built from that 
 | login_page | tessel-login `login_model` (`Appearance`, `sessions`); helper `pkexec /usr/bin/python3 -I /usr/local/lib/tessel-login/login_settings_helper.py` | not yet ported (wave 5) | `gs-desktop::login` |
 | keyboard_page | tessel-keyboard `osk_settings.KeyboardSettings` | | `on_screen_keyboard::settings::KeyboardSettings` |
 | shortcuts_model | tessel-tiling `bindings.BINDINGS` | | `tiling_manager::bindings::BINDINGS` |
-| input_page/mouse_polling | `pyudev` (optional), `openrazer_daemon.hardware.mouse`, ratbagd D-Bus | | local (udev via /sys, ratbag via gio) |
+| input_page/mouse_polling | `pyudev` (optional), `openrazer_daemon.hardware.mouse`, ratbagd D-Bus | | local (udev via /sys, ratbag via gio); discovery bus-activates `org.freedesktop.ratbag1` (system) / `org.razer` (session) when activatable but not running (StartServiceByName, 10 s timeout, worker thread; a failed start is not retried for 60 s) |
 | global_style / page_widgets / page_api | shared `gtk4_utils`, tessel-dock `companion_theme` | | `gs_base::{style, widgets, page}`, `suite_gtk` |
 
 ## 4. Files written (all byte-identical to Python; verified by fake-HOME parity tests)

@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Nem sikerült megnyitni a kukát",
   "Show Trash on the desktop": "Kuka megjelenítése az asztalon",
   "Show Trash could not be saved: {error}": "A kuka megjelenítése nem menthető: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Kuka ikon az asztalon: nyissa meg, ürítse ki, vagy húzzon rá fájlokat. Az asztal menüjének Ikonok elrejtése pontja ezt is elrejti."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Kuka ikon az asztalon: nyissa meg, ürítse ki, vagy húzzon rá fájlokat. Az asztal menüjének Ikonok elrejtése pontja ezt is elrejti.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "A libratbag szolgáltatás (ratbagd) telepítve van, de nem sikerült elindítani.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "Az OpenRazer telepítve van, de nem sikerült elindítani. Az aktuális értéket az egér illesztőprogramjából olvassuk ki."
 }

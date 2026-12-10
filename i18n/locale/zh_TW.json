@@ -3076,5 +3076,7 @@
   "Could not open the Trash": "無法開啟垃圾桶",
   "Show Trash on the desktop": "在桌面上顯示垃圾桶",
   "Show Trash could not be saved: {error}": "無法儲存「顯示垃圾桶」：{error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "桌面上的垃圾桶圖示：可以開啟、清空，或將檔案拖放到上面。桌面選單中的「隱藏圖示」也會隱藏它。"
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "桌面上的垃圾桶圖示：可以開啟、清空，或將檔案拖放到上面。桌面選單中的「隱藏圖示」也會隱藏它。",
+  "The libratbag service (ratbagd) is installed but could not be started.": "已安裝 libratbag 服務 (ratbagd)，但無法啟動。",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "已安裝 OpenRazer，但無法啟動。目前速率從滑鼠驅動程式讀取。"
 }

@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Nu s-a putut deschide coșul de gunoi",
   "Show Trash on the desktop": "Afișează coșul de gunoi pe birou",
   "Show Trash could not be saved: {error}": "Afișarea coșului de gunoi nu a putut fi salvată: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "O pictogramă a coșului de gunoi pe birou: deschide-l, golește-l sau trage fișiere peste el. Ascunde pictogramele din meniul biroului îl ascunde și pe el."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "O pictogramă a coșului de gunoi pe birou: deschide-l, golește-l sau trage fișiere peste el. Ascunde pictogramele din meniul biroului îl ascunde și pe el.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "Serviciul libratbag (ratbagd) este instalat, dar nu a putut fi pornit.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer este instalat, dar nu a putut fi pornit. Rata curentă este citită din driverul mouse-ului."
 }

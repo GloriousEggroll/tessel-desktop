@@ -3076,5 +3076,7 @@
   "Could not open the Trash": "ゴミ箱を開けませんでした",
   "Show Trash on the desktop": "デスクトップにゴミ箱を表示",
   "Show Trash could not be saved: {error}": "ゴミ箱の表示設定を保存できませんでした: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "デスクトップのゴミ箱アイコン: 開く、空にする、ファイルをドロップすることができます。デスクトップのメニューの「アイコンを隠す」でこれも隠れます。"
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "デスクトップのゴミ箱アイコン: 開く、空にする、ファイルをドロップすることができます。デスクトップのメニューの「アイコンを隠す」でこれも隠れます。",
+  "The libratbag service (ratbagd) is installed but could not be started.": "libratbag サービス (ratbagd) はインストールされていますが、起動できませんでした。",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer はインストールされていますが、起動できませんでした。現在のレートはマウスドライバーから読み取られます。"
 }

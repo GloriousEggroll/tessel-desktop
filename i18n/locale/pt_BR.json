@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Não foi possível abrir a lixeira",
   "Show Trash on the desktop": "Mostrar a lixeira na área de trabalho",
   "Show Trash could not be saved: {error}": "Não foi possível salvar Mostrar lixeira: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Um ícone da lixeira na área de trabalho: abra-a, esvazie-a ou solte arquivos nela. Ocultar ícones no menu da área de trabalho também a oculta."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Um ícone da lixeira na área de trabalho: abra-a, esvazie-a ou solte arquivos nela. Ocultar ícones no menu da área de trabalho também a oculta.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "O serviço libratbag (ratbagd) está instalado, mas não pôde ser iniciado.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "O OpenRazer está instalado, mas não pôde ser iniciado. A taxa atual é lida do driver do mouse."
 }

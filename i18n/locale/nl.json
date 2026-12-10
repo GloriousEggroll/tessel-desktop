@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Kan de prullenbak niet openen",
   "Show Trash on the desktop": "Prullenbak op het bureaublad tonen",
   "Show Trash could not be saved: {error}": "Prullenbak tonen kan niet worden opgeslagen: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Een prullenbakpictogram op het bureaublad: open hem, leeg hem of zet er bestanden op neer. Pictogrammen verbergen in het bureaubladmenu verbergt hem ook."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Een prullenbakpictogram op het bureaublad: open hem, leeg hem of zet er bestanden op neer. Pictogrammen verbergen in het bureaubladmenu verbergt hem ook.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "De libratbag-service (ratbagd) is geïnstalleerd, maar kon niet worden gestart.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer is geïnstalleerd, maar kon niet worden gestart. De huidige frequentie wordt uit het muisstuurprogramma gelezen."
 }

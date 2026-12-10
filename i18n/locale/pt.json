@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Não foi possível abrir o lixo",
   "Show Trash on the desktop": "Mostrar o lixo na área de trabalho",
   "Show Trash could not be saved: {error}": "Não foi possível guardar Mostrar lixo: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Um ícone do lixo na área de trabalho: abra-o, esvazie-o ou largue ficheiros sobre ele. Ocultar ícones no menu da área de trabalho também o oculta."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Um ícone do lixo na área de trabalho: abra-o, esvazie-o ou largue ficheiros sobre ele. Ocultar ícones no menu da área de trabalho também o oculta.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "O serviço libratbag (ratbagd) está instalado, mas não foi possível iniciá-lo.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "O OpenRazer está instalado, mas não foi possível iniciá-lo. A taxa atual é lida a partir do controlador do rato."
 }

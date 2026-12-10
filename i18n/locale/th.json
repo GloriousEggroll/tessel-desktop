@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "ไม่สามารถเปิดถังขยะ",
   "Show Trash on the desktop": "แสดงถังขยะบนเดสก์ท็อป",
   "Show Trash could not be saved: {error}": "ไม่สามารถบันทึกการแสดงถังขยะ: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "ไอคอนถังขยะบนเดสก์ท็อป: เปิด ล้าง หรือลากไฟล์มาวางบนไอคอนได้ ซ่อนไอคอนในเมนูเดสก์ท็อปจะซ่อนไอคอนนี้ด้วย"
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "ไอคอนถังขยะบนเดสก์ท็อป: เปิด ล้าง หรือลากไฟล์มาวางบนไอคอนได้ ซ่อนไอคอนในเมนูเดสก์ท็อปจะซ่อนไอคอนนี้ด้วย",
+  "The libratbag service (ratbagd) is installed but could not be started.": "ติดตั้งบริการ libratbag (ratbagd) แล้ว แต่ไม่สามารถเริ่มทำงานได้",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "ติดตั้ง OpenRazer แล้ว แต่ไม่สามารถเริ่มทำงานได้ อัตราปัจจุบันอ่านจากไดรเวอร์เมาส์"
 }

@@ -3228,5 +3228,7 @@
   "Could not open the Trash": "Papierkorb konnte nicht geöffnet werden",
   "Show Trash on the desktop": "Papierkorb auf dem Schreibtisch anzeigen",
   "Show Trash could not be saved: {error}": "„Papierkorb anzeigen“ konnte nicht gespeichert werden: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ein Papierkorb-Symbol auf dem Schreibtisch: öffnen, leeren oder Dateien darauf ziehen. „Symbole ausblenden“ im Schreibtischmenü blendet ihn ebenfalls aus."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ein Papierkorb-Symbol auf dem Schreibtisch: öffnen, leeren oder Dateien darauf ziehen. „Symbole ausblenden“ im Schreibtischmenü blendet ihn ebenfalls aus.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "Der libratbag-Dienst (ratbagd) ist installiert, konnte aber nicht gestartet werden.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer ist installiert, konnte aber nicht gestartet werden. Die aktuelle Rate wird aus dem Maustreiber gelesen."
 }

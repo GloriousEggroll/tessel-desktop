@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Çöp Kutusu açılamadı",
   "Show Trash on the desktop": "Çöp Kutusunu masaüstünde göster",
   "Show Trash could not be saved: {error}": "Çöp Kutusunu Göster kaydedilemedi: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Masaüstünde bir Çöp Kutusu simgesi: açın, boşaltın veya üzerine dosya bırakın. Masaüstü menüsündeki Simgeleri Gizle onu da gizler."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Masaüstünde bir Çöp Kutusu simgesi: açın, boşaltın veya üzerine dosya bırakın. Masaüstü menüsündeki Simgeleri Gizle onu da gizler.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "libratbag hizmeti (ratbagd) yüklü ancak başlatılamadı.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer yüklü ancak başlatılamadı. Geçerli hız fare sürücüsünden okunur."
 }

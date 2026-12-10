@@ -1,11 +1,14 @@
 //! mouse_polling.py: device-reported mouse rates, independent of
 //! tessel-wc/libinput preferences.
 //!
-//! Read-only discovery never starts a hardware daemon. Writes use an already
-//! running OpenRazer or ratbagd instance, after rechecking the physical device
-//! and its state. USB endpoint intervals and libinput defaults are not current
+//! Discovery asks the bus to start OpenRazer or ratbagd when the service is
+//! D-Bus activatable but not running yet (ratbagd normally only runs after
+//! something such as Piper has called it), with a bounded timeout and a retry
+//! pause after a failed start. Reads run on a worker thread. Writes go to the
+//! daemon instance that was read, after rechecking the physical device and
+//! its state. USB endpoint intervals and libinput defaults are not current
 //! mouse polling rates.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
@@ -20,6 +23,12 @@ pub const RAZER: &str = "org.razer";
 pub const MISC: &str = "razer.device.misc";
 pub const RATBAG: &str = "org.freedesktop.ratbag1";
 pub const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+/// How long a StartServiceByName call may take before the card gives up.
+pub const ACTIVATION_TIMEOUT_MS: i32 = 10_000;
+/// After a failed start, the 5-second refresh does not ask again for this long.
+pub const ACTIVATION_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+pub const RATBAG_START_FAILED: &str = "The libratbag service (ratbagd) is installed but could not be started.";
+pub const RAZER_START_FAILED: &str = "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.";
 
 /// An unpacked D-Bus value (what PyGObject's `Variant.unpack()` returns).
 #[derive(Clone, Debug, PartialEq)]
@@ -124,6 +133,10 @@ pub fn legacy_razer_rates(_path: &Path) -> Vec<i64> { Vec::new() }
 pub trait PollingBus: Send + Sync {
     fn call(&self, owner: &str, path: &str, interface: &str, method: &str, signature: Option<&str>, values: &[Value]) -> Result<Vec<Value>>;
     fn owner(&self, name: &str) -> Result<String>;
+    /// The owner of `name`, starting it first when it is activatable and not
+    /// running. `""` when it is neither running nor activatable; a failed
+    /// start is `Error::Runtime`.
+    fn activate(&self, name: &str) -> Result<String>;
     fn properties(&self, owner: &str, path: &str, interface: &str) -> Result<Props>;
     fn methods(&self, owner: &str, path: &str, interface: &str) -> Result<BTreeSet<String>>;
     fn commit_rate(&self, state: &PollingState, value: i64) -> Result<()>;
@@ -162,6 +175,12 @@ impl GioBus {
         Ok(GioBus { connection: gio::bus_get_sync(kind, gio::Cancellable::NONE)? })
     }
 
+    /// A message bus at `address` (tests use a private dbus-daemon).
+    pub fn for_address(address: &str) -> Result<GioBus> {
+        let flags = gio::DBusConnectionFlags::AUTHENTICATION_CLIENT | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION;
+        Ok(GioBus { connection: gio::DBusConnection::for_address_sync(address, flags, None, gio::Cancellable::NONE)? })
+    }
+
     fn raw(&self, owner: &str, path: &str, interface: &str, method: &str, args: Option<&glib::Variant>) -> Result<glib::Variant> {
         Ok(self.connection.call_sync(Some(owner), path, interface, method, args, None, gio::DBusCallFlags::NO_AUTO_START,
                                      2000, gio::Cancellable::NONE)?)
@@ -190,6 +209,26 @@ impl PollingBus for GioBus {
             Ok(values) => Ok(values.first().map(|v| v.as_str().to_owned()).unwrap_or_default()),
             Err(Error::Glib(message)) if message.contains("org.freedesktop.DBus.Error.NameHasNoOwner") => Ok(String::new()),
             Err(error) => Err(error),
+        }
+    }
+
+    fn activate(&self, name: &str) -> Result<String> {
+        use glib::prelude::ToVariant;
+        let owner = self.owner(name)?;
+        if !owner.is_empty() {
+            return Ok(owner);
+        }
+        let names = self.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListActivatableNames", None, &[])?;
+        if !names.first().is_some_and(|list| list.as_list().iter().any(|v| v.as_str() == name)) {
+            return Ok(String::new());
+        }
+        self.connection.call_sync(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "StartServiceByName",
+                                  Some(&(name, 0u32).to_variant()), None, gio::DBusCallFlags::NO_AUTO_START, ACTIVATION_TIMEOUT_MS,
+                                  gio::Cancellable::NONE)
+            .map_err(|error| Error::Runtime(format!("Could not start {name}: {}", tessel_core::pyerr::python_error_text(&error))))?;
+        match self.owner(name)? {
+            owner if owner.is_empty() => compat::runtime(&format!("{name} exited after it was started.")),
+            owner => Ok(owner),
         }
     }
 
@@ -283,6 +322,16 @@ pub fn introspected_methods(xml: &str, interface: &str) -> Result<BTreeSet<Strin
 pub type BusFactory = Arc<dyn Fn(bool) -> Result<Arc<dyn PollingBus>> + Send + Sync>;
 pub type LegacyRates = Arc<dyn Fn(&Path) -> Vec<i64> + Send + Sync>;
 
+/// A hardware daemon as discovery found it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Service {
+    Running(String),
+    /// Neither running nor activatable.
+    Absent,
+    /// Activatable, but starting it failed (recently).
+    Failed,
+}
+
 /// What PollingCard needs (the Python tests pass a fake with read/apply).
 pub trait Polling: Send + Sync {
     fn read(&self, device: &InputDevice) -> Result<PollingState>;
@@ -294,6 +343,8 @@ pub struct PollingBackend {
     pub sysfs: PathBuf,
     pub bus_factory: BusFactory,
     pub legacy_rates: LegacyRates,
+    /// When starting each service last failed (see `ACTIVATION_RETRY`).
+    pub activation_failures: Arc<std::sync::Mutex<BTreeMap<String, std::time::Instant>>>,
 }
 
 impl Default for PollingBackend {
@@ -306,7 +357,33 @@ impl PollingBackend {
             sysfs,
             bus_factory: bus_factory.unwrap_or_else(|| Arc::new(|system| Ok(Arc::new(GioBus::new(system)?) as Arc<dyn PollingBus>))),
             legacy_rates: legacy_rates.unwrap_or_else(|| Arc::new(legacy_razer_rates)),
+            activation_failures: Arc::default(),
         }
+    }
+
+    /// The running owner of `name`, starting the service when it is
+    /// activatable. A failed start is not retried for `ACTIVATION_RETRY`
+    /// (only an instance started elsewhere is picked up meanwhile).
+    pub fn service(&self, bus: &dyn PollingBus, name: &str) -> Result<Service> {
+        let failures = &self.activation_failures;
+        let recent = failures.lock().unwrap().get(name).is_some_and(|at| at.elapsed() < ACTIVATION_RETRY);
+        let owner = if recent {
+            bus.owner(name)?
+        } else {
+            match bus.activate(name) {
+                Ok(owner) => owner,
+                Err(Error::Runtime(_)) => {
+                    failures.lock().unwrap().insert(name.to_owned(), std::time::Instant::now());
+                    return Ok(Service::Failed);
+                }
+                Err(error) => return Err(error),
+            }
+        };
+        if !owner.is_empty() {
+            failures.lock().unwrap().remove(name);
+            return Ok(Service::Running(owner));
+        }
+        Ok(if recent { Service::Failed } else { Service::Absent })
     }
 
     fn physical(&self, device: &InputDevice) -> Option<(String, String)> {
@@ -338,10 +415,11 @@ impl PollingBackend {
         };
         let attempt = || -> Result<PollingState> {
             let bus = (self.bus_factory)(false)?;
-            let owner = bus.owner(RAZER)?;
-            if owner.is_empty() {
-                return Ok(state.clone());
-            }
+            let owner = match self.service(bus.as_ref(), RAZER)? {
+                Service::Running(owner) => owner,
+                Service::Absent => return Ok(state.clone()),
+                Service::Failed => return Ok(PollingState { detail: RAZER_START_FAILED.into(), ..state.clone() }),
+            };
             let serial = read_text(&path.join("device_serial"));
             let devices = bus.call(&owner, "/org/razer", "razer.devices", "getDevices", None, &[])?;
             let listed = devices.first().map(|d| d.as_list().iter().any(|v| v.as_str() == serial)).unwrap_or(false);
@@ -381,11 +459,12 @@ impl PollingBackend {
 
     fn ratbag(&self, physical: &(String, String)) -> Result<PollingState> {
         let bus = (self.bus_factory)(true)?;
-        let owner = bus.owner(RATBAG)?;
         let unavailable = PollingState::detail("This mouse does not expose its current rate through an active OpenRazer or libratbag service.");
-        if owner.is_empty() {
-            return Ok(unavailable);
-        }
+        let owner = match self.service(bus.as_ref(), RATBAG)? {
+            Service::Running(owner) => owner,
+            Service::Absent => return Ok(unavailable),
+            Service::Failed => return Ok(PollingState::detail(RATBAG_START_FAILED)),
+        };
         let manager = bus.properties(&owner, "/org/freedesktop/ratbag1", &format!("{RATBAG}.Manager"))?;
         if prop(&manager, "APIVersion") != Some(&Value::Int(2)) {
             return Ok(PollingState::detail("This version of libratbag is not supported for polling-rate controls."));
@@ -504,6 +583,10 @@ mod tests {
         commits: Vec<(String, i64)>,
         props: Vec<(String, Props)>,
         rate_file: Option<PathBuf>,
+        activations: Vec<String>,
+        /// What `activate` does: Some(owner) starts the service, Some("") means
+        /// not activatable, None means the start fails.
+        start: Option<String>,
         fail_write: bool,
         ignore_write: bool,
     }
@@ -547,6 +630,17 @@ mod tests {
             }
         }
         fn owner(&self, _name: &str) -> Result<String> { Ok(self.0.lock().unwrap().service_owner.clone()) }
+        fn activate(&self, name: &str) -> Result<String> {
+            let mut inner = self.0.lock().unwrap();
+            inner.activations.push(name.into());
+            if inner.service_owner.is_empty() {
+                match inner.start.clone() {
+                    Some(owner) => inner.service_owner = owner,
+                    None => return compat::runtime("Could not start: spawn failed"),
+                }
+            }
+            Ok(inner.service_owner.clone())
+        }
         fn properties(&self, _owner: &str, path: &str, _interface: &str) -> Result<Props> {
             Ok(self.0.lock().unwrap().props.iter().find(|(p, _)| p == path).map(|(_, v)| v.clone()).unwrap_or_default())
         }
@@ -697,10 +791,203 @@ mod tests {
     fn without_daemon_driver_value_is_read_only() {
         let f = Fixture::new("poll-nodaemon");
         f.bus.0.lock().unwrap().service_owner = String::new();
+        f.bus.0.lock().unwrap().start = Some(String::new());
         let state = f.read();
         assert_eq!(state.current, Some(1000));
         assert!(!state.adjustable());
         assert!(f.bus.0.lock().unwrap().calls.is_empty());
+        assert_eq!(f.bus.0.lock().unwrap().activations, [RAZER]);
+    }
+
+    #[test]
+    fn activatable_services_are_started_by_discovery() {
+        // Issue #55: ratbagd only ran after Piper had bus-activated it.
+        let f = Fixture::new("poll-activate");
+        f.ratbag();
+        f.bus.0.lock().unwrap().service_owner = String::new();
+        f.bus.0.lock().unwrap().start = Some(":1.40".into());
+        let state = f.read();
+        assert_eq!((state.current, state.owner.as_str()), (Some(1000), ":1.40"));
+        assert!(state.adjustable());
+        assert_eq!(f.bus.0.lock().unwrap().activations, [RATBAG]);
+        let razer = Fixture::new("poll-activate-razer");
+        razer.bus.0.lock().unwrap().service_owner = String::new();
+        razer.bus.0.lock().unwrap().start = Some(":1.41".into());
+        assert!(razer.read().adjustable());
+        assert_eq!(razer.bus.0.lock().unwrap().activations, [RAZER]);
+    }
+
+    #[test]
+    fn failed_start_is_reported_and_not_retried_every_refresh() {
+        let f = Fixture::new("poll-activate-fail");
+        f.ratbag();
+        f.bus.0.lock().unwrap().service_owner = String::new();
+        f.bus.0.lock().unwrap().start = None;
+        let state = f.read();
+        assert_eq!((state.current, state.detail.as_str()), (None, RATBAG_START_FAILED));
+        assert_eq!(f.read().detail, RATBAG_START_FAILED);
+        assert_eq!(f.bus.0.lock().unwrap().activations.len(), 1);
+        // A daemon started elsewhere (e.g. by Piper) is still picked up.
+        f.bus.0.lock().unwrap().service_owner = ":1.50".into();
+        assert_eq!(f.read().current, Some(1000));
+        assert!(f.backend.activation_failures.lock().unwrap().is_empty());
+        let razer = Fixture::new("poll-activate-fail-razer");
+        razer.bus.0.lock().unwrap().service_owner = String::new();
+        razer.bus.0.lock().unwrap().start = None;
+        let state = razer.read();
+        assert_eq!((state.current, state.detail.as_str()), (Some(1000), RAZER_START_FAILED));
+        assert!(!state.adjustable());
+    }
+
+    // A private dbus-daemon whose service directory holds `services`
+    // (name, Exec line). Dropped: the daemon is killed.
+    struct PrivateBus {
+        child: std::process::Child,
+        address: String,
+    }
+
+    impl Drop for PrivateBus {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    const DBUS_DAEMON: &str = "/usr/bin/dbus-daemon";
+
+    fn private_bus(root: &Path, services: &[(&str, String)], marker: &Path) -> PrivateBus {
+        let dir = root.join("services");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, exec) in services {
+            std::fs::write(dir.join(format!("{name}.service")), format!("[D-BUS Service]\nName={name}\nExec={exec}\n")).unwrap();
+        }
+        let socket = root.join("bus");
+        std::fs::write(root.join("bus.conf"), format!(
+            "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\" \
+             \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">\n<busconfig><type>session</type>\
+             <listen>unix:path={}</listen><servicedir>{}</servicedir><policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/>\
+             <allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>\n", socket.display(), dir.display())).unwrap();
+        let child = std::process::Command::new(DBUS_DAEMON).arg("--nofork").arg(format!("--config-file={}", root.join("bus.conf").display()))
+            .env("TESSEL_FAKE_RATBAGD", marker).stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !socket.exists() {
+            assert!(std::time::Instant::now() < deadline, "private dbus-daemon did not start");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        PrivateBus { child, address: format!("unix:path={}", socket.display()) }
+    }
+
+    /// A Logitech G502 (046d:c08b) without OpenRazer, as in issue #55.
+    fn g502(root: &Path) -> InputDevice {
+        let usb = root.join("devices/port1");
+        let hid = usb.join("0003:046D:C08B.0001");
+        std::fs::create_dir_all(&hid).unwrap();
+        std::fs::write(usb.join("idVendor"), "046d").unwrap();
+        std::fs::write(usb.join("idProduct"), "c08b").unwrap();
+        let node = root.join("class/input/event1");
+        std::fs::create_dir_all(&node).unwrap();
+        std::os::unix::fs::symlink(&hid, node.join("device")).unwrap();
+        InputDevice { paths: vec!["/dev/input/event1".into()], ..InputDevice::new("G502", "non-touch") }
+    }
+
+    fn gio_backend(root: &Path, address: &str) -> PollingBackend {
+        let address = address.to_owned();
+        PollingBackend::new(root.to_path_buf(), Some(Arc::new(move |_| Ok(Arc::new(GioBus::for_address(&address)?) as Arc<dyn PollingBus>))), None)
+    }
+
+    #[test]
+    fn real_bus_activates_ratbagd_that_is_not_running() {
+        if !Path::new(DBUS_DAEMON).exists() {
+            eprintln!("skipped: {DBUS_DAEMON} is not installed");
+            return;
+        }
+        let root = scratch("poll-gio-activate");
+        let marker = root.join("started");
+        let exe = std::env::current_exe().unwrap();
+        let exec = format!("{} --ignored --exact mouse_polling::tests::fake_ratbagd --test-threads=1", exe.display());
+        let bus = private_bus(&root, &[(RATBAG, exec)], &marker);
+        let device = g502(&root);
+        let backend = gio_backend(&root, &bus.address);
+        let direct = GioBus::for_address(&bus.address).unwrap();
+        assert_eq!(direct.owner(RATBAG).unwrap(), "", "ratbagd must not be running before the card reads");
+        let started = std::time::Instant::now();
+        let state = backend.read(&device).unwrap();
+        assert!(marker.exists(), "discovery did not activate ratbagd: {state:?}");
+        assert_eq!(state.current, Some(1000), "{state:?}");
+        assert_eq!(state.rates, [125, 250, 500, 1000]);
+        assert_eq!(state.backend, "libratbag");
+        assert!(state.adjustable());
+        assert!(started.elapsed() < std::time::Duration::from_millis(ACTIVATION_TIMEOUT_MS as u64 + 2000));
+        assert_eq!(direct.owner(RATBAG).unwrap(), state.owner);
+    }
+
+    #[test]
+    fn real_bus_reports_failed_start_and_unsupported_mice() {
+        if !Path::new(DBUS_DAEMON).exists() {
+            eprintln!("skipped: {DBUS_DAEMON} is not installed");
+            return;
+        }
+        // No activatable ratbagd: the existing "Not reported" text, no error.
+        let root = scratch("poll-gio-absent");
+        let bus = private_bus(&root, &[], &root.join("unused"));
+        let state = gio_backend(&root, &bus.address).read(&g502(&root)).unwrap();
+        assert_eq!(state.current, None);
+        assert!(state.detail.contains("does not expose its current rate"), "{state:?}");
+        // An activatable ratbagd that fails without claiming its name. (One
+        // that exits 0 instead is only given up on after ACTIVATION_TIMEOUT_MS.)
+        let root = scratch("poll-gio-broken");
+        let count = root.join("count");
+        let bus = private_bus(&root, &[(RATBAG, format!("/bin/sh -c 'echo x >> {}; exit 1'", count.display()))], &root.join("unused"));
+        let backend = gio_backend(&root, &bus.address);
+        let device = g502(&root);
+        let started = std::time::Instant::now();
+        assert_eq!(backend.read(&device).unwrap().detail, RATBAG_START_FAILED);
+        assert!(started.elapsed() < std::time::Duration::from_millis(ACTIVATION_TIMEOUT_MS as u64 + 2000));
+        assert_eq!(backend.read(&device).unwrap().detail, RATBAG_START_FAILED);
+        assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 1, "a failed start is not retried every refresh");
+    }
+
+    /// The fake ratbagd the private bus activates (not a test on its own).
+    #[test]
+    #[ignore]
+    fn fake_ratbagd() {
+        let (Ok(address), Some(marker)) = (std::env::var("DBUS_STARTER_ADDRESS"), std::env::var_os("TESSEL_FAKE_RATBAGD")) else { return };
+        use glib::prelude::ToVariant;
+        let flags = gio::DBusConnectionFlags::AUTHENTICATION_CLIENT | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION;
+        let connection = gio::DBusConnection::for_address_sync(&address, flags, None, gio::Cancellable::NONE).unwrap();
+        let info = gio::DBusNodeInfo::for_xml(&format!("<node>\
+            <interface name='{RATBAG}.Manager'><property name='APIVersion' type='i' access='read'/><property name='Devices' type='ao' access='read'/></interface>\
+            <interface name='{RATBAG}.Device'><property name='Model' type='s' access='read'/><property name='Profiles' type='ao' access='read'/></interface>\
+            <interface name='{RATBAG}.Profile'><property name='IsActive' type='b' access='read'/><property name='IsDirty' type='b' access='read'/>\
+            <property name='Disabled' type='b' access='read'/><property name='ReportRate' type='u' access='read'/><property name='ReportRates' type='au' access='read'/></interface></node>")).unwrap();
+        let path = |p: &str| glib::variant::ObjectPath::try_from(p.to_owned()).unwrap();
+        let objects = [("/org/freedesktop/ratbag1", "Manager"), ("/org/freedesktop/ratbag1/device/g502", "Device"),
+                       ("/org/freedesktop/ratbag1/profile/0", "Profile")];
+        let mut ids = Vec::new();
+        for (object, kind) in objects {
+            let interface = info.lookup_interface(&format!("{RATBAG}.{kind}")).unwrap();
+            ids.push(connection.register_object(object, &interface).property(move |_, _, _, _, name| match name {
+                "APIVersion" => 2i32.to_variant(),
+                "Devices" => vec![path("/org/freedesktop/ratbag1/device/g502")].to_variant(),
+                "Model" => "usb:046d:c08b:0".to_variant(),
+                "Profiles" => vec![path("/org/freedesktop/ratbag1/profile/0")].to_variant(),
+                "IsActive" => true.to_variant(),
+                "IsDirty" | "Disabled" => false.to_variant(),
+                "ReportRate" => 1000u32.to_variant(),
+                "ReportRates" => vec![125u32, 250, 500, 1000].to_variant(),
+                _ => ().to_variant(),
+            }).build().unwrap());
+        }
+        connection.call_sync(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+                             Some(&(RATBAG, 4u32).to_variant()), None, gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE).unwrap();
+        std::fs::write(marker, "started").unwrap();
+        let context = glib::MainContext::default();
+        let _wake = glib::timeout_add(std::time::Duration::from_millis(100), || glib::ControlFlow::Continue);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while !connection.is_closed() && std::time::Instant::now() < deadline {
+            context.iteration(true);
+        }
     }
 
     #[test]

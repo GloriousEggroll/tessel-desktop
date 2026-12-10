@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Δεν ήταν δυνατό το άνοιγμα των απορριμμάτων",
   "Show Trash on the desktop": "Εμφάνιση απορριμμάτων στην επιφάνεια εργασίας",
   "Show Trash could not be saved: {error}": "Δεν ήταν δυνατή η αποθήκευση της εμφάνισης απορριμμάτων: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ένα εικονίδιο απορριμμάτων στην επιφάνεια εργασίας: ανοίξτε το, αδειάστε το ή αφήστε αρχεία πάνω του. Η Απόκρυψη εικονιδίων στο μενού της επιφάνειας εργασίας το κρύβει επίσης."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ένα εικονίδιο απορριμμάτων στην επιφάνεια εργασίας: ανοίξτε το, αδειάστε το ή αφήστε αρχεία πάνω του. Η Απόκρυψη εικονιδίων στο μενού της επιφάνειας εργασίας το κρύβει επίσης.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "Η υπηρεσία libratbag (ratbagd) είναι εγκατεστημένη αλλά δεν ήταν δυνατή η εκκίνησή της.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "Το OpenRazer είναι εγκατεστημένο αλλά δεν ήταν δυνατή η εκκίνησή του. Ο τρέχων ρυθμός διαβάζεται από τον οδηγό του ποντικιού."
 }

@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "تعذّر فتح سلة المهملات",
   "Show Trash on the desktop": "إظهار سلة المهملات على سطح المكتب",
   "Show Trash could not be saved: {error}": "تعذّر حفظ إظهار سلة المهملات: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "أيقونة سلة المهملات على سطح المكتب: افتحها أو أفرغها أو أفلت الملفات عليها. يخفيها خيار «إخفاء الأيقونات» في قائمة سطح المكتب أيضًا."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "أيقونة سلة المهملات على سطح المكتب: افتحها أو أفرغها أو أفلت الملفات عليها. يخفيها خيار «إخفاء الأيقونات» في قائمة سطح المكتب أيضًا.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "خدمة libratbag ‏(ratbagd) مثبتة ولكن تعذّر تشغيلها.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer مثبت ولكن تعذّر تشغيله. تتم قراءة المعدل الحالي من برنامج تشغيل الفأرة."
 }

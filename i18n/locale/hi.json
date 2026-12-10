@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "रद्दी खोली नहीं जा सकी",
   "Show Trash on the desktop": "डेस्कटॉप पर रद्दी दिखाएँ",
   "Show Trash could not be saved: {error}": "रद्दी दिखाएँ सहेजा नहीं जा सका: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "डेस्कटॉप पर रद्दी का आइकन: इसे खोलें, खाली करें, या इस पर फ़ाइलें छोड़ें। डेस्कटॉप मेनू में आइकन छिपाएँ इसे भी छिपा देता है।"
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "डेस्कटॉप पर रद्दी का आइकन: इसे खोलें, खाली करें, या इस पर फ़ाइलें छोड़ें। डेस्कटॉप मेनू में आइकन छिपाएँ इसे भी छिपा देता है।",
+  "The libratbag service (ratbagd) is installed but could not be started.": "libratbag सेवा (ratbagd) इंस्टॉल है, लेकिन इसे शुरू नहीं किया जा सका।",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer इंस्टॉल है, लेकिन इसे शुरू नहीं किया जा सका। वर्तमान दर माउस ड्राइवर से पढ़ी जाती है।"
 }

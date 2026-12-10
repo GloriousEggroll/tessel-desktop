@@ -2897,5 +2897,7 @@
   "Could not open the Trash": "Koš nelze otevřít",
   "Show Trash on the desktop": "Zobrazit koš na ploše",
   "Show Trash could not be saved: {error}": "Zobrazení koše nelze uložit: {error}",
-  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ikona koše na ploše: otevřete ho, vyprázdněte nebo na něj přetáhněte soubory. Volba Skrýt ikony v nabídce plochy skryje i ji."
+  "A Trash icon on the desktop: open it, empty it, or drop files on it. Hide Icons in the desktop's menu hides it too.": "Ikona koše na ploše: otevřete ho, vyprázdněte nebo na něj přetáhněte soubory. Volba Skrýt ikony v nabídce plochy skryje i ji.",
+  "The libratbag service (ratbagd) is installed but could not be started.": "Služba libratbag (ratbagd) je nainstalována, ale nepodařilo se ji spustit.",
+  "OpenRazer is installed but could not be started. The current rate is read from the mouse driver.": "OpenRazer je nainstalován, ale nepodařilo se jej spustit. Aktuální frekvence se čte z ovladače myši."
 }
