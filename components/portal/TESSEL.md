@@ -27,3 +27,7 @@ Not renamed: the chooser's environment (`XDPW_CHOOSER_SESSION`, `XDPW_CHOOSER_RE
 
 Applications never name a backend: they call `org.freedesktop.portal.Desktop`, and
 xdg-desktop-portal picks this one from `tessel-portals.conf`.
+`tessel-portals.conf` also sends the dialog interfaces and Settings (light/dark style,
+accent colour, fonts) to xdg-desktop-portal-gtk only, so a KDE or GNOME backend installed
+beside Tessel is never asked (issue #62: a slow Settings answer at login, and their colour
+scheme instead of Tessel's).
