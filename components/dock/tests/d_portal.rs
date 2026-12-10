@@ -120,7 +120,8 @@ fn portal_color_scheme_on_private_bus() {
         let appearance = AppearanceController::new(
             Some(Box::new(move |c: &AppearanceController| sink.borrow_mut().push((c.is_dark(), c.icon_theme_name())))),
             ControllerOptions { settings: Some(settings.clone()), icon_theme: Some(Rc::new(Icons(vec![icons.clone()]))),
-                                portal: PortalSource::Connection(client), desktop_icon_theme: None, no_gtk_defaults: true });
+                                portal: PortalSource::Connection(client), desktop_icon_theme: None, desktop_color_scheme: None,
+                                no_gtk_defaults: true });
         appearance.start();
         assert_eq!(events.borrow()[0], (false, Some("Papirus-Light".into())), "GTK fallback first");
         assert!(settle(&context, 3.0, || appearance.is_dark()), "initial ReadAll applies portal dark");
@@ -154,6 +155,79 @@ fn portal_color_scheme_on_private_bus() {
         emit(2);
         settle(&context, 0.3, || false);
         assert!(appearance.is_dark(), "closed controllers ignore signals");
+        bus.down();
+    }).unwrap();
+}
+
+/// Issue #62: at login the saved Theme style must apply even while the portal
+/// is still busy, and a portal that answers late (here 4 s, past the old 3 s
+/// ReadAll timeout) must still be heard.
+#[test]
+fn saved_style_applies_before_a_slow_portal_answers() {
+    let scratch = PathBuf::from(std::env::var_os("TMPDIR").expect("TMPDIR"));
+    let icons = scratch.join(format!("d-portal-slow-icons-{}", std::process::id()));
+    for theme in ["Papirus-Dark", "Papirus-Light"] {
+        std::fs::create_dir_all(icons.join(theme)).unwrap();
+        std::fs::write(icons.join(theme).join("index.theme"), "").unwrap();
+    }
+    let context = glib::MainContext::new();
+    context.with_thread_default(|| {
+        for (key, value) in [("GDK_DEBUG", "no-portals"), ("GIO_USE_VFS", "local"), ("GTK_USE_PORTAL", "0"),
+                             ("GSETTINGS_BACKEND", "memory")] {
+            std::env::set_var(key, value);
+        }
+        let Some(scheme) = controller::GioDesktopColorScheme::new() else {
+            eprintln!("SKIP: org.gnome.desktop.interface color-scheme schema not installed");
+            return;
+        };
+        let interface = gio::Settings::new("org.gnome.desktop.interface");
+        interface.set_string("color-scheme", "prefer-dark").unwrap();
+
+        let bus = gio::TestDBus::new(gio::TestDBusFlags::NONE);
+        bus.up();
+        let address = bus.bus_address().unwrap().to_string();
+        assert!(!address.contains("/run/user/1000/bus"), "must be a private bus");
+        let portal = connect(&address);
+        let reads = Rc::new(Cell::new(0u32));
+        let answered = Rc::new(Cell::new(false));
+        let info = gio::DBusNodeInfo::for_xml(XML).unwrap().lookup_interface(controller::PORTAL_INTERFACE).unwrap();
+        let (counter, done) = (reads.clone(), answered.clone());
+        let _registration = portal.register_object(controller::PORTAL_PATH, &info).method_call(move |_, _, _, _, _, _, invocation| {
+            counter.set(counter.get() + 1);
+            let done = done.clone();
+            let _ = tessel_core::timer::once(4000, move || {
+                let inner: HashMap<String, glib::Variant> = [("color-scheme".to_owned(), 1u32.to_variant())].into_iter().collect();
+                let outer: HashMap<String, HashMap<String, glib::Variant>> = [(controller::APPEARANCE.to_owned(), inner)].into_iter().collect();
+                invocation.return_value(Some(&(outer,).to_variant()));
+                done.set(true);
+            });
+        }).build().unwrap();
+        bus_call(&portal, "RequestName", controller::PORTAL_NAME, Some(4));
+
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let sink = events.clone();
+        // A light GTK fallback, as a Plasma-written ~/.config/gtk-4.0/settings.ini gives.
+        let settings = Rc::new(Settings::default());
+        let appearance = AppearanceController::new(
+            Some(Box::new(move |c: &AppearanceController| sink.borrow_mut().push(c.is_dark()))),
+            ControllerOptions { settings: Some(settings.clone()), icon_theme: Some(Rc::new(Icons(vec![icons.clone()]))),
+                                portal: PortalSource::Connection(connect(&address)), desktop_icon_theme: None,
+                                desktop_color_scheme: Some(Rc::new(scheme)), no_gtk_defaults: true });
+        appearance.start();
+        assert_eq!(*events.borrow(), [true], "saved Dark applies at once, never light first");
+        assert!(settings.prefer_dark.get());
+        assert!(settle(&context, 2.0, || reads.get() == 1), "portal asked");
+
+        // Automatic: the portal decides; until it answers, the GTK fallback.
+        interface.set_string("color-scheme", "default").unwrap();
+        assert!(settle(&context, 2.0, || !appearance.is_dark()), "Automatic follows GTK until the portal answers");
+        assert!(settle(&context, 6.0, || answered.get() && appearance.is_dark()), "late portal reply still applies");
+        assert_eq!(reads.get(), 1, "answered, not retried");
+
+        // Light chosen while the portal says dark: the saved choice wins.
+        interface.set_string("color-scheme", "prefer-light").unwrap();
+        assert!(settle(&context, 2.0, || !appearance.is_dark()));
+        appearance.close();
         bus.down();
     }).unwrap();
 }

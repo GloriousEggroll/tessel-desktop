@@ -24,7 +24,8 @@
 //!   `publish(enabled, Option<&Value palette>) -> bool`, `close()`, `error()`.
 //! - [`controller::AppearanceController`] — `new(on_changed, ControllerOptions)`,
 //!   `start()`, `is_dark()`, `icon_theme_name()`, `refresh_icons()`, `close()`;
-//!   portal color-scheme (ReadAll + SettingChanged) with GTK fallback.
+//!   saved gsettings Theme style, else portal color-scheme (ReadAll, retried,
+//!   + SettingChanged), else GTK fallback.
 //! - [`wallpaper::WallpaperPalette`] — `new(on_changed, WallpaperOptions)`,
 //!   `start()`, `set_enabled()`, `set_monitor_sizes()`, `set_frosted_enabled()`,
 //!   `refresh()`, `color_for(monitor)`, `frost_for(monitor)`, `close()`.

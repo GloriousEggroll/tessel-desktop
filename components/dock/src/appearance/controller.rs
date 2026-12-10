@@ -1,11 +1,15 @@
 //! The dock's light/dark appearance and Papirus icons (dock_appearance.py).
 //!
-//! `AppearanceController` resolves `is_dark` from the settings portal
-//! (`org.freedesktop.portal.Settings` `ReadAll(["org.freedesktop.appearance"])`
-//! + `SettingChanged` for `color-scheme`: 1 dark, 2 light) and otherwise from
+//! `AppearanceController` resolves `is_dark` from, in order: the Theme style
+//! saved in Global Settings (gsettings `org.gnome.desktop.interface
+//! color-scheme`: `prefer-dark` / `prefer-light`, read directly and followed
+//! live, so a saved choice applies at login without waiting for the portal);
+//! then the settings portal (`org.freedesktop.portal.Settings`
+//! `ReadAll(["org.freedesktop.appearance"])` + `SettingChanged` for
+//! `color-scheme`: 1 dark, 2 light; a failed read is retried); and otherwise
 //! GTK (`gtk-application-prefer-dark-theme` or a theme name containing
 //! "dark"). It overrides only process-local GTK settings (never the user's
-//! desktop settings): the prefer-dark flag while the portal is explicit, and
+//! desktop settings): the prefer-dark flag while the scheme is explicit, and
 //! the icon theme (`Papirus-Dark`/`Papirus-Light`, else `Papirus`). When the
 //! user chose an installed non-Papirus theme in Global Settings (gsettings
 //! `org.gnome.desktop.interface icon-theme`), the dock uses that one instead.
@@ -25,6 +29,16 @@ pub const APPEARANCE: &str = "org.freedesktop.appearance";
 pub const PREFER_DARK: &str = "gtk-application-prefer-dark-theme";
 pub const THEME_NAME: &str = "gtk-theme-name";
 pub const ICON_THEME: &str = "gtk-icon-theme-name";
+/// gsettings key of the Theme style (`default`, `prefer-dark`, `prefer-light`).
+pub const COLOR_SCHEME_KEY: &str = "color-scheme";
+/// `ReadAll` reply timeout. The call is asynchronous and the saved gsettings
+/// choice already applies meanwhile, so a portal busy starting its backends at
+/// login is waited for rather than given up on.
+pub const PORTAL_TIMEOUT_MS: i32 = 25_000;
+/// A failed `ReadAll` (portal not startable yet, timeout) is retried this many
+/// times, [`PORTAL_RETRY_MS`] apart.
+pub const PORTAL_RETRIES: u32 = 5;
+pub const PORTAL_RETRY_MS: u32 = 2_000;
 
 /// The parts of `Gtk.Settings` the controller uses.
 pub trait SettingsBackend {
@@ -84,6 +98,59 @@ impl DesktopIconTheme for GioDesktopIconTheme {
         if let Some(handler) = self.handlers.borrow_mut().remove(&handler) {
             self.settings.disconnect(handler);
         }
+    }
+}
+
+/// The Theme style saved by Global Settings / Welcome (gsettings
+/// `org.gnome.desktop.interface color-scheme`), read directly: the settings
+/// portal only relays it and may answer late (or not at all) at login.
+pub trait DesktopColorScheme {
+    fn get(&self) -> Option<String>;
+    fn connect_changed(&self, callback: Box<dyn Fn()>) -> u64;
+    fn disconnect(&self, handler: u64);
+}
+
+/// `org.gnome.desktop.interface color-scheme` (`None` without the schema/key).
+pub struct GioDesktopColorScheme {
+    settings: gio::Settings,
+    handlers: RefCell<HashMap<u64, glib::SignalHandlerId>>,
+    next: Cell<u64>,
+}
+
+impl GioDesktopColorScheme {
+    pub fn new() -> Option<Self> {
+        let schema = gio::SettingsSchemaSource::default()?.lookup("org.gnome.desktop.interface", true)?;
+        schema.has_key(COLOR_SCHEME_KEY).then(|| Self {
+            settings: gio::Settings::new("org.gnome.desktop.interface"), handlers: RefCell::default(), next: Cell::new(0) })
+    }
+}
+
+impl DesktopColorScheme for GioDesktopColorScheme {
+    fn get(&self) -> Option<String> {
+        Some(self.settings.string(COLOR_SCHEME_KEY).to_string())
+    }
+
+    fn connect_changed(&self, callback: Box<dyn Fn()>) -> u64 {
+        let id = self.next.get() + 1;
+        self.next.set(id);
+        let handler = self.settings.connect_changed(Some(COLOR_SCHEME_KEY), move |_, _| callback());
+        self.handlers.borrow_mut().insert(id, handler);
+        id
+    }
+
+    fn disconnect(&self, handler: u64) {
+        if let Some(handler) = self.handlers.borrow_mut().remove(&handler) {
+            self.settings.disconnect(handler);
+        }
+    }
+}
+
+/// gsettings `color-scheme` → portal value: 1 dark, 2 light, else 0 (Automatic).
+pub fn saved_scheme_value(value: Option<&str>) -> i64 {
+    match value {
+        Some("prefer-dark") => 1,
+        Some("prefer-light") => 2,
+        _ => 0,
     }
 }
 
@@ -201,6 +268,8 @@ pub struct ControllerOptions {
     pub portal: PortalSource,
     /// The user's icon theme choice (default: gsettings, unless `no_gtk_defaults`).
     pub desktop_icon_theme: Option<Rc<dyn DesktopIconTheme>>,
+    /// The saved Theme style (default: gsettings, unless `no_gtk_defaults`).
+    pub desktop_color_scheme: Option<Rc<dyn DesktopColorScheme>>,
     /// Use the injected objects even when they are `None` (no GTK lookups).
     pub no_gtk_defaults: bool,
 }
@@ -213,8 +282,13 @@ impl PortalReader for ProxyReader {
         // avoids the legacy Read method's doubly nested variant response.
         let weak = Rc::downgrade(&controller.0);
         let parameters = (vec![APPEARANCE.to_owned()],).to_variant();
-        self.0.call("ReadAll", Some(&parameters), gio::DBusCallFlags::NONE, 3000, Some(&self.1), move |result| {
+        self.0.call("ReadAll", Some(&parameters), gio::DBusCallFlags::NONE, PORTAL_TIMEOUT_MS, Some(&self.1), move |result| {
             if let Some(inner) = weak.upgrade() {
+                if let Err(error) = &result {
+                    if !error.matches(gio::IOErrorEnum::Cancelled) {
+                        eprintln!("Tessel Dock: could not read the settings portal: {error}");
+                    }
+                }
                 AppearanceController(inner).portal_read(serial, result.ok().as_ref());
             }
         });
@@ -232,6 +306,10 @@ struct Inner {
     icon_theme_signal: Cell<u64>,
     desktop_icon_theme: RefCell<Option<Rc<dyn DesktopIconTheme>>>,
     desktop_icon_signal: Cell<u64>,
+    desktop_color_scheme: RefCell<Option<Rc<dyn DesktopColorScheme>>>,
+    desktop_scheme_signal: Cell<u64>,
+    portal_retries: Cell<u32>,
+    portal_retry: RefCell<Option<tessel_core::timer::Timeout>>,
     icon_overridden: Cell<bool>,
     proxy: RefCell<Option<gio::DBusProxy>>,
     proxy_signals: RefCell<Vec<glib::SignalHandlerId>>,
@@ -274,7 +352,8 @@ impl AppearanceController {
             on_changed, options: RefCell::new(options), is_dark: Cell::new(false), icon_theme_name: RefCell::new(None),
             settings: RefCell::new(None), settings_signals: RefCell::default(), icon_theme: RefCell::new(None),
             icon_theme_signal: Cell::new(0), desktop_icon_theme: RefCell::new(None), desktop_icon_signal: Cell::new(0),
-            icon_overridden: Cell::new(false), proxy: RefCell::new(None),
+            desktop_color_scheme: RefCell::new(None), desktop_scheme_signal: Cell::new(0), portal_retries: Cell::new(0),
+            portal_retry: RefCell::new(None), icon_overridden: Cell::new(false), proxy: RefCell::new(None),
             proxy_signals: RefCell::default(), reader: RefCell::new(None), cancellable: gio::Cancellable::new(),
             portal_scheme: Cell::new(0), read_serial: Cell::new(0), prefer_overridden: Cell::new(false),
             syncing: Cell::new(false), started: Cell::new(false), closed: Cell::new(false), reported: RefCell::new(None),
@@ -311,7 +390,7 @@ impl AppearanceController {
             return;
         }
         inner.started.set(true);
-        let (settings, icon_theme, desktop_icon_theme, portal) = {
+        let (settings, icon_theme, desktop_icon_theme, desktop_color_scheme, portal) = {
             let mut options = inner.options.borrow_mut();
             let gtk = !options.no_gtk_defaults;
             let settings = options.settings.take().or_else(|| if gtk {
@@ -320,8 +399,19 @@ impl AppearanceController {
                 GtkIconTheme::for_default_display().map(|t| Rc::new(t) as Rc<dyn IconThemeBackend>) } else { None });
             let desktop = options.desktop_icon_theme.take().or_else(|| if gtk {
                 GioDesktopIconTheme::new().map(|d| Rc::new(d) as Rc<dyn DesktopIconTheme>) } else { None });
-            (settings, icon_theme, desktop, options.portal.clone())
+            let scheme = options.desktop_color_scheme.take().or_else(|| if gtk {
+                GioDesktopColorScheme::new().map(|d| Rc::new(d) as Rc<dyn DesktopColorScheme>) } else { None });
+            (settings, icon_theme, desktop, scheme, options.portal.clone())
         };
+        if let Some(scheme) = &desktop_color_scheme {
+            let weak = self.weak();
+            inner.desktop_scheme_signal.set(scheme.connect_changed(Box::new(move || {
+                if let Some(inner) = weak.upgrade() {
+                    AppearanceController(inner).settings_changed();
+                }
+            })));
+        }
+        *inner.desktop_color_scheme.borrow_mut() = desktop_color_scheme;
         if let Some(desktop) = &desktop_icon_theme {
             let weak = self.weak();
             inner.desktop_icon_signal.set(desktop.connect_changed(Box::new(move || {
@@ -392,6 +482,14 @@ impl AppearanceController {
             desktop.disconnect(handler);
         }
         inner.desktop_icon_signal.set(0);
+        let scheme = inner.desktop_color_scheme.borrow_mut().take();
+        if let (Some(scheme), handler @ 1..) = (&scheme, inner.desktop_scheme_signal.get()) {
+            scheme.disconnect(handler);
+        }
+        inner.desktop_scheme_signal.set(0);
+        if let Some(retry) = inner.portal_retry.borrow_mut().take() {
+            retry.cancel();
+        }
         let proxy = inner.proxy.borrow_mut().take();
         for handler in inner.proxy_signals.borrow_mut().drain(..) {
             if let Some(proxy) = &proxy {
@@ -439,6 +537,16 @@ impl AppearanceController {
         None
     }
 
+    /// The explicit scheme in effect: the saved Theme style, else the
+    /// portal's, else 0 (GTK decides).
+    pub fn scheme(&self) -> i64 {
+        let desktop = self.0.desktop_color_scheme.borrow().clone();
+        match saved_scheme_value(desktop.and_then(|d| d.get()).as_deref()) {
+            0 => self.0.portal_scheme.get(),
+            saved => saved,
+        }
+    }
+
     fn apply(&self) {
         let inner = &self.0;
         if inner.closed.get() || inner.syncing.get() {
@@ -446,9 +554,9 @@ impl AppearanceController {
         }
         inner.syncing.set(true);
         let settings = inner.settings.borrow().clone();
+        let scheme = self.scheme();
         let dark = match &settings {
             Some(settings) => {
-                let scheme = inner.portal_scheme.get();
                 if scheme == 1 || scheme == 2 {
                     let dark = scheme == 1;
                     inner.prefer_overridden.set(true);
@@ -467,7 +575,7 @@ impl AppearanceController {
                         || tessel_core::pyjson::casefold(&settings.string(THEME_NAME).unwrap_or_default()).contains("dark")
                 }
             }
-            None => inner.portal_scheme.get() == 1,
+            None => scheme == 1,
         };
         let mut theme_name = self.icon_theme_for(dark);
         if let Some(settings) = &settings {
@@ -546,12 +654,16 @@ impl AppearanceController {
         inner.portal_scheme.set(0);
         self.apply();
         if has_owner {
+            inner.portal_retries.set(0);
             self.read_portal();
         }
     }
 
     pub fn read_portal(&self) {
         let inner = &self.0;
+        if let Some(retry) = inner.portal_retry.borrow_mut().take() {
+            retry.cancel();
+        }
         inner.read_serial.set(inner.read_serial.get() + 1);
         let serial = inner.read_serial.get();
         let reader = inner.reader.borrow().clone();
@@ -560,15 +672,45 @@ impl AppearanceController {
         }
     }
 
+    /// Pending retries of a failed `ReadAll` (tests).
+    pub fn portal_retries(&self) -> u32 {
+        self.0.portal_retries.get()
+    }
+
+    /// Whether a retry of a failed `ReadAll` is scheduled.
+    pub fn portal_retry_pending(&self) -> bool {
+        self.0.portal_retry.borrow().as_ref().is_some_and(|t| t.is_pending())
+    }
+
     /// A `ReadAll` reply (`(a{sa{sv}})`), `None` on error.
     pub fn portal_read(&self, serial: u64, reply: Option<&glib::Variant>) {
-        let Some(reply) = reply else { return };
+        let Some(reply) = reply else {
+            // The portal could not answer yet (not startable before the
+            // graphical session, busy starting its backends): ask again a few
+            // times instead of keeping the GTK fallback until the next change.
+            let inner = &self.0;
+            if !inner.closed.get() && serial == inner.read_serial.get() && inner.portal_retries.get() < PORTAL_RETRIES {
+                inner.portal_retries.set(inner.portal_retries.get() + 1);
+                let weak = self.weak();
+                let retry = tessel_core::timer::once(PORTAL_RETRY_MS, move || {
+                    if let Some(inner) = weak.upgrade() {
+                        inner.portal_retry.borrow_mut().take();
+                        AppearanceController(inner).read_portal();
+                    }
+                });
+                if let Some(previous) = inner.portal_retry.borrow_mut().replace(retry) {
+                    previous.cancel();
+                }
+            }
+            return;
+        };
         if !reply.is_type(glib::VariantTy::new("(a{sa{sv}})").unwrap()) {
             return;
         }
         if self.0.closed.get() || serial != self.0.read_serial.get() {
             return;
         }
+        self.0.portal_retries.set(0);
         let namespaces = reply.child_value(0);
         let settings = namespaces.iter().filter(|entry| entry.child_value(0).str() == Some(APPEARANCE))
             .last().map(|entry| entry.child_value(1));
@@ -723,6 +865,37 @@ mod tests {
         }
     }
 
+    /// gsettings `color-scheme` (None = schema missing).
+    #[derive(Default)]
+    struct FakeScheme {
+        value: RefCell<Option<String>>,
+        changed: RefCell<Option<Rc<dyn Fn()>>>,
+    }
+
+    impl FakeScheme {
+        fn choose(&self, value: &str) {
+            self.value.replace(Some(value.into()));
+            let callback = self.changed.borrow().clone();
+            if let Some(callback) = callback {
+                callback();
+            }
+        }
+    }
+
+    impl DesktopColorScheme for FakeScheme {
+        fn get(&self) -> Option<String> {
+            self.value.borrow().clone()
+        }
+        fn connect_changed(&self, callback: Box<dyn Fn()>) -> u64 {
+            *self.changed.borrow_mut() = Some(Rc::from(callback));
+            9
+        }
+        fn disconnect(&self, handler: u64) {
+            assert_eq!(handler, 9);
+            *self.changed.borrow_mut() = None;
+        }
+    }
+
     #[derive(Default)]
     struct FakeReader(RefCell<Vec<u64>>);
     impl PortalReader for FakeReader {
@@ -736,6 +909,7 @@ mod tests {
         settings: Rc<FakeSettings>,
         theme: Rc<FakeIconTheme>,
         desktop: Rc<FakeDesktop>,
+        scheme: Rc<FakeScheme>,
         events: Rc<RefCell<Vec<(bool, Option<String>)>>>,
         controller: AppearanceController,
     }
@@ -754,11 +928,13 @@ mod tests {
             let events = Rc::new(RefCell::new(Vec::new()));
             let recorder = events.clone();
             let desktop = Rc::new(FakeDesktop::default());
+            let scheme = Rc::new(FakeScheme::default());
             let controller = AppearanceController::new(
                 Some(Box::new(move |c: &AppearanceController| recorder.borrow_mut().push((c.is_dark(), c.icon_theme_name())))),
                 ControllerOptions { settings: Some(settings.clone()), icon_theme: Some(theme.clone()), portal: PortalSource::None,
-                                    desktop_icon_theme: Some(desktop.clone()), no_gtk_defaults: true });
-            Self { icons, settings, theme, desktop, events, controller }
+                                    desktop_icon_theme: Some(desktop.clone()), desktop_color_scheme: Some(scheme.clone()),
+                                    no_gtk_defaults: true });
+            Self { icons, settings, theme, desktop, scheme, events, controller }
         }
 
         fn signal_scheme(&self, value: u32) {
@@ -1015,6 +1191,95 @@ mod tests {
         assert_eq!(f.settings.desktop.borrow()[ICON_THEME], Value::Str("Breeze".into()));
         f.controller.close();
         assert!(f.desktop.changed.borrow().is_none());
+    }
+
+    // Issue #62: Theme style "Dark" showed as Light after a reboot until
+    // toggled. The dock learnt the saved style only from a 3 s portal ReadAll
+    // at login; when that failed or came late it kept the GTK fallback
+    // (a light ~/.config/gtk-4.0/settings.ini, as Plasma writes) until the
+    // next SettingChanged.
+    #[test]
+    fn saved_dark_style_applies_at_start_without_the_portal() {
+        let f = Fixture::new("saved-dark");
+        f.scheme.value.replace(Some("prefer-dark".into()));
+        f.controller.start();
+        assert_eq!(*f.events.borrow(), [event(true, "Papirus-Dark")]);
+        assert!(f.settings.prefer_dark(), "process-local prefer-dark override");
+        assert_eq!(f.controller.scheme(), 1);
+    }
+
+    #[test]
+    fn saved_style_wins_over_a_failed_late_or_unset_portal_and_follows_changes() {
+        let f = Fixture::new("saved-portal");
+        f.scheme.value.replace(Some("prefer-dark".into()));
+        f.controller.start();
+        let reader = f.portal_ready();
+        let serial = *reader.0.borrow().last().unwrap();
+        f.controller.portal_read(serial, None);
+        assert!(f.controller.is_dark());
+        f.controller.portal_read(serial, Some(&reply(0)));
+        f.controller.portal_owner_changed(false);
+        assert!(f.controller.is_dark());
+        assert_eq!(f.events.borrow().len(), 1, "never shown light");
+        // Global Settings → Light, then Automatic (portal, then GTK decide).
+        f.scheme.choose("prefer-light");
+        assert_eq!(f.last(), event(false, "Papirus-Light"));
+        assert!(!f.settings.prefer_dark());
+        f.scheme.choose("default");
+        f.signal_scheme(1);
+        assert_eq!(f.last(), event(true, "Papirus-Dark"));
+        f.signal_scheme(0);
+        assert_eq!(f.last(), event(false, "Papirus-Light"));
+        // Released on Automatic, and again once the portal stops being explicit.
+        assert_eq!(*f.settings.resets.borrow(), [PREFER_DARK, PREFER_DARK]);
+        f.controller.close();
+        assert!(f.scheme.changed.borrow().is_none());
+    }
+
+    #[test]
+    fn missing_or_unknown_saved_style_keeps_portal_and_gtk_behaviour() {
+        assert_eq!(saved_scheme_value(None), 0);
+        assert_eq!(saved_scheme_value(Some("default")), 0);
+        assert_eq!(saved_scheme_value(Some("neon")), 0);
+        assert_eq!(saved_scheme_value(Some("prefer-dark")), 1);
+        assert_eq!(saved_scheme_value(Some("prefer-light")), 2);
+        let f = Fixture::new("saved-unknown");
+        f.scheme.value.replace(Some("neon".into()));
+        f.controller.start();
+        assert_eq!(f.last(), event(false, "Papirus-Light"));
+        f.signal_scheme(1);
+        assert_eq!(f.last(), event(true, "Papirus-Dark"));
+    }
+
+    #[test]
+    fn failed_portal_read_is_retried_a_few_times() {
+        let context = glib::MainContext::new();
+        context.with_thread_default(|| {
+            let f = Fixture::new("retry");
+            f.controller.start();
+            let reader = f.portal_ready();
+            let serial = *reader.0.borrow().last().unwrap();
+            f.controller.portal_read(serial, None);
+            assert!(f.controller.portal_retry_pending());
+            assert!(tessel_core::timer::wait_for(&context, std::time::Duration::from_millis(PORTAL_RETRY_MS as u64 + 1500),
+                                                 || reader.0.borrow().len() == 2), "ReadAll asked again");
+            assert!(!f.controller.portal_retry_pending());
+            // A late reply to the retry applies, and resets the budget.
+            let serial = *reader.0.borrow().last().unwrap();
+            f.controller.portal_read(serial, Some(&reply(1)));
+            assert_eq!(f.last(), event(true, "Papirus-Dark"));
+            assert_eq!(f.controller.portal_retries(), 0);
+            // At most PORTAL_RETRIES in a row; stale failures schedule nothing.
+            f.controller.portal_read(serial - 1, None);
+            assert!(!f.controller.portal_retry_pending());
+            for _ in 0..PORTAL_RETRIES + 2 {
+                f.controller.portal_read(serial, None);
+            }
+            assert_eq!(f.controller.portal_retries(), PORTAL_RETRIES);
+            assert!(f.controller.portal_retry_pending());
+            f.controller.close();
+            assert!(!f.controller.portal_retry_pending());
+        }).unwrap();
     }
 
     #[test]
