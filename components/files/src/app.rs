@@ -447,6 +447,9 @@ pub fn main(argv: Vec<String>) -> i32 {
         }
     };
     tessel_core::i18n::initialize();
+    // GLib's freedesktop notification backend sends this as the app name
+    // (file-operation notifications); unset it falls back to argv[0].
+    glib::set_application_name(&tessel_core::tr!("Files"));
     if options.check {
         println!("{}", cli::check_json());
         return 0;
