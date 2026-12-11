@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "डेस्कटॉप आइकन का आकार अमान्य है",
   "Desktop icon size": "डेस्कटॉप आइकन का आकार",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "डेस्कटॉप पर आइकन कितने बड़े हों। यह डेस्कटॉप के राइट-क्लिक मेनू में आइकन का आकार के अंतर्गत भी है।",
-  "The desktop icon size could not be saved: {error}": "डेस्कटॉप आइकन का आकार सहेजा नहीं जा सका: {error}"
+  "The desktop icon size could not be saved: {error}": "डेस्कटॉप आइकन का आकार सहेजा नहीं जा सका: {error}",
+  "Favorites": "पसंदीदा",
+  "No favorites yet": "अभी तक कोई पसंदीदा नहीं",
+  "Click the star on an application to add it here.": "किसी ऐप्लिकेशन को यहाँ जोड़ने के लिए उसके तारे पर क्लिक करें।",
+  "All Applications": "सभी ऐप्लिकेशन"
 }

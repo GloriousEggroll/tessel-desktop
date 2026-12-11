@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Neplatná velikost ikon na ploše",
   "Desktop icon size": "Velikost ikon na ploše",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Jak velké jsou ikony na ploše. Najdete ji také pod Velikost ikon v nabídce plochy po kliknutí pravým tlačítkem.",
-  "The desktop icon size could not be saved: {error}": "Velikost ikon na ploše nelze uložit: {error}"
+  "The desktop icon size could not be saved: {error}": "Velikost ikon na ploše nelze uložit: {error}",
+  "Favorites": "Oblíbené",
+  "No favorites yet": "Zatím žádné oblíbené",
+  "Click the star on an application to add it here.": "Klepnutím na hvězdičku u aplikace ji sem přidáte.",
+  "All Applications": "Všechny aplikace"
 }

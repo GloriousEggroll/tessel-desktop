@@ -893,6 +893,14 @@ impl DockSurface {
         }
     }
 
+    /// The pins may have changed: an open application menu updates its
+    /// stars and Favorites.
+    pub fn app_menu_pins_changed(&self) {
+        if let Some(menu) = self.menu.get() {
+            menu.pins_changed();
+        }
+    }
+
     pub fn toggle_app_menu(&self) {
         self.close_search();
         self.app_menu().toggle();

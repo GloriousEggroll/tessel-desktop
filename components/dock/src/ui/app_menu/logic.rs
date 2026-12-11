@@ -119,6 +119,22 @@ pub fn grid_cells<T: Clone>(entries: &[T], columns: usize) -> Vec<Option<T>> {
     cells
 }
 
+/// The Favorites category: the applications pinned to the dock, in the
+/// dock's order. Pins resolve exactly as the dock's own pinned strip does
+/// (`DockModel::update`): the desktop ID, else a legacy alias; pins without a
+/// launcher are skipped and an application pinned twice is listed once.
+/// Hidden launchers stay: the dock shows them, so they are favorites too.
+pub fn favorite_apps(catalog: &AppCatalog, pins: &[String]) -> Vec<AppEntry> {
+    let mut favorites: Vec<AppEntry> = Vec::new();
+    for pin in pins.iter().filter(|p| !p.is_empty()) {
+        let Some(entry) = catalog.get(pin).or_else(|| catalog.resolve(pin, None)) else { continue };
+        if !favorites.iter().any(|f| f.id == entry.id) {
+            favorites.push(entry.clone());
+        }
+    }
+    favorites
+}
+
 /// Result of an arrow key on a grid tile (`grid_key`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridMove {
@@ -522,6 +538,36 @@ mod tests {
         assert_eq!(scroll_value(0.0, 1000.0, 200.0, 0.0, 0.0, 1.0, 48), Some(66.0));
         assert_eq!(scroll_value(0.0, 1000.0, 200.0, 790.0, 2.0, 1.0, 48), Some(800.0));
         assert_eq!(scroll_value(0.0, 1000.0, 200.0, 10.0, 0.5, -1.0, 48), Some(0.0));
+    }
+
+    /// Favorites are the dock's pins, in its order, as catalog entries.
+    #[test]
+    fn favorites_follow_pins_in_dock_order() {
+        let mut hidden = AppInfoData::fake("helper.desktop", "Helper");
+        hidden.should_show = false;
+        let mut browser = AppInfoData::fake("org.example.Browser.desktop", "Web Browser");
+        browser.startup_wm_class = Some("BrowserClass".into());
+        let catalog = AppCatalog::from_infos(vec![
+            browser,
+            AppInfoData::fake("files.desktop", "Files"),
+            AppInfoData::fake("terminal.desktop", "Terminal"),
+            hidden,
+        ]);
+        let ids = |pins: &[&str]| -> Vec<String> {
+            let pins: Vec<String> = pins.iter().map(|p| p.to_string()).collect();
+            favorite_apps(&catalog, &pins).into_iter().map(|e| e.id).collect()
+        };
+        // The pinned order, not the alphabetical order of All Applications.
+        assert_eq!(ids(&["terminal.desktop", "files.desktop"]), ["terminal.desktop", "files.desktop"]);
+        assert!(ids(&[]).is_empty());
+        // Stale desktop IDs, empty pins and non-application pins are skipped.
+        assert_eq!(ids(&["gone.desktop", "", "files.desktop", "window:42"]), ["files.desktop"]);
+        // Legacy aliases resolve like the dock's pinned strip and list once.
+        assert_eq!(ids(&["org.example.Browser", "files.desktop", "org.example.Browser.desktop"]),
+                   ["org.example.Browser.desktop", "files.desktop"]);
+        assert_eq!(ids(&["files.desktop", "files.desktop"]), ["files.desktop"]);
+        // A pinned hidden launcher is on the dock, so it is a favorite.
+        assert_eq!(ids(&["helper.desktop"]), ["helper.desktop"]);
     }
 
     #[test]

@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Ogiltig storlek för skrivbordsikoner",
   "Desktop icon size": "Storlek på skrivbordsikoner",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Hur stora ikonerna på skrivbordet är. Finns även under Ikonstorlek i skrivbordets högerklicksmeny.",
-  "The desktop icon size could not be saved: {error}": "Storleken på skrivbordsikoner kunde inte sparas: {error}"
+  "The desktop icon size could not be saved: {error}": "Storleken på skrivbordsikoner kunde inte sparas: {error}",
+  "Favorites": "Favoriter",
+  "No favorites yet": "Inga favoriter ännu",
+  "Click the star on an application to add it here.": "Klicka på stjärnan vid ett program för att lägga till det här.",
+  "All Applications": "Alla program"
 }

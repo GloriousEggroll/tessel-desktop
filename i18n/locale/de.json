@@ -3242,5 +3242,9 @@
   "Invalid desktop icon size": "Ungültige Größe für Desktop-Symbole",
   "Desktop icon size": "Größe der Desktop-Symbole",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Wie groß die Symbole auf dem Schreibtisch sind. Auch unter „Symbolgröße“ im Rechtsklickmenü des Schreibtischs.",
-  "The desktop icon size could not be saved: {error}": "Die Größe der Desktop-Symbole konnte nicht gespeichert werden: {error}"
+  "The desktop icon size could not be saved: {error}": "Die Größe der Desktop-Symbole konnte nicht gespeichert werden: {error}",
+  "Favorites": "Favoriten",
+  "No favorites yet": "Noch keine Favoriten",
+  "Click the star on an application to add it here.": "Klicken Sie auf den Stern einer Anwendung, um sie hier hinzuzufügen.",
+  "All Applications": "Alle Anwendungen"
 }

@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Dimensione delle icone del desktop non valida",
   "Desktop icon size": "Dimensione delle icone del desktop",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Quanto sono grandi le icone sulla scrivania. Anche in Dimensione icone nel menu del clic destro della scrivania.",
-  "The desktop icon size could not be saved: {error}": "Impossibile salvare la dimensione delle icone del desktop: {error}"
+  "The desktop icon size could not be saved: {error}": "Impossibile salvare la dimensione delle icone del desktop: {error}",
+  "Favorites": "Preferiti",
+  "No favorites yet": "Ancora nessun preferito",
+  "Click the star on an application to add it here.": "Fai clic sulla stella di un’applicazione per aggiungerla qui.",
+  "All Applications": "Tutte le applicazioni"
 }

@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Ugyldig størrelse for skrivebordsikoner",
   "Desktop icon size": "Størrelse på skrivebordsikoner",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Hvor store ikonene på skrivebordet er. Finnes også under Ikonstørrelse i skrivebordets høyreklikkmeny.",
-  "The desktop icon size could not be saved: {error}": "Størrelsen på skrivebordsikoner kunne ikke lagres: {error}"
+  "The desktop icon size could not be saved: {error}": "Størrelsen på skrivebordsikoner kunne ikke lagres: {error}",
+  "Favorites": "Favoritter",
+  "No favorites yet": "Ingen favoritter ennå",
+  "Click the star on an application to add it here.": "Klikk på stjernen til et program for å legge det til her.",
+  "All Applications": "Alle programmer"
 }

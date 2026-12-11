@@ -3242,5 +3242,9 @@
   "Invalid desktop icon size": "Taille des icônes du bureau non valide",
   "Desktop icon size": "Taille des icônes du bureau",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "La taille des icônes sur le bureau. Également dans Taille des icônes, dans le menu du clic droit du bureau.",
-  "The desktop icon size could not be saved: {error}": "Impossible d’enregistrer la taille des icônes du bureau : {error}"
+  "The desktop icon size could not be saved: {error}": "Impossible d’enregistrer la taille des icônes du bureau : {error}",
+  "Favorites": "Favoris",
+  "No favorites yet": "Aucun favori pour l’instant",
+  "Click the star on an application to add it here.": "Cliquez sur l’étoile d’une application pour l’ajouter ici.",
+  "All Applications": "Toutes les applications"
 }

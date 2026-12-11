@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Nieprawidłowy rozmiar ikon pulpitu",
   "Desktop icon size": "Rozmiar ikon pulpitu",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Jak duże są ikony na pulpicie. Dostępne też w pozycji Rozmiar ikon w menu pulpitu pod prawym przyciskiem myszy.",
-  "The desktop icon size could not be saved: {error}": "Nie można zapisać rozmiaru ikon pulpitu: {error}"
+  "The desktop icon size could not be saved: {error}": "Nie można zapisać rozmiaru ikon pulpitu: {error}",
+  "Favorites": "Ulubione",
+  "No favorites yet": "Brak ulubionych",
+  "Click the star on an application to add it here.": "Kliknij gwiazdkę przy aplikacji, aby dodać ją tutaj.",
+  "All Applications": "Wszystkie aplikacje"
 }

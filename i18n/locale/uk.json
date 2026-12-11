@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Неприпустимий розмір значків стільниці",
   "Desktop icon size": "Розмір значків стільниці",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Розмір значків на стільниці. Також доступний у пункті «Розмір значків» контекстного меню стільниці.",
-  "The desktop icon size could not be saved: {error}": "Не вдалося зберегти розмір значків стільниці: {error}"
+  "The desktop icon size could not be saved: {error}": "Не вдалося зберегти розмір значків стільниці: {error}",
+  "Favorites": "Улюблені",
+  "No favorites yet": "Улюблених поки немає",
+  "Click the star on an application to add it here.": "Натисніть зірочку біля застосунку, щоб додати його сюди.",
+  "All Applications": "Усі застосунки"
 }

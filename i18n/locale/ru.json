@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Недопустимый размер значков рабочего стола",
   "Desktop icon size": "Размер значков рабочего стола",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Размер значков на рабочем столе. Также доступен в пункте «Размер значков» контекстного меню рабочего стола.",
-  "The desktop icon size could not be saved: {error}": "Не удалось сохранить размер значков рабочего стола: {error}"
+  "The desktop icon size could not be saved: {error}": "Не удалось сохранить размер значков рабочего стола: {error}",
+  "Favorites": "Избранное",
+  "No favorites yet": "Избранного пока нет",
+  "Click the star on an application to add it here.": "Нажмите на звёздочку у приложения, чтобы добавить его сюда.",
+  "All Applications": "Все приложения"
 }

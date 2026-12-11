@@ -749,6 +749,7 @@ impl App {
         } else {
             for dock in self.docks() {
                 dock.render(items.clone());
+                dock.app_menu_pins_changed();
             }
             // Output geometry can change without a connector change.
             self.export_palette();

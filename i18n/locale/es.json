@@ -3242,5 +3242,9 @@
   "Invalid desktop icon size": "Tamaño de iconos del escritorio no válido",
   "Desktop icon size": "Tamaño de los iconos del escritorio",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "El tamaño de los iconos del escritorio. También en Tamaño de los iconos, en el menú del botón derecho del escritorio.",
-  "The desktop icon size could not be saved: {error}": "No se pudo guardar el tamaño de los iconos del escritorio: {error}"
+  "The desktop icon size could not be saved: {error}": "No se pudo guardar el tamaño de los iconos del escritorio: {error}",
+  "Favorites": "Favoritos",
+  "No favorites yet": "Aún no hay favoritos",
+  "Click the star on an application to add it here.": "Haga clic en la estrella de una aplicación para añadirla aquí.",
+  "All Applications": "Todas las aplicaciones"
 }

@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Μη έγκυρο μέγεθος εικονιδίων επιφάνειας εργασίας",
   "Desktop icon size": "Μέγεθος εικονιδίων επιφάνειας εργασίας",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Πόσο μεγάλα είναι τα εικονίδια στην επιφάνεια εργασίας. Υπάρχει επίσης στο Μέγεθος εικονιδίων του μενού δεξιού κλικ της επιφάνειας εργασίας.",
-  "The desktop icon size could not be saved: {error}": "Δεν ήταν δυνατή η αποθήκευση του μεγέθους εικονιδίων επιφάνειας εργασίας: {error}"
+  "The desktop icon size could not be saved: {error}": "Δεν ήταν δυνατή η αποθήκευση του μεγέθους εικονιδίων επιφάνειας εργασίας: {error}",
+  "Favorites": "Αγαπημένα",
+  "No favorites yet": "Δεν υπάρχουν αγαπημένα ακόμα",
+  "Click the star on an application to add it here.": "Κάντε κλικ στο αστέρι μιας εφαρμογής για να την προσθέσετε εδώ.",
+  "All Applications": "Όλες οι εφαρμογές"
 }

@@ -3090,5 +3090,9 @@
   "Invalid desktop icon size": "바탕 화면 아이콘 크기가 잘못되었습니다",
   "Desktop icon size": "바탕 화면 아이콘 크기",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "바탕 화면 아이콘의 크기입니다. 바탕 화면의 오른쪽 클릭 메뉴에 있는 아이콘 크기에서도 바꿀 수 있습니다.",
-  "The desktop icon size could not be saved: {error}": "바탕 화면 아이콘 크기를 저장할 수 없습니다: {error}"
+  "The desktop icon size could not be saved: {error}": "바탕 화면 아이콘 크기를 저장할 수 없습니다: {error}",
+  "Favorites": "즐겨찾기",
+  "No favorites yet": "아직 즐겨찾기가 없습니다",
+  "Click the star on an application to add it here.": "애플리케이션의 별표를 클릭하면 여기에 추가됩니다.",
+  "All Applications": "모든 애플리케이션"
 }

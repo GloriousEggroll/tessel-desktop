@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "Ukuran ikon desktop tidak valid",
   "Desktop icon size": "Ukuran ikon desktop",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "Seberapa besar ikon di desktop. Juga ada di Ukuran Ikon pada menu klik kanan desktop.",
-  "The desktop icon size could not be saved: {error}": "Ukuran ikon desktop tidak dapat disimpan: {error}"
+  "The desktop icon size could not be saved: {error}": "Ukuran ikon desktop tidak dapat disimpan: {error}",
+  "Favorites": "Favorit",
+  "No favorites yet": "Belum ada favorit",
+  "Click the star on an application to add it here.": "Klik bintang pada aplikasi untuk menambahkannya di sini.",
+  "All Applications": "Semua Aplikasi"
 }

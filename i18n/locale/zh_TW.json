@@ -3090,5 +3090,9 @@
   "Invalid desktop icon size": "桌面圖示大小無效",
   "Desktop icon size": "桌面圖示大小",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "桌面上圖示的大小。也可在桌面右鍵選單的「圖示大小」中變更。",
-  "The desktop icon size could not be saved: {error}": "無法儲存桌面圖示大小：{error}"
+  "The desktop icon size could not be saved: {error}": "無法儲存桌面圖示大小：{error}",
+  "Favorites": "我的最愛",
+  "No favorites yet": "尚無最愛",
+  "Click the star on an application to add it here.": "按一下應用程式上的星號即可將其加入此處。",
+  "All Applications": "所有應用程式"
 }

@@ -2911,5 +2911,9 @@
   "Invalid desktop icon size": "حجم أيقونات سطح المكتب غير صالح",
   "Desktop icon size": "حجم أيقونات سطح المكتب",
   "How big the icons on the desktop are. Also under Icon Size in the desktop's right-click menu.": "حجم الأيقونات على سطح المكتب. متاح أيضًا من «حجم الأيقونات» في قائمة النقر بزر الفأرة الأيمن على سطح المكتب.",
-  "The desktop icon size could not be saved: {error}": "تعذّر حفظ حجم أيقونات سطح المكتب: {error}"
+  "The desktop icon size could not be saved: {error}": "تعذّر حفظ حجم أيقونات سطح المكتب: {error}",
+  "Favorites": "المفضلة",
+  "No favorites yet": "لا توجد مفضلات بعد",
+  "Click the star on an application to add it here.": "انقر على النجمة في أي تطبيق لإضافته هنا.",
+  "All Applications": "كل التطبيقات"
 }
