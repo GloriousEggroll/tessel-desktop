@@ -632,6 +632,13 @@ impl LoginWindow {
         if !app.0.visible.get() || app.0.transitioning.get() {
             return;
         }
+        // A window still being built for a screen that appeared while the form
+        // is shown (choose_user in build) must not take the sign-in from the
+        // window the user is typing on: it would leave no active window, and
+        // keys would go nowhere until a click (#59).
+        if !app.windows().iter().any(|w| std::ptr::eq(Rc::as_ptr(w), self)) {
+            return;
+        }
         app.select(self);
         let username = self.selected_username();
         let index = self.session_choice.selected() as usize;
@@ -1030,6 +1037,13 @@ impl App {
             window.window.present();
             if self.0.visible.get() {
                 window.show_login(true);
+                // Like every window but the active one: keys typed here (the
+                // compositor gives the newest screen the keyboard) are
+                // forwarded to the form in use.
+                if !self.is_active(&window) {
+                    window.entry.set_sensitive(false);
+                    window.enter.set_sensitive(false);
+                }
             }
             if self.0.transitioning.get() {
                 window.form.set_sensitive(false);

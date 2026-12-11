@@ -5,7 +5,7 @@
 # nothing can be bus-activated), private HOME and XDG dirs. greetd is only ever a
 # FakeClient or a fake socket server inside the test; GREETD_SOCK points at a
 # private path that does not exist. logind is a fake object on the private bus.
-# wtype/wlrctl/grim connect to the private compositor only.
+# wtype/wlrctl/grim/wlr-randr connect to the private compositor only.
 # Extra arguments filter check names.
 set -eu
 AGENT=${AGENT:-login}
@@ -33,7 +33,7 @@ RUN
 chmod +x "$R/run.sh"
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u TMPDIR -i HOME="$R/home" PATH="$PATH" XDG_RUNTIME_DIR="$R/rt" \
   TMPDIR="$R" WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=2 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-  dbus-run-session --config-file="$R/d.conf" -- tessel-wc -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
+  dbus-run-session --config-file="$R/d.conf" -- tessel-wc ${WC_DEBUG:+-d} -C "$R/cfg" -s "$R/run.sh" > "$R/tessel-wc.log" 2>&1 || true
 cat "$R/log"
 grep "Activating service" "$R/tessel-wc.log" && { echo "UNEXPECTED D-Bus activation on the private bus"; exit 1; }
 exit "$(cat "$R/result" 2>/dev/null || echo 1)"

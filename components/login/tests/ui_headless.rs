@@ -1,7 +1,7 @@
 //! Port of test_login_ui.py (+ end-to-end greetd, fake logind and --preview
 //! checks). Runs ONLY inside the private nested headless tessel-wc started by
 //! tests/run_headless.sh: two outputs, a private D-Bus used as session *and*
-//! system bus (no service activation), private HOME/XDG dirs, wtype/wlrctl/grim
+//! system bus (no service activation), private HOME/XDG dirs, wtype/wlrctl/grim/wlr-randr
 //! talking to that compositor only. greetd is a FakeClient or a fake socket
 //! server written here; logind is a fake object on the private bus. Under
 //! plain `cargo test` this binary skips itself.
@@ -649,6 +649,53 @@ fn real_greetd_wrong_password_never_starts_session() {
     assert_eq!(serde_json::from_slice::<Value>(&frames[2][4..]).unwrap(), json!({"type": "post_auth_message_response"}));
 }
 
+/// Turns a screen of the nested compositor back on, also when a check fails.
+struct ScreenOff(String);
+
+impl ScreenOff {
+    fn new(connector: &str) -> ScreenOff {
+        run("wlr-randr", &["--output", connector, "--off"]);
+        ScreenOff(connector.into())
+    }
+}
+
+impl Drop for ScreenOff {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("wlr-randr").args(["--output", &self.0, "--on"]).status();
+    }
+}
+
+/// #59: a screen that appears while the form is shown (a monitor that wakes
+/// late, or drops out and comes back during a mode change) gets a new window,
+/// and the compositor gives that window the keyboard. It must not take the
+/// sign-in from the form in use: typing keeps reaching the password field
+/// without a click.
+fn a_screen_added_while_signing_in_keeps_typing_in_the_form() {
+    let f = Fixture::new();
+    run("wtype", &["-k", "space"]);
+    settle(0.5);
+    let active = f.app.active().expect("active window");
+    let other = f.app.windows().into_iter().find(|w| !Rc::ptr_eq(w, &active)).unwrap().monitor.connector().unwrap().to_string();
+    {
+        let _off = ScreenOff::new(&other);
+        assert!(wait(3.0, || f.app.windows().len() == 1), "the screen's window goes");
+    }
+    assert!(wait(3.0, || f.app.windows().len() == 2), "a new window for the screen");
+    settle(0.5);
+    let added = f.app.windows().into_iter().find(|w| !Rc::ptr_eq(w, &active)).unwrap();
+    assert!(added.window.is_active(), "the compositor gave the new window the keyboard");
+    assert!(f.app.0.visible.get());
+    assert!(f.app.active().is_some_and(|a| Rc::ptr_eq(&a, &active)), "the form in use stays active");
+    assert!(!added.entry.is_sensitive());
+    run("wtype", &["still typing"]);
+    settle(0.2);
+    assert_eq!(active.entry.text(), "still typing");
+    assert!(added.entry.text().is_empty());
+    run("wtype", &["-k", "Return"]);
+    settle(0.1);
+    assert_eq!(*fake().responses.borrow(), ["still typing"]);
+}
+
 fn fake_logind_controls_power_buttons() {
     const XML: &str = r#"<node><interface name="org.freedesktop.login1.Manager">
       <method name="CanSuspend"><arg type="s" direction="out"/></method>
@@ -729,6 +776,7 @@ fn main() {
         ("real_greetd_sign_in_starts_session_only_after_success", real_greetd_sign_in_starts_session_only_after_success),
         ("real_greetd_wrong_password_never_starts_session", real_greetd_wrong_password_never_starts_session),
         ("fake_logind_controls_power_buttons", fake_logind_controls_power_buttons),
+        ("a_screen_added_while_signing_in_keeps_typing_in_the_form", a_screen_added_while_signing_in_keeps_typing_in_the_form),
     ];
     let mut failed = Vec::new();
     for (name, check) in checks {
