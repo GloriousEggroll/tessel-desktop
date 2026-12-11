@@ -254,17 +254,25 @@ pub fn home_assistant_installed() -> bool {
     which("hass") || python_package("homeassistant")
 }
 
-/// `desktop_wallpaper(monitor)`: the monitor's still-image wallpaper.
-pub fn desktop_wallpaper(monitor: &str) -> Option<PathBuf> {
+/// `desktop_wallpaper(monitor)`: the monitor's still-image wallpaper. A
+/// screen of `size` with nothing chosen shows the default wallpaper made for
+/// its shape, as on the desktop.
+pub fn desktop_wallpaper(monitor: &str, size: Option<(i32, i32)>) -> Option<PathBuf> {
     let path = tessel_core::paths::component_config_dir("shell").join("wallpapers.json");
-    let text = match std::fs::read_to_string(&path) {
+    desktop_wallpaper_in(&path, monitor, &tessel_core::wallpaper::Defaults::system(), size)
+}
+
+/// [`desktop_wallpaper`] from a given `wallpapers.json` and defaults (tests).
+pub fn desktop_wallpaper_in(path: &Path, monitor: &str, defaults: &tessel_core::wallpaper::Defaults,
+                            size: Option<(i32, i32)>) -> Option<PathBuf> {
+    let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         // No wallpaper was ever chosen: every screen shows the default one.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return tessel_core::wallpaper::default_wallpaper(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return defaults.wallpaper(size),
         Err(_) => return None,
     };
     let data: Value = serde_json::from_str(&text).ok()?;
-    let Some(entry) = data.as_object()?.get(monitor).cloned() else { return tessel_core::wallpaper::default_wallpaper(None) };
+    let Some(entry) = data.as_object()?.get(monitor).cloned() else { return defaults.wallpaper(size) };
     let file = entry.as_object()?.get("file_path").and_then(Value::as_str).unwrap_or("").to_owned();
     let path = if let Some(rest) = file.strip_prefix('~') {
         if rest.is_empty() || rest.starts_with('/') { tessel_core::paths::home().join(rest.trim_start_matches('/')) } else { PathBuf::from(&file) }
@@ -331,6 +339,37 @@ mod tests {
         assert_eq!(std::fs::metadata(&store.path).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(store.load().unwrap().assistant_name, "Ünï");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_desktop_background_of_an_unchosen_screen_is_the_default_for_its_shape() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch")
+            .join(format!("tessel-locking-default-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let images = root.join("Nobara-Hexfield/contents/images");
+        std::fs::create_dir_all(&images).unwrap();
+        for name in ["3456x2160.webp", "3840x2160.webp", "5040x2160.webp", "7680x2160.webp"] {
+            std::fs::write(images.join(name), b"webp").unwrap();
+        }
+        let slate = root.join("tessel");
+        std::fs::create_dir_all(&slate).unwrap();
+        std::fs::write(slate.join("slate-3840x2160.png"), b"png").unwrap();
+        let chosen = root.join("chosen.jpg");
+        std::fs::write(&chosen, b"jpg").unwrap();
+        let config = root.join("wallpapers.json");
+        let nobara = tessel_core::wallpaper::Defaults { candidates: vec![root.join("Nobara-Hexfield")], fallback_dir: slate.clone() };
+        // No settings file, or no entry for the screen: the default made for its shape.
+        assert_eq!(desktop_wallpaper_in(&config, "DP-1", &nobara, Some((5120, 1440))), Some(images.join("7680x2160.webp")));
+        assert_eq!(desktop_wallpaper_in(&config, "DP-1", &nobara, Some((2560, 1600))), Some(images.join("3456x2160.webp")));
+        std::fs::write(&config, json!({"DP-1": {"file_path": chosen, "mode": "Fill"}, "DP-2": {"file_path": null, "mode": "Color Only"}}).to_string()).unwrap();
+        assert_eq!(desktop_wallpaper_in(&config, "HDMI-A-1", &nobara, Some((3440, 1440))), Some(images.join("5040x2160.webp")));
+        // A choice is kept, also a plain color.
+        assert_eq!(desktop_wallpaper_in(&config, "DP-1", &nobara, Some((5120, 1440))), Some(chosen));
+        assert_eq!(desktop_wallpaper_in(&config, "DP-2", &nobara, Some((5120, 1440))), None);
+        // Hexfield not installed: Slate.
+        std::fs::remove_dir_all(root.join("Nobara-Hexfield")).unwrap();
+        assert_eq!(desktop_wallpaper_in(&config, "HDMI-A-1", &nobara, Some((1920, 1080))), Some(slate.join("slate-3840x2160.png")));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

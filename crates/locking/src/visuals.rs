@@ -492,9 +492,10 @@ impl Wallpaper {
             return;
         }
         let path: Option<PathBuf> = match config.wallpaper_mode.as_str() {
-            "desktop" => desktop_wallpaper(&imp.monitor.borrow()),
-            // One of the Slate renders (the login screen's default) becomes
-            // the render made for this screen's shape, as on the desktop.
+            "desktop" => desktop_wallpaper(&imp.monitor.borrow(), Some((self.width(), self.height()))),
+            // One of the Slate renders or a KDE package's sized picture (the
+            // login screen's default) becomes the sibling made for this
+            // screen's shape, as on the desktop.
             "picture" => (!config.picture.is_empty()).then(|| tessel_core::wallpaper::render_for_screen(
                 &crate::expanduser(Path::new(&config.picture)), Some((self.width(), self.height())))),
             "slideshow" => {
@@ -1114,6 +1115,30 @@ mod tests {
         let mut canvas = Rgb::filled(4, 4, (1, 2, 3));
         canvas.paste(&Rgb::filled(8, 8, (9, 9, 9)), -2, -2);
         assert_eq!(canvas, Rgb::filled(4, 4, (9, 9, 9)));
+    }
+
+    #[test]
+    fn the_hexfield_webp_pictures_are_decoded_for_each_screen() {
+        // Nobara Hexfield's real WebP pictures, when nobara-community-wallpapers is installed.
+        let hexfield = Path::new("/usr/share/wallpapers/Nobara-Hexfield");
+        if !hexfield.join("contents/images/3840x2160.webp").is_file() {
+            eprintln!("skipped: nobara-community-wallpapers is not installed");
+            return;
+        }
+        let defaults = tessel_core::wallpaper::Defaults { candidates: vec![hexfield.to_path_buf()], fallback_dir: PathBuf::from("/nonexistent") };
+        let login = defaults.login_picture();
+        assert_eq!(login, hexfield.join("contents/images/3840x2160.webp"));
+        for (width, height, picture) in [(1920, 1080, "3840x2160.webp"), (2560, 1600, "3456x2160.webp"),
+                                         (3440, 1440, "5040x2160.webp"), (5120, 1440, "7680x2160.webp")] {
+            // The greeter's picture becomes the sibling for each screen, and decodes.
+            let path = tessel_core::wallpaper::render_for_screen(&login, Some((width, height)));
+            assert_eq!(path, hexfield.join("contents/images").join(picture));
+            assert!(is_image(&path));
+            let prepared = prepare_wallpaper(&path, width / 8, height / 8, "fill", 4.0, "#161820").unwrap();
+            assert_eq!((prepared.sharp.width as i32, prepared.sharp.height as i32), (width / 8, height / 8));
+            assert!(prepared.blurred.is_some());
+            eprintln!("{picture}: color {:?}", prepared.color);
+        }
     }
 
     #[test]

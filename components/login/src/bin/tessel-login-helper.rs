@@ -441,7 +441,8 @@ mod tests {
 
     #[test]
     fn config_bytes_match_python_json_dump() {
-        assert_eq!(config_bytes(&Appearance::default()), PY_DEFAULT);
+        // The packaged default picture depends on the installed wallpapers; Slate's is the built-in one.
+        assert_eq!(config_bytes(&Appearance { picture: tessel_core::wallpaper::LOGIN_PICTURE.into(), ..Appearance::default() }), PY_DEFAULT);
         let appearance = Appearance { picture: "/usr/share/backgrounds/café 😀.png".into(), placement: "center".into(),
             background_color: "#ABCdef".into(), blur_strength: 70, transparency: 20, idle_seconds: 60, clock_24h: true,
             default_session: "tessel".into() };

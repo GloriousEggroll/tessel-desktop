@@ -46,6 +46,8 @@ Requires:       tessel-disks >= %{version}
 Requires:       tessel-text-editor >= %{version}
 Requires:       tessel-tiling >= %{version}
 Requires:       tessel-wallpapers >= %{version}
+# Nobara Hexfield, the default wallpaper (packaging/defaults/usr/share/tessel/default-wallpapers).
+Requires:       nobara-community-wallpapers
 Requires:       tessel-wayland-helpers >= %{version}
 Requires:       tessel-weather >= %{version}
 Requires:       tessel-welcome >= %{version}

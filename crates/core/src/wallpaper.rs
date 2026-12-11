@@ -1,5 +1,9 @@
-//! The wallpaper of a screen whose user has not chosen one: Slate, the
-//! picture in `branding/wallpaper`, in its dark version.
+//! The wallpaper of a screen whose user has not chosen one.
+//!
+//! A distribution names it in a list of candidates ([`CANDIDATE_LISTS`]): the
+//! first one installed wins, a picture or a KDE wallpaper package. With no
+//! list, or none of its candidates installed, it is Slate, the picture in
+//! `branding/wallpaper`, in its dark version.
 //!
 //! It is the same in every desktop layout. A screen has "not chosen" while the
 //! shell's `wallpapers.json` has no entry for it; an entry that names no
@@ -38,9 +42,121 @@ pub fn default_dir() -> PathBuf {
 }
 
 /// The default picture for a screen of this size (`None`: 16:9), or `None`
-/// when it is not installed.
+/// when it is not installed: the first installed candidate of the
+/// distribution's list, else Slate ([`Defaults::system`]).
 pub fn default_wallpaper(size: Option<(i32, i32)>) -> Option<PathBuf> {
-    default_wallpaper_in(&default_dir(), size)
+    Defaults::system().wallpaper(size)
+}
+
+/// The login screen's default picture: [`default_wallpaper`] for a 16:9
+/// screen when a candidate of the list is installed, else [`LOGIN_PICTURE`]
+/// (Slate in [`SYSTEM_DIR`], never a home folder: the greeter cannot read one).
+/// [`render_for_screen`] swaps it for the sibling nearest each screen's shape.
+pub fn login_picture() -> PathBuf {
+    Defaults::system().login_picture()
+}
+
+/// The lists of default wallpaper candidates, the first that exists is read:
+/// an administrator's, then the distribution's (`packaging/defaults`). They are
+/// system paths in every build, as the greeter reads them too.
+pub const CANDIDATE_LISTS: [&str; 2] = ["/etc/tessel/default-wallpapers", "/usr/share/tessel/default-wallpapers"];
+
+/// Image types a candidate's pictures may have: every program that shows the
+/// default wallpaper reads them (the desktop, lock and login screens, the
+/// dock's color matching, Global Settings).
+const CANDIDATE_IMAGES: [&str; 8] = ["png", "jpg", "jpeg", "webp", "avif", "bmp", "tif", "tiff"];
+
+/// A candidate list's text: one absolute path per line; blank lines, `#`
+/// comments and relative paths (`~` included) are skipped.
+pub fn parse_candidates(text: &str) -> Vec<PathBuf> {
+    text.lines().map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .collect()
+}
+
+/// The candidates of the first list in `lists` that can be read; none when no
+/// list is there.
+pub fn read_candidates(lists: &[&Path]) -> Vec<PathBuf> {
+    lists.iter().find_map(|list| std::fs::read_to_string(list).ok()).map(|text| parse_candidates(&text)).unwrap_or_default()
+}
+
+/// Where the default wallpaper comes from: the candidates of a list, then
+/// Slate's renders in a folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Defaults {
+    /// Pictures and KDE wallpaper packages, in order; the first installed wins.
+    pub candidates: Vec<PathBuf>,
+    /// Where Slate's renders are ([`default_dir`]).
+    pub fallback_dir: PathBuf,
+}
+
+impl Defaults {
+    /// The installed list ([`CANDIDATE_LISTS`]) and Slate in [`default_dir`].
+    pub fn system() -> Self {
+        let lists: Vec<&Path> = CANDIDATE_LISTS.iter().map(Path::new).collect();
+        Self { candidates: read_candidates(&lists), fallback_dir: default_dir() }
+    }
+
+    /// Slate in `dir` only, with no candidates.
+    pub fn slate(dir: impl Into<PathBuf>) -> Self {
+        Self { candidates: Vec::new(), fallback_dir: dir.into() }
+    }
+
+    /// The default picture for a screen of this size (`None`: 16:9).
+    pub fn wallpaper(&self, size: Option<(i32, i32)>) -> Option<PathBuf> {
+        self.candidate(size).or_else(|| default_wallpaper_in(&self.fallback_dir, size))
+    }
+
+    /// The first installed candidate's picture for a screen of this size.
+    pub fn candidate(&self, size: Option<(i32, i32)>) -> Option<PathBuf> {
+        self.candidates.iter().find_map(|candidate| candidate_picture(candidate, size))
+    }
+
+    /// [`login_picture`] from these candidates.
+    pub fn login_picture(&self) -> PathBuf {
+        self.candidate(None).unwrap_or_else(|| PathBuf::from(LOGIN_PICTURE))
+    }
+}
+
+/// A candidate's picture for a screen of this size, or `None` when it is not
+/// installed: a KDE wallpaper package's image nearest the screen's shape (from
+/// `contents/images`, else `contents/images_dark`), or a picture file (a
+/// sized render swapped as by [`render_for_screen`]).
+pub fn candidate_picture(candidate: &Path, size: Option<(i32, i32)>) -> Option<PathBuf> {
+    let meta = std::fs::metadata(candidate).ok()?;
+    if meta.is_dir() {
+        let contents = candidate.join("contents");
+        return ["images", "images_dark"].iter().find_map(|folder| nearest_sized(&contents.join(folder), size));
+    }
+    (meta.is_file() && is_candidate_image(candidate)).then(|| render_for_screen(candidate, size))
+}
+
+fn is_candidate_image(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| CANDIDATE_IMAGES.contains(&extension(&name.to_string_lossy()).as_str()))
+}
+
+/// In a KDE package's sizes folder, the picture (`<W>x<H>.<ext>`) whose shape
+/// is nearest a screen of this size.
+fn nearest_sized(folder: &Path, size: Option<(i32, i32)>) -> Option<PathBuf> {
+    let mut sizes: Vec<(PathBuf, Option<(u32, u32)>)> = std::fs::read_dir(folder).ok()?.flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = entry.path();
+            if name.starts_with('.') || !is_candidate_image(&path) || !path.is_file() {
+                return None;
+            }
+            let dimensions = sized_name(&name).filter(|(stem, _)| stem.is_empty()).map(|(_, size)| size);
+            Some((path, dimensions))
+        })
+        .collect();
+    if sizes.is_empty() {
+        return None;
+    }
+    sizes.sort();
+    let index = best_size(&sizes.iter().map(|s| s.1).collect::<Vec<_>>(), size);
+    Some(sizes.swap_remove(index).0)
 }
 
 /// [`default_wallpaper`] in a given folder: the installed render whose shape
@@ -59,15 +175,24 @@ pub fn default_wallpaper_in(dir: &Path, size: Option<(i32, i32)>) -> Option<Path
 }
 
 /// When `path` is one of the Slate renders, the installed render beside it
-/// whose shape is nearest a screen of this size; any other path, or a Slate
-/// render with no installed sibling, is returned unchanged.
+/// whose shape is nearest a screen of this size; likewise a KDE wallpaper
+/// package's sized picture (`<Name>/contents/images/<W>x<H>.<ext>`) becomes
+/// its sibling nearest the screen's shape. Any other path, or one with no
+/// installed sibling, is returned unchanged.
 pub fn render_for_screen(path: &Path, size: Option<(i32, i32)>) -> PathBuf {
-    let is_render = path.file_name().and_then(|name| name.to_str())
-        .is_some_and(|name| PICTURES.iter().any(|(render, _)| *render == name));
-    match path.parent() {
-        Some(dir) if is_render && !dir.as_os_str().is_empty() => default_wallpaper_in(dir, size).unwrap_or_else(|| path.to_path_buf()),
-        _ => path.to_path_buf(),
+    let name = path.file_name().and_then(|name| name.to_str());
+    let is_render = name.is_some_and(|name| PICTURES.iter().any(|(render, _)| *render == name));
+    let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) else { return path.to_path_buf() };
+    if is_render {
+        return default_wallpaper_in(dir, size).unwrap_or_else(|| path.to_path_buf());
     }
+    let in_package = dir.file_name().is_some_and(|folder| folder == "images" || folder == "images_dark")
+        && dir.parent().and_then(Path::file_name).is_some_and(|folder| folder == "contents");
+    let sized = name.and_then(sized_name).is_some_and(|(stem, _)| stem.is_empty());
+    if in_package && sized && is_candidate_image(path) {
+        return nearest_sized(dir, size).unwrap_or_else(|| path.to_path_buf());
+    }
+    path.to_path_buf()
 }
 
 /// How many folder levels below the opened one the picker looks into.
@@ -318,9 +443,7 @@ mod tests {
     use super::*;
 
     fn folder(name: &str, files: &[&str]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("tessel-core-wallpaper-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = scratch(name);
         for file in files {
             std::fs::write(dir.join(file), b"png").unwrap();
         }
@@ -507,6 +630,107 @@ mod tests {
             assert_eq!(Some(got[0].path.clone()), default_wallpaper_in(&tessel, size));
         }
         assert_eq!(listed(&tessel, Some((5120, 1440)))[1], entry("slate-light-7680x2160.png", "slate-light-7680x2160.png", false));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A fixture folder under `target/test-scratch` (no TMPDIR needed).
+    fn scratch(name: &str) -> PathBuf {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch")
+            .join(format!("tessel-core-wallpaper-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Nobara Hexfield's layout (nobara-community-wallpapers).
+    fn hexfield(root: &Path) -> PathBuf {
+        let package = root.join("Nobara-Hexfield");
+        touch(&package, &["contents/images/3456x2160.webp", "contents/images/3840x2160.webp", "contents/images/5040x2160.webp",
+                          "contents/images/7680x2160.webp", "contents/screenshot.png"]);
+        std::fs::write(package.join("metadata.json"), r#"{"KPlugin": {"Id": "Nobara-Hexfield", "Name": "Nobara Hexfield"}}"#).unwrap();
+        package
+    }
+
+    #[test]
+    fn candidate_lists_are_read_line_by_line() {
+        let text = "# Nobara\n\n  /usr/share/wallpapers/Nobara-Hexfield  \nrelative/x.png\n~/x.png\n\t# indented comment\n/usr/share/wallpapers/tessel/slate-3840x2160.png\n";
+        assert_eq!(parse_candidates(text), vec![PathBuf::from("/usr/share/wallpapers/Nobara-Hexfield"),
+                                                PathBuf::from("/usr/share/wallpapers/tessel/slate-3840x2160.png")]);
+        assert!(parse_candidates("").is_empty());
+        let root = scratch("lists");
+        let admin = root.join("etc-default-wallpapers");
+        let distro = root.join("usr-default-wallpapers");
+        std::fs::write(&distro, "/distro.png\n").unwrap();
+        assert_eq!(read_candidates(&[&admin, &distro]), vec![PathBuf::from("/distro.png")], "a missing list is skipped");
+        std::fs::write(&admin, "# nothing: Slate\n").unwrap();
+        assert!(read_candidates(&[&admin, &distro]).is_empty(), "the first list there wins, even an empty one");
+        assert!(read_candidates(&[&root.join("none")]).is_empty());
+        assert!(read_candidates(&[]).is_empty());
+        assert_eq!(CANDIDATE_LISTS, ["/etc/tessel/default-wallpapers", "/usr/share/tessel/default-wallpapers"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_package_candidate_gives_the_picture_made_for_each_screen() {
+        let root = scratch("package");
+        let package = hexfield(&root);
+        let images = package.join("contents/images");
+        let pick = |size| candidate_picture(&package, size).unwrap().strip_prefix(&images).unwrap().to_string_lossy().into_owned();
+        assert_eq!(pick(Some((2560, 1600))), "3456x2160.webp", "16:10");
+        assert_eq!(pick(Some((1920, 1080))), "3840x2160.webp", "16:9");
+        assert_eq!(pick(Some((3440, 1440))), "5040x2160.webp", "21:9");
+        assert_eq!(pick(Some((5120, 1440))), "7680x2160.webp", "32:9");
+        assert_eq!(pick(None), "3840x2160.webp");
+        // Each sized picture swaps for its sibling made for another screen.
+        let wide = images.join("3840x2160.webp");
+        assert_eq!(render_for_screen(&wide, Some((5120, 1440))), images.join("7680x2160.webp"));
+        assert_eq!(render_for_screen(&images.join("7680x2160.webp"), Some((2560, 1600))), images.join("3456x2160.webp"));
+        assert_eq!(render_for_screen(&wide, Some((3440, 1440))), images.join("5040x2160.webp"));
+        assert_eq!(render_for_screen(&wide, None), wide);
+        // The preview is not a sized picture and is left alone.
+        assert_eq!(render_for_screen(&package.join("contents/screenshot.png"), Some((5120, 1440))), package.join("contents/screenshot.png"));
+        // Pictures that some program could not show, and other files, are not offered.
+        touch(&root, &["Odd/contents/images/1920x1080.jxl", "Odd/contents/images/notes.txt",
+                       "Dark/contents/images_dark/1920x1080.png", "Empty/contents/images/.hidden.png"]);
+        assert_eq!(candidate_picture(&root.join("Odd"), None), None);
+        assert_eq!(candidate_picture(&root.join("Dark"), None), Some(root.join("Dark/contents/images_dark/1920x1080.png")));
+        assert_eq!(candidate_picture(&root.join("Empty"), None), None);
+        assert_eq!(candidate_picture(&root.join("missing"), None), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_first_installed_candidate_wins_and_slate_is_the_fallback() {
+        let root = scratch("first");
+        let slate = root.join("tessel");
+        touch(&slate, &["slate-3840x2160.png", "slate-3840x2400.png", "slate-7680x2160.png"]);
+        let package = root.join("wallpapers/Nobara-Hexfield");
+        let nobara = Defaults {
+            candidates: vec![package.clone(), slate.join("slate-3840x2160.png")],
+            fallback_dir: slate.clone(),
+        };
+        // Hexfield is not installed: the next candidate, Slate, for each screen.
+        assert_eq!(nobara.wallpaper(Some((1920, 1080))), Some(slate.join("slate-3840x2160.png")));
+        assert_eq!(nobara.wallpaper(Some((5120, 1440))), Some(slate.join("slate-7680x2160.png")));
+        assert_eq!(nobara.wallpaper(Some((2560, 1600))), Some(slate.join("slate-3840x2400.png")));
+        assert_eq!(nobara.login_picture(), slate.join("slate-3840x2160.png"));
+        // Installed: it wins.
+        hexfield(&root.join("wallpapers"));
+        assert_eq!(nobara.wallpaper(Some((2560, 1600))), Some(package.join("contents/images/3456x2160.webp")));
+        assert_eq!(nobara.wallpaper(Some((5120, 1440))), Some(package.join("contents/images/7680x2160.webp")));
+        assert_eq!(nobara.login_picture(), package.join("contents/images/3840x2160.webp"));
+        // No list, or nothing of it installed: Slate as before.
+        let bare = Defaults::slate(&slate);
+        assert_eq!(bare.wallpaper(Some((5120, 1440))), default_wallpaper_in(&slate, Some((5120, 1440))));
+        assert_eq!(bare.login_picture(), PathBuf::from(LOGIN_PICTURE));
+        let gone = Defaults { candidates: vec![root.join("nowhere"), root.join("x.png"), PathBuf::from("/etc/passwd")], fallback_dir: slate.clone() };
+        assert_eq!(gone.wallpaper(Some((1920, 1080))), Some(slate.join("slate-3840x2160.png")));
+        assert_eq!(gone.login_picture(), PathBuf::from(LOGIN_PICTURE));
+        assert_eq!(Defaults::slate(root.join("nothing")).wallpaper(None), None);
+        // A plain picture candidate is used as it is.
+        touch(&root, &["plain.jpg"]);
+        let plain = Defaults { candidates: vec![root.join("plain.jpg"), package.clone()], fallback_dir: slate.clone() };
+        assert_eq!(plain.wallpaper(Some((5120, 1440))), Some(root.join("plain.jpg")));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

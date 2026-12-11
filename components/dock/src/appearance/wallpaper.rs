@@ -336,8 +336,9 @@ pub struct PaletteReader {
     samples: HashMap<(PathBuf, FileStamp), (Option<Rgb>, Option<String>)>,
     frost_samples: HashMap<FrostKey, (Option<String>, Option<String>)>,
     pub monitor_sizes: BTreeMap<String, (i64, i64)>,
-    /// Where the default wallpaper is installed (`tessel_core::wallpaper`).
-    pub default_dir: PathBuf,
+    /// Where the default wallpaper comes from (`tessel_core::wallpaper`): the
+    /// distribution's candidates, then Slate.
+    pub defaults: tessel_core::wallpaper::Defaults,
 }
 
 /// `Path(value).expanduser()` for `~` and `~/…` (`$HOME`).
@@ -361,7 +362,7 @@ impl PaletteReader {
             config_path, sample: sample.unwrap_or_else(|| Box::new(move |path| sampler.media_color(path))),
             fingerprint: None, result: PaletteResult::default(), frosted_enabled: frosted, frost_cache,
             samples: HashMap::new(), frost_samples: HashMap::new(), monitor_sizes: BTreeMap::new(),
-            default_dir: tessel_core::wallpaper::default_dir(),
+            defaults: tessel_core::wallpaper::Defaults::system(),
         }
     }
 
@@ -410,7 +411,7 @@ impl WallpaperReader for PaletteReader {
         // A screen nothing was chosen for shows the default wallpaper.
         let defaults: Vec<(String, PathBuf)> = self.monitor_sizes.iter().filter_map(|(name, (width, height))| {
             let size = (i32::try_from(*width).ok()?, i32::try_from(*height).ok()?);
-            tessel_core::wallpaper::default_wallpaper_in(&self.default_dir, Some(size)).map(|path| (name.clone(), path))
+            self.defaults.wallpaper(Some(size)).map(|path| (name.clone(), path))
         }).collect();
         let (raw, mut config) = match self.read_config() {
             Ok(value) => value,
@@ -1287,7 +1288,7 @@ mod tests {
 
         // No settings file at all: every screen shows it.
         let mut new_user = reader(&config);
-        new_user.default_dir = installed.clone();
+        new_user.defaults = tessel_core::wallpaper::Defaults::slate(&installed);
         new_user.set_monitor_sizes(&sizes);
         let result = new_user.read(false);
         assert_eq!(result.error, None);
@@ -1305,9 +1306,37 @@ mod tests {
         // Not installed: as before.
         std::fs::remove_file(&config).unwrap();
         let mut bare = reader(&config);
-        bare.default_dir = root.join("nowhere");
+        bare.defaults = tessel_core::wallpaper::Defaults::slate(root.join("nowhere"));
         bare.set_monitor_sizes(&sizes);
         assert!(bare.read(false).error.unwrap().starts_with("Wallpaper settings unavailable"));
+    }
+
+    #[test]
+    fn a_screen_nothing_was_chosen_for_takes_the_distributions_default_package() {
+        // Nobara Hexfield's real WebP pictures, when nobara-community-wallpapers is installed.
+        let hexfield = PathBuf::from("/usr/share/wallpapers/Nobara-Hexfield");
+        if !hexfield.join("contents/images/3840x2160.webp").is_file() {
+            eprintln!("skipped: nobara-community-wallpapers is not installed");
+            return;
+        }
+        let root = root("hexfield");
+        let config = root.join("wallpapers.json");
+        let sizes: BTreeMap<String, (i64, i64)> = [("DP-1", (1920, 1080)), ("DP-2", (2560, 1600)), ("DP-3", (5120, 1440)), ("DP-4", (3440, 1440))]
+            .into_iter().map(|(name, size)| (name.to_owned(), size)).collect();
+        let mut reader = PaletteReader::new(config.clone(), None, false, None);
+        reader.defaults = tessel_core::wallpaper::Defaults { candidates: vec![hexfield.clone()], fallback_dir: root.join("nowhere") };
+        reader.set_monitor_sizes(&sizes);
+        let result = reader.read(false);
+        assert_eq!(result.error, None);
+        let images = hexfield.join("contents/images");
+        for (name, picture) in [("DP-1", "3840x2160.webp"), ("DP-2", "3456x2160.webp"), ("DP-3", "7680x2160.webp"), ("DP-4", "5040x2160.webp")] {
+            assert_eq!(result.sources[name], Some(images.join(picture)), "{name}");
+            // gdk-pixbuf (glycin) decodes the WebP picture: its color is matched.
+            assert!(result.colors.contains_key(name), "{name}: {result:?}");
+        }
+        assert_eq!(image_thumbnail(&images.join("7680x2160.webp"), 64).unwrap().width(), 64);
+        eprintln!("Hexfield colors: {:?}", result.colors);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

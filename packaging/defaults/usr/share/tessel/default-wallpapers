@@ -1,0 +1,12 @@
+# The wallpaper of a screen whose user has not chosen one, and the login
+# screen's default background (tessel_core::wallpaper, packaging/defaults/README.md).
+# One absolute path per line: a picture, or a KDE wallpaper package folder
+# (<Name>/contents/images/<W>x<H>.<ext>, the picture nearest each screen's shape
+# is shown). The first one installed wins; with none installed, Slate from
+# tessel-wallpapers. Paths must be world-readable: the login screen reads them.
+# /etc/tessel/default-wallpapers, when present, is read instead of this file.
+
+# Nobara: Nobara Hexfield, from nobara-community-wallpapers.
+/usr/share/wallpapers/Nobara-Hexfield
+# Tessel's own Slate, from tessel-wallpapers.
+/usr/share/wallpapers/tessel/slate-3840x2160.png

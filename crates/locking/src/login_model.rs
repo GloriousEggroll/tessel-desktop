@@ -28,7 +28,8 @@ pub struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            picture: tessel_core::wallpaper::LOGIN_PICTURE.into(), placement: "fill".into(),
+            // The distribution's default wallpaper, else Slate.
+            picture: tessel_core::wallpaper::login_picture().to_string_lossy().into_owned(), placement: "fill".into(),
             background_color: "#161820".into(), blur_strength: 50, transparency: 5, idle_seconds: 30, clock_24h: false,
             default_session: "tessel".into(),
         }
@@ -448,6 +449,20 @@ pub fn users() -> Vec<User> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_default_login_picture_is_the_default_wallpaper() {
+        assert_eq!(Appearance::default().picture, tessel_core::wallpaper::login_picture().to_string_lossy());
+        // The packaged file names no picture, so the greeter shows the
+        // distribution's default (else Slate) and never nothing.
+        let packaged = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/defaults/etc/tessel/login/appearance.json");
+        let loaded = Appearance::load(Some(&packaged)).unwrap();
+        assert_eq!(loaded, Appearance::default());
+        let text: Value = serde_json::from_str(&std::fs::read_to_string(&packaged).unwrap()).unwrap();
+        assert!(text.get("picture").is_none());
+        // A missing file is the defaults too.
+        assert_eq!(Appearance::load(Some(Path::new("/nonexistent-tessel-login/appearance.json"))).unwrap(), Appearance::default());
+    }
 
     #[test]
     fn appearance_validation_matches_python_messages() {

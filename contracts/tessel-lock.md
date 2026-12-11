@@ -212,7 +212,7 @@ Installer refuses while the lock unit is active, never starts the locker, runs `
 |---|---|
 | `$XDG_CONFIG_HOME/tessel/tessel-lock.json` | appearance config (tessel-locking::config), polled each second |
 | `$XDG_CONFIG_HOME/tessel/clock.json` | 12/24 h (suite_core::clock) |
-| `$XDG_CONFIG_HOME/tessel-shell/wallpapers.json` | desktop wallpaper per connector |
+| `$XDG_CONFIG_HOME/tessel-shell/wallpapers.json` | desktop wallpaper per connector (mode `desktop`); a missing file or a connector with no entry shows the default wallpaper made for the screen's shape (`desktop_wallpaper(monitor, size)` → `tessel_core::wallpaper::Defaults`: the first installed candidate of `/etc/tessel/default-wallpapers` or `/usr/share/tessel/default-wallpapers`, else Slate; packaging/defaults/README.md). Mode `picture` swaps a Slate render or a KDE package's `<W>x<H>` picture for its sibling nearest the screen's shape (`render_for_screen`) |
 | `~/.config/tessel-dock/palette.json` via PaletteClient | dock palette |
 | `/etc/pam.d/tessel-lock`, `tessel-lock-password`, `tessel-lock-fingerprint` | existence checks only |
 | voice log (`~/.hermes/logs/agent.log` default) | read-only, only if Home Assistant detected |

@@ -624,9 +624,13 @@ fn efficiency(env: &Env, app: &gtk::Application) {
     // entry, even one with no picture, is a choice and is left alone.
     let conn = monitor.connector().unwrap().to_string();
     let saved_config = std::fs::read(config::config_file()).ok();
-    let default_png = tessel_core::wallpaper::default_dir().join("slate-3840x2160.png");
-    std::fs::create_dir_all(default_png.parent().unwrap()).unwrap();
-    write_png(&default_png);
+    let slate_png = tessel_core::wallpaper::default_dir().join("slate-3840x2160.png");
+    std::fs::create_dir_all(slate_png.parent().unwrap()).unwrap();
+    write_png(&slate_png);
+    // The distribution's default (e.g. Nobara Hexfield) when its list names an
+    // installed one, else the Slate render made for the screen.
+    let geometry = monitor.geometry();
+    let default_png = tessel_core::wallpaper::default_wallpaper(Some((geometry.width(), geometry.height()))).unwrap();
     std::fs::create_dir_all(config::config_file().parent().unwrap()).unwrap();
     std::fs::write(config::config_file(), "{}").unwrap();
     view.load_saved_wallpaper();
