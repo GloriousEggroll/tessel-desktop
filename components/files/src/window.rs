@@ -182,6 +182,10 @@ pub struct WindowInner {
     sidebar_shown: RefCell<Vec<String>>,
     sidebar_source: RefCell<Option<glib::SourceId>>,
     trash_loader: RefCell<Option<DirectoryLoader>>,
+    /// Whether the Trash has items, for the sidebar's full or empty can.
+    trash_full: Cell<bool>,
+    trash_monitor: RefCell<Option<gio::FileMonitor>>,
+    trash_query: RefCell<Option<gio::Cancellable>>,
     switch_signal: RefCell<Option<glib::SignalHandlerId>>,
 }
 
@@ -285,6 +289,7 @@ impl FilesWindow {
             disk_usage: RefCell::new(Vec::new()), mount_monitor: RefCell::new(None), mount_signal: RefCell::new(None),
             volume_signals: RefCell::new(Vec::new()), disk_usage_timer: RefCell::new(None), sidebar_shown: RefCell::new(Vec::new()),
             sidebar_source: RefCell::new(None), trash_loader: RefCell::new(None),
+            trash_full: Cell::new(false), trash_monitor: RefCell::new(None), trash_query: RefCell::new(None),
             switch_signal: RefCell::new(None),
         });
         *weak_slot.borrow_mut() = Rc::downgrade(&inner);
@@ -449,6 +454,7 @@ impl FilesWindow {
             }));
         }
         *self.volume_signals.borrow_mut() = signals;
+        self.watch_trash();
         self.refresh_sidebar();
         let weak = self.downgrade();
         let timer = glib::timeout_add_seconds_local(15, move || match weak.upgrade() {
@@ -2068,6 +2074,42 @@ impl FilesWindow {
         }
     }
 
+    /// Follow the Trash's item count so the sidebar shows the full or empty
+    /// can. Without a trash:/// backend (no gvfs) the can stays empty.
+    fn watch_trash(&self) {
+        let trash = gio::File::for_uri("trash:///");
+        if let Ok(monitor) = trash.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE) {
+            let weak = self.downgrade();
+            monitor.connect_changed(move |_, _, _, _| {
+                if let Some(window) = weak.upgrade() {
+                    FilesWindow(window).query_trash();
+                }
+            });
+            *self.trash_monitor.borrow_mut() = Some(monitor);
+        }
+        self.query_trash();
+    }
+
+    fn query_trash(&self) {
+        if !self.alive.get() {
+            return;
+        }
+        let cancellable = gio::Cancellable::new();
+        if let Some(previous) = self.trash_query.replace(Some(cancellable.clone())) {
+            previous.cancel();
+        }
+        let weak = self.downgrade();
+        gio::File::for_uri("trash:///").query_info_async("trash::item-count", gio::FileQueryInfoFlags::NONE, glib::Priority::LOW,
+                                                         Some(&cancellable), move |result| {
+            let Some(window) = weak.upgrade().map(FilesWindow) else { return };
+            let Ok(info) = result else { return };
+            let full = info.attribute_uint32("trash::item-count") > 0;
+            if window.alive.get() && window.trash_full.replace(full) != full {
+                window.refresh_sidebar();
+            }
+        });
+    }
+
     /// Mount and volume signals come in bursts: one refresh shortly after the first.
     fn schedule_sidebar_refresh(&self) {
         if self.sidebar_source.borrow().is_some() || !self.alive.get() {
@@ -2108,7 +2150,8 @@ impl FilesWindow {
                 place(e, name, PlaceIcon::Name(icon), Visit::Uri(path.clone()), None, Some(as_file(&path)), None, None, false);
             }
         }
-        place(e, "Trash", PlaceIcon::Name("user-trash-symbolic"), Visit::Uri("trash:///".into()), None, Some(as_file("trash:///")), None, None, false);
+        let trash_icon = if self.trash_full.get() { "user-trash-full-symbolic" } else { "user-trash-symbolic" };
+        place(e, "Trash", PlaceIcon::Name(trash_icon), Visit::Uri("trash:///".into()), None, Some(as_file("trash:///")), None, None, false);
         place(e, "Network", PlaceIcon::Name("network-workgroup-symbolic"), Visit::Uri("network:///".into()), None, Some(as_file("network:///")),
               None, None, false);
         let bookmarks = app.bookmarks().borrow().list();
@@ -2651,6 +2694,12 @@ impl FilesWindow {
         }
         for usage in self.disk_usage.borrow_mut().drain(..) {
             usage.close();
+        }
+        if let Some(monitor) = self.trash_monitor.borrow_mut().take() {
+            monitor.cancel();
+        }
+        if let Some(query) = self.trash_query.borrow_mut().take() {
+            query.cancel();
         }
         if let Some(loader) = self.trash_loader.borrow_mut().take() {
             loader.cancel();
