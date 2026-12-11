@@ -2940,5 +2940,7 @@
   "Show all icons": "عرض كل الأيقونات",
   "Select": "تحديد",
   "Choose an Icon": "اختيار أيقونة",
-  "Could not open Properties": "تعذّر فتح الخصائص"
+  "Could not open Properties": "تعذّر فتح الخصائص",
+  "Apply the {name} layout again?": "هل تريد تطبيق تخطيط {name} مرة أخرى؟",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "هذا التخطيط قيد الاستخدام بالفعل. تطبيقه مرة أخرى يعيد ضبط الرصيف واللوحة والمظهر وسلوك سطح المكتب إلى إعداداته، بما في ذلك أي قيم افتراضية محدّثة."
 }

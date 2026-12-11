@@ -2940,5 +2940,7 @@
   "Show all icons": "Näytä kaikki kuvakkeet",
   "Select": "Valitse",
   "Choose an Icon": "Valitse kuvake",
-  "Could not open Properties": "Ominaisuuksia ei voitu avata"
+  "Could not open Properties": "Ominaisuuksia ei voitu avata",
+  "Apply the {name} layout again?": "Otetaanko asettelu {name} käyttöön uudelleen?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Tämä asettelu on jo käytössä. Sen ottaminen uudelleen käyttöön palauttaa telakan, paneelin, ulkoasun ja työpöydän toiminnan sen asetuksiin, mukaan lukien päivitetyt oletukset."
 }

@@ -2940,5 +2940,7 @@
   "Show all icons": "Alle pictogrammen tonen",
   "Select": "Selecteren",
   "Choose an Icon": "Kies een pictogram",
-  "Could not open Properties": "Kan Eigenschappen niet openen"
+  "Could not open Properties": "Kan Eigenschappen niet openen",
+  "Apply the {name} layout again?": "Indeling {name} opnieuw toepassen?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Deze indeling is al in gebruik. Opnieuw toepassen zet het dock, paneel, uiterlijk en bureaubladgedrag terug naar de instellingen ervan, inclusief bijgewerkte standaardwaarden."
 }

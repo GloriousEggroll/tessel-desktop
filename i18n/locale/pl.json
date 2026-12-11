@@ -2940,5 +2940,7 @@
   "Show all icons": "Pokaż wszystkie ikony",
   "Select": "Wybierz",
   "Choose an Icon": "Wybierz ikonę",
-  "Could not open Properties": "Nie można otworzyć właściwości"
+  "Could not open Properties": "Nie można otworzyć właściwości",
+  "Apply the {name} layout again?": "Zastosować ponownie układ {name}?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Ten układ jest już używany. Ponowne zastosowanie przywraca dok, panel, wygląd i zachowanie pulpitu do jego ustawień, w tym zaktualizowanych wartości domyślnych."
 }

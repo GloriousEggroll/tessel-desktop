@@ -2940,5 +2940,7 @@
   "Show all icons": "Zobrazit všechny ikony",
   "Select": "Vybrat",
   "Choose an Icon": "Vyberte ikonu",
-  "Could not open Properties": "Nelze otevřít vlastnosti"
+  "Could not open Properties": "Nelze otevřít vlastnosti",
+  "Apply the {name} layout again?": "Použít rozvržení {name} znovu?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Toto rozvržení se již používá. Jeho opětovné použití vrátí dok, panel, vzhled a chování plochy na jeho nastavení, včetně aktualizovaných výchozích hodnot."
 }

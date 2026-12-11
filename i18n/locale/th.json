@@ -2940,5 +2940,7 @@
   "Show all icons": "แสดงไอคอนทั้งหมด",
   "Select": "เลือก",
   "Choose an Icon": "เลือกไอคอน",
-  "Could not open Properties": "ไม่สามารถเปิดคุณสมบัติ"
+  "Could not open Properties": "ไม่สามารถเปิดคุณสมบัติ",
+  "Apply the {name} layout again?": "ใช้เค้าโครง {name} อีกครั้งหรือไม่?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "เค้าโครงนี้ใช้งานอยู่แล้ว การใช้อีกครั้งจะรีเซ็ตด็อก แผง ลักษณะที่ปรากฏ และพฤติกรรมเดสก์ท็อปเป็นการตั้งค่าของเค้าโครงนี้ รวมถึงค่าเริ่มต้นที่อัปเดตแล้ว"
 }

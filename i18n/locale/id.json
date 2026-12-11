@@ -2940,5 +2940,7 @@
   "Show all icons": "Tampilkan semua ikon",
   "Select": "Pilih",
   "Choose an Icon": "Pilih Ikon",
-  "Could not open Properties": "Tidak dapat membuka Properti"
+  "Could not open Properties": "Tidak dapat membuka Properti",
+  "Apply the {name} layout again?": "Terapkan tata letak {name} lagi?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Tata letak ini sudah digunakan. Menerapkannya lagi mengatur ulang dock, panel, tampilan, dan perilaku desktop ke pengaturannya, termasuk bawaan yang diperbarui."
 }

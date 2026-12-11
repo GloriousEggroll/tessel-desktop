@@ -2940,5 +2940,7 @@
   "Show all icons": "Показать все значки",
   "Select": "Выбрать",
   "Choose an Icon": "Выберите значок",
-  "Could not open Properties": "Не удалось открыть свойства"
+  "Could not open Properties": "Не удалось открыть свойства",
+  "Apply the {name} layout again?": "Применить макет {name} ещё раз?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Этот макет уже используется. Повторное применение сбросит док, панель, оформление и поведение рабочего стола к его настройкам, включая обновлённые значения по умолчанию."
 }

@@ -3119,5 +3119,7 @@
   "Show all icons": "すべてのアイコンを表示",
   "Select": "選択",
   "Choose an Icon": "アイコンを選択",
-  "Could not open Properties": "プロパティを開けませんでした"
+  "Could not open Properties": "プロパティを開けませんでした",
+  "Apply the {name} layout again?": "{name} レイアウトをもう一度適用しますか？",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "このレイアウトはすでに使用中です。もう一度適用すると、ドック、パネル、外観、デスクトップの動作が、更新された既定値も含めてこのレイアウトの設定に戻ります。"
 }

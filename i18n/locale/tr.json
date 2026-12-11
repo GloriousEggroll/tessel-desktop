@@ -2940,5 +2940,7 @@
   "Show all icons": "Tüm simgeleri göster",
   "Select": "Seç",
   "Choose an Icon": "Bir Simge Seçin",
-  "Could not open Properties": "Özellikler açılamadı"
+  "Could not open Properties": "Özellikler açılamadı",
+  "Apply the {name} layout again?": "{name} düzeni yeniden uygulansın mı?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Bu düzen zaten kullanılıyor. Yeniden uygulamak; rıhtımı, paneli, görünümü ve masaüstü davranışını güncellenmiş varsayılanlar dahil bu düzenin ayarlarına sıfırlar."
 }

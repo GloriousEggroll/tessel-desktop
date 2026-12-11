@@ -3271,5 +3271,7 @@
   "Show all icons": "Afficher toutes les icônes",
   "Select": "Sélectionner",
   "Choose an Icon": "Choisir une icône",
-  "Could not open Properties": "Impossible d’ouvrir les propriétés"
+  "Could not open Properties": "Impossible d’ouvrir les propriétés",
+  "Apply the {name} layout again?": "Appliquer à nouveau la disposition {name} ?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Cette disposition est déjà utilisée. L'appliquer à nouveau rétablit le dock, le panneau, l'apparence et le comportement du bureau selon ses réglages, y compris les valeurs par défaut mises à jour."
 }

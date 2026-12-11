@@ -2940,5 +2940,7 @@
   "Show all icons": "Vis alle ikoner",
   "Select": "Vælg",
   "Choose an Icon": "Vælg et ikon",
-  "Could not open Properties": "Kunne ikke åbne Egenskaber"
+  "Could not open Properties": "Kunne ikke åbne Egenskaber",
+  "Apply the {name} layout again?": "Anvend layoutet {name} igen?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Dette layout er allerede i brug. Hvis du anvender det igen, nulstilles dock, panel, udseende og skrivebordsadfærd til dets indstillinger, inklusive eventuelle opdaterede standarder."
 }

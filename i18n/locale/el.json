@@ -2940,5 +2940,7 @@
   "Show all icons": "Εμφάνιση όλων των εικονιδίων",
   "Select": "Επιλογή",
   "Choose an Icon": "Επιλέξτε εικονίδιο",
-  "Could not open Properties": "Δεν ήταν δυνατό το άνοιγμα των ιδιοτήτων"
+  "Could not open Properties": "Δεν ήταν δυνατό το άνοιγμα των ιδιοτήτων",
+  "Apply the {name} layout again?": "Εφαρμογή της διάταξης {name} ξανά;",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Αυτή η διάταξη χρησιμοποιείται ήδη. Η εκ νέου εφαρμογή της επαναφέρει το dock, τον πίνακα, την εμφάνιση και τη συμπεριφορά της επιφάνειας εργασίας στις ρυθμίσεις της, συμπεριλαμβανομένων τυχόν ενημερωμένων προεπιλογών."
 }

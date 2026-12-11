@@ -447,8 +447,9 @@ impl LayoutSettings {
 
     fn update(&self) {
         let chosen = self.flow.selected_children();
-        let matched = chosen.first().and_then(|c| self.card_of(c)).is_some_and(|c| c.matched.get());
-        self.apply_button.set_sensitive(!self.busy.get() && !chosen.is_empty() && !matched);
+        // The layout in use can be applied again, e.g. to pick up a preset's
+        // new defaults after a package update.
+        self.apply_button.set_sensitive(!self.busy.get() && !chosen.is_empty());
         let previous = self.previous.borrow().clone();
         self.restore_button.set_sensitive(!self.busy.get() && previous.as_ref().is_some_and(|p| !self.matches(p)));
     }
@@ -466,35 +467,44 @@ impl LayoutSettings {
         if self.busy.get() {
             return;
         }
+        let again = self.matches(&preset);
         let (w, g, c, i) = self.current.borrow().clone().unwrap_or((None, None, None, None));
         let Ok(mut changes) = presets::describe_changes(&preset, &self.backends.bridge.config(), w, g, c.as_ref(), i,
                                                          &presets::translated) else { return };
-        if changes.is_empty() {
-            changes.push(tr!("No visible changes"));
-        }
-        let detail = format!("{}\n• {}\n\n{}", tr!("This changes:"), changes.join("\n• "),
-                             tr!("Your current layout is saved, so you can restore it afterwards."));
+        let (message, detail) = if again {
+            // Nothing to keep: the saved previous layout stays the one to restore.
+            (tr!("Apply the {name} layout again?", name = preset.name.as_str()),
+             tr!("This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults."))
+        } else {
+            if changes.is_empty() {
+                changes.push(tr!("No visible changes"));
+            }
+            (tr!("Apply the {name} layout?", name = preset.name.as_str()),
+             format!("{}\n• {}\n\n{}", tr!("This changes:"), changes.join("\n• "),
+                     tr!("Your current layout is saved, so you can restore it afterwards.")))
+        };
         let weak = Rc::downgrade(self);
-        choose(&self.widget, &tr!("Apply the {name} layout?", name = preset.name.as_str()), &detail,
-               &[tr!("Cancel"), tr!("Apply Layout")], move |index| {
-                   if index == Some(1) {
-                       if let Some(page) = weak.upgrade() {
-                           page.apply_preset(preset, false);
-                       }
-                   }
-               }, 1, Some(0));
+        choose(&self.widget, &message, &detail, &[tr!("Cancel"), tr!("Apply Layout")], move |index| {
+            if index == Some(1) {
+                if let Some(page) = weak.upgrade() {
+                    page.apply_preset_keeping(preset, false, again);
+                }
+            }
+        }, 1, Some(0));
     }
 
     pub fn restore_previous(self: &Rc<Self>) {
         let previous = self.previous.borrow().clone();
         if let Some(previous) = previous {
             if !self.busy.get() {
-                self.apply_preset(previous, true);
+                self.apply_preset_keeping(previous, true, false);
             }
         }
     }
 
-    fn apply_preset(self: &Rc<Self>, preset: Preset, restoring: bool) {
+    /// `keep_previous`: applying the layout in use again keeps the saved
+    /// previous layout instead of replacing it with this same one.
+    fn apply_preset_keeping(self: &Rc<Self>, preset: Preset, restoring: bool, keep_previous: bool) {
         if self.busy.get() {
             return;
         }
@@ -507,12 +517,16 @@ impl LayoutSettings {
         let target = preset.clone();
         let weak = Rc::downgrade(self);
         self.runner.run(move || {
-            let (workspaces, gapless, clock, icons) = backends.state();
-            let snapshot = presets::capture(&backends.bridge.config(), workspaces, gapless, "Previous layout", clock.as_ref(), icons);
-            let save_error = presets::save_previous(&snapshot, path.as_deref()).err().map(|e| match &path {
-                Some(path) => tessel_core::pyerr::os_error_path(&e, path),
-                None => tessel_core::pyerr::os_error_path(&e, &presets::previous_path()),
-            });
+            let save_error = if keep_previous {
+                None
+            } else {
+                let (workspaces, gapless, clock, icons) = backends.state();
+                let snapshot = presets::capture(&backends.bridge.config(), workspaces, gapless, "Previous layout", clock.as_ref(), icons);
+                presets::save_previous(&snapshot, path.as_deref()).err().map(|e| match &path {
+                    Some(path) => tessel_core::pyerr::os_error_path(&e, path),
+                    None => tessel_core::pyerr::os_error_path(&e, &presets::previous_path()),
+                })
+            };
             let errors = presets::apply_preset(&target, backends.bridge.as_ref(), backends.workspaces.as_deref(),
                                                backends.tiling.as_deref(), backends.clock.as_deref(), backends.icons.as_deref());
             (errors, save_error)

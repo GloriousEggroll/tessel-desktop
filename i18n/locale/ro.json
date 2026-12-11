@@ -2940,5 +2940,7 @@
   "Show all icons": "Arată toate pictogramele",
   "Select": "Selectează",
   "Choose an Icon": "Alegeți o pictogramă",
-  "Could not open Properties": "Proprietățile nu au putut fi deschise"
+  "Could not open Properties": "Proprietățile nu au putut fi deschise",
+  "Apply the {name} layout again?": "Aplicați din nou aspectul {name}?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Acest aspect este deja folosit. Aplicarea lui din nou readuce dock-ul, panoul, aspectul și comportamentul desktopului la setările sale, inclusiv valorile implicite actualizate."
 }

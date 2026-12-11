@@ -1090,5 +1090,7 @@
   "Show all icons": "Show all icons",
   "Select": "Select",
   "Choose an Icon": "Choose an Icon",
-  "Could not open Properties": "Could not open Properties"
+  "Could not open Properties": "Could not open Properties",
+  "Apply the {name} layout again?": "Apply the {name} layout again?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults."
 }

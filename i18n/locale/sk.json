@@ -2940,5 +2940,7 @@
   "Show all icons": "Zobraziť všetky ikony",
   "Select": "Vybrať",
   "Choose an Icon": "Vyberte ikonu",
-  "Could not open Properties": "Vlastnosti sa nepodarilo otvoriť"
+  "Could not open Properties": "Vlastnosti sa nepodarilo otvoriť",
+  "Apply the {name} layout again?": "Použiť rozloženie {name} znova?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Toto rozloženie sa už používa. Jeho opätovné použitie vráti dok, panel, vzhľad a správanie plochy na jeho nastavenia vrátane aktualizovaných predvolených hodnôt."
 }

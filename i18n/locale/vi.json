@@ -2940,5 +2940,7 @@
   "Show all icons": "Hiện tất cả biểu tượng",
   "Select": "Chọn",
   "Choose an Icon": "Chọn biểu tượng",
-  "Could not open Properties": "Không thể mở Thuộc tính"
+  "Could not open Properties": "Không thể mở Thuộc tính",
+  "Apply the {name} layout again?": "Áp dụng lại bố cục {name}?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Bố cục này đang được sử dụng. Áp dụng lại sẽ đặt lại dock, bảng điều khiển, giao diện và hành vi màn hình nền theo cài đặt của nó, bao gồm các giá trị mặc định đã cập nhật."
 }

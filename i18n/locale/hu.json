@@ -2940,5 +2940,7 @@
   "Show all icons": "Minden ikon megjelenítése",
   "Select": "Kiválasztás",
   "Choose an Icon": "Válasszon ikont",
-  "Could not open Properties": "A tulajdonságok nem nyithatók meg"
+  "Could not open Properties": "A tulajdonságok nem nyithatók meg",
+  "Apply the {name} layout again?": "Újra alkalmazza a(z) {name} elrendezést?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Ez az elrendezés már használatban van. Újbóli alkalmazása visszaállítja a dokkot, a panelt, a megjelenést és az asztal viselkedését a beállításaira, beleértve a frissített alapértékeket is."
 }

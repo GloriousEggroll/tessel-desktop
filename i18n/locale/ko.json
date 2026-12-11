@@ -3119,5 +3119,7 @@
   "Show all icons": "모든 아이콘 표시",
   "Select": "선택",
   "Choose an Icon": "아이콘 선택",
-  "Could not open Properties": "속성을 열 수 없습니다"
+  "Could not open Properties": "속성을 열 수 없습니다",
+  "Apply the {name} layout again?": "{name} 레이아웃을 다시 적용할까요?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "이 레이아웃은 이미 사용 중입니다. 다시 적용하면 독, 패널, 모양 및 데스크톱 동작이 업데이트된 기본값을 포함하여 이 레이아웃의 설정으로 재설정됩니다."
 }

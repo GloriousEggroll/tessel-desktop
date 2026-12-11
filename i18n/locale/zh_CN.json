@@ -3119,5 +3119,7 @@
   "Show all icons": "显示所有图标",
   "Select": "选择",
   "Choose an Icon": "选择图标",
-  "Could not open Properties": "无法打开属性"
+  "Could not open Properties": "无法打开属性",
+  "Apply the {name} layout again?": "要再次应用 {name} 布局吗？",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "此布局已在使用中。再次应用会将程序坞、面板、外观和桌面行为重置为其设置，包括所有已更新的默认值。"
 }

@@ -2940,5 +2940,7 @@
   "Show all icons": "Показати всі піктограми",
   "Select": "Вибрати",
   "Choose an Icon": "Виберіть піктограму",
-  "Could not open Properties": "Не вдалося відкрити властивості"
+  "Could not open Properties": "Не вдалося відкрити властивості",
+  "Apply the {name} layout again?": "Застосувати макет {name} ще раз?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Цей макет уже використовується. Повторне застосування скине док, панель, вигляд і поведінку робочого столу до його налаштувань, зокрема оновлених типових значень."
 }

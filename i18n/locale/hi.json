@@ -2940,5 +2940,7 @@
   "Show all icons": "सभी आइकन दिखाएँ",
   "Select": "चुनें",
   "Choose an Icon": "कोई आइकन चुनें",
-  "Could not open Properties": "गुण खोले नहीं जा सके"
+  "Could not open Properties": "गुण खोले नहीं जा सके",
+  "Apply the {name} layout again?": "{name} लेआउट फिर से लागू करें?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "यह लेआउट पहले से उपयोग में है। इसे फिर से लागू करने पर डॉक, पैनल, रूप और डेस्कटॉप व्यवहार इसकी सेटिंग्स पर रीसेट हो जाते हैं, जिसमें अपडेट किए गए डिफ़ॉल्ट भी शामिल हैं।"
 }

@@ -3119,5 +3119,7 @@
   "Show all icons": "顯示所有圖示",
   "Select": "選取",
   "Choose an Icon": "選擇圖示",
-  "Could not open Properties": "無法開啟內容"
+  "Could not open Properties": "無法開啟內容",
+  "Apply the {name} layout again?": "要再次套用 {name} 版面配置嗎？",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "此版面配置已在使用中。再次套用會將 Dock、面板、外觀和桌面行為重設為其設定，包括任何已更新的預設值。"
 }

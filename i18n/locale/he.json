@@ -2940,5 +2940,7 @@
   "Show all icons": "הצגת כל הסמלים",
   "Select": "בחירה",
   "Choose an Icon": "בחירת סמל",
-  "Could not open Properties": "לא ניתן לפתוח את המאפיינים"
+  "Could not open Properties": "לא ניתן לפתוח את המאפיינים",
+  "Apply the {name} layout again?": "להחיל שוב את הפריסה {name}?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "פריסה זו כבר בשימוש. החלתה מחדש מאפסת את המעגן, הלוח, המראה והתנהגות שולחן העבודה להגדרות שלה, כולל ברירות מחדל מעודכנות."
 }

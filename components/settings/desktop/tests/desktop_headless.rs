@@ -1895,12 +1895,24 @@ fn layout_tests(app: &gtk::Application) {
         settle(0.3);
         (page, window, bridge, workspaces, tiling, prompts, answer, previous)
     };
-    run("current_layout_is_marked_selected_and_cannot_be_reapplied", || {
-        let (page, window, ..) = setup(app);
+    run("current_layout_is_marked_selected_and_can_be_applied_again", || {
+        let (page, window, bridge, _workspaces, _tiling, prompts, answer, previous) = setup(app);
         assert!(page.card("win").unwrap().current.is_visible());
         assert!(!page.card("side").unwrap().current.is_visible());
         assert_eq!(page.selected().unwrap().key, "win");
-        assert!(!page.apply_button.is_sensitive());
+        assert!(page.apply_button.is_sensitive());
+        let edge = bridge.config().edge;
+        answer.set(1);
+        page.apply_button.emit_clicked();
+        assert!(wait(|| !page.busy.get() && page.status.text().contains("applied")));
+        settle(0.2);
+        let (message, detail) = prompts.borrow().last().unwrap().clone();
+        assert!(message.contains("again"), "{message}");
+        assert!(detail.contains("already in use"), "{detail}");
+        assert!(!previous.exists(), "applying the layout in use again keeps the saved previous layout");
+        assert_eq!(bridge.config().edge, edge);
+        assert!(page.card("win").unwrap().current.is_visible());
+        assert!(page.apply_button.is_sensitive());
         page.close();
         window.destroy();
     });
@@ -1925,7 +1937,7 @@ fn layout_tests(app: &gtk::Application) {
         assert_eq!((bridge.config().edge.as_str(), *workspaces.0.lock().unwrap(), *tiling.0.lock().unwrap()), ("left", 2, false));
         assert!(page.card("side").unwrap().current.is_visible());
         assert!(!page.card("win").unwrap().current.is_visible());
-        assert!(!page.apply_button.is_sensitive());
+        assert!(page.apply_button.is_sensitive(), "the layout in use can be applied again");
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&previous).unwrap()).unwrap();
         assert_eq!(saved["workspaces"], json!(4));
         assert!(page.restore_button.is_sensitive());

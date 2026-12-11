@@ -2940,5 +2940,7 @@
   "Show all icons": "Mostrar todos os ícones",
   "Select": "Selecionar",
   "Choose an Icon": "Escolha um ícone",
-  "Could not open Properties": "Não foi possível abrir as propriedades"
+  "Could not open Properties": "Não foi possível abrir as propriedades",
+  "Apply the {name} layout again?": "Aplicar o layout {name} novamente?",
+  "This layout is already in use. Applying it again resets the dock, panel, appearance and desktop behavior to its settings, including any updated defaults.": "Este layout já está em uso. Aplicá-lo novamente redefine a dock, o painel, a aparência e o comportamento da área de trabalho para as configurações dele, incluindo padrões atualizados."
 }
