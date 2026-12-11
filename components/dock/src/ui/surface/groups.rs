@@ -189,7 +189,7 @@ impl DockSurface {
             focused_title_button, application_strip: application_strip.clone(), activities_button: activities_button.clone(),
         });
         let mut utility = Vec::new();
-        for (role, icon) in [("home", "user-home"), ("settings", "preferences-system"), ("trash", "user-trash")] {
+        for (role, icon) in [("home", "user-home"), ("settings", "preferences-system"), ("trash", "user-trash-symbolic")] {
             if !self.config.utility_items.iter().any(|name| name == role) {
                 continue;
             }

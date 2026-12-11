@@ -905,7 +905,8 @@ impl DockSurface {
 
     pub fn set_trash_count(&self, count: Option<u32>) {
         let Some(trash) = self.utility_buttons.borrow().get("trash").cloned() else { return };
-        let icon = if count.is_some_and(|c| c > 0) { "user-trash-full" } else { "user-trash" };
+        // The white symbolic can, as in the Files sidebar, not the full-colour one.
+        let icon = if count.is_some_and(|c| c > 0) { "user-trash-full-symbolic" } else { "user-trash-symbolic" };
         if trash.icon_override.borrow().as_deref() != Some(icon) {
             trash.icon_override.replace(Some(icon.to_owned()));
             trash.app_image.set_icon_name(Some(icon));

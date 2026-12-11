@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <!-- KDE Nobara's Peek at Desktop icon (nobara-show-desktop-symbolic): a
+       screen outline with a taskbar line, drawn as filled shapes so GTK's
+       symbolic recolouring keeps it an outline. -->
+  <path fill="#dfdfdf" fill-rule="evenodd" d="M5 4h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/>
+  <rect fill="#dfdfdf" x="5.5" y="14" width="11" height="1" rx="0.5"/>
+</svg>

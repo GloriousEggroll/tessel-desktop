@@ -149,6 +149,8 @@ fn fixed_icons(name: &str) -> &'static [&'static str] {
         "discovery" => &["network-workgroup-symbolic", "network-server-symbolic"],
         "keyboard" => &["input-keyboard-symbolic"],
         "tiling" => &["view-grid-symbolic", "view-app-grid-symbolic"],
+        // KDE Nobara's Peek at Desktop icon (hicolor, from tessel-common).
+        "showdesktop" => &["tessel-show-desktop-symbolic", "user-desktop-symbolic", "preferences-desktop-wallpaper-symbolic"],
         "logout" => &["system-shutdown-symbolic"],
         _ => &[],
     }
@@ -256,16 +258,6 @@ pub fn status_icon_names(name: &str, text: &str, classes: &BTreeSet<String>) -> 
             } else {
                 &["tessel-keep-awake-off-symbolic", "caffeine-cup-empty-symbolic", "view-conceal-symbolic", "view-hidden-symbolic", "view-hidden"]
             })
-        }
-        "showdesktop" => {
-            // The same ring and dot as KDE Nobara's show desktop applet
-            // (hicolor, from tessel-common): a ring while windows are shown,
-            // a dot while they are minimized.
-            if any(&["active", "solid"]) {
-                owned(&["tessel-desktop-show-symbolic", "user-desktop-symbolic", "preferences-desktop-wallpaper-symbolic"])
-            } else {
-                owned(&["tessel-desktop-hide-symbolic", "user-desktop-symbolic", "preferences-desktop-wallpaper-symbolic"])
-            }
         }
         _ => owned(fixed_icons(name)),
     }
@@ -1754,9 +1746,8 @@ mod tests {
         assert_eq!(status_icon_names("idle_inhibitor", "\u{f070}", &set(&["inactive"])), off);
         assert_eq!(status_icon_names("idle_inhibitor", "\u{f070}", &set(&[])), off);
         assert_eq!(status_icon_names("logout", "", &set(&[])), ["system-shutdown-symbolic"]);
-        assert_eq!(status_icon_names("showdesktop", "", &set(&[]))[0], "tessel-desktop-hide-symbolic");
-        assert_eq!(status_icon_names("showdesktop", "", &set(&["active", "solid"]))[0], "tessel-desktop-show-symbolic");
-        assert_eq!(status_icon_names("showdesktop", "", &set(&[]))[1], "user-desktop-symbolic");
+        assert_eq!(status_icon_names("showdesktop", "", &set(&[]))[0], "tessel-show-desktop-symbolic");
+        assert_eq!(status_icon_names("showdesktop", "", &set(&["active", "solid"]))[0], "tessel-show-desktop-symbolic");
         assert!(status_icon_names("unknown", "", &set(&[])).is_empty());
     }
 

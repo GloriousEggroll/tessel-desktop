@@ -2108,8 +2108,7 @@ impl FilesWindow {
                 place(e, name, PlaceIcon::Name(icon), Visit::Uri(path.clone()), None, Some(as_file(&path)), None, None, false);
             }
         }
-        // The full-colour Papirus can, as in Dolphin on KDE Nobara.
-        place(e, "Trash", PlaceIcon::Name("user-trash"), Visit::Uri("trash:///".into()), None, Some(as_file("trash:///")), None, None, false);
+        place(e, "Trash", PlaceIcon::Name("user-trash-symbolic"), Visit::Uri("trash:///".into()), None, Some(as_file("trash:///")), None, None, false);
         place(e, "Network", PlaceIcon::Name("network-workgroup-symbolic"), Visit::Uri("network:///".into()), None, Some(as_file("network:///")),
               None, None, false);
         let bookmarks = app.bookmarks().borrow().list();
