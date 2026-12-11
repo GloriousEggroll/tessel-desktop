@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 15b8dcabadd00172d89b82847078fbb587cd07d3}
+%{!?commit:%global commit 25ac41ff7dc7c4e12f140012797af3042fe891fc}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-login
 Version:        0.1.0
-Release:        15%{?dist}
+Release:        16%{?dist}
 Summary:        Tessel login screen (greetd greeter)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -143,6 +143,9 @@ fi
 %{_unitdir}/tessel-login.service
 
 %changelog
+* Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-16
+- Default login picture from the distribution's list (Nobara Hexfield), Slate as fallback
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-15
 - Plasma and GNOME sessions started from the Tessel login screen find KWallet and GNOME Keyring unlocked
 

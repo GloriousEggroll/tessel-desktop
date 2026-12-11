@@ -1,7 +1,7 @@
 # Installs the complete Tessel desktop. It ships no files of its own.
 Name:           tessel-meta
 Version:        0.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        The complete Tessel desktop
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -71,6 +71,9 @@ compositor, the Ptyxis terminal and the xdg-desktop-portal-tessel screen-share p
 %files
 
 %changelog
+* Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
+- Require nobara-community-wallpapers
+
 * Sat Dec 05 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
 - Require tessel-disks
 
