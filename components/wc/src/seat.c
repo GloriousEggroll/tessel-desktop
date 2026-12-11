@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <strings.h>
 #include <wlr/config.h>
+#include <wlr/interfaces/wlr_keyboard.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
@@ -617,6 +618,45 @@ handle_new_virtual_keyboard(struct wl_listener *listener, void *data)
 	seat_add_device(seat, input);
 }
 
+/*
+ * A keyboard of the compositor's own (Xwayland's XTEST input) joins the
+ * keyboard group, as a physical one or a uinput device (libextest) does:
+ * its modifiers are those of the seat, so Alt from one X client and Tab
+ * from another (or from a physical keyboard) make Alt+Tab, keybindings
+ * match it as any keyboard, and the modifiers it holds are broadcast to
+ * unfocused clients (the shell's window switcher watches Alt that way).
+ */
+static struct input *
+new_group_keyboard(struct seat *seat, struct wlr_input_device *device)
+{
+	struct wlr_keyboard *kb = wlr_keyboard_from_input_device(device);
+	struct wlr_keyboard *group_kb = &seat->keyboard_group->keyboard;
+
+	struct keyboard *keyboard = znew(*keyboard);
+	keyboard->base.wlr_input_device = device;
+	keyboard->wlr_keyboard = kb;
+	device->data = keyboard;
+
+	wlr_keyboard_set_keymap(kb, group_kb->keymap);
+	if (wlr_keyboard_group_add_keyboard(seat->keyboard_group, kb)) {
+		/*
+		 * wlroots syncs only the layout of a keyboard joining the
+		 * group; the first key of this one would otherwise put its
+		 * own (empty) modifiers on the seat: no Caps/Num Lock, and
+		 * no physical modifier held.
+		 */
+		wlr_keyboard_notify_modifiers(kb, group_kb->modifiers.depressed,
+			group_kb->modifiers.latched, group_kb->modifiers.locked,
+			group_kb->modifiers.group);
+	} else {
+		keyboard->is_virtual = true;
+		wlr_keyboard_set_repeat_info(kb, rc.repeat_rate, rc.repeat_delay);
+	}
+
+	keyboard_setup_handlers(keyboard);
+	return (struct input *)keyboard;
+}
+
 void
 seat_add_virtual_device(struct seat *seat, struct wlr_input_device *device)
 {
@@ -626,7 +666,7 @@ seat_add_virtual_device(struct seat *seat, struct wlr_input_device *device)
 		input = new_pointer(seat, device);
 		break;
 	case WLR_INPUT_DEVICE_KEYBOARD:
-		input = new_keyboard(seat, device, /* is_virtual */ true);
+		input = new_group_keyboard(seat, device);
 		break;
 	default:
 		return;

@@ -3,8 +3,11 @@
  * A fullscreen native Wayland window that prints the pointer and keyboard
  * input it gets, one event per line:
  *   ready | enter X Y | motion X Y | button CODE 1/0 | axis AXIS VALUE |
- *   key CODE 1/0
+ *   key CODE 1/0 | focus 1/0 (keyboard enter/leave) |
+ *   mods DEPRESSED FOCUSED (wl_keyboard.modifiers, FOCUSED 1/0)
  * It exits after "key 30 0" (the end marker of xtest-send) or 20 seconds.
+ *   wl-input-log [TITLE]
+ * With a TITLE the window is a normal (not fullscreen) one.
  */
 #define _GNU_SOURCE
 #include <poll.h>
@@ -16,7 +19,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
-#include "xdg-shell-client-protocol.h"
+#include "xtest-xdg-shell-client-protocol.h"
 
 static struct wl_compositor *compositor;
 static struct wl_shm *shm;
@@ -24,7 +27,7 @@ static struct wl_seat *seat;
 static struct xdg_wm_base *wm_base;
 static struct wl_surface *surface;
 static struct xdg_toplevel *toplevel;
-static bool configured, done;
+static bool configured, done, focused;
 static int width = 64, height = 64;
 
 static void
@@ -181,15 +184,29 @@ keyboard_key(void *data, struct wl_keyboard *k, uint32_t serial,
 
 static void
 keyboard_enter(void *data, struct wl_keyboard *k, uint32_t serial,
-		struct wl_surface *s, struct wl_array *keys) { }
+		struct wl_surface *s, struct wl_array *keys)
+{
+	focused = true;
+	printf("focus 1\n");
+	fflush(stdout);
+}
 
 static void
 keyboard_leave(void *data, struct wl_keyboard *k, uint32_t serial,
-		struct wl_surface *s) { }
+		struct wl_surface *s)
+{
+	focused = false;
+	printf("focus 0\n");
+	fflush(stdout);
+}
 
 static void
 keyboard_modifiers(void *data, struct wl_keyboard *k, uint32_t serial,
-		uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group) { }
+		uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group)
+{
+	printf("mods %u %d\n", depressed, focused);
+	fflush(stdout);
+}
 
 static void
 keyboard_repeat_info(void *data, struct wl_keyboard *k, int32_t rate,
@@ -261,8 +278,9 @@ static const struct wl_registry_listener registry_listener = {
 };
 
 int
-main(void)
+main(int argc, char *argv[])
 {
+	const char *title = argc > 1 ? argv[1] : NULL;
 	struct wl_display *display = wl_display_connect(NULL);
 	if (!display) {
 		fprintf(stderr, "cannot connect to the Wayland display\n");
@@ -282,8 +300,10 @@ main(void)
 	xdg_surface_add_listener(xdg_surface, &xdg_surface_listener, NULL);
 	toplevel = xdg_surface_get_toplevel(xdg_surface);
 	xdg_toplevel_add_listener(toplevel, &toplevel_listener, NULL);
-	xdg_toplevel_set_title(toplevel, "wl-input-log");
-	xdg_toplevel_set_fullscreen(toplevel, NULL);
+	xdg_toplevel_set_title(toplevel, title ? title : "wl-input-log");
+	if (!title) {
+		xdg_toplevel_set_fullscreen(toplevel, NULL);
+	}
 	wl_surface_commit(surface);
 
 	struct timespec start, now;

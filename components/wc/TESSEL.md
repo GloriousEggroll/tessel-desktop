@@ -134,10 +134,16 @@ unlinked as soon as it is opened, and wlroots hands Xwayland an `O_PATH` descrip
 as KWin does. No portal and no permission prompt are involved; X11 programs could already send
 each other input through XTEST. Each XTEST client gets a relative pointer, an absolute pointer
 (one region per output, in X11 coordinates, see XWayland native scaling) and a keyboard, fed into
-a `wlr_pointer` and `wlr_keyboard` the seat treats as virtual devices. The meson option
-`xwayland-eis` (auto) needs `libeis-1.0`. `t/xtest/run.sh` (meson test `xwayland-xtest`, skipped
-without Xwayland) checks in a headless session that XTEST motion, clicks, a wheel step and a key
-reach a native Wayland window.
+a `wlr_pointer` (a virtual device of the seat) and a `wlr_keyboard` that joins the keyboard group,
+as libextest's uinput keyboard did (issue #70): Xwayland gives every X client its own connection,
+so Alt from one and Tab from another must still make Alt+Tab; keybindings match XTEST keys as
+physical ones, and the modifiers they hold reach unfocused clients (the shell's window switcher
+watches Alt that way). Keys a connection still holds when it goes away are released with their
+modifiers. The meson option `xwayland-eis` (auto) needs `libeis-1.0`. `t/xtest/run.sh` (meson test
+`xwayland-xtest`, skipped without Xwayland) checks in a headless session that XTEST motion,
+clicks, a wheel step and a key reach a native Wayland window; `t/xtest/keybind.sh` (meson test
+`xwayland-xtest-keybind`) that XTEST Alt+Tab, from one X client or two, switches windows, that
+other rc.xml keybindings fire, and that no modifier stays held.
 
 ## Moving a window without holding a button
 

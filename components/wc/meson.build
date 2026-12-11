@@ -228,6 +228,9 @@ if dep_cmocka.found() and have_xtest_test
   test('xwayland-xtest', xtest_run,
     args: [labwc_exe, xtest_wl_input_log, xtest_send],
     is_parallel: false, timeout: 90)
+  test('xwayland-xtest-keybind', xtest_keybind_run,
+    args: [labwc_exe, xtest_wl_input_log, xtest_send],
+    is_parallel: false, timeout: 120)
 endif
 
 if dep_cmocka.found() and have_send_output_test

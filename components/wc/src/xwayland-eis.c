@@ -20,8 +20,10 @@
  * pointer (one region per output, in X11 coordinates) and a keyboard, and
  * the devices are resumed at once: Xwayland waits for all three before it
  * sends anything. The events go into a wlr_pointer and a wlr_keyboard of
- * the connection's own, which the seat treats as virtual input devices,
- * made on the first event.
+ * the connection's own, made on the first event. The pointer is a virtual
+ * input device of the seat; the keyboard joins the seat's keyboard group,
+ * as the uinput keyboard of libextest did, so keybindings and modifiers
+ * work as with a physical keyboard (issue #70).
  */
 #define _GNU_SOURCE /* O_PATH */
 #include "xwayland-eis.h"
@@ -31,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <wayland-server-core.h>
 #include <wlr/interfaces/wlr_keyboard.h>
@@ -103,6 +106,33 @@ conn_keyboard(struct eis_conn *conn)
 		seat_add_virtual_device(&server.seat, &conn->keyboard.base);
 	}
 	return &conn->keyboard;
+}
+
+/*
+ * Releases the keys the connection holds, updating the modifiers (which
+ * wlr_keyboard_finish() does not do): an X client that goes away, or
+ * drops its keyboard, with Alt held must not leave Alt held on the seat
+ * (whose keyboard group shares it) or in the focused client.
+ */
+static void
+conn_release_keys(struct eis_conn *conn)
+{
+	if (!conn->has_keyboard) {
+		return;
+	}
+	struct wlr_keyboard *keyboard = &conn->keyboard;
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	while (keyboard->num_keycodes > 0) {
+		struct wlr_keyboard_key_event key = {
+			.time_msec = (uint32_t)(now.tv_sec * 1000
+				+ now.tv_nsec / 1000000),
+			.keycode = keyboard->keycodes[keyboard->num_keycodes - 1],
+			.update_state = true,
+			.state = WL_KEYBOARD_KEY_STATE_RELEASED,
+		};
+		wlr_keyboard_notify_key(keyboard, &key); /* drops the keycode */
+	}
 }
 
 static void
@@ -234,6 +264,7 @@ conn_destroy(struct eis_conn *conn)
 {
 	wlr_log(WLR_INFO, "xwayland-eis: %s gone", conn->name);
 	/* Releases what is still pressed; the seat drops the devices */
+	conn_release_keys(conn);
 	if (conn->has_pointer) {
 		wlr_pointer_finish(&conn->pointer);
 	}
@@ -429,6 +460,9 @@ handle_event(struct eis_event *event)
 		if (conn) {
 			struct eis_device *device = eis_event_get_device(event);
 			struct eis_device **slots[] = { &conn->rel, &conn->abs, &conn->kbd };
+			if (device && device == conn->kbd) {
+				conn_release_keys(conn);
+			}
 			for (size_t i = 0; i < 3; i++) {
 				if (*slots[i] == device) {
 					device_drop(slots[i]);

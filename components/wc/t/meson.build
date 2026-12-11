@@ -69,10 +69,10 @@ if have_xtest_test
     sources: [
       'xtest/wl-input-log.c',
       custom_target('xtest_xdg_shell_c', input: xtest_xdg_shell,
-        output: '@BASENAME@-protocol.c',
+        output: 'xtest-@BASENAME@-protocol.c',
         command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@']),
       custom_target('xtest_xdg_shell_h', input: xtest_xdg_shell,
-        output: '@BASENAME@-client-protocol.h',
+        output: 'xtest-@BASENAME@-client-protocol.h',
         command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
     ],
     dependencies: [xtest_wayland_client],
@@ -83,6 +83,7 @@ if have_xtest_test
     dependencies: [xtest_x11, xtest_xtst],
   )
   xtest_run = find_program('xtest/run.sh')
+  xtest_keybind_run = find_program('xtest/keybind.sh')
 endif
 
 # The control socket request send-window-output and the MoveToOutput keyboard
