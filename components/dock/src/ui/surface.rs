@@ -1092,6 +1092,11 @@ impl MenuHost for DockSurface {
             app.show_settings();
         }
     }
+    fn launcher_changed(&self, _desktop_id: &str) {
+        if let Some(app) = self.app() {
+            app.catalog_changed();
+        }
+    }
     fn session_action(&self, action: &str) {
         if let Some(app) = self.app() {
             app.session_action(action);

@@ -514,6 +514,10 @@ impl MenuHost for Fake {
     fn show_settings(&self) {
         self.record("settings", "");
     }
+    fn launcher_changed(&self, desktop_id: &str) {
+        self.record("launcher-changed", desktop_id);
+        self.catalog.borrow_mut().refresh();
+    }
     fn session_action(&self, action: &str) {
         self.record("session", action);
     }
@@ -2065,12 +2069,182 @@ fn preview_names_windows_without_entries(monitor: &gdk::Monitor) -> Result<(), S
     Ok(())
 }
 
+// ---- launcher Properties ----------------------------------------------------------
+
+const PROPS_ID: &str = "props-editor.desktop";
+const PROPS_SYSTEM: &str = "[Desktop Entry]\nType=Application\nName=Props Editor\nComment=Edits things\nExec=props-editor %F\nIcon=accessories-text-editor\nX-Extra=yes\nActions=new;\n\n# kept comment\n[Desktop Action new]\nName=New Document\nExec=props-editor --new\n";
+
+/// The private system data folder main() puts first in XDG_DATA_DIRS.
+fn props_system_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("props-sys")
+}
+
+/// The catalog as GIO would build it: the user's copy wins over the system entry.
+fn props_infos() -> Vec<AppInfoData> {
+    let user = glib::user_data_dir().join("applications").join(PROPS_ID);
+    let system = props_system_dir().join("applications").join(PROPS_ID);
+    let file = if user.is_file() { user } else { system };
+    let keys = glib::KeyFile::new();
+    let mut infos = base_catalog();
+    if keys.load_from_file(&file, glib::KeyFileFlags::NONE).is_ok() {
+        let name = keys.string("Desktop Entry", "Name").map(|s| s.to_string()).unwrap_or_default();
+        let mut data = info(PROPS_ID, &name, "Utility;", "");
+        data.filename = Some(file.to_string_lossy().into_owned());
+        if let Ok(icon) = keys.string("Desktop Entry", "Icon") {
+            data.icon = Some(gio::ThemedIcon::new(&icon).upcast());
+        }
+        infos.push(data);
+    }
+    infos
+}
+
+fn tile_name(w: &app_menu::MenuWidgets, id: &str) -> Result<String, String> {
+    let tile = tile(w, id)?;
+    descendants(&tile).into_iter().filter_map(|c| c.downcast::<gtk::Label>().ok())
+        .find(|l| l.has_css_class("tessel-dock-app-name")).map(|l| l.text().to_string()).ok_or_else(|| "no name label".into())
+}
+
+fn shot_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("shots")
+}
+
+fn grim(name: &str) {
+    settle(0.5);
+    let _ = std::fs::create_dir_all(shot_dir());
+    let _ = Command::new("grim").arg(shot_dir().join(name)).status();
+}
+
+/// Right click on an application tile → Pin/Unpin and Properties; edit the
+/// name and icon, Save writes the user's copy (never the system file), the
+/// tile follows, the pin stays; Restore Defaults (asked first) brings back
+/// the system entry.
+fn launcher_properties_and_restore(monitor: &gdk::Monitor) -> Result<(), String> {
+    let data_home = glib::user_data_dir();
+    ensure!(std::env::var_os("XDG_DATA_HOME").is_some_and(|v| std::path::Path::new(&v) == data_home), "private XDG_DATA_HOME only: {data_home:?}");
+    ensure!(!data_home.starts_with(glib::home_dir().join(".local")), "never the real data folder: {data_home:?}");
+    let system = props_system_dir().join("applications").join(PROPS_ID);
+    std::fs::create_dir_all(system.parent().unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(&system, PROPS_SYSTEM).map_err(|e| e.to_string())?;
+    let user = data_home.join("applications").join(PROPS_ID);
+    let _ = std::fs::remove_file(&user);
+    ensure!(glib::system_data_dirs().first() == Some(&props_system_dir()), "{:?}", glib::system_data_dirs());
+
+    let fake = fake(monitor, Vec::new());
+    *fake.catalog.borrow_mut() = AppCatalog::with_source(Box::new(props_infos));
+    fake.pins.borrow_mut().push(PROPS_ID.into());
+    let w = open_all(&fake)?;
+    ensure!(tile_name(&w, PROPS_ID)? == "Props Editor", "{:?}", tile_name(&w, PROPS_ID));
+    // A real right click opens the tile's menu.
+    let row = tile(&w, PROPS_ID)?;
+    settle(0.2);
+    right_click_widget(monitor, &w.popup, &row);
+    let popover = descendants(&row).into_iter().find_map(|c| c.downcast::<gtk::Popover>().ok().filter(|p| p.is_visible()));
+    let popover = match popover {
+        Some(popover) => popover,
+        None => {
+            println!("note: the pointer right click opened no menu; opening it directly");
+            fake.menu().open_tile_menu(&row, PROPS_ID).ok_or("no tile menu")?
+        }
+    };
+    let rows: Vec<(String, bool)> = buttons(&popover).iter().map(|b| (b.label().unwrap_or_default().to_string(), b.is_sensitive())).collect();
+    ensure!(rows == [("Unpin application".to_owned(), true), ("Properties".to_owned(), true)], "{rows:?}");
+    grim("app-menu-tile-menu.png");
+    buttons(&popover).into_iter().find(|b| b.label().as_deref() == Some("Properties")).unwrap().emit_clicked();
+    settle(0.4);
+    ensure!(!fake.menu().is_open(), "Properties closes the application menu");
+    // The same dialog again (one per file).
+    let dialog = fake.menu().show_properties(PROPS_ID).ok_or("no dialog")?;
+    let d = dialog.widgets();
+    ensure!(d.window.is_visible(), "dialog shown");
+    ensure!(d.name.text() == "Props Editor" && d.comment.text() == "Edits things" && d.command.text() == "props-editor %F", "fields");
+    ensure!(d.kind.text() == "Application" && d.command_label.text() == "Command:", "{} {}", d.kind.text(), d.command_label.text());
+    ensure!(d.desktop_id.as_ref().map(|l| l.text().to_string()).as_deref() == Some(PROPS_ID), "desktop id");
+    ensure!(d.location.text() == system.to_string_lossy().as_ref(), "location {}", d.location.text());
+    ensure!(d.restore.is_none(), "no Restore Defaults without a user copy");
+    ensure!(!d.save.is_sensitive(), "nothing changed yet");
+    d.name.set_text("My Editor");
+    ensure!(d.save.is_sensitive(), "a change enables Save");
+    d.command.set_text("");
+    ensure!(!d.save.is_sensitive(), "an empty command cannot be saved");
+    d.command.set_text("props-editor --private %F");
+    // Change Icon: the grid fills in batches without blocking the main loop.
+    let started = Instant::now();
+    let chooser = dialog.open_icon_chooser();
+    let mut longest = Duration::ZERO;
+    let context = glib::MainContext::default();
+    while !chooser.is_loaded() && started.elapsed() < Duration::from_secs(20) {
+        let turn = Instant::now();
+        context.iteration(false);
+        longest = longest.max(turn.elapsed());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    ensure!(chooser.is_loaded(), "icons listed within 20 s");
+    println!("note: {} icons listed in {:?}, longest main-loop turn {:?}", chooser.names(), started.elapsed(), longest);
+    ensure!(longest < Duration::from_millis(500), "the dialog stayed responsive: longest turn {longest:?}");
+    ensure!(chooser.current() == "accessories-text-editor", "{}", chooser.current());
+    let selected = chooser.0.selection.selected_item().and_downcast::<gtk::StringObject>().map(|s| s.string().to_string());
+    ensure!(selected.as_deref() == Some("accessories-text-editor"), "the current icon is selected: {selected:?}");
+    chooser.0.search.set_text("utilities");
+    chooser.0.search.emit_by_name::<()>("search-changed", &[]);
+    settle(0.6);
+    grim("change-icon-dialog.png");
+    chooser.choose("utilities-terminal");
+    ensure!(chooser.0.preview_label.text() == "utilities-terminal", "preview follows");
+    chooser.0.select.emit_clicked();
+    settle(0.2);
+    ensure!(!chooser.0.window.is_visible(), "Select closes the chooser");
+    ensure!(d.icon_value.text() == "utilities-terminal" && d.header_icon.icon_name().as_deref() == Some("utilities-terminal"), "header icon follows");
+    grim("properties-dialog-app-menu.png");
+    d.save.emit_clicked();
+    settle(0.2);
+    ensure!(!d.window.is_visible(), "Save closes the dialog");
+    ensure!(std::fs::read_to_string(&system).map_err(|e| e.to_string())? == PROPS_SYSTEM, "the system file is never written");
+    let copy = std::fs::read_to_string(&user).map_err(|e| format!("no user copy at {user:?}: {e}"))?;
+    ensure!(copy == "[Desktop Entry]\nType=Application\nName=My Editor\nComment=Edits things\nExec=props-editor --private %F\nIcon=utilities-terminal\nX-Extra=yes\nActions=new;\n\n# kept comment\n[Desktop Action new]\nName=New Document\nExec=props-editor --new\n", "{copy:?}");
+    ensure!(fake.last() == Some(("launcher-changed".into(), PROPS_ID.into())), "{:?}", fake.last());
+    // The catalog shows the edit; the pin (the same desktop ID) stays.
+    let w = open_all(&fake)?;
+    ensure!(tile_name(&w, PROPS_ID)? == "My Editor", "tile name {:?}", tile_name(&w, PROPS_ID));
+    let icon = fake.catalog.borrow().get(PROPS_ID).and_then(|e| e.icon.clone()).and_then(|i| i.downcast::<gio::ThemedIcon>().ok()).map(|i| i.names()[0].to_string());
+    ensure!(icon.as_deref() == Some("utilities-terminal"), "{icon:?}");
+    ensure!(fake.pins.borrow().contains(&PROPS_ID.to_owned()), "still pinned");
+    let row = tile(&w, PROPS_ID)?;
+    ensure!(buttons(&row).first().is_some_and(|b| b.has_css_class("pinned")), "the star stays on");
+    fake.menu().close();
+
+    // Restore Defaults: offered now, asks inside the dialog, Keep Changes keeps them.
+    let dialog = fake.menu().show_properties(PROPS_ID).ok_or("no dialog")?;
+    let d = dialog.widgets();
+    ensure!(matches!(dialog.launcher().kind.as_str(), "Application"), "kind");
+    ensure!(d.name.text() == "My Editor" && d.location.text() == user.to_string_lossy().as_ref(), "reads the user copy");
+    let restore = d.restore.clone().ok_or("Restore Defaults offered over a system entry")?;
+    restore.emit_clicked();
+    settle(0.4);
+    ensure!(dialog.confirming(), "asks first");
+    grim("properties-restore-defaults.png");
+    d.confirm_cancel.emit_clicked();
+    settle(0.1);
+    ensure!(!dialog.confirming() && user.is_file(), "kept");
+    restore.emit_clicked();
+    d.confirm_restore.emit_clicked();
+    settle(0.2);
+    ensure!(!user.exists() && system.is_file(), "the user copy is gone, the system entry stays");
+    ensure!(!d.window.is_visible(), "Restore closes the dialog");
+    let w = open_all(&fake)?;
+    ensure!(tile_name(&w, PROPS_ID)? == "Props Editor", "back to the system entry");
+    fake.menu().close();
+    Ok(())
+}
+
 fn main() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
     if std::env::var("TESSEL_DOCK_F1_HEADLESS").as_deref() != Ok("1") || runtime == "/run/user/1000" || std::env::var("WAYLAND_DISPLAY").is_err() {
         println!("f1_ui_headless: skipped (run tests/run_f1_headless.sh)");
         return;
     }
+    // A private system data folder first: the Properties case's "system" entry.
+    let system_dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    std::env::set_var("XDG_DATA_DIRS", format!("{}:{system_dirs}", props_system_dir().display()));
     tessel_core::i18n::initialize();
     gtk::init().expect("gtk");
     let display = gdk::Display::default().unwrap();
@@ -2111,6 +2285,7 @@ fn main() {
         ("preview_tile_menu_actions", Box::new({ let m = m.clone(); move || preview_tile_menu_actions(&m) })),
         ("preview_tile_menu_move", Box::new({ let m = m.clone(); move || preview_tile_menu_move(&m) })),
         ("preview_names_windows_without_entries", Box::new({ let m = m.clone(); move || preview_names_windows_without_entries(&m) })),
+        ("launcher_properties_and_restore", Box::new({ let m = m.clone(); move || launcher_properties_and_restore(&m) })),
     ];
     let mut failed = 0;
     let mut ran = 0;

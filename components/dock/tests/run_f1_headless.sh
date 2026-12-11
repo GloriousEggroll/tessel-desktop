@@ -9,7 +9,9 @@ export TMPDIR=/run/user/1000/cbt/rust-tessel-dock/${AGENT:-f1}
 mkdir -p "$TMPDIR"
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-BIN=$(cd "$ROOT" && cargo test -p tessel-dock --test f1_ui_headless --no-run --message-format=json 2>/dev/null \
+# BIN: a test binary built elsewhere (the mock chroot); otherwise build it here.
+BIN=${BIN:-}
+[ -n "$BIN" ] || BIN=$(cd "$ROOT" && cargo test -p tessel-dock --test f1_ui_headless --no-run --message-format=json 2>/dev/null \
       | python3 -I -c 'import json,sys
 for line in sys.stdin:
     m=json.loads(line)

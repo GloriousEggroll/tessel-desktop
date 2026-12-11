@@ -10,7 +10,10 @@
 //!   `is_open()`, `window()` (= `menu_window`), `backdrops()`
 //!   (= `menu_backdrops`), `widgets()` (handles for tests/hosts),
 //!   `dragging()`, `pins_changed()` (the dock's pins changed while the menu
-//!   is open: stars and Favorites follow).
+//!   is open: stars and Favorites follow), `open_tile_menu(anchor, id)` (a
+//!   tile's secondary-click menu: Pin/Unpin, Properties) and
+//!   `show_properties(id)` (the shared launcher Properties dialog; saves go
+//!   to the user's copy, then `MenuHost::launcher_changed`).
 //! - [`desktop_id(widget)`]/[`category_id(row)`]: the Python `row.desktop_id`
 //!   / `row.category_id` attributes; [`FAVORITES_CATEGORY`] is the Favorites
 //!   row's id.
@@ -80,6 +83,9 @@ pub trait MenuHost: PopupHost {
     fn launch(&self, desktop_id: &str, context: Rc<dyn LaunchContext>);
     /// `self.app.toggle_pin(desktop_id)`.
     fn toggle_pin(&self, desktop_id: &str);
+    /// A launcher was edited or restored from its Properties: reload the
+    /// application catalog now (the file monitor may lag behind).
+    fn launcher_changed(&self, _desktop_id: &str) {}
     /// `self.app.show_settings()`.
     fn show_settings(&self);
     /// Run one of [`SESSION_ACTIONS`], chosen in the menu's bottom corner.
@@ -266,6 +272,71 @@ impl AppMenu {
             return;
         }
         state.refresh_keeping_place(None);
+    }
+
+    /// The right-click menu of an application tile: Pin/Unpin and
+    /// Properties (when the entry has a file). Returns the open popover.
+    pub fn open_tile_menu(&self, anchor: &gtk::Widget, desktop_id: &str) -> Option<gtk::Popover> {
+        let state = self.state.borrow().clone()?;
+        let host = self.host.upgrade()?;
+        let pinned = favorite_apps(&host.catalog().borrow(), &host.pins()).iter().any(|e| e.id == desktop_id);
+        let has_file = host.catalog().borrow().get(desktop_id).is_some_and(|e| std::path::Path::new(&e.filename).is_file());
+        let (weak, id) = (self.this.clone(), desktop_id.to_owned());
+        let state_weak = Rc::downgrade(&state);
+        let pin: Rc<dyn Fn()> = Rc::new(move || {
+            if let (Some(menu), Some(state)) = (weak.upgrade(), state_weak.upgrade()) {
+                menu.pin_from_menu(&id, &state);
+            }
+        });
+        let (weak, id) = (self.this.clone(), desktop_id.to_owned());
+        let properties: Rc<dyn Fn()> = Rc::new(move || {
+            if let Some(menu) = weak.upgrade() {
+                // After the popover is gone: the menu closes under it.
+                let id = id.clone();
+                glib::idle_add_local_once(move || {
+                    menu.show_properties(&id);
+                });
+            }
+        });
+        let rows: Vec<popup::MenuRow> = vec![
+            (if pinned { tr!("Unpin application") } else { tr!("Pin application") }, Some(pin)),
+            (tr!("Properties"), has_file.then_some(properties)),
+        ];
+        let menu = popup::context_popover(anchor, &host.popup_class(), &host.edge(), rows);
+        menu.connect_closed(popup::unparent_later);
+        menu.popup();
+        Some(menu)
+    }
+
+    /// Properties of an application entry: the menu closes and the shared
+    /// dialog opens on the file the menu uses. Saving writes the user's copy
+    /// under `$XDG_DATA_HOME/applications` (never the system file), keeping
+    /// the desktop ID so pins stay; the catalog reloads after a save or a
+    /// Restore Defaults.
+    pub fn show_properties(&self, desktop_id: &str) -> Option<tessel_gtk::launcher_properties::PropertiesDialog> {
+        use tessel_gtk::launcher_properties::{self as props, Options, Source};
+        let host = self.host.upgrade()?;
+        let filename = host.catalog().borrow().get(desktop_id).map(|e| e.filename.clone()).filter(|f| !f.is_empty())?;
+        self.close();
+        let path = std::path::PathBuf::from(&filename);
+        let location = props::app_location(&path, desktop_id);
+        let changed = |weak: Weak<dyn MenuHost>, id: String| move || if let Some(host) = weak.upgrade() { host.launcher_changed(&id) };
+        let saved = changed(self.host.clone(), desktop_id.to_owned());
+        let restored = changed(self.host.clone(), desktop_id.to_owned());
+        let options = Options {
+            path,
+            source: Source::AppMenu { desktop_id: desktop_id.to_owned(), location },
+            application: host.application(),
+            on_saved: Some(Rc::new(move |_| saved())),
+            on_restored: Some(Rc::new(restored)),
+        };
+        match props::show(options) {
+            Ok(dialog) => Some(dialog),
+            Err(error) => {
+                eprintln!("Tessel Dock: {error}");
+                None
+            }
+        }
     }
 
     /// `self.menu_window`.
@@ -915,6 +986,7 @@ impl MenuState {
             accessible_name(&tile, &entry.name);
             tile.set_child(Some(&Self::entry_content(entry, &monitor, w.icon_size, false)));
             menu.menu_drag_source(&tile, &entry.id);
+            tile_menu_gesture(&menu, &tile, &entry.id);
             let weak = Rc::downgrade(self);
             tile.connect_clicked(move |button| {
                 if let Some(state) = weak.upgrade() {
@@ -972,6 +1044,7 @@ impl MenuState {
             line.add_overlay(&pin);
             row.set_child(Some(&line));
             menu.menu_drag_source(&row, &entry.id);
+            tile_menu_gesture(&menu, &row, &entry.id);
             w.listing.append(&row);
         }
         w.listing.unselect_all();
@@ -993,6 +1066,20 @@ impl MenuState {
             }
         });
     }
+}
+
+/// A secondary click on a tile opens its menu ([`AppMenu::open_tile_menu`]).
+fn tile_menu_gesture(menu: &Rc<AppMenu>, tile: &impl IsA<gtk::Widget>, desktop_id: &str) {
+    let gesture = gtk::GestureClick::new();
+    gesture.set_button(3);
+    let (weak, id) = (Rc::downgrade(menu), desktop_id.to_owned());
+    gesture.connect_pressed(move |gesture, _, _, _| {
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        if let (Some(menu), Some(widget)) = (weak.upgrade(), gesture.widget()) {
+            menu.open_tile_menu(&widget, &id);
+        }
+    });
+    tile.add_controller(gesture);
 }
 
 /// Port of test_app_popup_style.py: application-menu/preview transparency

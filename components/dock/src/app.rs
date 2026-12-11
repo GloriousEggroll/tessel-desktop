@@ -759,7 +759,9 @@ impl App {
         }
     }
 
-    fn catalog_changed(&self) {
+    /// Reload the application catalog shortly (coalesced): installed
+    /// applications changed, or a launcher was edited in its Properties.
+    pub fn catalog_changed(&self) {
         if self.catalog_timer.borrow().is_some() {
             return;
         }

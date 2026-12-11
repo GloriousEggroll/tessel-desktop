@@ -1503,6 +1503,96 @@ fn trash_icon(app: &gtk::Application) {
     let _ = std::fs::remove_dir_all(&bin);
 }
 
+/// Right click → Properties on a launcher: the shared dialog edits the file
+/// in place (mode kept, other keys and actions kept), a symlinked launcher
+/// becomes a regular file, and the icon and label follow at once.
+fn launcher_properties(app: &gtk::Application) {
+    use std::os::unix::fs::PermissionsExt;
+    reset_desktop(&["notes.txt"]);
+    let editor = desktop().join("editor.desktop");
+    let original = "[Desktop Entry]\nType=Application\nName=Text Editor\nComment=Edit text\nExec=gedit %U\nIcon=accessories-text-editor\nX-Kept=1\nActions=new;\n\n[Desktop Action new]\nName=New Window\nExec=gedit --new-window\n";
+    std::fs::write(&editor, original).unwrap();
+    std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let shared = desktop().parent().unwrap().join("shared");
+    std::fs::create_dir_all(&shared).unwrap();
+    let target = shared.join("site.desktop");
+    std::fs::write(&target, "[Desktop Entry]\nType=Link\nName=Web Site\nURL=https://example.org/\nIcon=web-browser\n").unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o444)).unwrap();
+    std::os::unix::fs::symlink(&target, desktop().join("site.desktop")).unwrap();
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(Rc::new(Fixture::default())));
+    desktops.start();
+    settle(0.3);
+    let views = desktops.grid_views();
+    let view = views.iter().find(|v| v.item("editor.desktop").is_some()).expect("the launcher is shown").clone();
+    assert_eq!(view.item("editor.desktop").unwrap().label.text(), "Text Editor");
+
+    // The menu: Properties only for a single launcher, in its own section.
+    view.set_selected_names(["editor.desktop".to_string()]);
+    let (menu, group) = menus::item_actions(&view, &editor.to_string_lossy());
+    assert_eq!(menus::labels(&menu), vec![vec!["Open", "Rename", "Cut", "Copy", "Move to Trash"], vec!["Properties"]]);
+    assert!(group.lookup_action("properties").unwrap().is_enabled());
+    let (menu, group) = menus::item_actions(&view, &desktop().join("notes.txt").to_string_lossy());
+    assert_eq!(menus::labels(&menu), vec![vec!["Open", "Rename", "Cut", "Copy", "Move to Trash"]]);
+    assert!(group.lookup_action("properties").is_none(), "plain files have no Properties");
+    view.set_selected_names(["editor.desktop".to_string(), "notes.txt".into()]);
+    let (menu, _) = menus::item_actions(&view, &editor.to_string_lossy());
+    assert_eq!(menus::labels(&menu).len(), 1, "not with several selected");
+    view.set_selected_names(["editor.desktop".to_string()]);
+
+    // Properties from the menu's action.
+    let (_, group) = menus::item_actions(&view, &editor.to_string_lossy());
+    group.activate_action("properties", None);
+    settle(0.4);
+    let dialog = view.show_launcher_properties(&editor.to_string_lossy()).expect("dialog");
+    let d = dialog.widgets();
+    assert!(d.window.is_visible());
+    assert_eq!((d.name.text().as_str(), d.comment.text().as_str(), d.command.text().as_str()), ("Text Editor", "Edit text", "gedit %U"));
+    assert_eq!(d.kind.text(), "Application");
+    assert_eq!(d.location.text(), editor.to_string_lossy().as_ref());
+    assert!(d.modified.is_some() && d.desktop_id.is_none() && d.restore.is_none());
+    assert!(!d.save.is_sensitive());
+    d.name.set_text("My Editor");
+    d.terminal.set_active(true);
+    assert!(d.save.is_sensitive());
+    let chooser = dialog.open_icon_chooser();
+    assert!(wait_until(|| chooser.is_loaded(), 20.0), "icons listed");
+    assert_eq!(chooser.current(), "accessories-text-editor");
+    chooser.choose("utilities-terminal");
+    chooser.confirm();
+    settle(0.2);
+    assert_eq!(d.header_icon.icon_name().as_deref(), Some("utilities-terminal"));
+    assert_eq!(d.icon_value.text(), "utilities-terminal");
+    let _ = std::fs::create_dir_all(std::env::temp_dir().join("shots"));
+    settle(0.5);
+    let _ = std::process::Command::new("grim").arg(std::env::temp_dir().join("shots/desktop-properties.png")).status();
+    d.save.emit_clicked();
+    settle(0.2);
+    assert!(!d.window.is_visible(), "Save closes the dialog");
+    assert_eq!(std::fs::read_to_string(&editor).unwrap(),
+        "[Desktop Entry]\nType=Application\nName=My Editor\nComment=Edit text\nExec=gedit %U\nIcon=utilities-terminal\nX-Kept=1\nActions=new;\nTerminal=true\n\n[Desktop Action new]\nName=New Window\nExec=gedit --new-window\n");
+    assert_eq!(std::fs::metadata(&editor).unwrap().permissions().mode() & 0o7777, 0o755, "still executable (trusted)");
+    // The icon and label follow (the folder monitor and the save's refresh).
+    assert!(wait_until(|| view.item("editor.desktop").is_some_and(|i| i.label.text() == "My Editor"), 5.0), "label refreshed");
+    assert_eq!(view.item("editor.desktop").unwrap().image.icon_name().as_deref(), Some("utilities-terminal"));
+
+    // A symlinked link launcher: URL edited; the link becomes a regular file.
+    let link = desktop().join("site.desktop");
+    let dialog = view.show_launcher_properties(&link.to_string_lossy()).expect("dialog");
+    let d = dialog.widgets();
+    assert_eq!((d.kind.text().as_str(), d.command_label.text().as_str(), d.command.text().as_str()), ("Link", "URL:", "https://example.org/"));
+    assert!(!WidgetExt::is_visible(&d.path) && !d.terminal.is_visible(), "links have no folder or terminal");
+    d.command.set_text("https://example.com/docs");
+    dialog.save().unwrap();
+    let meta = std::fs::symlink_metadata(&link).unwrap();
+    assert!(meta.file_type().is_file(), "a regular file now");
+    assert_eq!(std::fs::read_to_string(&link).unwrap(), "[Desktop Entry]\nType=Link\nName=Web Site\nURL=https://example.com/docs\nIcon=web-browser\n");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "[Desktop Entry]\nType=Link\nName=Web Site\nURL=https://example.org/\nIcon=web-browser\n", "the shared file is untouched");
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
+    desktops.shutdown();
+    settle(0.1);
+}
+
 #[test]
 fn desktop_headless() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
@@ -1530,16 +1620,27 @@ fn desktop_headless() {
     gtk::init().unwrap();
     let app = gtk::Application::new(None::<&str>, gio::ApplicationFlags::NON_UNIQUE);
     let env = Env { root: root.clone(), bin, notes };
-    layer_surfaces_and_workareas(&env, &app);
-    visibility(&app);
-    efficiency(&env, &app);
-    interaction(&env, &app);
-    similar_names(&app);
-    programs(&env, &app);
-    stacked_icons(&app);
-    trash_icon(&app);
-    icon_sizes(&app);
-    overlapping_outputs(&app);
+    // DESKTOP_SCENARIO (from the runner) runs only the scenarios whose name contains it.
+    let only = std::env::var("DESKTOP_SCENARIO").unwrap_or_default();
+    let scenarios: Vec<(&str, Box<dyn Fn()>)> = vec![
+        ("layer_surfaces_and_workareas", Box::new(|| layer_surfaces_and_workareas(&env, &app))),
+        ("visibility", Box::new(|| visibility(&app))),
+        ("efficiency", Box::new(|| efficiency(&env, &app))),
+        ("interaction", Box::new(|| interaction(&env, &app))),
+        ("similar_names", Box::new(|| similar_names(&app))),
+        ("programs", Box::new(|| programs(&env, &app))),
+        ("stacked_icons", Box::new(|| stacked_icons(&app))),
+        ("trash_icon", Box::new(|| trash_icon(&app))),
+        ("launcher_properties", Box::new(|| launcher_properties(&app))),
+        ("icon_sizes", Box::new(|| icon_sizes(&app))),
+        ("overlapping_outputs", Box::new(|| overlapping_outputs(&app))),
+    ];
+    for (name, scenario) in &scenarios {
+        if only.is_empty() || name.contains(only.as_str()) {
+            scenario();
+            println!("desktop_headless: {name} passed");
+        }
+    }
     println!("desktop_headless: all scenarios passed");
     let _ = std::fs::remove_dir_all(&root);
 }

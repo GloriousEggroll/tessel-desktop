@@ -262,6 +262,15 @@ Item menu (tessel-shell:3063):
 - The Trash icon: Open / Empty Trash… (`ctx.empty_trash`; disabled while the Trash is known to be empty).
 - A Trash launcher file: Open / Empty Trash
 - Everything else: Open / Rename / Cut / Copy / Move to Trash.
+- Tessel addition: a single selected launcher (a regular `.desktop` file, not the Trash launcher) gets a second
+  section **Properties** (`ctx.properties`): the shared `tessel_gtk::launcher_properties` dialog (icon and Name on
+  top; Description, Command or URL for `Type=Link`, Start in, Run in terminal, Icon with Change Icon…; Type,
+  Location, Modified). Save rewrites the file in place through `tessel_core::desktop_entry` (only the changed
+  keys' lines; every other key, group, comment and localized key kept; Name/Comment also set the localized key
+  the dialog showed; string escapes per the spec; temp file + rename in ~/Desktop; the mode, i.e. the executable
+  bit, kept; a GIO `metadata::trusted` value is copied over where GIO keeps one). A symlinked or read-only
+  launcher becomes a regular file in ~/Desktop (the target is never written). The desktop does not check
+  trust before launching, so an edited launcher keeps working; the icon and label refresh at once.
 - **Protected** items (never cut/copied/moved/deleted): `computer.desktop`, `network.desktop`,
   `trash-can.desktop`, `user-home.desktop` (case-insensitive basename, tessel-shell:3048).
 - An item is "trash" if its name starts with `trash` or its display name contains `trash`. Its icon is

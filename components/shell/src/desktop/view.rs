@@ -2098,6 +2098,27 @@ impl DesktopView {
         }
     }
 
+    /// Properties of a launcher (`.desktop`) on the desktop: the shared
+    /// dialog, editing the file in place; a save refreshes the icons.
+    pub fn show_launcher_properties(self: &Rc<Self>, path: &str) -> Option<tessel_gtk::launcher_properties::PropertiesDialog> {
+        use tessel_gtk::launcher_properties::{self as props, Options, Source};
+        let weak = Rc::downgrade(self);
+        let options = Options {
+            path: path.into(),
+            source: Source::Desktop,
+            application: self.desktops().map(|d| d.app.clone()),
+            on_saved: Some(Rc::new(move |_| if let Some(view) = weak.upgrade() { view.refresh_desktop_icons() })),
+            on_restored: None,
+        };
+        match props::show(options) {
+            Ok(dialog) => Some(dialog),
+            Err(error) => {
+                notify(&tr!("Could not open Properties"), &error);
+                None
+            }
+        }
+    }
+
     pub fn start_rename(self: &Rc<Self>, item: &Rc<Item>) {
         if item.name == TRASH_KEY {
             return;

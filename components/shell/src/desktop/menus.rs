@@ -146,11 +146,18 @@ pub fn multi_menu(view: &Rc<DesktopView>) {
     view.popup_menu(&popover);
 }
 
+/// Whether the desktop item at `fullpath` is a launcher (a `.desktop`
+/// file) whose Properties can be edited.
+pub fn is_launcher(fullpath: &str) -> bool {
+    let path = std::path::Path::new(fullpath);
+    fullpath.ends_with(".desktop") && path.is_file()
+}
+
 /// Item menu: the Trash icon = Open / Empty Trash… (asks first; off while
 /// the Trash is known to be empty); a Trash launcher = Open / Empty Trash;
 /// otherwise Open / Rename / Cut / Copy / Move to Trash (all but Open
 /// disabled for protected items; Rename also unless exactly one item is
-/// selected).
+/// selected), then Properties for a single selected launcher.
 pub fn item_actions(view: &Rc<DesktopView>, fullpath: &str) -> (gio::Menu, gio::SimpleActionGroup) {
     if fullpath == super::trash::TRASH_URI {
         let menu = gio::Menu::new();
@@ -173,7 +180,25 @@ pub fn item_actions(view: &Rc<DesktopView>, fullpath: &str) -> (gio::Menu, gio::
         menu.append(Some(&tr!("Copy")), Some("ctx.copy"));
         menu.append(Some(&tr!("Move to Trash")), Some("ctx.delete"));
     }
+    // A single launcher: Properties in its own section at the end.
+    let launcher = basename != "trash-can.desktop" && is_launcher(fullpath) && view.selected_names().len() <= 1;
+    let menu = if launcher {
+        let outer = gio::Menu::new();
+        outer.append_section(None, &menu);
+        let section = gio::Menu::new();
+        section.append(Some(&tr!("Properties")), Some("ctx.properties"));
+        outer.append_section(None, &section);
+        outer
+    } else {
+        menu
+    };
     let group = gio::SimpleActionGroup::new();
+    if launcher {
+        let path = fullpath.to_owned();
+        action(&group, view, "properties", move |v| {
+            v.show_launcher_properties(&path);
+        });
+    }
     let rename = action(&group, view, "rename", |v| v.action_rename_item(None));
     let cut = action(&group, view, "cut", |v| v.multi_cut());
     let copy = action(&group, view, "copy", |v| v.multi_copy());
