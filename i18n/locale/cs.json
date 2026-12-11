@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "Skrýt dok, dokud ukazatel nedosáhne okraje obrazovky.",
   "Move the pointer to the screen edge to reveal it.": "Odkryjete ho přesunutím ukazatele k okraji obrazovky.",
   "Stay visible until a window overlaps the dock, then hide.": "Zůstane viditelný, dokud ho nepřekryje okno, pak se skryje.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Zůstane viditelný, dokud ho nepřekryje okno, pak se skryje. Odkryjete ho přesunutím ukazatele k okraji obrazovky."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Zůstane viditelný, dokud ho nepřekryje okno, pak se skryje. Odkryjete ho přesunutím ukazatele k okraji obrazovky.",
+  "Always Allow": "Vždy povolit"
 }

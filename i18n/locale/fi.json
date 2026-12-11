@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "Piilota telakka, kunnes osoitin saavuttaa näytön reunan.",
   "Move the pointer to the screen edge to reveal it.": "Tuo se näkyviin viemällä osoitin näytön reunaan.",
   "Stay visible until a window overlaps the dock, then hide.": "Pysyy näkyvissä, kunnes ikkuna peittää telakan, ja piiloutuu sitten.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Pysyy näkyvissä, kunnes ikkuna peittää telakan, ja piiloutuu sitten. Tuo se näkyviin viemällä osoitin näytön reunaan."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Pysyy näkyvissä, kunnes ikkuna peittää telakan, ja piiloutuu sitten. Tuo se näkyviin viemällä osoitin näytön reunaan.",
+  "Always Allow": "Salli aina"
 }

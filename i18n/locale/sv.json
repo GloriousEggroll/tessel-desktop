@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "Dölj dockan tills pekaren når skärmkanten.",
   "Move the pointer to the screen edge to reveal it.": "Flytta pekaren till skärmkanten för att visa den.",
   "Stay visible until a window overlaps the dock, then hide.": "Förblir synlig tills ett fönster överlappar dockan och döljs sedan.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Förblir synlig tills ett fönster överlappar dockan och döljs sedan. Flytta pekaren till skärmkanten för att visa den."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Förblir synlig tills ett fönster överlappar dockan och döljs sedan. Flytta pekaren till skärmkanten för att visa den.",
+  "Always Allow": "Tillåt alltid"
 }

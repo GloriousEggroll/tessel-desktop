@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "İşaretçi ekranın kenarına ulaşana kadar rıhtımı gizle.",
   "Move the pointer to the screen edge to reveal it.": "Göstermek için işaretçiyi ekranın kenarına götürün.",
   "Stay visible until a window overlaps the dock, then hide.": "Bir pencere rıhtımla çakışana kadar görünür kalır, sonra gizlenir.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Bir pencere rıhtımla çakışana kadar görünür kalır, sonra gizlenir. Göstermek için işaretçiyi ekranın kenarına götürün."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Bir pencere rıhtımla çakışana kadar görünür kalır, sonra gizlenir. Göstermek için işaretçiyi ekranın kenarına götürün.",
+  "Always Allow": "Her zaman izin ver"
 }

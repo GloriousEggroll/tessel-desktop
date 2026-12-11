@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "أخفِ الشريط حتى يصل المؤشر إلى حافة الشاشة.",
   "Move the pointer to the screen edge to reveal it.": "حرّك المؤشر إلى حافة الشاشة لإظهاره.",
   "Stay visible until a window overlaps the dock, then hide.": "يبقى ظاهرًا حتى تتداخل نافذة مع الشريط، ثم يختفي.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "يبقى ظاهرًا حتى تتداخل نافذة مع الشريط، ثم يختفي. حرّك المؤشر إلى حافة الشاشة لإظهاره."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "يبقى ظاهرًا حتى تتداخل نافذة مع الشريط، ثم يختفي. حرّك المؤشر إلى حافة الشاشة لإظهاره.",
+  "Always Allow": "السماح دائمًا"
 }

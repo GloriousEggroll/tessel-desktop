@@ -3164,5 +3164,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "隱藏 Dock，直到指標到達螢幕邊緣。",
   "Move the pointer to the screen edge to reveal it.": "將指標移到螢幕邊緣即可顯示。",
   "Stay visible until a window overlaps the dock, then hide.": "在視窗與 Dock 重疊之前保持可見，重疊後隱藏。",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "在視窗與 Dock 重疊之前保持可見，重疊後隱藏。將指標移到螢幕邊緣即可顯示。"
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "在視窗與 Dock 重疊之前保持可見，重疊後隱藏。將指標移到螢幕邊緣即可顯示。",
+  "Always Allow": "永遠允許"
 }

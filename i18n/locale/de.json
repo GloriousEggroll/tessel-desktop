@@ -3316,5 +3316,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "Das Dock ausblenden, bis der Zeiger den Bildschirmrand erreicht.",
   "Move the pointer to the screen edge to reveal it.": "Bewegen Sie den Zeiger an den Bildschirmrand, um es einzublenden.",
   "Stay visible until a window overlaps the dock, then hide.": "Bleibt sichtbar, bis ein Fenster das Dock überdeckt, und blendet sich dann aus.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Bleibt sichtbar, bis ein Fenster das Dock überdeckt, und blendet sich dann aus. Bewegen Sie den Zeiger an den Bildschirmrand, um es einzublenden."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Bleibt sichtbar, bis ein Fenster das Dock überdeckt, und blendet sich dann aus. Bewegen Sie den Zeiger an den Bildschirmrand, um es einzublenden.",
+  "Always Allow": "Immer zulassen"
 }

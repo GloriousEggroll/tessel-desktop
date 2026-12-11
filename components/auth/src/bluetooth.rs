@@ -3,12 +3,21 @@
 //! pairing started by our Bluetooth app and by remote devices alike. BlueZ
 //! calls one method at a time; each prompt keeps its D-Bus invocation until the
 //! user answers, cancels, or BlueZ cancels.
+//!
+//! Connection requests (`AuthorizeService`) from a device that is paired but
+//! not trusted come once per profile (audio sink, remote control, hands-free…)
+//! and again each time the device retries. As in GNOME and KDE they get one
+//! prompt per device: a request for a device whose prompt is open waits for
+//! that answer; Allow covers the device's other profiles for a minute; Always
+//! Allow trusts the device, so BlueZ stops asking; Deny turns the device's
+//! requests down quietly for two minutes.
 
 use gio::prelude::*;
 use glib::Variant;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use tessel_core::tr;
 use tessel_gtk::utils::{headerbar, image, key_controller};
@@ -49,8 +58,16 @@ pub fn valid_passkey(text: &str) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     Accepted,
+    /// The `always` button: accept, and trust the device from now on.
+    Always,
     Text(String),
 }
+
+/// How long Allow covers a device's further connection requests (its other
+/// profiles, and reconnects right after), in microseconds.
+pub const ALLOW_WINDOW_US: i64 = 60 * 1_000_000;
+/// How long Deny turns a device's repeated requests down without asking.
+pub const DENY_WINDOW_US: i64 = 120 * 1_000_000;
 
 pub type Validator = fn(&str) -> bool;
 
@@ -62,6 +79,8 @@ pub struct PromptOptions {
     pub digits: bool,
     pub accept: Option<String>,
     pub reject: Option<String>,
+    /// A third button between the two that answers [`Answer::Always`].
+    pub always: Option<String>,
 }
 
 /// One pairing prompt; `answer` is called once.
@@ -100,6 +119,11 @@ impl Invocation for gio::DBusMethodInvocation {
 pub trait AgentBus {
     /// `Properties.Get(org.bluez.Device1, Alias)`, synchronous, 2 s.
     fn device_alias(&self, path: &str) -> Result<String, glib::Error>;
+    /// `Properties.Set(org.bluez.Device1, Trusted, true)`: BlueZ then lets
+    /// the device connect without asking the agent.
+    fn trust_device(&self, _path: &str) -> Result<(), glib::Error> {
+        Err(glib::Error::new(gio::IOErrorEnum::NotSupported, "cannot trust devices"))
+    }
 }
 
 impl AgentBus for gio::DBusConnection {
@@ -111,6 +135,27 @@ impl AgentBus for gio::DBusConnection {
         let value = reply.child_value(0).as_variant().unwrap_or_else(|| reply.child_value(0));
         Ok(value.str().map(str::to_owned).unwrap_or_default())
     }
+
+    fn trust_device(&self, path: &str) -> Result<(), glib::Error> {
+        self.call_sync(Some(BLUEZ), path, "org.freedesktop.DBus.Properties", "Set",
+                       Some(&("org.bluez.Device1", "Trusted", true.to_variant()).to_variant()), None,
+                       gio::DBusCallFlags::NONE, 2000, None::<&gio::Cancellable>)?;
+        Ok(())
+    }
+}
+
+/// An authorization prompt's subject: a device's pairing request
+/// (`RequestAuthorization`) or its connection requests (`AuthorizeService`).
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+struct AuthKey {
+    service: bool,
+    device: String,
+}
+
+/// The open authorization prompt and the requests that wait for its answer.
+struct OpenAuthorization {
+    key: AuthKey,
+    waiting: Vec<Box<dyn Invocation>>,
 }
 
 pub struct BluetoothAgent {
@@ -128,6 +173,13 @@ struct AgentInner {
     registered: Cell<bool>,
     window: RefCell<Option<Rc<dyn PairingPrompt>>>,
     closed: Cell<bool>,
+    /// Set while the agent itself closes a prompt (Cancel, a new request):
+    /// that is no answer from the user.
+    dismissing: Cell<bool>,
+    authorization: RefCell<Option<OpenAuthorization>>,
+    /// Remembered answers: allowed or denied, until a monotonic time (µs).
+    decisions: RefCell<HashMap<AuthKey, (bool, i64)>>,
+    clock: RefCell<Rc<dyn Fn() -> i64>>,
 }
 
 fn tail(path: &str) -> &str {
@@ -142,7 +194,14 @@ impl BluetoothAgent {
         Self { inner: Rc::new(AgentInner {
             application, factory, bus: RefCell::new(bus), names: RefCell::new(names), registration: RefCell::new(None),
             watch: RefCell::new(None), registered: Cell::new(false), window: RefCell::new(None), closed: Cell::new(false),
+            dismissing: Cell::new(false), authorization: RefCell::new(None), decisions: RefCell::default(),
+            clock: RefCell::new(Rc::new(glib::monotonic_time)),
         }) }
+    }
+
+    /// Replace the monotonic clock (µs) the remembered answers expire by (tests).
+    pub fn set_clock(&self, clock: Rc<dyn Fn() -> i64>) {
+        self.inner.clock.replace(clock);
     }
 
     pub fn is_registered(&self) -> bool {
@@ -277,12 +336,14 @@ impl AgentInner {
                     PromptOptions { code: Some(passkey_text(passkey)), accept: Some(tr!("Pair")),
                                     reject: Some(tr!("Doesn’t match")), ..Default::default() }, None, None)
             }
-            "RequestAuthorization" => Self::prompt(this, invocation, &pair(),
+            "RequestAuthorization" => Self::authorize(this, invocation, AuthKey { service: false, device }, &pair(),
                 &tr!("{device} wants to pair with this computer.", device = name.as_str()),
-                PromptOptions { accept: Some(tr!("Allow")), reject: Some(tr!("Deny")), ..Default::default() }, None, None),
-            "AuthorizeService" => Self::prompt(this, invocation, &tr!("Bluetooth connection"),
+                PromptOptions { accept: Some(tr!("Allow")), reject: Some(tr!("Deny")), ..Default::default() }),
+            "AuthorizeService" => Self::authorize(this, invocation, AuthKey { service: true, device },
+                &tr!("Bluetooth connection"),
                 &tr!("{device} wants to connect to this computer.", device = name.as_str()),
-                PromptOptions { accept: Some(tr!("Allow")), reject: Some(tr!("Deny")), ..Default::default() }, None, None),
+                PromptOptions { accept: Some(tr!("Allow")), reject: Some(tr!("Deny")),
+                                always: Some(tr!("Always Allow")), ..Default::default() }),
             "DisplayPinCode" | "DisplayPasskey" => {
                 let code = if method == "DisplayPinCode" {
                     params.child_value(1).str().unwrap_or("").to_owned()
@@ -313,13 +374,84 @@ impl AgentInner {
         }
     }
 
+    fn remembered(&self, key: &AuthKey) -> Option<bool> {
+        let now = (self.clock.borrow())();
+        let mut decisions = self.decisions.borrow_mut();
+        decisions.retain(|_, (_, until)| *until > now);
+        decisions.get(key).map(|(allowed, _)| *allowed)
+    }
+
+    fn remember(&self, key: AuthKey, allowed: bool) {
+        let now = (self.clock.borrow())();
+        let until = now + if allowed { ALLOW_WINDOW_US } else { DENY_WINDOW_US };
+        self.decisions.borrow_mut().insert(key, (allowed, until));
+    }
+
+    /// One prompt per device for its authorization requests (see the module
+    /// docs): a remembered answer replies at once, a request for the open
+    /// prompt's device waits for its answer, anything else asks.
+    fn authorize(this: &Rc<Self>, invocation: Box<dyn Invocation>, key: AuthKey, title: &str, message: &str,
+                 options: PromptOptions) {
+        match this.remembered(&key) {
+            Some(true) => return invocation.return_value(None),
+            Some(false) => return invocation.return_dbus_error(REJECTED, "Rejected by user"),
+            None => {}
+        }
+        let open = this.window.borrow().as_ref().is_some_and(|window| !window.is_done());
+        if open {
+            if let Some(authorization) = this.authorization.borrow_mut().as_mut().filter(|open| open.key == key) {
+                authorization.waiting.push(invocation);
+                return;
+            }
+        }
+        let weak = Rc::downgrade(this);
+        let answer_key = key.clone();
+        let answered = Box::new(move |value: Option<Answer>| {
+            let Some(inner) = weak.upgrade() else {
+                return match value {
+                    Some(_) => invocation.return_value(None),
+                    None => invocation.return_dbus_error(REJECTED, "Rejected by user"),
+                };
+            };
+            let mut replies = vec![invocation];
+            let open = inner.authorization.borrow_mut().take_if(|open| open.key == answer_key);
+            replies.extend(open.into_iter().flat_map(|open| open.waiting));
+            // The agent closing the prompt (Cancel, a newer request, shutdown) is no answer.
+            let user = !inner.dismissing.get() && !inner.closed.get();
+            match value {
+                Some(answer) => {
+                    if answer == Answer::Always {
+                        let names = inner.names.borrow().clone();
+                        if let Some(Err(error)) = names.map(|names| names.trust_device(&answer_key.device)) {
+                            eprintln!("Could not trust Bluetooth device {}: {}", answer_key.device, error.message());
+                        }
+                    }
+                    if answer_key.service {
+                        inner.remember(answer_key, true);
+                    }
+                    replies.into_iter().for_each(|reply| reply.return_value(None));
+                }
+                None => {
+                    if user {
+                        inner.remember(answer_key, false);
+                    }
+                    replies.into_iter().for_each(|reply| reply.return_dbus_error(REJECTED, "Rejected by user"));
+                }
+            }
+        });
+        Self::show(this, title, message, answered, options);
+        if !this.closed.get() {
+            this.authorization.replace(Some(OpenAuthorization { key, waiting: Vec::new() }));
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn prompt(this: &Rc<Self>, invocation: Box<dyn Invocation>, title: &str, message: &str, options: PromptOptions,
               validator: Option<Validator>, reply: Option<Box<dyn FnOnce(String) -> Variant>>) {
         let answered = Box::new(move |value: Option<Answer>| match (value, reply) {
             (None, _) => invocation.return_dbus_error(REJECTED, "Rejected by user"),
             (Some(Answer::Text(text)), Some(reply)) => invocation.return_value(Some(reply(text))),
-            (Some(Answer::Accepted), Some(reply)) => invocation.return_value(Some(reply(String::new()))),
+            (Some(Answer::Accepted | Answer::Always), Some(reply)) => invocation.return_value(Some(reply(String::new()))),
             (Some(_), None) => invocation.return_value(None),
         });
         Self::show(this, title, message, answered, options);
@@ -347,8 +479,14 @@ impl AgentInner {
         let window = this.window.take();
         if let Some(window) = window {
             if !window.is_done() {
+                this.dismissing.set(true);
                 window.finish(None);
+                this.dismissing.set(false);
             }
+        }
+        // Requests that waited for a prompt the agent closed are turned down too.
+        if let Some(open) = this.authorization.take() {
+            open.waiting.into_iter().for_each(|reply| reply.return_dbus_error(REJECTED, "Rejected by user"));
         }
     }
 }
@@ -364,6 +502,7 @@ pub struct PairingWindow {
     pub entry: Option<gtk::Entry>,
     pub reject_button: gtk::Button,
     pub accept_button: Option<gtk::Button>,
+    pub always_button: Option<gtk::Button>,
     answer: RefCell<Option<Box<dyn FnOnce(Option<Answer>)>>>,
     validator: Cell<Option<Validator>>,
     done: Cell<bool>,
@@ -410,6 +549,11 @@ impl PairingWindow {
         let buttons = gtk::Box::builder().spacing(8).halign(gtk::Align::End).build();
         let reject_button = gtk::Button::with_label(&options.reject.clone().unwrap_or_else(|| tr!("Cancel")));
         buttons.append(&reject_button);
+        let always_button = options.always.as_ref().map(|always| {
+            let button = gtk::Button::with_label(always);
+            buttons.append(&button);
+            button
+        });
         let accept_button = options.accept.as_ref().map(|accept| {
             let button = gtk::Button::with_label(accept);
             button.add_css_class("suggested-action");
@@ -417,7 +561,7 @@ impl PairingWindow {
             button
         });
         body.append(&buttons);
-        let this = Rc::new(Self { window, message: label, code, entry, reject_button, accept_button,
+        let this = Rc::new(Self { window, message: label, code, entry, reject_button, accept_button, always_button,
                                   answer: RefCell::new(Some(answer)), validator: Cell::new(None), done: Cell::new(false),
                                   displayed: RefCell::new(None) });
         let weak: Weak<Self> = Rc::downgrade(&this);
@@ -432,6 +576,10 @@ impl PairingWindow {
         if let Some(button) = &this.accept_button {
             let w = weak.clone();
             button.connect_clicked(move |_| if let Some(this) = w.upgrade() { this.accept() });
+        }
+        if let Some(button) = &this.always_button {
+            let w = weak.clone();
+            button.connect_clicked(move |_| if let Some(this) = w.upgrade() { this.finish(Some(Answer::Always)) });
         }
         let w = weak.clone();
         this.window.connect_close_request(move |_| {

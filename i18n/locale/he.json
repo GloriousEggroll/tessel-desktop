@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "הסתרת המעגן עד שהמצביע מגיע לקצה המסך.",
   "Move the pointer to the screen edge to reveal it.": "הזיזו את המצביע לקצה המסך כדי להציג אותו.",
   "Stay visible until a window overlaps the dock, then hide.": "נשאר גלוי עד שחלון חופף את המעגן, ואז מוסתר.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "נשאר גלוי עד שחלון חופף את המעגן, ואז מוסתר. הזיזו את המצביע לקצה המסך כדי להציג אותו."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "נשאר גלוי עד שחלון חופף את המעגן, ואז מוסתר. הזיזו את המצביע לקצה המסך כדי להציג אותו.",
+  "Always Allow": "אישור תמיד"
 }

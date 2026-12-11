@@ -3164,5 +3164,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "ポインターが画面の端に届くまでドックを隠します。",
   "Move the pointer to the screen edge to reveal it.": "ポインターを画面の端に移動すると表示されます。",
   "Stay visible until a window overlaps the dock, then hide.": "ウィンドウがドックに重なるまで表示され、重なると隠れます。",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "ウィンドウがドックに重なるまで表示され、重なると隠れます。ポインターを画面の端に移動すると表示されます。"
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "ウィンドウがドックに重なるまで表示され、重なると隠れます。ポインターを画面の端に移動すると表示されます。",
+  "Always Allow": "常に許可"
 }

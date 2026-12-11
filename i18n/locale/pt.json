@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "Ocultar a dock até o ponteiro chegar ao limite do ecrã.",
   "Move the pointer to the screen edge to reveal it.": "Mova o ponteiro até ao limite do ecrã para o mostrar.",
   "Stay visible until a window overlaps the dock, then hide.": "Fica visível até uma janela se sobrepor à dock e depois oculta-se.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Fica visível até uma janela se sobrepor à dock e depois oculta-se. Mova o ponteiro até ao limite do ecrã para o mostrar."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Fica visível até uma janela se sobrepor à dock e depois oculta-se. Mova o ponteiro até ao limite do ecrã para o mostrar.",
+  "Always Allow": "Permitir sempre"
 }

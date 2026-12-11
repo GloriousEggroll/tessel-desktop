@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "जब तक पॉइंटर स्क्रीन के किनारे तक न पहुँचे, डॉक छिपाएँ।",
   "Move the pointer to the screen edge to reveal it.": "इसे दिखाने के लिए पॉइंटर को स्क्रीन के किनारे पर ले जाएँ।",
   "Stay visible until a window overlaps the dock, then hide.": "जब तक कोई विंडो डॉक पर न आए तब तक दिखता रहता है, फिर छिप जाता है।",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "जब तक कोई विंडो डॉक पर न आए तब तक दिखता रहता है, फिर छिप जाता है। इसे दिखाने के लिए पॉइंटर को स्क्रीन के किनारे पर ले जाएँ।"
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "जब तक कोई विंडो डॉक पर न आए तब तक दिखता रहता है, फिर छिप जाता है। इसे दिखाने के लिए पॉइंटर को स्क्रीन के किनारे पर ले जाएँ।",
+  "Always Allow": "हमेशा अनुमति दें"
 }

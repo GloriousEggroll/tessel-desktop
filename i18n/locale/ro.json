@@ -2985,5 +2985,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "Ascunde dock-ul până când cursorul ajunge la marginea ecranului.",
   "Move the pointer to the screen edge to reveal it.": "Mutați cursorul la marginea ecranului pentru a-l afișa.",
   "Stay visible until a window overlaps the dock, then hide.": "Rămâne vizibil până când o fereastră se suprapune peste dock, apoi se ascunde.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Rămâne vizibil până când o fereastră se suprapune peste dock, apoi se ascunde. Mutați cursorul la marginea ecranului pentru a-l afișa."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Rămâne vizibil până când o fereastră se suprapune peste dock, apoi se ascunde. Mutați cursorul la marginea ecranului pentru a-l afișa.",
+  "Always Allow": "Permite mereu"
 }

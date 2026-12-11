@@ -1135,5 +1135,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "Hide the dock until the pointer reaches the screen edge.",
   "Move the pointer to the screen edge to reveal it.": "Move the pointer to the screen edge to reveal it.",
   "Stay visible until a window overlaps the dock, then hide.": "Stay visible until a window overlaps the dock, then hide.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.",
+  "Always Allow": "Always Allow"
 }

@@ -3164,5 +3164,6 @@
   "Hide the dock until the pointer reaches the screen edge.": "포인터가 화면 가장자리에 닿을 때까지 독을 숨깁니다.",
   "Move the pointer to the screen edge to reveal it.": "포인터를 화면 가장자리로 옮기면 나타납니다.",
   "Stay visible until a window overlaps the dock, then hide.": "창이 독과 겹칠 때까지 보이다가 겹치면 숨겨집니다.",
-  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "창이 독과 겹칠 때까지 보이다가 겹치면 숨겨집니다. 포인터를 화면 가장자리로 옮기면 나타납니다."
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "창이 독과 겹칠 때까지 보이다가 겹치면 숨겨집니다. 포인터를 화면 가장자리로 옮기면 나타납니다.",
+  "Always Allow": "항상 허용"
 }
