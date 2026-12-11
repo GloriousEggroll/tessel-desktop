@@ -31,3 +31,9 @@ xdg-desktop-portal picks this one from `tessel-portals.conf`.
 accent colour, fonts) to xdg-desktop-portal-gtk only, so a KDE or GNOME backend installed
 beside Tessel is never asked (issue #62: a slow Settings answer at login, and their colour
 scheme instead of Tessel's).
+xdg-desktop-portal reads `~/.config/xdg-desktop-portal` before the system directories,
+so a `portals.conf` another desktop left there (KDE's says `default=kde`) beat
+`tessel-portals.conf`, and screen capture failed (issue #61). When such a file is there,
+`tessel-session-launch` links `/usr/share/xdg-desktop-portal/tessel-portals.conf` in
+beside it at login: in one directory the desktop's own file is read first, and only
+Tessel sessions read it. A `tessel-portals.conf` the user made there is left alone.

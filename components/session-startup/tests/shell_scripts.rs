@@ -427,3 +427,57 @@ fn start_session_starts_the_session_after_a_broken_profile() {
     assert!(String::from_utf8_lossy(&output.stderr).contains(".cargo/env"), "the broken line is reported");
     let _ = fs::remove_dir_all(&root);
 }
+
+// ---- portal configuration (issue #61) -------------------------------------------
+
+/// Runs data/session/tessel-session-launch with its system paths moved into `root`
+/// and `true` in place of the compositor; returns ~/.config/xdg-desktop-portal.
+fn launch_with_portal_files(root: &Path, files: &[(&str, &str)]) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/session/tessel-session-launch");
+    let system = root.join("tessel-portals.conf");
+    fs::write(&system, "[preferred]\ndefault=tessel;*\n").unwrap();
+    let config = root.join("config");
+    fs::create_dir_all(config.join("tessel-wc")).unwrap();
+    let portals = config.join("xdg-desktop-portal");
+    fs::create_dir_all(&portals).unwrap();
+    for (name, text) in files {
+        fs::write(portals.join(name), text).unwrap();
+    }
+    let script = fs::read_to_string(source).unwrap()
+        .replace("/usr/share/xdg-desktop-portal/tessel-portals.conf", system.to_str().unwrap())
+        .replace("libdir=/usr/lib/tessel", &format!("libdir={}", root.join("lib").display()))
+        .replace("exec /usr/bin/tessel-wc \"$@\"", "exit 0");
+    let output = Command::new("timeout").args(["20", "/bin/sh", "-c", &script])
+        .env("HOME", root.join("home")).env("XDG_CONFIG_HOME", &config).env("XDG_STATE_HOME", root.join("state"))
+        .output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    portals
+}
+
+#[test]
+fn launch_puts_tessels_portal_config_before_another_desktops() {
+    for other in ["portals.conf", "wlroots-portals.conf"] {
+        let root = scratch("launch-portals-other");
+        let portals = launch_with_portal_files(&root, &[(other, "[preferred]\ndefault=kde\n")]);
+        let link = portals.join("tessel-portals.conf");
+        assert_eq!(fs::read_link(&link).unwrap(), root.join("tessel-portals.conf"), "{other}");
+        assert_eq!(fs::read_to_string(portals.join(other)).unwrap(), "[preferred]\ndefault=kde\n");
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[test]
+fn launch_leaves_portal_config_alone_without_another_desktops_or_with_the_users_own() {
+    let root = scratch("launch-portals-none");
+    let portals = launch_with_portal_files(&root, &[]);
+    assert!(fs::read_dir(&portals).unwrap().next().is_none());
+    let _ = fs::remove_dir_all(&root);
+
+    let root = scratch("launch-portals-own");
+    let own = "[preferred]\ndefault=tessel;gtk\n";
+    let portals = launch_with_portal_files(&root, &[("portals.conf", "[preferred]\ndefault=kde\n"), ("tessel-portals.conf", own)]);
+    let link = portals.join("tessel-portals.conf");
+    assert!(!fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    assert_eq!(fs::read_to_string(link).unwrap(), own);
+    let _ = fs::remove_dir_all(&root);
+}

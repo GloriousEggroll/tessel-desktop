@@ -16,6 +16,23 @@ if [ ! -x "$HOME/.local/lib/tessel/tessel-configure-session" ] &&
         "$libdir/tessel-xdg-autostart" --apply >/dev/null 2>&1 &&
         mkdir -p "$state" && printf '%s\n' "$version" > "$state/session-version"
 fi
+# xdg-desktop-portal reads ~/.config/xdg-desktop-portal before the system's
+# directories, so a portals.conf another desktop left there (KDE's names its
+# own backend) won over Tessel's tessel-portals.conf: screen capture and
+# screenshots failed, and light/dark came from that desktop (issue #61). A
+# tessel-portals.conf in the same directory is read before it, and only in
+# Tessel sessions, so link the installed one there; the other desktop's file
+# stays as it is. A tessel-portals.conf the user made is left alone.
+tessel_portals=/usr/share/xdg-desktop-portal/tessel-portals.conf
+portals_dir="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
+if [ -f "$tessel_portals" ] && [ ! -e "$portals_dir/tessel-portals.conf" ] && [ ! -L "$portals_dir/tessel-portals.conf" ]; then
+    for portals_file in "$portals_dir"/*portals.conf; do
+        if [ -e "$portals_file" ]; then
+            ln -s "$tessel_portals" "$portals_dir/tessel-portals.conf" 2>/dev/null || :
+            break
+        fi
+    done
+fi
 # Tessel's own defaults for other desktops' programs come before /etc/xdg; see
 # packaging/defaults/usr/share/tessel/xdg. The session passes this on to
 # everything it starts, D-Bus activated services included.
