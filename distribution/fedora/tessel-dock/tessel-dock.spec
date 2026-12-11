@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit b8d92d4d1c2e0b951d5292dddc1cb0227a94a3be}
+%{!?commit:%global commit b22a762a4de1d2473e19903ad0054a995787b47e}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        45%{?dist}
+Release:        46%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-46
+- Favorites category above All Applications, selected when the application menu opens
+- Wallpaper colours: the default wallpaper comes from the distribution's list (Nobara Hexfield)
+
 * Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-45
 - The saved Theme style applies at login without waiting for the settings portal (#62)
 
