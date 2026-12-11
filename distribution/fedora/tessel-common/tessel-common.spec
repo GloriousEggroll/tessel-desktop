@@ -38,7 +38,7 @@ install -d %{buildroot}%{tessel_libdir} %{buildroot}%{_datadir}/tessel/locale
 install -m644 i18n/locale/*.json %{buildroot}%{_datadir}/tessel/locale/
 install -Dm644 branding/tessel-logo.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/tessel.svg
 install -Dm644 branding/tessel-symbolic.svg %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps/tessel-symbolic.svg
-install -Dm644 -t %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps branding/tessel-keep-awake-on-symbolic.svg branding/tessel-keep-awake-off-symbolic.svg
+install -Dm644 -t %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps branding/tessel-keep-awake-on-symbolic.svg branding/tessel-keep-awake-off-symbolic.svg branding/tessel-desktop-hide-symbolic.svg branding/tessel-desktop-show-symbolic.svg
 install -Dm644 $D/usr/share/glib-2.0/schemas/90_tessel.gschema.override %{buildroot}%{_datadir}/glib-2.0/schemas/90_tessel.gschema.override
 install -Dm644 $D/usr/share/applications/tessel-mimeapps.list %{buildroot}%{_datadir}/applications/tessel-mimeapps.list
 install -Dm644 $D/usr/share/tessel/default-wallpapers %{buildroot}%{_datadir}/tessel/default-wallpapers
@@ -59,6 +59,8 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 %{_datadir}/icons/hicolor/symbolic/apps/tessel-symbolic.svg
 %{_datadir}/icons/hicolor/symbolic/apps/tessel-keep-awake-on-symbolic.svg
 %{_datadir}/icons/hicolor/symbolic/apps/tessel-keep-awake-off-symbolic.svg
+%{_datadir}/icons/hicolor/symbolic/apps/tessel-desktop-hide-symbolic.svg
+%{_datadir}/icons/hicolor/symbolic/apps/tessel-desktop-show-symbolic.svg
 %{_datadir}/glib-2.0/schemas/90_tessel.gschema.override
 %{_datadir}/applications/tessel-mimeapps.list
 %config(noreplace) %{_sysconfdir}/gtk-3.0/settings.ini
