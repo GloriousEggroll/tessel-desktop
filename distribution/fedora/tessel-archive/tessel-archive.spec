@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit dea3e9bef306e130cc63bbe90dcec1ee2f9550b8}
+%{!?commit:%global commit 20c130f3e5c0c009df1141b5be988e7265168b83}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-archive
 Version:        0.1.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Tessel archive manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -84,6 +84,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.ArchiveManager.desktop
 %{_datadir}/applications/org.tessel.ArchiveManager.desktop
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
+- Rebuild with the current theme: the information panel divider is a thin line
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
 - Information pane divider is a thin line with wallpaper colours
 

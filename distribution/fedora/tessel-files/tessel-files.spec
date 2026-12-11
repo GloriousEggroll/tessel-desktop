@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit ad20bd1a122e02089fe335d570e250450502e211}
+%{!?commit:%global commit 20c130f3e5c0c009df1141b5be988e7265168b83}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        21%{?dist}
+Release:        22%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -92,6 +92,9 @@ install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-owne
 %{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-22
+- Sidebar Trash shows the full can when the Trash has items
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-21
 - Sidebar Trash keeps the white symbolic can
 
