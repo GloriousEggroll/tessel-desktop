@@ -29,6 +29,7 @@ pub mod session_keys;
 pub mod secrets;
 pub mod service_settings;
 pub mod shell;
+pub mod sun;
 pub mod single_instance;
 pub mod timer;
 pub mod values;

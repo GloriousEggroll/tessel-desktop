@@ -22,6 +22,8 @@ pub struct DesktopApp {
     pub server: RefCell<Option<Rc<Server>>>,
     #[cfg(feature = "theme")]
     pub theme: RefCell<Option<Rc<tessel_theme::TesselShellTheme>>>,
+    /// The day and night wallpaper and style schedule.
+    pub day_night: RefCell<Option<Rc<crate::wallpaper_schedule::DayNight>>>,
     activated: std::cell::Cell<bool>,
 }
 
@@ -55,6 +57,7 @@ impl DesktopApp {
             desktops.start();
         }
         self.ensure_cli_socket();
+        self.start_day_night();
         // Keep window identities and focus history warm before the first shortcut.
         let weak = Rc::downgrade(self);
         let wallpaper: crate::switcher::ui::WallpaperFn = Rc::new(move |connector: &str| {
@@ -82,6 +85,15 @@ impl DesktopApp {
         glib::timeout_add_local_once(std::time::Duration::from_secs(30), || {
             tessel_gtk::utils::trim_heap_after(std::time::Duration::ZERO);
         });
+    }
+
+    fn start_day_night(self: &Rc<Self>) {
+        use crate::wallpaper_schedule::{config_path, wall_clock, weather_path, DayNight};
+        if self.day_night.borrow().is_some() {
+            return;
+        }
+        let target = Rc::new(AppDayNight(Rc::downgrade(self)));
+        *self.day_night.borrow_mut() = Some(DayNight::start(config_path(), weather_path(), target, Rc::new(wall_clock)));
     }
 
     fn ensure_cli_socket(self: &Rc<Self>) {
@@ -251,12 +263,46 @@ impl DesktopApp {
         if let Some(s) = self.switcher.borrow_mut().take() {
             s.close();
         }
+        if let Some(d) = self.day_night.borrow_mut().take() {
+            d.stop();
+        }
         #[cfg(feature = "theme")]
         if let Some(t) = self.theme.borrow_mut().take() {
             t.close();
         }
         if let Some(server) = self.server.borrow_mut().take() {
             server.close();
+        }
+    }
+}
+
+/// Shows the scheduled wallpaper on every monitor (keeping each monitor's
+/// placement and colour) and sets the light or dark style.
+struct AppDayNight(std::rc::Weak<DesktopApp>);
+
+impl crate::wallpaper_schedule::Target for AppDayNight {
+    fn apply(&self, switch: &crate::wallpaper_schedule::Switch) {
+        use crate::wallpaper_schedule::{monitor_file, monitor_style, set_color_scheme};
+        let Some(app) = self.0.upgrade() else { return };
+        if let Some(path) = switch.wallpaper.as_deref() {
+            if std::path::Path::new(path).is_file() {
+                let saved: Value = std::fs::read(tessel_core::paths::component_config_dir("shell").join("wallpapers.json")).ok()
+                    .and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(Value::Null);
+                for key in app.monitor_keys() {
+                    let entry = saved.get(&key);
+                    if monitor_file(entry) == Some(path) {
+                        continue;
+                    }
+                    let (mode, color) = monitor_style(entry);
+                    let rgba = gdk::RGBA::parse(color.as_str()).unwrap_or(gdk::RGBA::BLACK);
+                    app.apply_wallpaper(&[key], Some(path), &mode, &rgba);
+                }
+            } else {
+                eprintln!("Day and night: the wallpaper {path} is missing");
+            }
+        }
+        if let Some(scheme) = switch.color_scheme {
+            set_color_scheme(scheme);
         }
     }
 }

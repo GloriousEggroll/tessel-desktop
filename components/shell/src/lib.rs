@@ -5,6 +5,7 @@ pub mod cli;
 pub mod monitors;
 pub mod server;
 pub mod switcher;
+pub mod wallpaper_schedule;
 #[cfg(feature = "desktop")]
 pub mod desktop;
 #[cfg(feature = "fileops")]

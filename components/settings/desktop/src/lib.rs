@@ -6,6 +6,7 @@
 //! variant taking Python's keyword arguments (fakes for tests).
 pub mod bridge;
 pub mod cursor_themes;
+pub mod day_night;
 pub mod displays;
 pub mod dock;
 pub mod font_manager;
@@ -31,12 +32,13 @@ use gs_base::{Host, SettingsPage};
 
 pub use theme::interface_settings;
 
-pub const SECTIONS: &[&str] = &["displays", "theme", "dock", "behavior", "layout", "lock", "login"];
+pub const SECTIONS: &[&str] = &["displays", "theme", "daynight", "dock", "behavior", "layout", "lock", "login"];
 
 pub fn build_page(section: &str, host: &Host) -> Result<SettingsPage, String> {
     match section {
         "displays" => Ok(displays::build_displays_page(host, displays::DisplaysOptions::default())),
         "theme" => theme::build_theme_page(host, theme::ThemeOptions::default()),
+        "daynight" => Ok(day_night::build_day_night_page(host)),
         "dock" | "behavior" => dock::build_dock_page(section, host),
         "layout" => layout::build_layout_page(host, layout::LayoutOptions::default()),
         "lock" => lock::build_lock_page(host, lock::LockOptions::default()),

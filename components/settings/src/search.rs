@@ -269,6 +269,11 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "nightlight", key: "night-schedule", title: "Night light schedule", detail: "Follow sunset and sunrise, or choose times.", keywords: "night light schedule sunset sunrise times automatic manual", labels: &["Schedule"], target: "", subpage: "" },
     Setting { section: "nightlight", key: "night-temperature", title: "Night light color temperature", detail: "Choose how warm the screen looks at night.", keywords: "night light color colour temperature warm kelvin", labels: &["Color temperature"], target: "", subpage: "" },
     Setting { section: "nightlight", key: "night-times", title: "Night light times", detail: "Choose when night light starts and ends.", keywords: "night light from to start end time manual", labels: &["Times"], target: "", subpage: "" },
+    Setting { section: "daynight", key: "daynight-schedule", title: "Day and night schedule", detail: "Switch the wallpaper and the light or dark style at sunrise and sunset, or at times you choose.", keywords: "day night sunrise sunset dawn dusk evening morning automatic auto schedule timed time dark light mode style theme wallpaper background switch change polar", labels: &["Schedule"], target: "", subpage: "" },
+    Setting { section: "daynight", key: "daynight-wallpapers", title: "Day and night wallpapers", detail: "Choose a wallpaper for the day and another for the night.", keywords: "day night wallpaper background picture image light dark bright evening", labels: &["Day wallpaper", "Night wallpaper"], target: "", subpage: "" },
+    Setting { section: "daynight", key: "daynight-style", title: "Switch light and dark style", detail: "Use the light style during the day and the dark style at night.", keywords: "day night light dark mode style theme color colour scheme automatic switch sunset sunrise", labels: &["Switch light and dark style"], target: "", subpage: "" },
+    Setting { section: "daynight", key: "daynight-location", title: "Day and night location", detail: "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.", keywords: "day night location latitude longitude coordinates place city sunrise sunset weather", labels: &["Location"], target: "", subpage: "" },
+    Setting { section: "daynight", key: "daynight-times", title: "Day and night times", detail: "Choose when the day and the night start.", keywords: "day night start time times custom manual morning evening clock", labels: &["Times"], target: "", subpage: "" },
     Setting { section: "weather", key: "refresh", title: "Refresh", detail: "Update weather information.", keywords: "weather refresh update reload interval", labels: &["Refresh", "Refresh interval"], target: "", subpage: "" },
 ];
 
@@ -426,6 +431,19 @@ mod tests {
             let found = keys(&index, query);
             assert!(found.contains(&("dock", "tray")) && found.contains(&("dock", "default_apps")), "{query}: {found:?}");
         }
+    }
+
+    #[test]
+    fn day_and_night_is_found_by_its_words() {
+        let index = SearchIndex::new(SECTIONS, &plain);
+        for (query, key) in [
+            ("sunrise", "daynight-schedule"), ("sunset wallpaper", "daynight-schedule"), ("automatic dark mode", "daynight-style"),
+            ("night wallpaper", "daynight-wallpapers"), ("Day wallpaper", "daynight-wallpapers"), ("latitude", "daynight-location"),
+            ("Day and night schedule", "daynight-schedule"),
+        ] {
+            assert!(keys(&index, query).contains(&("daynight", key)), "{query}: {:?}", keys(&index, query));
+        }
+        assert_eq!(keys(&index, "Day and night schedule")[0], ("daynight", "daynight-schedule"));
     }
 
     #[test]

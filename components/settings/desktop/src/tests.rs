@@ -528,7 +528,7 @@ fn chosen_color_helpers() {
 
 #[test]
 fn sections_and_unknown_page() {
-    assert_eq!(crate::SECTIONS, ["displays", "theme", "dock", "behavior", "layout", "lock", "login"]);
+    assert_eq!(crate::SECTIONS, ["displays", "theme", "daynight", "dock", "behavior", "layout", "lock", "login"]);
 }
 
 // ---------------------------------------------------------- window positions

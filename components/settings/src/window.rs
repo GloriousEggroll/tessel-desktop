@@ -27,6 +27,7 @@ pub const SECTIONS: &[Section] = &[
     ("notifications", "Notifications", "preferences-system-notifications-symbolic", "applet_pages"),
     ("weather", "Weather", "weather-clear-symbolic", "weather_page"),
     ("theme", "Theme & Wallpaper", "preferences-desktop-wallpaper-symbolic", "desktop_pages"),
+    ("daynight", "Day & Night", "daytime-sunset-symbolic", "desktop_pages"),
     ("layout", "Desktop Layout", "view-dual-symbolic", "layout_page"),
     ("behavior", "Desktop Behavior", "preferences-desktop-symbolic", "dock_pages"),
     ("lock", "Lock Screen", "changes-prevent-symbolic", "lock_page"),

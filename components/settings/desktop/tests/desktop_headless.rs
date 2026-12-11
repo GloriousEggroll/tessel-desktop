@@ -2734,6 +2734,118 @@ fn build_page_tests(app: &gtk::Application) {
     });
 }
 
+// ------------------------------------------------------------ day & night
+
+/// Unix seconds of a UTC date and time.
+fn utc(year: i32, month: i32, day: i32, hour: i32, minute: i32) -> i64 {
+    glib::DateTime::from_utc(year, month, day, hour, minute, 0.0).unwrap().to_unix()
+}
+
+fn day_night_tests(app: &gtk::Application) {
+    use gs_desktop::day_night::{build_day_night_page_with, DayNightOptions, DayNightPage};
+    use tessel_shell::wallpaper_schedule::{load, Schedule};
+    let fx = |dir: &Path, now: i64| {
+        let (test_host, host) = host(app);
+        let options = DayNightOptions { config_path: Some(dir.join("day-night.json")), weather_path: Some(dir.join("weather.json")),
+                                        clock: Some(Rc::new(move || now)) };
+        let page = build_day_night_page_with(Some(host), options);
+        show(&test_host, &page);
+        let controller = page.controller::<DayNightPage>().unwrap();
+        (test_host, page, controller)
+    };
+    run("day_night_starts_off_and_saves_a_manual_location", || {
+        let dir = scratch("day-night");
+        let config = dir.join("day-night.json");
+        // Anchorage, the winter solstice, 12:00 AKST.
+        let (test_host, page, c) = fx(&dir, utc(2026, 12, 21, 21, 0));
+        assert_eq!(c.selected_schedule(), Schedule::Off);
+        assert!(!c.location_row.is_visible() && !c.times_row.is_visible() && !c.sun_times.is_visible());
+        assert!(!config.exists(), "opening the page writes nothing");
+        c.schedule.set_selected(1);
+        settle(0.05);
+        assert_eq!(load(&config).schedule, Schedule::Sun);
+        // No location yet: the times are used and the page says so.
+        assert!(c.location_row.is_visible() && c.times_row.is_visible());
+        assert!(c.location_note.text().contains("Weather settings"), "{}", c.location_note.text());
+        c.latitude.set_text("61.2181");
+        c.longitude.set_text("-149,9003");
+        c.longitude.emit_activate();
+        settle(0.05);
+        let saved = load(&config);
+        assert_eq!((saved.latitude, saved.longitude), (Some(61.2181), Some(-149.9003)));
+        assert!(!c.times_row.is_visible() && c.location_row.is_visible());
+        let text = c.sun_times.text().to_string();
+        assert!(text.contains("Today: sunrise") && text.contains("Now: day. Night starts"), "{text}");
+        let path = screenshot("day-night-anchorage");
+        println!("     screenshot {}", path.display());
+        // A bad latitude is reported and not saved.
+        c.latitude.set_text("95");
+        c.latitude.emit_activate();
+        settle(0.05);
+        assert!(c.status.text().contains("Latitude"), "{}", c.status.text());
+        assert_eq!(load(&config).latitude, Some(61.2181));
+        c.latitude.set_text("61.2181");
+        c.latitude.emit_activate();
+        settle(0.05);
+        assert_eq!(c.status.text(), "");
+        // Wallpapers and the style switch.
+        c.set_wallpaper(true, Some("/usr/share/day.png".into()));
+        c.set_wallpaper(false, Some("/usr/share/night.png".into()));
+        assert_eq!(c.day.name.text(), "day.png");
+        assert!(c.night.clear.is_sensitive());
+        c.switch_style.set_active(false);
+        settle(0.05);
+        let saved = load(&config);
+        assert_eq!((saved.day_wallpaper.as_deref(), saved.night_wallpaper.as_deref(), saved.switch_style),
+                   (Some("/usr/share/day.png"), Some("/usr/share/night.png"), false));
+        c.night.clear.emit_clicked();
+        assert_eq!(load(&config).night_wallpaper, None);
+        assert_eq!(c.night.name.text(), "Unchanged");
+        // Search spotlights land on real controls.
+        for key in ["daynight-schedule", "daynight-wallpapers", "daynight-style", "daynight-location", "daynight-times"] {
+            assert!(page.search_targets.borrow().contains_key(key), "{key}");
+        }
+        finish(&test_host, &page);
+    });
+    run("day_night_follows_the_weather_location_through_the_polar_night", || {
+        let dir = scratch("day-night-polar");
+        std::fs::write(dir.join("weather.json"), r#"{"name": "Utqiagvik", "latitude": 71.2906, "longitude": -156.7886}"#).unwrap();
+        std::fs::write(dir.join("day-night.json"), r#"{"schedule": "sun"}"#).unwrap();
+        let (test_host, page, c) = fx(&dir, utc(2026, 12, 21, 21, 0));
+        assert!(c.location_note.text().contains("Utqiagvik"), "{}", c.location_note.text());
+        assert!(!c.location_row.is_visible() && !c.times_row.is_visible());
+        let text = c.sun_times.text().to_string();
+        assert!(text.contains("The sun does not rise today.") && text.contains("Now: night. Day starts"), "{text}");
+        let path = screenshot("day-night-polar");
+        println!("     screenshot {}", path.display());
+        finish(&test_host, &page);
+        // Midsummer there: day, the sun does not set.
+        let (test_host, page, c) = fx(&dir, utc(2026, 6, 21, 21, 0));
+        let text = c.sun_times.text().to_string();
+        assert!(text.contains("The sun does not set today.") && text.contains("Now: day. Night starts"), "{text}");
+        finish(&test_host, &page);
+    });
+    run("day_night_custom_times", || {
+        let dir = scratch("day-night-custom");
+        let (test_host, page, c) = fx(&dir, utc(2026, 12, 11, 12, 0));
+        c.schedule.set_selected(2);
+        settle(0.05);
+        assert!(c.times_row.is_visible() && !c.location_row.is_visible() && !c.location_note.is_visible());
+        c.day_starts.set_text("6:30");
+        c.night_starts.set_text("25:00");
+        c.night_starts.emit_activate();
+        settle(0.05);
+        assert!(c.status.text().contains("HH:MM"), "{}", c.status.text());
+        c.night_starts.set_text("21:15");
+        // Typing saves after a pause.
+        assert!(wait(|| load(&dir.join("day-night.json")).night_starts == "21:15"));
+        let saved = load(&dir.join("day-night.json"));
+        assert_eq!((saved.schedule, saved.day_starts.as_str()), (Schedule::Custom, "06:30"));
+        assert!(c.sun_times.text().starts_with("Now: "), "{}", c.sun_times.text());
+        finish(&test_host, &page);
+    });
+}
+
 // ------------------------------------------------------------- snap layouts
 
 fn select_preset(group: &snap::SnapLayoutsGroup, preset: SnapPreset) {
@@ -4060,7 +4172,7 @@ fn main() {
     let groups: Vec<(&str, fn(&gtk::Application))> = vec![("theme", theme_tests), ("icons", icon_tests), ("displays", display_tests), ("dock", dock_tests),
         ("online", online_tests), ("layout", layout_tests), ("lock", lock_tests), ("build", build_page_tests), ("extra", extra_tests),
         ("snap", snap_tests), ("positions", position_tests), ("pointer", pointer_tests), ("fonts", font_tests), ("font-manager", fonts_manager::font_manager_tests), ("packs", theme_pack_tests), ("packs-dock", real_dock_pack_tests),
-        ("rules", rule_tests)];
+        ("rules", rule_tests), ("daynight", day_night_tests)];
     for (name, group) in groups {
         if only.as_deref().is_none_or(|o| o == name) {
             group(&app);
