@@ -5,12 +5,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit dcd8993238aaffaea9941e9df152c09954591cf8}
+%{!?commit:%global commit ad20bd1a122e02089fe335d570e250450502e211}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-common
 Version:        0.1.0
-Release:        44%{?dist}
+Release:        45%{?dist}
 Summary:        Tessel desktop: translations, logo and system defaults
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -68,6 +68,9 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/security/tessel-login-faillock.conf
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-45
+- Install KDE Nobara's current Peek at Desktop icon in place of the ring and dot
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-44
 - Install KDE Nobara's show desktop icons
 
