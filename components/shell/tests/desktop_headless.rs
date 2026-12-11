@@ -1315,6 +1315,16 @@ fn icon_sizes(app: &gtk::Application) {
     assert_eq!(local_of(&view, LONG), (M + small.0, M));
     fits(&desktops.grid_views(), IconSize::Small);
     assert!(right.act_icon_size.state().unwrap().get::<String>().as_deref() == Some("small"));
+    // Ctrl + mouse wheel steps through the sizes, saved, and stops at the ends.
+    view.step_icon_size(-1);
+    assert_eq!(desktops.icon_size(), IconSize::Small, "nothing below Small");
+    view.step_icon_size(1);
+    settle(0.1);
+    assert_eq!((desktops.icon_size(), config::load_icon_size()), (IconSize::Medium, IconSize::Medium));
+    assert_eq!(right.act_icon_size.state().unwrap().get::<String>().as_deref(), Some("medium"), "every monitor");
+    view.step_icon_size(-1);
+    settle(0.1);
+    assert_eq!((desktops.icon_size(), config::load_icon_size()), (IconSize::Small, IconSize::Small));
     desktops.shutdown();
     settle(0.1);
 

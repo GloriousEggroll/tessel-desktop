@@ -437,6 +437,21 @@ impl DesktopView {
         });
         self.window.add_controller(keys);
 
+        // Ctrl + mouse wheel: up for larger icons, down for smaller (as in
+        // Windows). DISCRETE: a touchpad's small deltas add up to one step.
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE);
+        let w = Rc::downgrade(self);
+        scroll.connect_scroll(move |controller, _, dy| {
+            if !controller.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) || dy == 0.0 {
+                return glib::Propagation::Proceed;
+            }
+            if let Some(v) = w.upgrade() {
+                v.step_icon_size(if dy < 0.0 { 1 } else { -1 });
+            }
+            glib::Propagation::Stop
+        });
+        self.window.add_controller(scroll);
+
         let provider = gtk::CssProvider::new();
         provider.load_from_string(VIEW_CSS);
         gtk::style_context_add_provider_for_display(&WidgetExt::display(&self.window), &provider, gtk::STYLE_PROVIDER_PRIORITY_USER);
@@ -500,6 +515,20 @@ impl DesktopView {
     /// The icon size in use (shared by every monitor).
     pub fn icon_size(&self) -> IconSize {
         self.desktops().map(|d| d.icon_size()).unwrap_or_default()
+    }
+
+    /// Ctrl + mouse wheel: the next size up or down, through the same action
+    /// as the menu's Icon Size (every monitor, saved). Nothing at either end,
+    /// and nothing while the icons are hidden.
+    pub fn step_icon_size(&self, steps: i32) {
+        if self.hide_icons_enabled() {
+            return;
+        }
+        let current = self.icon_size();
+        let next = current.step(steps);
+        if next != current {
+            self.act_icon_size.activate(Some(&next.key().to_variant()));
+        }
     }
 
     /// Resize the icons shown now (their places come from `load_icons`).

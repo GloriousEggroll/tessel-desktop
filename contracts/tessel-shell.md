@@ -527,7 +527,7 @@ asynchronously (tessel-shell:1757). Paste prefers the gnome format.
   monitors and persisted in `_view_prefs`. Show Trash the same (`show_trash`); a hidden desktop applies it when
   its icons are shown again.
 - Sort puts a shown Trash icon in the first cell, then the sorted files.
-- Icon Size (menu, `desktop-icon-size`, or the file): applied on every monitor at once and saved. Each icon keeps
+- Icon Size (menu, Ctrl + mouse wheel on the desktop — up larger, down smaller, one size per wheel step, stopping at Small and Large, nothing while the icons are hidden — `desktop-icon-size`, or the file): applied on every monitor at once and saved. Each icon keeps
   its column and row on its monitor, counted from the monitor's usable area (a monitor not connected: from the
   edge margin); a point off the grid keeps its share of a cell. Icons that then fall outside the area or on
   another icon move as in `constrain_positions` and the stacked-icon spread (into the area, then the nearest free

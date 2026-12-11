@@ -66,6 +66,13 @@ impl IconSize {
         IconSize::ALL.into_iter().find(|size| size.key() == key)
     }
 
+    /// `steps` sizes larger (negative: smaller), stopping at Small and Large
+    /// (Ctrl + mouse wheel).
+    pub fn step(self, steps: i32) -> IconSize {
+        let index = IconSize::ALL.iter().position(|size| *size == self).unwrap_or(1) as i32;
+        IconSize::ALL[(index + steps).clamp(0, IconSize::ALL.len() as i32 - 1) as usize]
+    }
+
     /// A saved value: anything but a known name is Medium.
     pub fn from_value(value: Option<&Value>) -> IconSize {
         value.and_then(Value::as_str).and_then(IconSize::from_key).unwrap_or_default()
@@ -406,6 +413,8 @@ mod tests {
     #[test]
     fn icon_sizes_parse_and_medium_is_the_old_look() {
         assert_eq!(IconSize::default(), IconSize::Medium);
+        assert_eq!((IconSize::Medium.step(1), IconSize::Medium.step(-1)), (IconSize::Large, IconSize::Small), "Ctrl + wheel");
+        assert_eq!((IconSize::Large.step(1), IconSize::Small.step(-1), IconSize::Small.step(5)), (IconSize::Large, IconSize::Small, IconSize::Large), "stops at the ends");
         assert_eq!((IconSize::Medium.cell(), IconSize::Medium.icon_pixels(), IconSize::Medium.label_chars()), (DEFAULT_CELL, 64, 14));
         assert_eq!(cell(), DEFAULT_CELL, "a new thread starts at Medium");
         for size in IconSize::ALL {
