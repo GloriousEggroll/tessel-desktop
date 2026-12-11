@@ -375,6 +375,47 @@ mod tests {
         }
     }
 
+    /// The focused-window indicator and the active workspace (labels and dots)
+    /// take each clone's accent: the wallpaper's, a chosen one, or the old blues.
+    #[test]
+    fn indicator_and_active_workspace_follow_the_accent() {
+        let request = |is_dark, wallpaper, accent, scope: &str| DockCssRequest {
+            is_dark, transparency: 25, wallpaper, rounded_corners: true, requested_rounding: true, frosted: false,
+            frost_strength: 50, scope: scope.into(), background_color: None, border_sides: vec![], border_color: None,
+            accent, shine: false, shadow: false, apps_transparency: 10, apps_frosted: false, apps_frost_strength: 50,
+            apps_rounded_corners: true, islands: false };
+        let rules = |css: &str, scope: &str, rgb: Rgb| {
+            let (panel, c) = (format!(".{scope}.tessel-dock-panel"), format!("{}, {}, {}", rgb[0], rgb[1], rgb[2]));
+            [format!("{panel} .tessel-dock-indicator.focused {{ background-color: rgb({c}); }}"),
+             format!("{panel} button.tessel-dock-workspace.active {{\n    background-color: rgba({c}, 0.38); box-shadow: inset 0 0 0 1px rgba({c}, 0.70);"),
+             format!("{panel} button.tessel-dock-workspace.dots.active:not(.urgent) .tessel-dock-workspace-mark {{ background-color: rgb({c}); }}")]
+                .iter().all(|rule| css.contains(rule.as_str()))
+        };
+        for (is_dark, old, sheet) in [(true, [105, 167, 255], CSS), (false, [36, 112, 210], LIGHT_CSS)] {
+            // No palette (matching off, nothing chosen): today's blues, as in the static sheets.
+            let plain = dock_css(&request(is_dark, None, None, "tessel-dock-clone-1")).unwrap().panel;
+            assert!(rules(&plain, "tessel-dock-clone-1", old), "{plain}");
+            let hex = format!("#{:02x}{:02x}{:02x}", old[0], old[1], old[2]);
+            assert!(sheet.contains(&format!(".tessel-dock-indicator.focused {{ background: {hex};")), "{hex}");
+            assert!(sheet.contains(&format!(".tessel-dock-workspace-mark {{ background-color: {hex}; }}"))
+                    || sheet.contains(&format!(".tessel-dock-workspace-mark {{ min-width: 24px; background-color: {hex}; }}")), "{hex}");
+            // Each clone follows its own monitor's wallpaper, with the palette's legible accent.
+            for (scope, wallpaper) in [("tessel-dock-clone-1", [190, 22, 66]), ("tessel-dock-clone-2", [25, 160, 55])] {
+                let css = dock_css(&request(is_dark, Some(wallpaper), None, scope)).unwrap().panel;
+                let palette = palette::color_palette(is_dark, Some(wallpaper));
+                assert!(palette::contrast(palette.accent, palette.background) >= 4.5);
+                assert!(rules(&css, scope, palette.accent) && !rules(&css, scope, old), "{css}");
+            }
+            // A chosen accent (matching off), nudged only as far as legibility needs.
+            for chosen in [[230, 120, 40], [20, 30, 140], [250, 220, 90]] {
+                let css = dock_css(&request(is_dark, None, Some(chosen), "tessel-dock-clone-3")).unwrap().panel;
+                let palette = palette::chosen_palette(is_dark, Some(chosen), None);
+                assert!(palette::contrast(palette.accent, palette.background) >= 4.5, "{chosen:?}");
+                assert!(rules(&css, "tessel-dock-clone-3", palette.accent), "{chosen:?} {css}");
+            }
+        }
+    }
+
     #[test]
     fn islands_take_the_panel_material_and_the_panel_turns_transparent() {
         let css = dock_css(&DockCssRequest {
