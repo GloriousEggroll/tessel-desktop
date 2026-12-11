@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Μετακινήστε τον δείκτη στην άκρη της οθόνης για να εμφανιστεί.",
   "Stay visible until a window overlaps the dock, then hide.": "Παραμένει ορατό μέχρι να το επικαλύψει ένα παράθυρο και μετά κρύβεται.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Παραμένει ορατό μέχρι να το επικαλύψει ένα παράθυρο και μετά κρύβεται. Μετακινήστε τον δείκτη στην άκρη της οθόνης για να εμφανιστεί.",
-  "Always Allow": "Πάντα αποδοχή"
+  "Always Allow": "Πάντα αποδοχή",
+  "Raise volume by 1%": "Αύξηση έντασης κατά 1%",
+  "Lower volume by 1%": "Μείωση έντασης κατά 1%"
 }

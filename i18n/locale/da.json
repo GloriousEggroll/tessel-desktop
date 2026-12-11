@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Flyt markøren til skærmkanten for at vise den.",
   "Stay visible until a window overlaps the dock, then hide.": "Forbliver synlig, indtil et vindue overlapper docken, og skjules så.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Forbliver synlig, indtil et vindue overlapper docken, og skjules så. Flyt markøren til skærmkanten for at vise den.",
-  "Always Allow": "Tillad altid"
+  "Always Allow": "Tillad altid",
+  "Raise volume by 1%": "Skru op for lyden med 1 %",
+  "Lower volume by 1%": "Skru ned for lyden med 1 %"
 }

@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Di chuyển con trỏ đến cạnh màn hình để hiện nó.",
   "Stay visible until a window overlaps the dock, then hide.": "Luôn hiển thị cho đến khi một cửa sổ chồng lên dock, rồi ẩn đi.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Luôn hiển thị cho đến khi một cửa sổ chồng lên dock, rồi ẩn đi. Di chuyển con trỏ đến cạnh màn hình để hiện nó.",
-  "Always Allow": "Luôn cho phép"
+  "Always Allow": "Luôn cho phép",
+  "Raise volume by 1%": "Tăng âm lượng 1%",
+  "Lower volume by 1%": "Giảm âm lượng 1%"
 }

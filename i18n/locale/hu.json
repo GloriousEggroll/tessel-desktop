@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Megjelenítéséhez vigye a mutatót a képernyő szélére.",
   "Stay visible until a window overlaps the dock, then hide.": "Látható marad, amíg egy ablak át nem fedi a dokkot, ezután elrejtőzik.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Látható marad, amíg egy ablak át nem fedi a dokkot, ezután elrejtőzik. Megjelenítéséhez vigye a mutatót a képernyő szélére.",
-  "Always Allow": "Engedélyezés mindig"
+  "Always Allow": "Engedélyezés mindig",
+  "Raise volume by 1%": "Hangerő növelése 1%-kal",
+  "Lower volume by 1%": "Hangerő csökkentése 1%-kal"
 }

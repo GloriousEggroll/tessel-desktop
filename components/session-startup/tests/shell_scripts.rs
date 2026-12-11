@@ -135,6 +135,28 @@ fn lock_starts_the_lock_unit() {
 }
 
 #[test]
+fn volume_keys_run_tessel_audio_else_wpctl() {
+    let Some(t) = action() else { return };
+    let lib = t.home.join(".local/lib/tessel");
+    write(&lib.join("tessel-audio"), &format!("#!/bin/sh\necho \"tessel-audio $*\" >> \"{}\"\n", t.log.display()));
+    chmod(&lib.join("tessel-audio"), 0o755);
+    for name in ["volume-up", "volume-down", "fine-volume-up", "fine-volume-down", "toggle-mute"] {
+        t.run(&[name], &[]);
+    }
+    assert_eq!(t.log(), "tessel-audio --volume-up\ntessel-audio --volume-down\ntessel-audio --fine-volume-up\n\
+                         tessel-audio --fine-volume-down\ntessel-audio --toggle-mute\n");
+    // Without Tessel Audio: wpctl, 1 % for the fine keys (Shift+volume keys, issue #72).
+    fs::remove_file(lib.join("tessel-audio")).unwrap();
+    let _ = fs::remove_file(&t.log);
+    t.tool("wpctl");
+    for name in ["volume-up", "fine-volume-up", "fine-volume-down"] {
+        t.run(&[name], &[]);
+    }
+    assert_eq!(t.log(), "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+\nwpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 1%+\n\
+                         wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-\n");
+}
+
+#[test]
 fn unknown_action_fails() {
     let Some(t) = action() else { return };
     let output = t.run(&["nonsense"], &[]);

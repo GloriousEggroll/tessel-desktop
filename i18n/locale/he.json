@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "הזיזו את המצביע לקצה המסך כדי להציג אותו.",
   "Stay visible until a window overlaps the dock, then hide.": "נשאר גלוי עד שחלון חופף את המעגן, ואז מוסתר.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "נשאר גלוי עד שחלון חופף את המעגן, ואז מוסתר. הזיזו את המצביע לקצה המסך כדי להציג אותו.",
-  "Always Allow": "אישור תמיד"
+  "Always Allow": "אישור תמיד",
+  "Raise volume by 1%": "הגברת עוצמת השמע ב־1%",
+  "Lower volume by 1%": "הנמכת עוצמת השמע ב־1%"
 }

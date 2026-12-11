@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Przesuń wskaźnik do krawędzi ekranu, aby go pokazać.",
   "Stay visible until a window overlaps the dock, then hide.": "Pozostaje widoczny, dopóki okno nie zachodzi na dok, a wtedy się ukrywa.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Pozostaje widoczny, dopóki okno nie zachodzi na dok, a wtedy się ukrywa. Przesuń wskaźnik do krawędzi ekranu, aby go pokazać.",
-  "Always Allow": "Zawsze zezwalaj"
+  "Always Allow": "Zawsze zezwalaj",
+  "Raise volume by 1%": "Zwiększ głośność o 1%",
+  "Lower volume by 1%": "Zmniejsz głośność o 1%"
 }

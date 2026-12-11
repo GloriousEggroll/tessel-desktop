@@ -8,7 +8,7 @@ in-memory fake backend). Test names below are `module::test` (unit), `integratio
 ## §1 Entry points
 | Contract item | Status | Test |
 |---|---|---|
-| Modes `--popup/--settings/--volume-up/--volume-down/--toggle-mute` mutually exclusive; default = settings | done (`cli.rs`) | `cli::defaults_modes_and_values`, `cli::errors_match_python_argparse` |
+| Modes `--popup/--settings/--volume-up/--volume-down/--fine-volume-up/--fine-volume-down/--toggle-mute` mutually exclusive (the `--fine-*` keys step 1 %, Shift+volume keys, issue #72; Tessel addition); default = settings | done (`cli.rs`) | `cli::defaults_modes_and_values`, `cli::errors_match_python_argparse` |
 | `--popup-edge {top,bottom,left,right}` (bottom), `--popup-offset N` (76, negative → error); argparse prefix matching, `--x=v`, messages, exit 2 | done | same |
 | Options validated before any audio connection; primary re-parses forwarded argv (errors on the primary's stderr, exit code returned to the launcher) | done | `ui::popup_resident_keeps_backend` (launcher exits 2 locally) |
 | All argv forwarded to the primary via `org.gtk.Application.CommandLine`; second launches reuse one backend | done (HANDLES_COMMAND_LINE, no GOptions) | `ui::remote_launch_reuses_backend_and_routes_between_windows`, `ui::key_only_launch_forwarding_and_osd_lifetime` |

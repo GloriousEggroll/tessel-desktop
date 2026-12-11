@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Odkryjete ho přesunutím ukazatele k okraji obrazovky.",
   "Stay visible until a window overlaps the dock, then hide.": "Zůstane viditelný, dokud ho nepřekryje okno, pak se skryje.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Zůstane viditelný, dokud ho nepřekryje okno, pak se skryje. Odkryjete ho přesunutím ukazatele k okraji obrazovky.",
-  "Always Allow": "Vždy povolit"
+  "Always Allow": "Vždy povolit",
+  "Raise volume by 1%": "Zvýšit hlasitost o 1 %",
+  "Lower volume by 1%": "Snížit hlasitost o 1 %"
 }

@@ -516,6 +516,31 @@ fn files_and_settings_shortcuts_reach_existing_users() {
     assert!(own.contains("key=\"W-i\""));
 }
 
+#[test]
+fn fine_volume_keys_reach_existing_users() {
+    // Issue #72: Shift+volume keys change the volume by 1 %. A block written
+    // before the rows existed gets them, next to the plain keys.
+    let (text, _) = edit(&rc(""));
+    let fine = |line: &str| line.contains("tessel-action fine-volume-");
+    assert!(text.contains("<keybind key=\"S-XF86AudioRaiseVolume\"><action name=\"Execute\" command=\"~/.local/bin/tessel-action fine-volume-up\"/></keybind>"), "{text}");
+    assert!(text.contains("<keybind key=\"S-XF86AudioLowerVolume\"><action name=\"Execute\" command=\"~/.local/bin/tessel-action fine-volume-down\"/></keybind>"), "{text}");
+    assert!(text.find("tessel-action toggle-mute").unwrap() < text.find("tessel-action fine-volume-down").unwrap());
+    let old = text.lines().filter(|line| !fine(line)).collect::<Vec<_>>().join("\n") + "\n";
+    assert_ne!(old, text);
+    // A plain volume key rebound in Global Settings stays rebound.
+    let old = old.replace("<keybind key=\"XF86AudioRaiseVolume\">", "<keybind key=\"W-Up\">");
+    let (again, skipped) = edit(&old);
+    assert!(skipped.is_empty());
+    assert_eq!(again, text.replace("<keybind key=\"XF86AudioRaiseVolume\">", "<keybind key=\"W-Up\">"));
+    assert_eq!(edit(&again).0, again);
+    // The user's own Shift+Volume Up outside the block wins; Shift+Volume Down is still added.
+    let own = "    <keybind key=\"S-XF86AudioRaiseVolume\"><action name=\"Execute\" command=\"pamixer -i 2\"/></keybind>\n";
+    let (mine, skipped) = edit(&rc(own));
+    assert_eq!(skipped, ["S-XF86AudioRaiseVolume"]);
+    assert_eq!(mine.matches("key=\"S-XF86AudioRaiseVolume\"").count(), 1);
+    assert!(mine.contains("pamixer -i 2") && !mine.contains("fine-volume-up") && mine.contains("fine-volume-down"));
+}
+
 // ---- graphical session targets (issue #43) ---------------------------------------
 
 /// The session statement of the template, from its comment to the `fi`.

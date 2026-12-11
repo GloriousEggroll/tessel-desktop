@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Beweeg de aanwijzer naar de schermrand om het te tonen.",
   "Stay visible until a window overlaps the dock, then hide.": "Blijft zichtbaar totdat een venster het dock overlapt en verbergt zich dan.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Blijft zichtbaar totdat een venster het dock overlapt en verbergt zich dan. Beweeg de aanwijzer naar de schermrand om het te tonen.",
-  "Always Allow": "Altijd toestaan"
+  "Always Allow": "Altijd toestaan",
+  "Raise volume by 1%": "Volume met 1% verhogen",
+  "Lower volume by 1%": "Volume met 1% verlagen"
 }

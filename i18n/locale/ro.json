@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Mutați cursorul la marginea ecranului pentru a-l afișa.",
   "Stay visible until a window overlaps the dock, then hide.": "Rămâne vizibil până când o fereastră se suprapune peste dock, apoi se ascunde.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Rămâne vizibil până când o fereastră se suprapune peste dock, apoi se ascunde. Mutați cursorul la marginea ecranului pentru a-l afișa.",
-  "Always Allow": "Permite mereu"
+  "Always Allow": "Permite mereu",
+  "Raise volume by 1%": "Mărește volumul cu 1%",
+  "Lower volume by 1%": "Reduce volumul cu 1%"
 }

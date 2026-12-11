@@ -3165,5 +3165,7 @@
   "Move the pointer to the screen edge to reveal it.": "將指標移到螢幕邊緣即可顯示。",
   "Stay visible until a window overlaps the dock, then hide.": "在視窗與 Dock 重疊之前保持可見，重疊後隱藏。",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "在視窗與 Dock 重疊之前保持可見，重疊後隱藏。將指標移到螢幕邊緣即可顯示。",
-  "Always Allow": "永遠允許"
+  "Always Allow": "永遠允許",
+  "Raise volume by 1%": "音量提高 1%",
+  "Lower volume by 1%": "音量降低 1%"
 }

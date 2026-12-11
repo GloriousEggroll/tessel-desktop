@@ -1136,5 +1136,7 @@
   "Move the pointer to the screen edge to reveal it.": "Move the pointer to the screen edge to reveal it.",
   "Stay visible until a window overlaps the dock, then hide.": "Stay visible until a window overlaps the dock, then hide.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.",
-  "Always Allow": "Always Allow"
+  "Always Allow": "Always Allow",
+  "Raise volume by 1%": "Raise volume by 1%",
+  "Lower volume by 1%": "Lower volume by 1%"
 }

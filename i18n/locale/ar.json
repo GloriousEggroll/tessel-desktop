@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "حرّك المؤشر إلى حافة الشاشة لإظهاره.",
   "Stay visible until a window overlaps the dock, then hide.": "يبقى ظاهرًا حتى تتداخل نافذة مع الشريط، ثم يختفي.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "يبقى ظاهرًا حتى تتداخل نافذة مع الشريط، ثم يختفي. حرّك المؤشر إلى حافة الشاشة لإظهاره.",
-  "Always Allow": "السماح دائمًا"
+  "Always Allow": "السماح دائمًا",
+  "Raise volume by 1%": "رفع مستوى الصوت بنسبة 1%",
+  "Lower volume by 1%": "خفض مستوى الصوت بنسبة 1%"
 }

@@ -8,12 +8,18 @@ use std::rc::{Rc, Weak};
 /// The default step (5 %); the running primary reads the configured one
 /// (`preferences::volume_step_fraction`) at every key burst.
 pub const STEP: f64 = 0.05;
+/// The step of the fine keys (Shift+volume keys, `--fine-volume-up/-down`),
+/// whatever step is configured: 1 %, as in KDE.
+pub const FINE_STEP: f64 = 0.01;
 pub const MAXIMUM: f64 = 1.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyAction {
     Up,
     Down,
+    /// Up or down by [`FINE_STEP`] instead of the configured step.
+    FineUp,
+    FineDown,
     Mute,
 }
 
@@ -22,6 +28,8 @@ impl KeyAction {
         match text {
             "up" => Ok(Self::Up),
             "down" => Ok(Self::Down),
+            "fine-up" => Ok(Self::FineUp),
+            "fine-down" => Ok(Self::FineDown),
             "mute" => Ok(Self::Mute),
             _ => Err("Unknown volume action".into()),
         }
@@ -166,6 +174,8 @@ impl VolumeKeys {
                 KeyAction::Mute => muted = !muted,
                 KeyAction::Up => volume = round6(volume + step).clamp(0.0, MAXIMUM),
                 KeyAction::Down => volume = round6(volume - step).clamp(0.0, MAXIMUM),
+                KeyAction::FineUp => volume = round6(volume + FINE_STEP).clamp(0.0, MAXIMUM),
+                KeyAction::FineDown => volume = round6(volume - FINE_STEP).clamp(0.0, MAXIMUM),
             }
         }
         let serial = self.0.targets.get() + 1;
@@ -654,6 +664,38 @@ mod tests {
             t.request("up");
             assert_eq!(t.volumes(), [0.55], "{bad}");
         }
+    }
+
+    #[test]
+    fn fine_keys_step_one_percent_whatever_step_is_configured() {
+        let t = T::new();
+        t.keys.set_step_source(|| 0.10);
+        t.request("fine-up");
+        t.confirm();
+        assert_eq!(t.backend.node().volume, 0.51);
+        assert_eq!(t.last(), shown(Some(51.0), Some(false), "Speakers"));
+        // A burst mixes both steps: the first key is written at once, the
+        // rest are added up while it waits for its acknowledgement.
+        t.request("fine-down");
+        t.request("fine-down");
+        t.request("up");
+        t.confirm();
+        t.confirm();
+        assert_eq!(t.volumes(), [0.51, 0.5, 0.59]);
+        assert_eq!(t.last().value, Some(59.0));
+        // Clamped at the limits like the plain keys; mute is kept.
+        t.request("mute");
+        t.confirm();
+        t.backend.node().volume = 1.495;
+        t.request("fine-up");
+        t.confirm();
+        assert_eq!(t.backend.node().volume, MAXIMUM);
+        assert!(t.backend.node().mute);
+        t.backend.node().volume = 0.004;
+        t.request("fine-down");
+        t.confirm();
+        assert_eq!(t.backend.node().volume, 0.0);
+        assert_eq!((KeyAction::parse("fine-up"), KeyAction::parse("fine-down")), (Ok(KeyAction::FineUp), Ok(KeyAction::FineDown)));
     }
 
     #[test]

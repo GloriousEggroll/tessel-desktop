@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "เลื่อนตัวชี้ไปที่ขอบหน้าจอเพื่อแสดง",
   "Stay visible until a window overlaps the dock, then hide.": "แสดงอยู่จนกว่าหน้าต่างจะซ้อนทับด็อก แล้วจึงซ่อน",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "แสดงอยู่จนกว่าหน้าต่างจะซ้อนทับด็อก แล้วจึงซ่อน เลื่อนตัวชี้ไปที่ขอบหน้าจอเพื่อแสดง",
-  "Always Allow": "อนุญาตเสมอ"
+  "Always Allow": "อนุญาตเสมอ",
+  "Raise volume by 1%": "เพิ่มระดับเสียง 1%",
+  "Lower volume by 1%": "ลดระดับเสียง 1%"
 }

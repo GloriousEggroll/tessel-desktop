@@ -32,6 +32,9 @@ pub fn keybindings() -> Vec<(String, &'static str, &'static str, String)> {
         action("XF86AudioLowerVolume", "volume-down"),
         action("XF86AudioRaiseVolume", "volume-up"),
         action("XF86AudioMute", "toggle-mute"),
+        // Shift: 1 % steps instead of the configured step, as in KDE.
+        action("S-XF86AudioLowerVolume", "fine-volume-down"),
+        action("S-XF86AudioRaiseVolume", "fine-volume-up"),
         action("XF86MonBrightnessUp", "brightness-up"),
         action("XF86MonBrightnessDown", "brightness-down"),
         // Window tiling uses Super+Ctrl+Left/Right for window groups while it

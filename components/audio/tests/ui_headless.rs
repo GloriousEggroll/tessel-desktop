@@ -703,6 +703,14 @@ fn key_only(a: &AudioApplication, f: &FakeAudioBackend) {
     command(a, "--volume-down", "78%");
     let _ = std::fs::remove_file(preferences::config_path());
     command(a, "--volume-down", "73%");
+    // Shift+volume keys (issue #72): 1 %, whatever step is configured.
+    preferences::set_volume_step(10, None).unwrap();
+    command(a, "--fine-volume-up", "74%");
+    assert!((f.state().nodes[&20].volume - 0.74).abs() < 1e-5);
+    remote_many(&["--fine-volume-down", "--fine-volume-down", "--fine-volume-down"]);
+    wait_for(|| osd_at(a, "71%") && !keys.pending(), "forwarded fine key repeats", 5.0);
+    assert!((f.state().nodes[&20].volume - 0.71).abs() < 1e-5);
+    let _ = std::fs::remove_file(preferences::config_path());
     assert_eq!(a.0.osd.borrow().as_ref().unwrap().window().unwrap(), window, "Repeated keys should update one indicator");
     assert!(a.0.popup.borrow().is_none() && a.0.settings.borrow().is_none());
     assert_eq!(a.0.backends_created.get(), 1);

@@ -155,6 +155,8 @@ impl AudioApplication {
         match args.mode {
             Mode::VolumeUp => self.adjust_volume(KeyAction::Up),
             Mode::VolumeDown => self.adjust_volume(KeyAction::Down),
+            Mode::FineVolumeUp => self.adjust_volume(KeyAction::FineUp),
+            Mode::FineVolumeDown => self.adjust_volume(KeyAction::FineDown),
             Mode::ToggleMute => self.adjust_volume(KeyAction::Mute),
             Mode::Popup => self.show_popup(&args.popup_edge, args.popup_offset),
             Mode::Settings | Mode::Default => self.show_settings(),

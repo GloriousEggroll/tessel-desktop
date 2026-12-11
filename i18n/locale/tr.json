@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Göstermek için işaretçiyi ekranın kenarına götürün.",
   "Stay visible until a window overlaps the dock, then hide.": "Bir pencere rıhtımla çakışana kadar görünür kalır, sonra gizlenir.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Bir pencere rıhtımla çakışana kadar görünür kalır, sonra gizlenir. Göstermek için işaretçiyi ekranın kenarına götürün.",
-  "Always Allow": "Her zaman izin ver"
+  "Always Allow": "Her zaman izin ver",
+  "Raise volume by 1%": "Sesi %1 yükselt",
+  "Lower volume by 1%": "Sesi %1 azalt"
 }

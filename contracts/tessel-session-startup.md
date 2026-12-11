@@ -37,7 +37,7 @@ binary must still contain the literal quoted option string or the dispatcher wil
 | `power-button` | `tessel-power/power_manager.py --power-button` if supported, else session-menu (82-85) |
 | `shortcuts` | `~/.local/bin/tessel-settings --shortcuts` if `~/.local/share/tessel-settings/global_settings.py` contains `'--shortcuts'`, else `tessel-settings` (86-90) |
 | `play-pause` `pause` `next` `previous` `stop` | `playerctl <action>`; else first `org.mpris.MediaPlayer2.*` from `ListNames` via `gdbus call ... org.mpris.MediaPlayer2.Player.{PlayPause,Pause,Next,Previous,Stop}` on `/org/mpris/MediaPlayer2`; exit 0 if no player (38-51) |
-| `volume-up` `volume-down` `toggle-mute` | `tessel-audio/audio_manager.py --<action>`; else `wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+` / `set-volume @DEFAULT_AUDIO_SINK@ 5%-` / `set-mute @DEFAULT_AUDIO_SINK@ toggle` (53-61) |
+| `volume-up` `volume-down` `toggle-mute` `fine-volume-up` `fine-volume-down` | `tessel-audio/audio_manager.py --<action>`; else `wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+` / `set-volume @DEFAULT_AUDIO_SINK@ 5%-` / `set-mute @DEFAULT_AUDIO_SINK@ toggle` (53-61); the fine actions (Tessel addition) step 1% |
 | `brightness-up` `brightness-down` | `tessel-brightness/brightness_manager.py --<action>`; else `brightnessctl set 5%+` / `5%-` (63-70) |
 | other / none | stderr `usage: tessel-action ACTION`, exit 2 (94) |
 
@@ -65,6 +65,7 @@ tessel-power `--power-button`; tessel-settings `--shortcuts`; `tessel-shell-lock
 | `XF86PowerOff` | power-button |
 | `XF86AudioPlay/Pause/Next/Prev/Stop` | play-pause/pause/next/previous/stop |
 | `XF86AudioLowerVolume/RaiseVolume/Mute` | volume-down/volume-up/toggle-mute |
+| `S-XF86AudioLowerVolume/RaiseVolume` (Tessel addition) | fine-volume-down/fine-volume-up |
 | `XF86MonBrightnessUp/Down` | brightness-up/brightness-down |
 | `W-C-Left`,`C-A-Left` / `W-C-Right`,`C-A-Right` | `<action name="GoToDesktop" to="left"/>` / `to="right"` |
 | `W-1`…`W-9`,`W-0` | `GoToDesktop to="1".."10"` |

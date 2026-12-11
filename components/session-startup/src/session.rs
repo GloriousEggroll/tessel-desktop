@@ -1709,24 +1709,28 @@ mod keybinding_table_tests {
     #[test]
     fn keybinding_rows_are_rendered_unchanged() {
         let rows = keybindings();
-        assert_eq!(rows.len(), 42);
+        assert_eq!(rows.len(), 44);
         let row = |i: usize| (rows[i].0.as_str(), rows[i].1.as_str());
         assert_eq!(row(0), ("W-l", format!(r#"<action name="Execute" command="{LOCK}"/>"#).as_str()));
         assert_eq!(row(1), ("C-A-Delete", format!(r#"<action name="Execute" command="{ACTION} session-menu"/>"#).as_str()));
         assert_eq!(row(2), ("W-Return", format!(r#"<action name="Execute" command="{ACTION} terminal"/>"#).as_str()));
         assert_eq!(row(4), ("W-e", format!(r#"<action name="Execute" command="{ACTION} files"/>"#).as_str()));
         assert_eq!(row(5), ("W-i", format!(r#"<action name="Execute" command="{ACTION} settings"/>"#).as_str()));
-        assert_eq!(row(16), ("XF86MonBrightnessDown", format!(r#"<action name="Execute" command="{ACTION} brightness-down"/>"#).as_str()));
-        assert_eq!(row(17), ("W-C-Left", r#"<action name="GoToDesktop" to="left"/>"#));
-        assert_eq!(row(20), ("C-A-Right", r#"<action name="GoToDesktop" to="right"/>"#));
-        assert_eq!(row(21), ("W-1", r#"<action name="GoToDesktop" to="1"/>"#));
-        assert_eq!(row(30), ("W-0", r#"<action name="GoToDesktop" to="10"/>"#));
-        assert_eq!(row(31), ("W-S-1", r#"<action name="SendToDesktop" to="1"/>"#));
-        assert_eq!(row(40), ("W-S-0", r#"<action name="SendToDesktop" to="10"/>"#));
+        // Shift+volume keys: 1 % steps (issue #72).
+        assert_eq!(row(15), ("S-XF86AudioLowerVolume", format!(r#"<action name="Execute" command="{ACTION} fine-volume-down"/>"#).as_str()));
+        assert_eq!(row(16), ("S-XF86AudioRaiseVolume", format!(r#"<action name="Execute" command="{ACTION} fine-volume-up"/>"#).as_str()));
+        assert_eq!(row(18), ("XF86MonBrightnessDown", format!(r#"<action name="Execute" command="{ACTION} brightness-down"/>"#).as_str()));
+        assert_eq!(row(19), ("W-C-Left", r#"<action name="GoToDesktop" to="left"/>"#));
+        assert_eq!(row(22), ("C-A-Right", r#"<action name="GoToDesktop" to="right"/>"#));
+        assert_eq!(row(23), ("W-1", r#"<action name="GoToDesktop" to="1"/>"#));
+        assert_eq!(row(32), ("W-0", r#"<action name="GoToDesktop" to="10"/>"#));
+        assert_eq!(row(33), ("W-S-1", r#"<action name="SendToDesktop" to="1"/>"#));
+        assert_eq!(row(42), ("W-S-0", r#"<action name="SendToDesktop" to="10"/>"#));
         let keys: Vec<&str> = rows.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys[..17], ["W-l", "C-A-Delete", "W-Return", "W-slash", "W-e", "W-i", "XF86PowerOff", "XF86AudioPlay", "XF86AudioPause",
+        assert_eq!(keys[..19], ["W-l", "C-A-Delete", "W-Return", "W-slash", "W-e", "W-i", "XF86PowerOff", "XF86AudioPlay", "XF86AudioPause",
                                 "XF86AudioNext", "XF86AudioPrev", "XF86AudioStop", "XF86AudioLowerVolume", "XF86AudioRaiseVolume",
-                                "XF86AudioMute", "XF86MonBrightnessUp", "XF86MonBrightnessDown"]);
+                                "XF86AudioMute", "S-XF86AudioLowerVolume", "S-XF86AudioRaiseVolume", "XF86MonBrightnessUp",
+                                "XF86MonBrightnessDown"]);
         assert_eq!((BLOCK_BEGIN, BLOCK_END), ("<!-- Tessel keybindings begin", "<!-- Tessel keybindings end -->"));
     }
 }

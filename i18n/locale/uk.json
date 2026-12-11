@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Щоб показати її, перемістіть вказівник до краю екрана.",
   "Stay visible until a window overlaps the dock, then hide.": "Залишається видимою, доки вікно не перекриє док-панель, потім ховається.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Залишається видимою, доки вікно не перекриє док-панель, потім ховається. Щоб показати її, перемістіть вказівник до краю екрана.",
-  "Always Allow": "Завжди дозволяти"
+  "Always Allow": "Завжди дозволяти",
+  "Raise volume by 1%": "Збільшити гучність на 1%",
+  "Lower volume by 1%": "Зменшити гучність на 1%"
 }

@@ -72,6 +72,7 @@ pub const SUITE_ACTIONS: &[(&str, &str, &str)] = &[
     ("play-pause", "Media", "Play or pause media"), ("pause", "Media", "Pause media"),
     ("next", "Media", "Next track"), ("previous", "Media", "Previous track"), ("stop", "Media", "Stop media"),
     ("volume-up", "Media", "Raise volume"), ("volume-down", "Media", "Lower volume"),
+    ("fine-volume-up", "Media", "Raise volume by 1%"), ("fine-volume-down", "Media", "Lower volume by 1%"),
     ("toggle-mute", "Media", "Mute or unmute audio"),
     ("brightness-up", "Media", "Increase brightness"), ("brightness-down", "Media", "Decrease brightness"),
 ];
@@ -79,6 +80,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("switch-window --reverse", "Windows", "Switch to the previous window"),
     ("switch-window", "Windows", "Switch windows"),
     ("--volume-up", "Media", "Raise volume"), ("--volume-down", "Media", "Lower volume"),
+    ("--fine-volume-up", "Media", "Raise volume by 1%"), ("--fine-volume-down", "Media", "Lower volume by 1%"),
     ("--toggle-mute", "Media", "Mute or unmute audio"),
     ("set-sink-volume @DEFAULT_SINK@ +", "Media", "Raise volume"),
     ("set-sink-volume @DEFAULT_SINK@ -", "Media", "Lower volume"),
@@ -1403,6 +1405,29 @@ pub(crate) mod tests {
         let session = include_str!("../../../session-startup/src/session.rs");
         for marker in [labwc_settings::TESSEL_DEFAULTS_BEGIN, labwc_settings::TESSEL_DEFAULTS_END] {
             assert!(session.contains(&format!("\"<!-- {marker} -->\"")), "{marker}");
+        }
+    }
+
+    /// Shift+volume keys (issue #72): 1 % steps, labelled as such, on keys
+    /// nothing else ships.
+    #[test]
+    fn fine_volume_keys_are_media_shortcuts_on_free_keys() {
+        let command = |c: &str| vec![("command".to_string(), c.to_string())];
+        let action = tessel_core::session_keys::ACTION;
+        for (name, text) in [("fine-volume-up", "Raise volume by 1%"), ("fine-volume-down", "Lower volume by 1%")] {
+            assert_eq!(describe("Execute", &command(&format!("{action} {name}")), &[]), ("Media".into(), text.into(), vec![]));
+            assert_eq!(describe("Execute", &command(&format!("tessel-audio --{name}")), &[]), ("Media".into(), text.into(), vec![]));
+        }
+        // The plain keys keep their labels.
+        assert_eq!(describe("Execute", &command(&format!("{action} volume-up")), &[]).1, "Raise volume");
+        assert_eq!(describe("Execute", &command("tessel-audio --volume-down"), &[]).1, "Lower volume");
+        let suite: Vec<String> = tessel_core::session_keys::keybindings().into_iter().map(|(key, ..)| key).collect();
+        let fine = [normalize("S-XF86AudioRaiseVolume"), normalize("S-XF86AudioLowerVolume")];
+        assert_eq!(suite.iter().filter(|key| fine.contains(&normalize(key))).count(), 2);
+        let shipped = default_keybinds_from(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../wc/docs/rc.xml.all")));
+        let others = tessel_tiling::bindings::BINDINGS.iter().map(|b| b.key.clone()).chain(shipped.into_iter().map(|(key, _)| key));
+        for key in others {
+            assert!(!fine.contains(&normalize(&key)), "{key}");
         }
     }
 

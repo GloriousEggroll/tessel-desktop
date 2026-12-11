@@ -10,6 +10,9 @@ pub enum Mode {
     Settings,
     VolumeUp,
     VolumeDown,
+    /// Shift+volume keys: 1 % instead of the configured step.
+    FineVolumeUp,
+    FineVolumeDown,
     ToggleMute,
 }
 
@@ -29,7 +32,8 @@ pub struct Exit {
 }
 
 pub const APP_USAGE: &str = "usage: audio_manager.py [-h] [--popup | --settings | --volume-up |
-                        --volume-down | --toggle-mute]
+                        --volume-down | --fine-volume-up |
+                        --fine-volume-down | --toggle-mute]
                         [--popup-edge {top,bottom,left,right}]
                         [--popup-offset POPUP_OFFSET]
 ";
@@ -46,6 +50,10 @@ options:
                         indicator
   --volume-down         decrease output volume by the configured step
                         (default 5%) and show the volume indicator
+  --fine-volume-up      increase output volume by 1% and show the volume
+                        indicator
+  --fine-volume-down    decrease output volume by 1% and show the volume
+                        indicator
   --toggle-mute         toggle output mute and show the volume indicator
   --popup-edge {top,bottom,left,right}
   --popup-offset POPUP_OFFSET
@@ -158,14 +166,17 @@ pub fn python_int(text: &str) -> Option<i64> {
 
 /// `audio_manager.arguments(argv)` (argv without the program name).
 pub fn app_arguments(argv: &[String], prog: &str) -> Result<Args, Exit> {
-    const MODES: [(&str, Mode); 5] = [("--popup", Mode::Popup), ("--settings", Mode::Settings), ("--volume-up", Mode::VolumeUp),
-                                       ("--volume-down", Mode::VolumeDown), ("--toggle-mute", Mode::ToggleMute)];
+    const MODES: [(&str, Mode); 7] = [("--popup", Mode::Popup), ("--settings", Mode::Settings), ("--volume-up", Mode::VolumeUp),
+                                       ("--volume-down", Mode::VolumeDown), ("--fine-volume-up", Mode::FineVolumeUp),
+                                       ("--fine-volume-down", Mode::FineVolumeDown), ("--toggle-mute", Mode::ToggleMute)];
     let specs = [
         Spec { name: "--help", takes_value: false },
         Spec { name: "--popup", takes_value: false },
         Spec { name: "--settings", takes_value: false },
         Spec { name: "--volume-up", takes_value: false },
         Spec { name: "--volume-down", takes_value: false },
+        Spec { name: "--fine-volume-up", takes_value: false },
+        Spec { name: "--fine-volume-down", takes_value: false },
         Spec { name: "--toggle-mute", takes_value: false },
         Spec { name: "--popup-edge", takes_value: true },
         Spec { name: "--popup-offset", takes_value: true },
@@ -240,6 +251,11 @@ mod tests {
         assert_eq!(app(&["--volume-up"]).unwrap().mode, Mode::VolumeUp);
         assert_eq!(app(&["--volume-d"]).unwrap().mode, Mode::VolumeDown);
         assert_eq!(app(&["--toggle-mute", "--toggle-mute"]).unwrap().mode, Mode::ToggleMute);
+        assert_eq!(app(&["--fine-volume-up"]).unwrap().mode, Mode::FineVolumeUp);
+        assert_eq!(app(&["--fine-volume-down"]).unwrap().mode, Mode::FineVolumeDown);
+        assert_eq!(app(&["--fine-volume-d"]).unwrap().mode, Mode::FineVolumeDown);
+        // The fine keys do not make the plain keys' prefixes ambiguous.
+        assert_eq!(app(&["--volume-u"]).unwrap().mode, Mode::VolumeUp);
         assert_eq!(app(&["--popup-e=top", "--popup"]).unwrap().popup_edge, "top");
         assert_eq!(app(&["--popup-offset", " +7 "]).unwrap().popup_offset, 7);
     }
@@ -248,6 +264,10 @@ mod tests {
     fn errors_match_python_argparse() {
         assert_eq!(last_line(app(&["--volume-up", "--popup"]).unwrap_err()), "audio_manager.py: error: argument --popup: not allowed with argument --volume-up");
         assert_eq!(last_line(app(&["--popup", "--volume-up"]).unwrap_err()), "audio_manager.py: error: argument --volume-up: not allowed with argument --popup");
+        assert_eq!(last_line(app(&["--volume-up", "--fine-volume-up"]).unwrap_err()), "audio_manager.py: error: argument --fine-volume-up: not allowed with argument --volume-up");
+        assert_eq!(last_line(app(&["--fine-volume-down", "--popup"]).unwrap_err()), "audio_manager.py: error: argument --popup: not allowed with argument --fine-volume-down");
+        assert_eq!(last_line(app(&["--fine"]).unwrap_err()), "audio_manager.py: error: ambiguous option: --fine could match --fine-volume-up, --fine-volume-down");
+        assert_eq!(last_line(app(&["--fine-volume-up=1"]).unwrap_err()), "audio_manager.py: error: argument --fine-volume-up: ignored explicit argument '1'");
         assert_eq!(last_line(app(&["--popup-edge", "x"]).unwrap_err()), "audio_manager.py: error: argument --popup-edge: invalid choice: 'x' (choose from 'top', 'bottom', 'left', 'right')");
         assert_eq!(last_line(app(&["--popup-offset", "-5"]).unwrap_err()), "audio_manager.py: error: --popup-offset must be nonnegative");
         assert_eq!(last_line(app(&["--popup-offset", "abc"]).unwrap_err()), "audio_manager.py: error: argument --popup-offset: invalid int value: 'abc'");

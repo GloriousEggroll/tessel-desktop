@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Gerakkan penunjuk ke tepi layar untuk menampilkannya.",
   "Stay visible until a window overlaps the dock, then hide.": "Tetap terlihat sampai sebuah jendela menimpa dok, lalu tersembunyi.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Tetap terlihat sampai sebuah jendela menimpa dok, lalu tersembunyi. Gerakkan penunjuk ke tepi layar untuk menampilkannya.",
-  "Always Allow": "Selalu izinkan"
+  "Always Allow": "Selalu izinkan",
+  "Raise volume by 1%": "Naikkan volume 1%",
+  "Lower volume by 1%": "Kecilkan volume 1%"
 }

@@ -2986,5 +2986,7 @@
   "Move the pointer to the screen edge to reveal it.": "Mova o ponteiro até ao limite do ecrã para o mostrar.",
   "Stay visible until a window overlaps the dock, then hide.": "Fica visível até uma janela se sobrepor à dock e depois oculta-se.",
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Fica visível até uma janela se sobrepor à dock e depois oculta-se. Mova o ponteiro até ao limite do ecrã para o mostrar.",
-  "Always Allow": "Permitir sempre"
+  "Always Allow": "Permitir sempre",
+  "Raise volume by 1%": "Aumentar volume em 1%",
+  "Lower volume by 1%": "Baixar volume em 1%"
 }
