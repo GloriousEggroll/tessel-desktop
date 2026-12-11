@@ -26,6 +26,8 @@ pub const MAX_USERNAME: usize = 256;
 pub const MAX_RESPONSE: usize = 4096;
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(120);
+/// The status after greetd rejected the credentials (`auth_error`).
+pub const AUTH_FAILED: &str = "Sign-in failed. Check your credentials and try again.";
 pub const UNAVAILABLE: &str = "The login service is unavailable. Please try again.";
 
 /// `OSError` / `ValueError` of the Python module (Display = `str(error)`).
@@ -545,10 +547,22 @@ impl Client {
             return;
         }
         let kind = response.get("type").and_then(Value::as_str).unwrap_or_default();
-        if kind == "error" {
+        // greetd drops the session under configuration before it tells the
+        // session worker to stop. After a wrong password that worker has
+        // already exited, so the cancel answers with an error (#64) even
+        // though nothing is left to cancel: start the new session anyway.
+        // Should a session really remain, create_session reports it. Only a
+        // reply from greetd counts (it has an error_type); an unreachable
+        // greetd still fails here.
+        let cancel_failed = kind == "error" && response.get("error_type").and_then(Value::as_str) == Some("error");
+        if phase == Phase::Reset && (kind == "success" || cancel_failed) {
+            self.0.state.set(State::Authenticating);
+            let username = self.username();
+            self.request(Request::CreateSession(username), Phase::Auth);
+        } else if kind == "error" {
             self.0.state.set(State::Error);
             let message = if response.get("error_type").and_then(Value::as_str) == Some("auth_error") {
-                "Sign-in failed. Check your credentials and try again.".to_owned()
+                AUTH_FAILED.to_owned()
             } else {
                 response.get("description").map(py_str).unwrap_or_else(|| "Sign-in could not be completed.".into())
             };
@@ -556,10 +570,6 @@ impl Client {
         } else if kind != "success" && phase != Phase::Auth {
             self.0.state.set(State::Error);
             self.changed("error", "Unexpected response from the login service.");
-        } else if phase == Phase::Reset {
-            self.0.state.set(State::Authenticating);
-            let username = self.username();
-            self.request(Request::CreateSession(username), Phase::Auth);
         } else if kind == "auth_message" {
             let message_type = response.get("auth_message_type").and_then(Value::as_str);
             let message = response.get("auth_message").map(py_str).unwrap_or_default();

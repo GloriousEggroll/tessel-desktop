@@ -108,6 +108,8 @@ pub struct App {
     tick: RefCell<Option<glib::SourceId>>,
     voice_tick: RefCell<Option<glib::SourceId>>,
     pub retry: RefCell<Option<glib::SourceId>>,
+    /// Enter pressed during the retry delay: that window submits when it ends.
+    pub held_submit: RefCell<Option<Weak<LockWindow>>>,
     pub result: Cell<i32>,
     pub login_visible: Cell<bool>,
     pub input_window: RefCell<Option<Weak<LockWindow>>>,
@@ -163,7 +165,7 @@ impl App {
                 auth_window: RefCell::new(None), initial_secret: RefCell::new(Zeroizing::new(Vec::new())),
                 lock: RefCell::new(None), locked: false.into(), authorized: false.into(), can_sleep: false.into(),
                 greeter: RefCell::new(None), tick: RefCell::new(None), voice_tick: RefCell::new(None), retry: RefCell::new(None),
-                result: 0.into(), login_visible: false.into(), input_window: RefCell::new(None), forwarding_input: false.into(),
+                held_submit: RefCell::new(None), result: 0.into(), login_visible: false.into(), input_window: RefCell::new(None), forwarding_input: false.into(),
                 last_activity: monotonic().into(),
                 weather: LockWeather::new(changed.clone(), None, None),
                 media: LockMedia::new(changed.clone(), options.preview),
@@ -588,6 +590,9 @@ impl App {
             for window in self.window_list() {
                 window.status.set_text(&tr!("Authentication failed. Please try again."));
             }
+            // #64: the cleared field takes typing again at once. The retry
+            // delay only holds back the next attempt (see submit).
+            self.set_sensitive(true);
             let weak = Rc::downgrade(self);
             let source = glib::timeout_add_local_once(std::time::Duration::from_millis(2000), move || {
                 if let Some(app) = weak.upgrade() {
@@ -607,9 +612,20 @@ impl App {
             source.remove();
         }
         self.set_sensitive(true);
+        let held = self.held_submit.borrow_mut().take().and_then(|w| w.upgrade());
+        if let Some(window) = held.filter(|w| !w.closed.get()) {
+            window.submit();
+        }
+    }
+
+    /// Enter during the retry delay: keep the typed text and submit it when
+    /// the delay ends, instead of dropping it.
+    pub fn hold_submit(&self, window: &Rc<LockWindow>) {
+        *self.held_submit.borrow_mut() = Some(Rc::downgrade(window));
     }
 
     pub fn cancel_authentication(&self) {
+        self.held_submit.borrow_mut().take();
         let auth = self.auth.borrow_mut().take();
         self.auth_window.borrow_mut().take();
         self.clear_initial();

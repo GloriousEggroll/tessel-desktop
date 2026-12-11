@@ -627,7 +627,8 @@ fn real_greetd_wrong_password_never_starts_session() {
     let greetd = Greetd::new("greetd-bad", vec![json!({"type": "success"}),
         json!({"type": "auth_message", "auth_message_type": "info", "auth_message": "Touch the key"}),
         json!({"type": "auth_message", "auth_message_type": "secret", "auth_message": "PIN:"}),
-        json!({"type": "error", "error_type": "auth_error", "description": "denied"}), json!({"type": "success"})]);
+        json!({"type": "error", "error_type": "auth_error", "description": "denied"}), json!({"type": "success"}),
+        json!({"type": "auth_message", "auth_message_type": "secret", "auth_message": "PIN:"}), json!({"type": "success"})]);
     let f = greetd_fixture(&greetd.path);
     let window = f.first();
     f.app.activity(&window);
@@ -638,15 +639,224 @@ fn real_greetd_wrong_password_never_starts_session() {
     window.submit();
     assert!(wait(3.0, || window.status.text() == "Sign-in failed. Check your credentials and try again."));
     assert!(!f.app.0.transitioning.get());
-    assert!(!window.entry.is_sensitive() && window.entry.text().is_empty());
-    assert!(window.enter.is_sensitive(), "retry is explicit");
+    assert!(window.entry.text().is_empty());
+    // #64: sign-in restarts by itself; the field keeps the keyboard and the
+    // failure stays shown under the new prompt.
+    assert!(wait(3.0, || f.app.client().is_some_and(|c| c.state() == "prompt")), "a new PIN prompt");
+    assert!(window.entry.is_sensitive());
+    assert_eq!(window.status.text(), "Sign-in failed. Check your credentials and try again.");
+    assert_eq!(window.prompt.text(), "PIN:");
     f.app.hide_login();
     settle(0.3);
     let frames = greetd.finish();
     let kinds = kinds(&frames);
     assert!(!kinds.contains(&"start_session".to_string()), "{kinds:?}");
-    assert_eq!(&kinds[..4], ["cancel_session", "create_session", "post_auth_message_response", "post_auth_message_response"]);
+    assert_eq!(&kinds[..6], ["cancel_session", "create_session", "post_auth_message_response", "post_auth_message_response",
+                             "cancel_session", "create_session"]);
     assert_eq!(serde_json::from_slice::<Value>(&frames[2][4..]).unwrap(), json!({"type": "post_auth_message_response"}));
+}
+
+/// greetd rejected the credentials (protocol::AUTH_FAILED).
+const AUTH_FAILED: &str = "Sign-in failed. Check your credentials and try again.";
+
+/// A stateful greetd stand-in that follows greetd 0.10's context.rs: after a
+/// wrong password the session worker has exited but greetd still holds the
+/// session, so the next cancel_session takes it and then fails to message the
+/// dead worker ("Broken pipe"); create_session fails while a session is held.
+/// Accepts the password "right"; records request kinds.
+struct GreetdEmulator {
+    path: PathBuf,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<Vec<String>>>,
+}
+
+impl GreetdEmulator {
+    fn new(name: &str) -> GreetdEmulator {
+        use std::sync::atomic::Ordering;
+        let path = std::env::temp_dir().join(format!("{name}.sock"));
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = stop.clone();
+        let thread = std::thread::spawn(move || {
+            // None: no session; Some(true): worker alive; Some(false): worker exited.
+            let mut configuring: Option<bool> = None;
+            let mut kinds = Vec::new();
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while Instant::now() < deadline && !done.load(Ordering::SeqCst) {
+                let Ok((mut channel, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                };
+                channel.set_nonblocking(false).unwrap();
+                channel.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+                loop {
+                    let mut header = [0u8; 4];
+                    match channel.read_exact(&mut header) {
+                        Ok(()) => {}
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && !done.load(Ordering::SeqCst) => continue,
+                        Err(_) => break, // EOF: greetd keeps the session (server.rs returns Ok).
+                    }
+                    let mut payload = vec![0u8; u32::from_ne_bytes(header) as usize];
+                    if channel.read_exact(&mut payload).is_err() {
+                        break;
+                    }
+                    let request: Value = serde_json::from_slice(&payload).unwrap();
+                    let kind = request["type"].as_str().unwrap().to_owned();
+                    kinds.push(kind.clone());
+                    let answer = match kind.as_str() {
+                        "cancel_session" => match configuring.take() {
+                            Some(false) => json!({"type": "error", "error_type": "error", "description": "i/o error: Broken pipe (os error 32)"}),
+                            _ => json!({"type": "success"}),
+                        },
+                        "create_session" if configuring.is_some() =>
+                            json!({"type": "error", "error_type": "error", "description": "a session is already being configured"}),
+                        "create_session" => {
+                            configuring = Some(true);
+                            json!({"type": "auth_message", "auth_message_type": "secret", "auth_message": "Password:"})
+                        }
+                        "post_auth_message_response" if request["response"] == "right" => json!({"type": "success"}),
+                        "post_auth_message_response" => {
+                            configuring = Some(false);
+                            json!({"type": "error", "error_type": "auth_error", "description": "pam_authenticate: AUTH_ERR"})
+                        }
+                        _ => json!({"type": "success"}),
+                    };
+                    let data = serde_json::to_vec(&answer).unwrap();
+                    // The greeter drops a connection when it restarts sign-in.
+                    if channel.write_all(&[&(data.len() as u32).to_ne_bytes()[..], &data].concat()).is_err() {
+                        break;
+                    }
+                }
+            }
+            kinds
+        });
+        GreetdEmulator { path, stop, thread: Some(thread) }
+    }
+
+    fn finish(mut self) -> Vec<String> {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let kinds = self.thread.take().unwrap().join().unwrap();
+        let _ = std::fs::remove_file(&self.path);
+        kinds
+    }
+}
+
+fn screenshot(name: &str) {
+    let _ = std::process::Command::new("grim").arg(std::env::temp_dir().join(name)).status();
+}
+
+/// #64: after a wrong password the cleared password field has the keyboard
+/// again at once: no Sign in press (formerly two, the second showing a
+/// greetd error under the field), and typing goes straight in.
+fn wrong_password_goes_straight_back_to_the_password_field() {
+    let greetd = GreetdEmulator::new("greetd-retry");
+    let f = greetd_fixture(&greetd.path);
+    run("wtype", &["-k", "space"]);
+    assert!(wait(2.0, || f.app.active().is_some()), "woken");
+    let window = f.app.active().unwrap();
+    assert!(wait(3.0, || window.entry.is_sensitive()), "password prompt: {:?} sensitive {} focus {} status {:?}",
+            f.app.client().map(|c| c.state()), window.entry.is_sensitive(), window.entry.is_focus(), window.status.text());
+    run("wtype", &["wrong"]);
+    settle(0.1);
+    assert_eq!(window.entry.text(), "wrong");
+    run("wtype", &["-k", "Return"]);
+    assert!(wait(3.0, || window.status.text() == AUTH_FAILED), "failure shown: {:?}", window.status.text());
+    let back = wait(2.0, || window.entry.is_sensitive());
+    settle(0.3);
+    screenshot("tessel-login-64-after-failure.png");
+    // What a user had to do before: press Sign in until the field works.
+    let mut presses = Vec::new();
+    while !(window.entry.is_sensitive()) && presses.len() < 3 {
+        window.enter.emit_clicked();
+        wait(1.5, || window.entry.is_sensitive());
+        settle(0.2);
+        presses.push(window.status.text().to_string());
+        screenshot(&format!("tessel-login-64-press{}.png", presses.len()));
+    }
+    eprintln!("#64 greeter: field back without a press: {back}; presses needed: {presses:?}");
+    assert!(back && presses.is_empty(), "Sign in presses needed: {presses:?}");
+    assert_eq!(window.status.text(), AUTH_FAILED, "the failure stays readable, no other error");
+    assert!(window.entry.text().is_empty());
+    run("wtype", &["right"]);
+    settle(0.1);
+    assert_eq!(window.entry.text(), "right");
+    run("wtype", &["-k", "Return"]);
+    assert!(wait(3.0, || f.app.client().is_some_and(|c| c.state() == "started")), "session started: {:?}", window.status.text());
+    drop(f);
+    let kinds = greetd.finish();
+    // (A wake can restart sign-in once more before the first answer.)
+    assert!(kinds.ends_with(&["create_session", "post_auth_message_response", "cancel_session", "create_session",
+                              "post_auth_message_response", "start_session"].map(String::from)), "{kinds:?}");
+    assert_eq!(kinds.iter().filter(|k| *k == "start_session").count(), 1);
+}
+
+/// Mean brightness (0..255) of `widget` as GTK renders it.
+fn brightness(widget: &impl IsA<gtk::Widget>) -> f64 {
+    let widget = widget.as_ref();
+    let (w, h) = (widget.width().max(1), widget.height().max(1));
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, w as f64, h as f64);
+    let Some(node) = snapshot.to_node() else { return 0.0 };
+    let renderer = widget.native().unwrap().renderer().unwrap();
+    let texture = renderer.render_texture(node, Some(&gtk::graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
+    let (tw, th) = (texture.width() as usize, texture.height() as usize);
+    let mut data = vec![0u8; tw * th * 4];
+    texture.download(&mut data, tw * 4);
+    data.chunks(4).map(|p| (p[0] as f64 + p[1] as f64 + p[2] as f64) / 3.0 * p[3] as f64 / 255.0).sum::<f64>() / (tw * th) as f64
+}
+
+/// The file the eye button's icon was loaded from.
+fn eye_icon(eye: &gtk::ToggleButton) -> Option<PathBuf> {
+    eye.child().and_downcast::<gtk::Image>().and_then(|i| i.paintable()).and_downcast::<gtk::IconPaintable>()
+        .and_then(|p| p.file()).and_then(|f| f.path())
+}
+
+/// #64: the eye shows whether the password is shown (crossed eye and a
+/// highlight while on) and returns to the same icon when switched off.
+fn password_eye_shows_its_state_and_round_trips() {
+    let f = Fixture::new();
+    let window = f.first();
+    f.app.activity(&window);
+    assert!(wait(2.0, || window.eye.is_visible() && window.entry.is_sensitive()));
+    settle(0.3);
+    let off = eye_icon(&window.eye);
+    let off_light = brightness(&window.eye);
+    screenshot("tessel-login-64-eye-off.png");
+    window.eye.set_active(true);
+    settle(0.3);
+    let on = eye_icon(&window.eye);
+    let on_light = brightness(&window.eye);
+    screenshot("tessel-login-64-eye-on.png");
+    eprintln!("#64 greeter eye off: {off:?} {off_light:.1}; on: {on:?} {on_light:.1}");
+    assert!(window.entry.property::<bool>("visibility"));
+    assert!(off.as_ref().is_some_and(|p| p.ends_with("view-reveal-symbolic.svg")), "{off:?}");
+    assert!(on.as_ref().is_some_and(|p| p.ends_with("view-conceal-symbolic.svg")), "{on:?}");
+    assert!(on_light > off_light + 8.0, "highlighted while on: {off_light:.1} -> {on_light:.1}");
+    window.eye.set_active(false);
+    settle(0.3);
+    assert_eq!(eye_icon(&window.eye), off, "back to the same icon");
+    assert!((brightness(&window.eye) - off_light).abs() < 2.0);
+    assert!(!window.entry.property::<bool>("visibility"));
+}
+
+/// #64: status text is centred under the password field.
+fn status_is_centred_under_the_password_field() {
+    let f = Fixture::new();
+    let window = f.first();
+    f.app.activity(&window);
+    settle(0.4);
+    window.status.set_text("Signing in…");
+    settle(0.2);
+    let field = bounds(&window.entry, &window.form);
+    let layout = window.status.layout();
+    let (_, logical) = layout.pixel_extents();
+    let (x, _) = window.status.layout_offsets();
+    let label = bounds(&window.status, &window.form);
+    let text_centre = label.0 + x as f64 + logical.x() as f64 + logical.width() as f64 / 2.0;
+    assert!((text_centre - (field.0 + field.2 / 2.0)).abs() <= 2.0, "text centre {text_centre}, field {field:?}");
 }
 
 /// Turns a screen of the nested compositor back on, also when a check fails.
@@ -777,6 +987,9 @@ fn main() {
         ("real_greetd_wrong_password_never_starts_session", real_greetd_wrong_password_never_starts_session),
         ("fake_logind_controls_power_buttons", fake_logind_controls_power_buttons),
         ("a_screen_added_while_signing_in_keeps_typing_in_the_form", a_screen_added_while_signing_in_keeps_typing_in_the_form),
+        ("wrong_password_goes_straight_back_to_the_password_field", wrong_password_goes_straight_back_to_the_password_field),
+        ("password_eye_shows_its_state_and_round_trips", password_eye_shows_its_state_and_round_trips),
+        ("status_is_centred_under_the_password_field", status_is_centred_under_the_password_field),
     ];
     let mut failed = Vec::new();
     for (name, check) in checks {

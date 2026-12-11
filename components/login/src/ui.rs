@@ -292,8 +292,28 @@ pub fn palette_css(scope: &str, color: (u8, u8, u8), transparency: i64) -> (Stri
         .{scope} entry:focus-within, .{scope} button:focus-visible {{ outline-color: {accent}; }}
         .{scope} selection {{ background: {accent}; color: #111318; }}
         .{scope} button:disabled {{ opacity: .45; }}
-        ", tint[0], tint[1], tint[2]) + &family_css(scope);
+        ", tint[0], tint[1], tint[2]) + &family_css(scope) + &EYE_ON_CSS.replace("@SCOPE@", scope);
     (css, (tint[0] as f64 / 255.0, tint[1] as f64 / 255.0, tint[2] as f64 / 255.0, opacity * 0.12))
+}
+
+/// The eye is highlighted while the password is shown (#64). Same rule as the
+/// lock screen's; after family.css, which makes the eye transparent.
+pub const EYE_ON_CSS: &str = "
+.@SCOPE@ button.family-eye:checked { background-color: rgba(255,255,255,.24); border-color: rgba(255,255,255,.45); }
+.@SCOPE@ button.family-eye:checked:hover { background-color: rgba(255,255,255,.30); }
+";
+
+/// Show the eye's state: Adwaita's open eye, or its crossed-out eye while the
+/// password is shown. Loaded from Adwaita (as the lock screen does), so both
+/// screens show the same pair whatever the icon theme: Papirus-Dark lacks
+/// view-reveal and view-conceal, and its fallbacks did not round-trip (#64).
+pub fn set_eye_icon(eye: &gtk::ToggleButton, shown: bool) {
+    let Some(image) = eye.child().and_downcast::<gtk::Image>() else { return };
+    let theme = gtk::IconTheme::new();
+    theme.set_theme_name(Some("Adwaita"));
+    let name = if shown { "view-conceal-symbolic" } else { "view-reveal-symbolic" };
+    image.set_paintable(Some(&theme.lookup_icon(name, &[], 20, eye.scale_factor().max(1), eye.direction(),
+                                                gtk::IconLookupFlags::FORCE_SYMBOLIC)));
 }
 
 /// `%H:%M` or `%I:%M %p` without the leading zero.
@@ -384,6 +404,8 @@ impl LoginWindow {
         action_button(&eye, "view-reveal-symbolic", "Show password");
         eye.add_css_class("eye");
         eye.add_css_class("family-eye");
+        set_eye_icon(&eye, false);
+        eye.connect_scale_factor_notify(|eye| set_eye_icon(eye, eye.is_active()));
         let eye_slot = gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::Center).margin_end(6).build();
         eye_slot.append(&eye);
         field.add_overlay(&eye_slot);
@@ -392,7 +414,8 @@ impl LoginWindow {
         form.append(&session_choice);
         let caps = gtk::Label::builder().label("Caps Lock is on").visible(false).xalign(0.0).css_classes(["caption"]).build();
         form.append(&caps);
-        let status = gtk::Label::builder().wrap(true).max_width_chars(40).css_classes(["caption"]).build();
+        let status = gtk::Label::builder().wrap(true).max_width_chars(40).justify(gtk::Justification::Center)
+            .css_classes(["caption"]).build();
         form.append(&status);
         let buttons = gtk::Box::builder().spacing(16).halign(gtk::Align::Center).margin_top(6).build();
         let enter = action("go-next-symbolic", "Sign in");
@@ -624,6 +647,9 @@ impl LoginWindow {
         self.username.set_visible(user.is_none());
         self.entry.set_text("");
         self.eye.set_active(false);
+        if let Some(app) = self.app() {
+            app.0.retrying.set(false);
+        }
         self.begin();
     }
 
@@ -665,8 +691,12 @@ impl LoginWindow {
     }
 
     fn reveal_password(&self) {
-        self.entry.set_visibility(self.eye.is_active());
-        self.eye.set_tooltip_text(Some(if self.eye.is_active() { "Hide password" } else { "Show password" }));
+        let shown = self.eye.is_active();
+        self.entry.set_visibility(shown);
+        set_eye_icon(&self.eye, shown);
+        let title = if shown { "Hide password" } else { "Show password" };
+        self.eye.set_tooltip_text(Some(title));
+        self.eye.update_property(&[gtk::accessible::Property::Label(title)]);
     }
 
     pub fn submit(&self) {
@@ -869,6 +899,9 @@ pub struct AppInner {
     timer: RefCell<Option<glib::SourceId>>,
     pub fade: RefCell<Option<Fade>>,
     pub transitioning: Cell<bool>,
+    /// A wrong password restarts sign-in by itself; until the new prompt the
+    /// field keeps the keyboard and the failure stays shown (#64).
+    pub retrying: Cell<bool>,
     style: RefCell<Option<gtk::CssProvider>>,
     monitors: RefCell<Option<gio::ListModel>>,
     power_hook: RefCell<Option<Box<dyn Fn(&str)>>>,
@@ -896,7 +929,7 @@ impl App {
             a11y: RefCell::new(a11y), screen_reader_available: tessel_core::shell::which(SCREEN_READER).is_some(),
             screen_reader: RefCell::new(None), reader_launcher: options.reader_launcher.unwrap_or_else(|| Box::new(launch_reader)),
             a11y_styles: RefCell::default(), syncing_a11y: Cell::new(false), bus: RefCell::new(None), timer: RefCell::new(None),
-            fade: RefCell::new(None), transitioning: Cell::new(false), style: RefCell::new(None), monitors: RefCell::new(None),
+            fade: RefCell::new(None), transitioning: Cell::new(false), retrying: Cell::new(false), style: RefCell::new(None), monitors: RefCell::new(None),
             power_hook: RefCell::new(None), watch_devices, startup_error: RefCell::new(None),
         }));
         let weak = Rc::downgrade(&this.0);
@@ -1102,6 +1135,7 @@ impl App {
             return;
         }
         self.client_cancel();
+        self.0.retrying.set(false);
         self.0.visible.set(false);
         for window in self.windows() {
             window.show_login(false);
@@ -1148,11 +1182,16 @@ impl App {
             return;
         }
         let prompt = event == "secret" || event == "visible";
+        // The automatic restart after a wrong password (see below).
+        let retrying = self.0.retrying.get() && (prompt || event == "busy");
+        if !retrying {
+            self.0.retrying.set(false);
+        }
         if event != "message" {
             let launching = self.client().is_some_and(|c| c.state() == "launching");
             for item in self.windows() {
                 let is_window = Rc::ptr_eq(&item, &window);
-                item.entry.set_sensitive(is_window && prompt);
+                item.entry.set_sensitive(is_window && (prompt || retrying));
                 item.enter.set_sensitive(is_window && (prompt || event == "error"));
                 item.user_choice.set_sensitive(!launching);
                 item.session_choice.set_sensitive(item.user_choice.is_sensitive());
@@ -1160,7 +1199,10 @@ impl App {
             }
         }
         if prompt {
-            window.entry.set_text("");
+            // Keep what was typed while sign-in restarted after a failure.
+            if !retrying {
+                window.entry.set_text("");
+            }
             window.eye.set_active(false);
             window.eye.set_visible(event == "secret");
             window.entry.set_visibility(event == "visible");
@@ -1169,15 +1211,33 @@ impl App {
             let folded = tessel_core::pyjson::casefold(tessel_core::pyjson::py_strip(message));
             window.prompt.set_visible(folded != "password:" && folded != "password");
             window.entry.update_property(&[gtk::accessible::Property::Label(if message.is_empty() { "Password" } else { message })]);
-            window.status.set_text("");
-            window.entry.grab_focus();
-        } else {
+            self.0.retrying.set(false);
+            window.status.set_text(if retrying { crate::protocol::AUTH_FAILED } else { "" });
+            if retrying {
+                window.entry.grab_focus_without_selecting();
+            } else {
+                window.entry.grab_focus();
+            }
+        } else if !retrying {
             window.status.set_text(message);
             if event == "error" {
                 window.entry.set_text("");
                 window.prompt.set_visible(false);
-                // Retry is explicit: the arrow restarts PAM, with no cached secret.
-                window.enter.grab_focus();
+                let auth_failed = message == crate::protocol::AUTH_FAILED && self.client().is_some_and(|c| c.state() == "error");
+                if auth_failed && !self.0.preview.get() {
+                    // #64: a wrong password goes straight back to the cleared
+                    // field. greetd needs a new session for the next attempt
+                    // (no secret is cached): start it now, and let the user type
+                    // meanwhile instead of pressing Sign in first.
+                    self.0.retrying.set(true);
+                    window.entry.set_sensitive(true);
+                    window.entry.grab_focus();
+                    let weak = Rc::downgrade(&window);
+                    glib::idle_add_local_once(move || if let Some(window) = weak.upgrade() { window.begin() });
+                } else {
+                    // Other errors: the arrow restarts sign-in, with no cached secret.
+                    window.enter.grab_focus();
+                }
             }
         }
     }

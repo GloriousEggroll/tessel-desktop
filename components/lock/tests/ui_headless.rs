@@ -484,6 +484,131 @@ fn typing_without_a_click_reaches_the_password_field() {
     finish(f);
 }
 
+fn screenshot(name: &str) {
+    let _ = Command::new("grim").arg(scratch().join(name)).status();
+}
+
+/// Keys reach the field: it is sensitive, and focused or the target of
+/// forwarded keys (forward_input skips an insensitive field).
+fn ready_for_typing(window: &LockWindow) -> bool { window.entry.is_sensitive() }
+
+/// #64: after a wrong password the cleared field takes typing at once: no
+/// Unlock press, no click, no wait for the retry delay to end. Enter during
+/// that delay is kept and sent when it ends.
+fn wrong_password_goes_straight_back_to_the_password_field() {
+    let f = setup("retry64");
+    let app = &f.app;
+    run("wtype", &["-k", "space"]);
+    assert!(wait(1.0, || app.login_visible.get()));
+    settle(0.4);
+    let window = app.input_window().expect("input window");
+    run("wtype", &["wrong"]);
+    run("wtype", &["-k", "Return"]);
+    settle(0.2);
+    let auth = app.current_auth().expect("password transaction");
+    assert_eq!(*fake(&auth).responses.borrow(), ["wrong"]);
+    fake(&auth).done(false);
+    let failed = Instant::now();
+    let back = wait(0.5, || ready_for_typing(&window));
+    settle(0.1);
+    screenshot("tessel-lock-64-after-failure.png");
+    let mut presses = 0;
+    while !ready_for_typing(&window) && failed.elapsed() < Duration::from_secs(4) {
+        window.unlock_button.emit_clicked();
+        presses += 1;
+        wait(0.5, || ready_for_typing(&window));
+    }
+    eprintln!("#64 lock: field back at once: {back}; Unlock presses before it was usable: {presses}; after {:.1}s",
+              failed.elapsed().as_secs_f64());
+    assert!(back, "the field was not usable for {:.1}s", failed.elapsed().as_secs_f64());
+    assert!(window.status.text().contains("failed"), "{}", window.status.text());
+    assert!(window.entry.text().is_empty());
+    // Typed during the retry delay, Enter included: sent once the delay ends.
+    run("wtype", &["right"]);
+    settle(0.1);
+    assert_eq!(window.entry.text(), "right");
+    run("wtype", &["-k", "Return"]);
+    settle(0.1);
+    assert!(app.retry.borrow().is_some(), "still inside the retry delay");
+    assert!(wait(3.0, || app.current_auth().is_some()), "the held Enter is sent when the delay ends");
+    let auth = app.current_auth().unwrap();
+    assert_eq!(*fake(&auth).responses.borrow(), ["right"]);
+    assert!(window.entry.text().is_empty());
+    fake(&auth).done(true);
+    assert!(wait(3.0, || !app.is_locked()), "PAM success unlocks");
+    finish(f);
+}
+
+/// Mean brightness (0..255) of `widget` as GTK renders it.
+fn brightness(widget: &impl IsA<gtk::Widget>) -> f64 {
+    let widget = widget.as_ref();
+    let (w, h) = (widget.width().max(1), widget.height().max(1));
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, w as f64, h as f64);
+    let Some(node) = snapshot.to_node() else { return 0.0 };
+    let renderer = widget.native().unwrap().renderer().unwrap();
+    let texture = renderer.render_texture(node, Some(&gtk::graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
+    let (tw, th) = (texture.width() as usize, texture.height() as usize);
+    let mut data = vec![0u8; tw * th * 4];
+    texture.download(&mut data, tw * 4);
+    data.chunks(4).map(|p| (p[0] as f64 + p[1] as f64 + p[2] as f64) / 3.0 * p[3] as f64 / 255.0).sum::<f64>() / (tw * th) as f64
+}
+
+fn eye_icon(eye: &gtk::ToggleButton) -> Option<PathBuf> {
+    eye.child().and_downcast::<gtk::Image>().and_then(|i| i.paintable()).and_downcast::<gtk::IconPaintable>()
+        .and_then(|p| p.file()).and_then(|f| f.path())
+}
+
+/// #64: the same eye icons as the greeter (Adwaita's reveal/conceal pair,
+/// whatever the icon theme), highlighted while on, and back to the first
+/// icon after on and off.
+fn password_eye_matches_the_greeter_and_round_trips() {
+    let f = setup("eye64");
+    let app = &f.app;
+    wake(app);
+    let window = app.input_window().expect("input window");
+    settle(0.3);
+    let off = eye_icon(&window.show_password);
+    let off_light = brightness(&window.show_password);
+    screenshot("tessel-lock-64-eye-off.png");
+    window.show_password.set_active(true);
+    settle(0.3);
+    let on = eye_icon(&window.show_password);
+    let on_light = brightness(&window.show_password);
+    screenshot("tessel-lock-64-eye-on.png");
+    window.show_password.set_active(false);
+    settle(0.3);
+    let again = eye_icon(&window.show_password);
+    eprintln!("#64 lock eye off: {off:?} {off_light:.1}; on: {on:?} {on_light:.1}; off again: {again:?}");
+    assert!(off.as_ref().is_some_and(|p| p.ends_with("Adwaita/symbolic/actions/view-reveal-symbolic.svg")), "{off:?}");
+    assert!(on.as_ref().is_some_and(|p| p.ends_with("Adwaita/symbolic/actions/view-conceal-symbolic.svg")), "{on:?}");
+    assert!(on_light > off_light + 8.0, "highlighted while on: {off_light:.1} -> {on_light:.1}");
+    assert_eq!(again, off, "back to the same icon");
+    assert!((brightness(&window.show_password) - off_light).abs() < 2.0);
+    finish(f);
+}
+
+/// #64: status text is centred under the password field, as in the greeter.
+fn status_is_centred_under_the_password_field() {
+    let f = setup("status64");
+    let app = &f.app;
+    wake(app);
+    let window = app.input_window().expect("input window");
+    window.status.set_text("Checking…");
+    settle(0.3);
+    let parent = window.password_field.parent().unwrap();
+    let field = window.password_field.compute_bounds(&parent).unwrap();
+    let label = window.status.compute_bounds(&parent).unwrap();
+    let (_, logical) = window.status.layout().pixel_extents();
+    let (x, _) = window.status.layout_offsets();
+    let text_centre = label.x() as f64 + x as f64 + logical.x() as f64 + logical.width() as f64 / 2.0;
+    let field_centre = field.x() as f64 + field.width() as f64 / 2.0;
+    screenshot("tessel-lock-64-status.png");
+    assert!((text_centre - field_centre).abs() <= 2.0, "text centre {text_centre}, field centre {field_centre}");
+    finish(f);
+}
+
 fn touch_keyboard_edits_the_selected_lock_field_without_ipc() {
     let f = setup("touch");
     let window = first(&f.app);
@@ -1242,6 +1367,9 @@ fn main() {
         ("preview_is_explicitly_unlocked_and_has_no_authentication", preview_is_explicitly_unlocked_and_has_no_authentication),
         ("check_reports_without_locking", check_reports_without_locking),
         ("real_locker_survives_wrong_password_signals_and_crashes", real_locker_survives_wrong_password_signals_and_crashes),
+        ("wrong_password_goes_straight_back_to_the_password_field", wrong_password_goes_straight_back_to_the_password_field),
+        ("password_eye_matches_the_greeter_and_round_trips", password_eye_matches_the_greeter_and_round_trips),
+        ("status_is_centred_under_the_password_field", status_is_centred_under_the_password_field),
     ];
     let filters: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
     let (mut passed, mut failed) = (0, Vec::new());

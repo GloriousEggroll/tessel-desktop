@@ -258,6 +258,19 @@ fn wrong_password_cannot_start_session() {
     assert_eq!(events.last().unwrap(), &("error".to_string(), "Sign-in failed. Check your credentials and try again.".to_string()));
 }
 
+/// #64: after a wrong password greetd's session worker has exited, so the
+/// next cancel_session fails ("Broken pipe") although greetd already dropped
+/// the session. Signing in again must go on to a fresh prompt, not stop at
+/// that error (which made the user press Sign in twice).
+#[test]
+fn failed_reset_cancel_still_starts_a_new_session() {
+    let (events, requests) = exercise("cancelfail", vec![Reply::Json(json!({"type": "error", "error_type": "error",
+        "description": "i/o error: Broken pipe (os error 32)"})), prompt("secret", "Password:"), success(), success()], &["right"]);
+    assert_eq!(kinds(&requests), ["cancel_session", "create_session", "post_auth_message_response", "start_session"]);
+    assert!(events.iter().all(|(kind, _)| kind != "error"), "{events:?}");
+    assert_eq!(events.last().unwrap().0, "started");
+}
+
 #[test]
 fn backend_error_description_is_shown_without_session() {
     let (events, requests) = exercise("descr", vec![success(), Reply::Json(json!({"type": "error", "error_type": "error",

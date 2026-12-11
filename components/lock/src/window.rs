@@ -90,6 +90,25 @@ fn action_button<B: IsA<gtk::Button> + IsA<gtk::Widget> + IsA<gtk::Accessible>>(
     button
 }
 
+/// The eye is highlighted while the password is shown (#64); same rule as
+/// the greeter's, after family.css, which makes the eye transparent.
+const EYE_ON_CSS: &str = "\
+.{scope} button.family-eye:checked { background-color: rgba(255,255,255,.24); border-color: rgba(255,255,255,.45); }\
+.{scope} button.family-eye:checked:hover { background-color: rgba(255,255,255,.30); }";
+
+/// The eye's state, from Adwaita like the greeter's eye and the Sleep moon:
+/// the open eye, or the crossed-out eye while the password is shown. With
+/// Papirus-Dark (no view-reveal/view-conceal) the themed names fell back to
+/// different icons, and the eye did not return to its first icon (#64).
+pub fn set_eye_icon(eye: &gtk::ToggleButton, shown: bool) {
+    let Some(image) = eye.child().and_downcast::<gtk::Image>() else { return };
+    let theme = gtk::IconTheme::new();
+    theme.set_theme_name(Some("Adwaita"));
+    let name = if shown { "view-conceal-symbolic" } else { "view-reveal-symbolic" };
+    image.set_paintable(Some(&theme.lookup_icon(name, &[], 20, eye.scale_factor().max(1), eye.direction(),
+                                                gtk::IconLookupFlags::FORCE_SYMBOLIC)));
+}
+
 /// `account_display_name`: the GECOS full name, else the login name.
 pub fn account_display_name(gecos: Option<&str>, login: &str) -> String {
     let full = gecos.unwrap_or("").split(',').next().unwrap_or("").trim().to_string();
@@ -219,6 +238,8 @@ impl LockWindow {
             let show_password = action_button(gtk::ToggleButton::new(), "view-reveal-symbolic", "Show password", true);
             show_password.add_css_class("lock-password-eye");
             show_password.add_css_class("family-eye");
+            set_eye_icon(&show_password, false);
+            show_password.connect_scale_factor_notify(|eye| set_eye_icon(eye, eye.is_active()));
             let eye_slot = gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::Center).margin_end(6).build();
             eye_slot.append(&show_password);
             password_field.add_overlay(&eye_slot);
@@ -231,7 +252,8 @@ impl LockWindow {
             let fingerprint_hint = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(36).visible(false).build();
             fingerprint_hint.add_css_class("lock-caption");
             panel.append(&fingerprint_hint);
-            let status = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(36).build();
+            // Centred under the field, as in the greeter (#64).
+            let status = gtk::Label::builder().xalign(0.5).justify(gtk::Justification::Center).wrap(true).max_width_chars(36).build();
             status.add_css_class("lock-caption");
             panel.append(&status);
             let actions = gtk::Box::builder().spacing(16).halign(gtk::Align::Center).margin_top(6).build();
@@ -416,7 +438,10 @@ impl LockWindow {
     /// button when there is no password field.
     pub fn focus_input(&self) {
         if self.password_field.is_visible() {
-            self.entry.grab_focus();
+            // grab_focus selects the text: never under the user's typing.
+            if !self.entry.has_focus() {
+                self.entry.grab_focus();
+            }
         } else {
             self.unlock_button.grab_focus();
         }
@@ -608,6 +633,7 @@ impl LockWindow {
 .{scope} .lock-clock, .{scope} .lock-date, .{scope} .lock-name {{ color: white; }}\
 .{scope} .lock-information label, .{scope} .lock-information image {{ color: white; text-shadow: 0 2px 6px rgba(0,0,0,.9); }}");
         data += &COMPACT_STYLE.replace("{scope}", scope);
+        data += &EYE_ON_CSS.replace("{scope}", scope);
         if data != *self.signature.borrow() {
             let display = WidgetExt::display(&self.window);
             if let Some(old) = self.provider.borrow_mut().take() {
@@ -708,6 +734,11 @@ impl LockWindow {
         if app.preview || !self.entry.is_sensitive() {
             return;
         }
+        if app.retry.borrow().is_some() && self.password_field.is_visible() {
+            // Typed during the retry delay after a failure (#64): sent when it ends.
+            app.hold_submit(&self.me());
+            return;
+        }
         let text = secret_text(&self.entry);
         self.entry.set_text("");
         self.show_password.set_active(false);
@@ -717,9 +748,7 @@ impl LockWindow {
     fn password_visibility(&self, button: &gtk::ToggleButton) {
         let visible = button.is_active();
         self.entry.set_visibility(visible);
-        if let Some(image) = button.child().and_downcast::<gtk::Image>() {
-            image.set_icon_name(Some(if visible { "view-conceal-symbolic" } else { "view-reveal-symbolic" }));
-        }
+        set_eye_icon(button, visible);
         let title = if visible { tr!("Hide password") } else { tr!("Show password") };
         button.set_tooltip_text(Some(&title));
         button.set_has_tooltip(false);
