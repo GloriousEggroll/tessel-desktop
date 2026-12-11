@@ -1498,6 +1498,7 @@ fn more_checks() -> Vec<(&'static str, Check)> {
         ("test_home_shortcut_opens_home_instead_of_reusing_current_folder", test_home_shortcut_opens_home_instead_of_reusing_current_folder),
         ("test_external_sources_are_copy_only_and_choice_rules", test_external_sources_are_copy_only_and_choice_rules),
         ("test_internal_drags_move_unless_the_source_cannot_be_removed", test_internal_drags_move_unless_the_source_cannot_be_removed),
+        ("test_desktop_icons_move_like_internal_drags", test_desktop_icons_move_like_internal_drags),
         ("test_external_drop_menu_runs_the_chosen_operation", test_external_drop_menu_runs_the_chosen_operation),
         ("test_item_press_suspends_rubberband_so_quick_drags_start", test_item_press_suspends_rubberband_so_quick_drags_start),
         ("test_ark_drop_negotiation_and_extraction_request", test_ark_drop_negotiation_and_extraction_request),
@@ -2592,6 +2593,44 @@ fn test_internal_drags_move_unless_the_source_cannot_be_removed(f: &mut Fixture)
     let last: Vec<_> = calls.borrow()[calls.borrow().len() - 2..].to_vec();
     ensure_eq!(last, vec![("move".to_string(), vec!["Alpha.txt".to_string()], target.clone()),
                           ("copy".to_string(), vec!["kept.txt".to_string()], target)]);
+    Ok(())
+}
+
+/// Icons dragged from the Tessel desktop (#67): moved like Files' own items,
+/// copied from another file system.
+fn test_desktop_icons_move_like_internal_drags(f: &mut Fixture) -> Outcome {
+    use tessel_files::pane::same_filesystem;
+    let calls: Rc<RefCell<Vec<(String, Vec<String>, Option<String>)>>> = Rc::default();
+    let sink = calls.clone();
+    *f.app.hooks.run_operation.borrow_mut() = Some(Rc::new(move |kind, files, destination| {
+        let names = files.iter().filter_map(|f| f.basename()).map(|n| n.to_string_lossy().into_owned()).collect();
+        sink.borrow_mut().push((kind.to_string(), names, destination.and_then(|d| d.path()).map(|p| p.to_string_lossy().into_owned())));
+        Some(Rc::new(tessel_files_widgets::jobs::JobEntry::new(0, "Fake", None, None)))
+    }));
+    let pane = f.pane();
+    let none = gdk::ModifierType::empty();
+    let documents = store_item(&pane, "Documents").unwrap();
+    let target = Some(f.source.join("Documents").to_string_lossy().into_owned());
+    let alpha = file(&f.source.join("Alpha.txt"));
+    // No key: moved, no menu.
+    ensure!(pane.drop_desktop_files(Some(&documents), vec![alpha.clone()], none));
+    ensure_eq!(calls.borrow().last().unwrap().clone(), ("move".to_string(), vec!["Alpha.txt".to_string()], target.clone()));
+    ensure!(pane.drop_desktop_files(Some(&documents), vec![alpha.clone()], gdk::ModifierType::CONTROL_MASK));
+    ensure_eq!(calls.borrow().last().unwrap().0, "copy");
+    // Onto the folder it is in, or onto a file: nothing.
+    let count = calls.borrow().len();
+    ensure!(!pane.drop_desktop_files(None, vec![alpha.clone()], none));
+    let row = store_item(&pane, "Alpha.txt").unwrap();
+    ensure!(!pane.drop_desktop_files(Some(&row), vec![alpha.clone()], none));
+    ensure_eq!(calls.borrow().len(), count);
+    // From another file system: copied, as file managers do.
+    ensure!(same_filesystem(&alpha, &file(&f.source)));
+    let elsewhere = file(&std::env::current_exe().map_err(|e| e.to_string())?);
+    if !same_filesystem(&elsewhere, &file(&f.source)) {
+        ensure!(pane.drop_desktop_files(Some(&documents), vec![elsewhere, alpha], none));
+        let last: Vec<_> = calls.borrow()[calls.borrow().len() - 2..].iter().map(|c| c.0.clone()).collect();
+        ensure_eq!(last, vec!["move".to_string(), "copy".to_string()]);
+    }
     Ok(())
 }
 

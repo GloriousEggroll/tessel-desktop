@@ -1634,6 +1634,7 @@ fn desktop_headless() {
         ("launcher_properties", Box::new(|| launcher_properties(&app))),
         ("icon_sizes", Box::new(|| icon_sizes(&app))),
         ("overlapping_outputs", Box::new(|| overlapping_outputs(&app))),
+        ("files_dnd", Box::new(|| files_dnd(&app))),
     ];
     for (name, scenario) in &scenarios {
         if only.is_empty() || name.contains(only.as_str()) {
@@ -1643,4 +1644,264 @@ fn desktop_headless() {
     }
     println!("desktop_headless: all scenarios passed");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+// ------------------------------------------------- drag and drop with Files
+
+/// A zwlr_virtual_pointer_v1 on the private compositor, through
+/// libwayland-client itself (already linked by the shell): real button and
+/// motion events, so the compositor runs real Wayland drag-and-drop.
+mod vptr {
+    use std::ffi::{c_char, c_int, c_void, CStr};
+    use std::ptr::{null, null_mut};
+
+    #[repr(C)]
+    pub struct WlMessage { name: *const c_char, signature: *const c_char, types: *const *const WlInterface }
+    #[repr(C)]
+    pub struct WlInterface { name: *const c_char, version: c_int, method_count: c_int, methods: *const WlMessage, event_count: c_int, events: *const WlMessage }
+    struct Shared<T>(T);
+    unsafe impl<T> Sync for Shared<T> {}
+
+    macro_rules! c { ($s:literal) => { concat!($s, "\0").as_ptr() as *const c_char } }
+    static NO_TYPES: Shared<[*const WlInterface; 5]> = Shared([null(); 5]);
+    static CREATE_TYPES: Shared<[*const WlInterface; 2]> = Shared([null(), &POINTER.0 as *const WlInterface]);
+    static POINTER_REQUESTS: Shared<[WlMessage; 9]> = Shared([
+        WlMessage { name: c!("motion"), signature: c!("uff"), types: NO_TYPES.0.as_ptr() },
+        WlMessage { name: c!("motion_absolute"), signature: c!("uuuuu"), types: NO_TYPES.0.as_ptr() },
+        WlMessage { name: c!("button"), signature: c!("uuu"), types: NO_TYPES.0.as_ptr() },
+        WlMessage { name: c!("axis"), signature: c!("uuf"), types: NO_TYPES.0.as_ptr() },
+        WlMessage { name: c!("frame"), signature: c!(""), types: NO_TYPES.0.as_ptr() },
+        WlMessage { name: c!("axis_source"), signature: c!("u"), types: NO_TYPES.0.as_ptr() },
+        WlMessage { name: c!("axis_stop"), signature: c!("uu"), types: NO_TYPES.0.as_ptr() },
+        WlMessage { name: c!("axis_discrete"), signature: c!("uufi"), types: NO_TYPES.0.as_ptr() },
+        WlMessage { name: c!("destroy"), signature: c!(""), types: NO_TYPES.0.as_ptr() },
+    ]);
+    static POINTER: Shared<WlInterface> = Shared(WlInterface { name: c!("zwlr_virtual_pointer_v1"), version: 1, method_count: 9, methods: &POINTER_REQUESTS.0 as *const WlMessage, event_count: 0, events: null() });
+    static MANAGER_REQUESTS: Shared<[WlMessage; 2]> = Shared([
+        WlMessage { name: c!("create_virtual_pointer"), signature: c!("?on"), types: &CREATE_TYPES.0 as *const *const WlInterface },
+        WlMessage { name: c!("destroy"), signature: c!(""), types: NO_TYPES.0.as_ptr() },
+    ]);
+    static MANAGER: Shared<WlInterface> = Shared(WlInterface { name: c!("zwlr_virtual_pointer_manager_v1"), version: 1, method_count: 2, methods: &MANAGER_REQUESTS.0 as *const WlMessage, event_count: 0, events: null() });
+
+    // Resolved from the libwayland-client the shell already links (its own
+    // #[link] here would put it before gtk4-layer-shell, whose shim must come first).
+    extern "C" {
+        static wl_registry_interface: WlInterface;
+        static wl_seat_interface: WlInterface;
+        fn wl_display_connect(name: *const c_char) -> *mut c_void;
+        fn wl_display_disconnect(display: *mut c_void);
+        fn wl_display_roundtrip(display: *mut c_void) -> c_int;
+        fn wl_display_flush(display: *mut c_void) -> c_int;
+        fn wl_proxy_get_version(proxy: *mut c_void) -> u32;
+        fn wl_proxy_add_listener(proxy: *mut c_void, implementation: *const c_void, data: *mut c_void) -> c_int;
+        fn wl_proxy_marshal_flags(proxy: *mut c_void, opcode: u32, interface: *const WlInterface, version: u32, flags: u32, ...) -> *mut c_void;
+    }
+
+    #[derive(Default)]
+    struct Globals { manager: Option<u32>, seat: Option<u32> }
+    #[repr(C)]
+    struct RegistryListener {
+        global: unsafe extern "C" fn(*mut c_void, *mut c_void, u32, *const c_char, u32),
+        global_remove: unsafe extern "C" fn(*mut c_void, *mut c_void, u32),
+    }
+    unsafe extern "C" fn global(data: *mut c_void, _: *mut c_void, name: u32, interface: *const c_char, _: u32) {
+        let globals = &mut *(data as *mut Globals);
+        match CStr::from_ptr(interface).to_bytes() {
+            b"zwlr_virtual_pointer_manager_v1" => globals.manager = Some(name),
+            b"wl_seat" if globals.seat.is_none() => globals.seat = Some(name),
+            _ => {}
+        }
+    }
+    unsafe extern "C" fn global_remove(_: *mut c_void, _: *mut c_void, _: u32) {}
+    static LISTENER: RegistryListener = RegistryListener { global, global_remove };
+
+    pub struct Pointer { display: *mut c_void, pointer: *mut c_void, extent: (u32, u32), time: u32 }
+
+    impl Pointer {
+        /// `extent`: the whole output layout, so absolute motion is in global pixels.
+        pub fn new(extent: (u32, u32)) -> Result<Pointer, String> {
+            unsafe {
+                let display = wl_display_connect(null());
+                if display.is_null() {
+                    return Err("no Wayland display".into());
+                }
+                let registry = wl_proxy_marshal_flags(display, 1, &wl_registry_interface, wl_proxy_get_version(display), 0, null_mut::<c_void>());
+                let mut globals = Box::new(Globals::default());
+                wl_proxy_add_listener(registry, &LISTENER as *const RegistryListener as *const c_void, &mut *globals as *mut Globals as *mut c_void);
+                wl_display_roundtrip(display);
+                let (Some(manager), Some(seat)) = (globals.manager, globals.seat) else {
+                    wl_display_disconnect(display);
+                    return Err("no zwlr_virtual_pointer_manager_v1 or wl_seat".into());
+                };
+                let manager = wl_proxy_marshal_flags(registry, 0, &MANAGER.0, 1, 0, manager, MANAGER.0.name, 1u32, null_mut::<c_void>());
+                let seat = wl_proxy_marshal_flags(registry, 0, &wl_seat_interface, 1, 0, seat, wl_seat_interface.name, 1u32, null_mut::<c_void>());
+                let pointer = wl_proxy_marshal_flags(manager, 0, &POINTER.0, 1, 0, seat, null_mut::<c_void>());
+                wl_display_roundtrip(display);
+                Ok(Pointer { display, pointer, extent, time: 1 })
+            }
+        }
+
+        fn tick(&mut self) -> u32 {
+            self.time += 16;
+            self.time
+        }
+
+        fn frame(&mut self) {
+            unsafe {
+                wl_proxy_marshal_flags(self.pointer, 4, null(), 1, 0);
+                wl_display_flush(self.display);
+            }
+        }
+
+        pub fn move_to(&mut self, x: f64, y: f64) {
+            let t = self.tick();
+            unsafe { wl_proxy_marshal_flags(self.pointer, 1, null(), 1, 0, t, x.max(0.0) as u32, y.max(0.0) as u32, self.extent.0, self.extent.1) };
+            self.frame();
+        }
+
+        /// The left button.
+        pub fn button(&mut self, pressed: bool) {
+            let t = self.tick();
+            unsafe { wl_proxy_marshal_flags(self.pointer, 2, null(), 1, 0, t, 0x110u32, pressed as u32) };
+            self.frame();
+        }
+    }
+
+    impl Drop for Pointer {
+        fn drop(&mut self) {
+            unsafe {
+                wl_proxy_marshal_flags(self.pointer, 8, null(), 1, 1);
+                wl_display_roundtrip(self.display);
+                wl_display_disconnect(self.display);
+            }
+        }
+    }
+}
+
+/// A real pointer drag between two global points, keeping the GLib loop running.
+/// `hover`: a screenshot taken just before letting go.
+fn real_drag(pointer: &mut vptr::Pointer, from: (f64, f64), to: (f64, f64), hover: Option<&str>) {
+    pointer.move_to(from.0, from.1);
+    settle(0.2);
+    pointer.button(true);
+    settle(0.2);
+    for step in 1..=4 {
+        pointer.move_to(from.0 + 4.0 * step as f64, from.1 + 3.0 * step as f64);
+        settle(0.05);
+    }
+    let (sx, sy) = (from.0 + 16.0, from.1 + 12.0);
+    for step in 1..=30 {
+        let t = step as f64 / 30.0;
+        pointer.move_to(sx + (to.0 - sx) * t, sy + (to.1 - sy) * t);
+        settle(0.03);
+    }
+    settle(0.3);
+    if let Some(name) = hover {
+        shot(name);
+    }
+    pointer.button(false);
+    settle(0.5);
+}
+
+fn shot(name: &str) {
+    let dir = std::env::temp_dir().join("shots");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::process::Command::new("grim").arg(dir.join(format!("{name}.png"))).status();
+}
+
+/// The global centre of a desktop icon's picture.
+fn icon_point(view: &DesktopView, name: &str) -> (f64, f64) {
+    let (x, y) = view.item_position(name).unwrap();
+    let item = view.item(name).unwrap();
+    (view.origin.0 as f64 + x + item.widget.width() as f64 / 2.0, view.origin.1 as f64 + y + 32.0)
+}
+
+/// Desktop icons dragged into a Files window (another process) with a real
+/// pointer: on the folder view and on a folder; and back from Files onto the
+/// desktop. Files sits on the second output at (1300, 20), 1240x680 (the
+/// runner's rc.xml).
+fn files_dnd(app: &gtk::Application) {
+    use tessel_shell::desktop::trash::{self, TRASH_KEY};
+    let Some(files_bin) = std::env::var_os("TESSEL_FILES_BIN").filter(|b| Path::new(b).exists()) else {
+        println!("desktop_headless: files_dnd skipped (no TESSEL_FILES_BIN)");
+        return;
+    };
+    reset_desktop(&["shot.png", "second.png", "third.png", "junk.txt"]);
+    let _ = std::fs::remove_file(config::config_file()); // Show Trash on: an icon is dragged onto it
+    let bin = trash::home_trash();
+    let _ = std::fs::remove_dir_all(&bin);
+    let pictures = tessel_core::paths::home().join("Pictures");
+    let _ = std::fs::remove_dir_all(&pictures);
+    std::fs::create_dir_all(pictures.join("Album")).unwrap();
+    std::fs::write(pictures.join("from-files.txt"), "from files").unwrap();
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(Rc::new(Fixture::default())));
+    desktops.start();
+    settle(0.3);
+    let monitors = monitors_sorted();
+    let left = desktops.monitor_desktop(&monitors[0].connector().unwrap()).unwrap();
+    assert!(left.window.is_layer_window(), "the desktop is a layer surface");
+    let extent = monitors.iter().fold((0, 0), |(w, h), m| {
+        let g = m.geometry();
+        (w.max(g.x() + g.width()), h.max(g.y() + g.height()))
+    });
+    let second = geometry(&monitors[1]);
+    let at = |x: f64, y: f64| (second.0 as f64 + x, second.1 as f64 + y);
+    let mut files = std::process::Command::new(&files_bin).arg(&pictures).spawn().expect("Files starts");
+    settle(4.0);
+    shot("dnd-0-start");
+    let mut pointer = vptr::Pointer::new((extent.0 as u32, extent.1 as u32)).expect("virtual pointer");
+    let mut results = Vec::new();
+
+    // Onto the empty part of Files' folder view: the file moves to Pictures.
+    real_drag(&mut pointer, icon_point(&left, "shot.png"), at(470.0, 500.0), Some("dnd-1-hover"));
+    shot("dnd-1-view");
+    let ok = wait_until(|| pictures.join("shot.png").exists() && !desktop().join("shot.png").exists(), 5.0);
+    results.push(("desktop -> Files folder view moves", ok));
+    settle(0.5);
+    assert!(left.item("shot.png").is_none() || !ok, "the moved icon is gone");
+
+    // Onto a folder in Files: moved into it.
+    real_drag(&mut pointer, icon_point(&left, "second.png"), at(322.0, 160.0), None);
+    shot("dnd-2-folder");
+    let ok = wait_until(|| pictures.join("Album/second.png").exists() && !desktop().join("second.png").exists(), 5.0);
+    results.push(("desktop -> Files folder moves into it", ok));
+
+    // On the desktop itself: still a move of the icon, and the file stays.
+    settle(0.5);
+    let before = local_of(&left, "third.png");
+    real_drag(&mut pointer, icon_point(&left, "third.png"), (640.0, 400.0), Some("dnd-2-hover-desktop"));
+    settle(0.5);
+    let after = left.item("third.png").map(|_| local_of(&left, "third.png"));
+    results.push(("desktop icon moved on the desktop", after.is_some_and(|a| a != before && a.0 > 400) && desktop().join("third.png").exists()));
+    println!("files_dnd: third.png {before:?} -> {after:?}");
+
+    // Onto the desktop's Trash icon: trashed.
+    real_drag(&mut pointer, icon_point(&left, "junk.txt"), icon_point(&left, TRASH_KEY), None);
+    let ok = wait_until(|| !desktop().join("junk.txt").exists() && bin.join("files/junk.txt").exists(), 5.0);
+    results.push(("desktop icon onto the Trash icon", ok));
+
+    // From Files onto the desktop: the desktop asks Copy or Move; Move.
+    settle(0.5);
+    left.state.borrow_mut().dropped_files = None;
+    real_drag(&mut pointer, at(483.0, 160.0), (700.0, 560.0), None);
+    shot("dnd-3-to-desktop");
+    let asked = wait_until(|| left.state.borrow().dropped_files.as_ref().is_some_and(|f| f.len() == 1), 3.0);
+    if asked {
+        left.handle_drop("move");
+    }
+    let ok = asked && wait_until(|| desktop().join("from-files.txt").exists() && !pictures.join("from-files.txt").exists(), 5.0);
+    results.push(("Files -> desktop (Move Here)", ok));
+    shot("dnd-4-end");
+
+    for (what, ok) in &results {
+        println!("files_dnd: {what}: {}", if *ok { "ok" } else { "FAILED" });
+    }
+    let _ = files.kill();
+    let _ = files.wait();
+    drop(pointer);
+    desktops.shutdown();
+    settle(0.1);
+    let _ = std::fs::remove_dir_all(&bin);
+    assert!(results.iter().all(|(_, ok)| *ok), "{results:?}");
 }

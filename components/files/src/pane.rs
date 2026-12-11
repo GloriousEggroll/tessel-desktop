@@ -134,8 +134,19 @@ pub fn drop_acceptable(offered: gdk::DragAction, actions: gdk::DragAction, has_f
     !busy && !archive_drag && offered.intersects(actions) && has_file_list
 }
 
+/// The private format the Tessel desktop adds to drags of its icons
+/// (tessel-shell's `DESKTOP_DRAG_MIME`).
+pub const DESKTOP_DRAG_MIME: &str = "application/x-tessel-desktop-icons";
+
+/// Icons dragged from the Tessel desktop (#67). The desktop is our own folder
+/// view: such a drop moves like a drag inside Files does, and the desktop
+/// never deletes anything itself, whatever action is chosen.
+pub fn from_desktop(drop: &gdk::Drop) -> bool {
+    drop.drag().is_none() && drop.formats().contain_mime_type(DESKTOP_DRAG_MIME)
+}
+
 pub fn configure_file_drop(target: &gtk::DropTarget, drop: &gdk::Drop, busy: bool) -> bool {
-    let actions = drop_actions(drop.drag().is_some());
+    let actions = drop_actions(drop.drag().is_some() || from_desktop(drop));
     target.set_actions(actions);
     let formats = drop.formats().union_deserialize_types();
     drop_acceptable(drop.actions(), actions, formats.contains_type(gdk::FileList::static_type()), busy, crate::ark_drop::accepts(drop))
@@ -197,6 +208,40 @@ pub fn already_in(file: &gio::File, destination: &gio::File) -> bool {
 pub fn split_default_drop(files: Vec<gio::File>, destination: &gio::File, can_remove: impl Fn(&gio::File) -> bool)
     -> (Vec<gio::File>, Vec<gio::File>) {
     files.into_iter().filter(|file| !already_in(file, destination)).partition(|file| can_remove(file))
+}
+
+/// A drop made with Files' own key rules (`internal_drop_choice`): "default"
+/// moves what `movable` allows and copies the rest; nothing is moved onto
+/// the folder it already is in.
+pub fn run_keyed_drop(host: &Rc<dyn PaneHost>, kind: &str, files: Vec<gio::File>, destination: gio::File, movable: impl Fn(&gio::File) -> bool) -> bool {
+    match kind {
+        "default" => {
+            let (moved, copied) = split_default_drop(files, &destination, movable);
+            let mut started = false;
+            if !moved.is_empty() {
+                started |= host.run_operation("move", moved, Some(destination.clone()));
+            }
+            if !copied.is_empty() {
+                started |= host.run_operation("copy", copied, Some(destination));
+            }
+            started
+        }
+        "move" => {
+            let files: Vec<gio::File> = files.into_iter().filter(|file| !already_in(file, &destination)).collect();
+            !files.is_empty() && host.run_operation("move", files, Some(destination))
+        }
+        kind => host.run_operation(kind, files, Some(destination)),
+    }
+}
+
+/// Whether two locations are on the same file system (unknown: yes).
+pub fn same_filesystem(file: &gio::File, destination: &gio::File) -> bool {
+    let id = |f: &gio::File| f.query_info("id::filesystem", gio::FileQueryInfoFlags::NONE, None::<&gio::Cancellable>).ok()
+        .and_then(|info| info.attribute_string("id::filesystem")).map(|id| id.to_string());
+    match (id(file), id(destination)) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    }
 }
 
 /// Whether the item can be removed from its folder (unknown: yes, and the
@@ -1517,7 +1562,7 @@ impl BrowserPane {
         drop.connect_accept(|target, incoming| configure_file_drop(target, incoming, false));
         // GTK prefers Copy when no key is held; inside Files a plain drag moves.
         drop.connect_motion(|target, _, _| {
-            let internal = target.current_drop().is_some_and(|d| d.drag().is_some());
+            let internal = target.current_drop().is_some_and(|d| d.drag().is_some() || from_desktop(&d));
             if internal { internal_drag_action(drop_modifiers(target)) } else { gdk::DragAction::COPY }
         });
         {
@@ -1531,6 +1576,9 @@ impl BrowserPane {
                 let offered = current.as_ref().map(|d| d.actions()).unwrap_or(gdk::DragAction::COPY);
                 let item = if is_row { r.as_ref().and_then(|r| r.upgrade()).and_then(|row| row.item()).as_ref().and_then(item_of) } else { None };
                 let modifiers = drop_modifiers(target);
+                if current.as_ref().is_some_and(from_desktop) {
+                    return pane.drop_desktop_files(item.as_ref(), list.files(), modifiers);
+                }
                 pane.drop_files(item.as_ref(), list.files(), source_action, offered, modifiers, target_widget.upgrade(), x, y)
             });
         }
@@ -1589,25 +1637,21 @@ impl BrowserPane {
                     host.run_operation(kind, files, Some(destination))
                 }
             }
-            Some(_) => match internal_drop_choice(modifiers) {
-                "default" => {
-                    let (moved, copied) = split_default_drop(files, &destination, can_remove);
-                    let mut started = false;
-                    if !moved.is_empty() {
-                        started |= host.run_operation("move", moved, Some(destination.clone()));
-                    }
-                    if !copied.is_empty() {
-                        started |= host.run_operation("copy", copied, Some(destination));
-                    }
-                    started
-                }
-                "move" => {
-                    let files: Vec<gio::File> = files.into_iter().filter(|file| !already_in(file, &destination)).collect();
-                    !files.is_empty() && host.run_operation("move", files, Some(destination))
-                }
-                kind => host.run_operation(kind, files, Some(destination)),
-            },
+            Some(_) => run_keyed_drop(&host, internal_drop_choice(modifiers), files, destination, can_remove),
         }
+    }
+
+    /// Icons dropped from the Tessel desktop: like a drag inside Files (no key:
+    /// move; Ctrl copies, Shift moves, Ctrl+Shift links), except that with no
+    /// key items on another file system are copied, as file managers do.
+    pub fn drop_desktop_files(&self, item: Option<&FileItem>, files: Vec<gio::File>, modifiers: gdk::ModifierType) -> bool {
+        if item.is_some_and(|item| !item.is_dir()) || files.is_empty() {
+            return false;
+        }
+        let destination = item.map(|i| i.file()).unwrap_or_else(|| self.current());
+        let Some(host) = self.host() else { return false };
+        let target = destination.clone();
+        run_keyed_drop(&host, internal_drop_choice(modifiers), files, destination, move |file| can_remove(file) && same_filesystem(file, &target))
     }
 
     pub fn peek_schedule(&self, widget: &gtk::Widget, item: &FileItem) {

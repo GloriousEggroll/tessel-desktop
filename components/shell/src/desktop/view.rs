@@ -124,6 +124,24 @@ pub fn display_name_for_file(path: &str) -> String {
 
 /// The item key a handler's path stands for: the file name, or the Trash
 /// icon's reserved key for its URI.
+/// The private format every drag of desktop icons carries, beside the files:
+/// the desktop's own drop target places the icons (Files also reads it: a
+/// desktop icon dropped there moves like one of its own items).
+pub const DESKTOP_DRAG_MIME: &str = "application/x-tessel-desktop-icons";
+
+/// A drag of desktop icons from this process.
+pub fn is_desktop_drag(drop: &gdk::Drop) -> bool {
+    drop.drag().is_some() && drop.formats().contain_mime_type(DESKTOP_DRAG_MIME)
+}
+
+/// The file drop targets: files from other applications (Files), not the
+/// desktop's own icons.
+fn accepts_file_drop(drop: &gdk::Drop) -> bool {
+    !is_desktop_drag(drop)
+        && drop.actions().intersects(gdk::DragAction::COPY | gdk::DragAction::MOVE)
+        && drop.formats().union_deserialize_types().contains_type(gdk::FileList::static_type())
+}
+
 pub fn item_key(fullpath: &str) -> String {
     if fullpath == TRASH_URI {
         return TRASH_KEY.to_owned();
@@ -234,6 +252,12 @@ pub struct ViewState {
     /// Where the pointer took hold of the dragged icon (icon-local).
     pub drag_grab: (f64, f64),
     pub drag_start_global: Option<(i64, i64)>,
+    /// The pointer in global pixels while a drag is over one of the desktops.
+    pub drag_pointer: Option<(i64, i64)>,
+    /// The icon a real drag (`gtk::DragSource`) started on.
+    pub drag_path: Option<String>,
+    /// What the drag shows once it leaves the desktops.
+    pub drag_icon: Option<gtk::Widget>,
     pub drag_box: Option<gtk::Box>,
     pub drag_start: (f64, f64),
     pub dc_last_name: Option<String>,
@@ -399,9 +423,27 @@ impl DesktopView {
         self.window.add_controller(selection);
 
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::MOVE);
+        drop.connect_accept(|_, drop| accepts_file_drop(drop));
         let w = Rc::downgrade(self);
         drop.connect_drop(move |_, value, _, _| w.upgrade().is_some_and(|v| v.on_drop_received(value)));
         self.grid.add_controller(drop);
+
+        // Desktop icons dragged over any of the desktops: moved and placed here.
+        let icons = gtk::DropTargetAsync::new(Some(gdk::ContentFormats::new(&[DESKTOP_DRAG_MIME])), gdk::DragAction::MOVE);
+        icons.connect_accept(|_, drop| is_desktop_drag(drop));
+        let w = Rc::downgrade(self);
+        icons.connect_drag_enter(move |_, _, x, y| w.upgrade().map_or(gdk::DragAction::empty(), |v| v.on_dnd_motion(x, y)));
+        let w = Rc::downgrade(self);
+        icons.connect_drag_motion(move |_, _, x, y| w.upgrade().map_or(gdk::DragAction::empty(), |v| v.on_dnd_motion(x, y)));
+        let w = Rc::downgrade(self);
+        icons.connect_drag_leave(move |_, _| if let Some(v) = w.upgrade() { v.on_dnd_leave() });
+        let w = Rc::downgrade(self);
+        icons.connect_drop(move |_, drop, x, y| {
+            let placed = w.upgrade().is_some_and(|v| v.on_dnd_drop(x, y));
+            drop.finish(if placed { gdk::DragAction::MOVE } else { gdk::DragAction::empty() });
+            placed
+        });
+        self.window.add_controller(icons);
 
         let right = gtk::GestureClick::new();
         right.set_button(3);
@@ -974,21 +1016,46 @@ impl DesktopView {
         });
         widget.add_controller(right);
 
-        let drag = gtk::GestureDrag::new();
-        drag.set_propagation_phase(gtk::PropagationPhase::Bubble);
-        let (w, path) = (Rc::downgrade(self), fullpath.to_owned());
-        drag.connect_drag_begin(move |g, x, y| {
+        // A press on an icon is never a rubber band.
+        let press = gtk::GestureDrag::new();
+        press.set_propagation_phase(gtk::PropagationPhase::Bubble);
+        let w = Rc::downgrade(self);
+        press.connect_drag_begin(move |g, _, _| {
             g.set_state(gtk::EventSequenceState::Claimed);
             if let Some(v) = w.upgrade() {
-                v.on_drag_begin(&path, (x, y))
+                v.state.borrow_mut().rubber_drag_blocked = true;
+            }
+        });
+        let w = Rc::downgrade(self);
+        press.connect_drag_end(move |_, _, _| {
+            if let Some(v) = w.upgrade() {
+                let mut s = v.state.borrow_mut();
+                if !s.dragging {
+                    s.rubber_drag_blocked = false;
+                }
+            }
+        });
+        widget.add_controller(press.clone());
+        click.group_with(&press);
+
+        // Moving an icon is a real Wayland drag (#67): the desktop's own drop
+        // target places it, and any other application (Files) gets the files.
+        let source = gtk::DragSource::builder().actions(gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK).build();
+        source.set_propagation_phase(gtk::PropagationPhase::Bubble);
+        let (w, path) = (Rc::downgrade(self), fullpath.to_owned());
+        source.connect_prepare(move |_, x, y| w.upgrade().and_then(|v| v.drag_content(&path, (x, y))));
+        let (w, path) = (Rc::downgrade(self), fullpath.to_owned());
+        source.connect_drag_begin(move |_, drag| {
+            if let Some(v) = w.upgrade() {
+                let grab = v.state.borrow().drag_grab;
+                v.on_drag_begin(&path, grab);
+                v.set_drag_icon(drag, &path, grab);
             }
         });
         let (w, path) = (Rc::downgrade(self), fullpath.to_owned());
-        drag.connect_drag_update(move |_, x, y| if let Some(v) = w.upgrade() { v.on_drag_update(&path, x, y) });
-        let (w, path) = (Rc::downgrade(self), fullpath.to_owned());
-        drag.connect_drag_end(move |_, _, _| if let Some(v) = w.upgrade() { v.drag_end(&path) });
-        widget.add_controller(drag.clone());
-        click.group_with(&drag);
+        source.connect_drag_end(move |_, _, _| if let Some(v) = w.upgrade() { v.on_dnd_end(&path) });
+        widget.add_controller(source.clone());
+        source.group_with(&press);
         item
     }
 
@@ -1117,6 +1184,8 @@ impl DesktopView {
         item.widget.add_css_class("desktop-trash");
         let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::MOVE);
         drop.set_preload(true);
+        // Desktop icons let go over it are handled by `drag_end`.
+        drop.connect_accept(|_, drop| accepts_file_drop(drop));
         let w = Rc::downgrade(self);
         drop.connect_drop(move |_, value, _, _| {
             let Some(view) = w.upgrade() else { return false };
@@ -2276,12 +2345,16 @@ impl DesktopView {
                 item.widget.set_opacity(0.6);
             }
         }
-        let start = self.pointer_global_xy();
+        // Where the pointer took hold, in global pixels: the drag's deltas are from there.
+        let (ix, iy) = self.item(&key).map(|i| i.pos.get()).unwrap_or_default();
+        let start = self.global_point(ix + grab.0, iy + grab.1);
         {
             let mut s = self.state.borrow_mut();
             s.drag_names = if s.multi_dragging { base.iter().map(|(n, _)| n.clone()).collect() } else { vec![key] };
             s.drag_base = base;
-            s.drag_start_global = Some(start.unwrap_or((0, 0)));
+            s.drag_start_global = Some(start);
+            s.drag_pointer = Some(start);
+            s.drag_path = Some(fullpath.to_owned());
         }
         let weak = Rc::downgrade(self);
         let path = fullpath.to_owned();
@@ -2296,24 +2369,146 @@ impl DesktopView {
         self.drag_tick.replace(Some(tick));
     }
 
-    fn on_drag_update(&self, _fullpath: &str, offset_x: f64, offset_y: f64) {
-        let mut s = self.state.borrow_mut();
-        if !s.dragging {
-            return;
+    /// A view-local point in global pixels.
+    pub fn global_point(&self, x: f64, y: f64) -> (i64, i64) {
+        if self.is_grid.get() {
+            (self.origin.0 + x as i64, self.origin.1 + y as i64)
+        } else {
+            let g = self.monitor.geometry();
+            (g.x() as i64 + x as i64, g.y() as i64 + y as i64)
         }
-        s.drag_offset = (offset_x, offset_y);
     }
 
+    /// The drag's offset: from where it took hold to the pointer, or none
+    /// while the pointer is outside the desktops (the icons wait at home).
     fn current_delta(&self) -> (i64, i64) {
-        let (start, offset) = {
-            let s = self.state.borrow();
-            (s.drag_start_global, s.drag_offset)
-        };
-        match (self.pointer_global_xy(), start) {
-            (Some((gx, gy)), Some((sx, sy))) if (sx, sy) != (0, 0) || (gx, gy) != (0, 0) => (gx - sx, gy - sy),
-            // No pointer position (e.g. headless): the gesture's offsets.
-            _ => (offset.0 as i64, offset.1 as i64),
+        let s = self.state.borrow();
+        match (s.drag_pointer, s.drag_start_global) {
+            (Some((gx, gy)), Some((sx, sy))) => (gx - sx, gy - sy),
+            _ => (0, 0),
         }
+    }
+
+    /// `DragSource::prepare`: the dragged files (the selection when the icon
+    /// is part of it) and the desktop's own marker. The Trash icon is no file:
+    /// alone it can only be moved on the desktop.
+    fn drag_content(&self, fullpath: &str, grab: (f64, f64)) -> Option<gdk::ContentProvider> {
+        let key = item_key(fullpath);
+        let item = self.item(&key)?;
+        if item.widget.parent().is_none() {
+            return None;
+        }
+        let names: Vec<String> = {
+            let mut s = self.state.borrow_mut();
+            s.drag_grab = grab;
+            if s.selected_names.contains(&key) && s.selected_names.len() > 1 { s.selected_names.iter().cloned().collect() } else { vec![key] }
+        };
+        let files: Vec<gio::File> = names.iter().filter_map(|n| self.item(n)).filter(|i| !i.is_trash).map(|i| gio::File::for_path(&i.fullpath)).collect();
+        let mut providers = vec![gdk::ContentProvider::for_bytes(DESKTOP_DRAG_MIME, &glib::Bytes::from_static(b"desktop"))];
+        if !files.is_empty() {
+            providers.push(gdk::ContentProvider::for_value(&gdk::FileList::from_array(&files).to_value()));
+        }
+        Some(gdk::ContentProvider::new_union(&providers))
+    }
+
+    /// What the drag shows outside the desktops; over them the icons
+    /// themselves follow the pointer and this is hidden.
+    fn set_drag_icon(&self, drag: &gdk::Drag, fullpath: &str, grab: (f64, f64)) {
+        let Some(source) = self.item(&item_key(fullpath)) else { return };
+        let ghost = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        ghost.add_css_class("ghost-icon");
+        ghost.set_size_request(source.widget.width(), -1);
+        let image = Self::image_for_file(&source.fullpath, self.icon_size().icon_pixels());
+        image.set_halign(gtk::Align::Center);
+        let label = gtk::Label::new(Some(&source.display_name));
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_max_width_chars(self.icon_size().label_chars());
+        ghost.append(&image);
+        ghost.append(&label);
+        ghost.set_opacity(0.0);
+        if let Ok(icon) = gtk::DragIcon::for_drag(drag).downcast::<gtk::DragIcon>() {
+            icon.set_child(Some(&ghost));
+        }
+        drag.set_hotspot(grab.0 as i32, grab.1 as i32);
+        self.state.borrow_mut().drag_icon = Some(ghost.upcast());
+    }
+
+    /// The view whose icons are being dragged, if any.
+    fn drag_source_view(&self) -> Option<Rc<DesktopView>> {
+        let d = self.desktops()?;
+        let views = d.views.borrow().clone();
+        views.into_iter().find(|v| v.state.borrow().dragging && v.state.borrow().drag_path.is_some())
+    }
+
+    /// The drag over this desktop: the icons follow the pointer.
+    fn on_dnd_motion(&self, x: f64, y: f64) -> gdk::DragAction {
+        let Some(source) = self.drag_source_view() else { return gdk::DragAction::empty() };
+        let point = self.global_point(x, y);
+        let icon = {
+            let mut s = source.state.borrow_mut();
+            s.drag_pointer = Some(point);
+            s.drag_icon.clone()
+        };
+        if let Some(icon) = icon {
+            icon.set_opacity(0.0);
+        }
+        gdk::DragAction::MOVE
+    }
+
+    /// The drag left this desktop (for another one or for a window): the
+    /// icons wait at home and the drag shows them instead.
+    fn on_dnd_leave(&self) {
+        let Some(source) = self.drag_source_view() else { return };
+        let icon = {
+            let mut s = source.state.borrow_mut();
+            s.drag_pointer = None;
+            s.drag_icon.clone()
+        };
+        if let Some(icon) = icon {
+            icon.set_opacity(0.8);
+        }
+    }
+
+    /// Desktop icons let go over this desktop: placed (or put in the Trash) by `drag_end`.
+    fn on_dnd_drop(&self, x: f64, y: f64) -> bool {
+        let Some(source) = self.drag_source_view() else { return false };
+        let path = {
+            let mut s = source.state.borrow_mut();
+            s.drag_pointer = Some(self.global_point(x, y));
+            s.drag_path.clone()
+        };
+        let Some(path) = path else { return false };
+        source.drag_end(&path);
+        true
+    }
+
+    /// `DragSource::drag-end`: dropped elsewhere (another application took
+    /// the files, which moves them itself) or cancelled: the icons go home.
+    fn on_dnd_end(self: &Rc<Self>, fullpath: &str) {
+        self.state.borrow_mut().drag_icon = None;
+        if !self.state.borrow().dragging {
+            return;
+        }
+        self.stop_drag_tick();
+        let base = self.state.borrow().drag_base.clone();
+        for (name, (x, y)) in &base {
+            if let Some(item) = self.item(name) {
+                self.place(&item, *x as f64, *y as f64);
+                item.widget.set_opacity(1.0);
+            }
+        }
+        if let Some(item) = self.item(&item_key(fullpath)) {
+            item.widget.set_opacity(1.0);
+        }
+        self.reset_drag();
+        let weak = self.desktops.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(d) = weak.upgrade() {
+                for view in d.grid_views() {
+                    view.load_icons();
+                }
+            }
+        });
     }
 
     fn drag_tick_step(&self, fullpath: &str) -> bool {
@@ -2429,6 +2624,8 @@ impl DesktopView {
         s.dragging = false;
         s.rubber_drag_blocked = false;
         s.drag_delta = (0, 0);
+        s.drag_pointer = None;
+        s.drag_path = None;
     }
 
     /// `on_drag_end`: the target grid comes from the unsnapped global point.

@@ -4,9 +4,23 @@
 # (no gvfs, so no trash:// daemon can be activated), temp HOME/XDG dirs set by
 # the test itself under TMPDIR. Never touches the live session.
 # DESKTOP_SCENARIO=<part of a name> runs only the matching scenarios.
+# TESSEL_FILES_BIN=<tessel-files>: the drag-and-drop scenario with a real Files
+# window (files_dnd); without it that scenario skips itself.
 set -eu
 R=/run/user/1000/cbt/rust-${AGENT:-wsdesk}/n
 mkdir -p "$R/rt" "$R/cfg" "$R/tmp" "$R/home"; chmod 700 "$R/rt"
+# Files at a fixed place on the second output, for the real drags of files_dnd.
+cat > "$R/cfg/rc.xml" <<'XML'
+<?xml version="1.0"?>
+<labwc_config>
+  <windowRules>
+    <windowRule identifier="org.tessel.Files">
+      <action name="MoveTo" x="1300" y="20" />
+      <action name="ResizeTo" width="1240" height="680" />
+    </windowRule>
+  </windowRules>
+</labwc_config>
+XML
 # No standard service dirs: the private bus must never D-Bus-activate a real portal, gvfs or other session service.
 sed -e "s|<listen>.*</listen>|<listen>unix:tmpdir=$R</listen>|" -e "/<standard_session_servicedirs/d" /usr/share/dbus-1/session.conf > "$R/d.conf"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -22,9 +36,9 @@ rm -f "$R/result"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
 case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
-DESKTOP_UI_ISOLATED_TEST=1 DESKTOP_SCENARIO="${DESKTOP_SCENARIO:-}" GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETTINGS_BACKEND=memory \
+DESKTOP_UI_ISOLATED_TEST=1 DESKTOP_SCENARIO="${DESKTOP_SCENARIO:-}" TESSEL_FILES_BIN="${TESSEL_FILES_BIN:-}" GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETTINGS_BACKEND=memory \
 GIO_USE_VFS=local TMPDIR="$R/tmp" \
-timeout 240 "$BIN" --nocapture --test-threads=1 > "$R/log" 2>&1; echo \$? > "$R/result"
+timeout 420 "$BIN" --nocapture --test-threads=1 > "$R/log" 2>&1; echo \$? > "$R/result"
 tessel-wc --exit
 RUN
 chmod +x "$R/run.sh"
