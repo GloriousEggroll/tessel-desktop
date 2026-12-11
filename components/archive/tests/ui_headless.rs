@@ -153,7 +153,11 @@ impl Fixture {
     }
 
     fn rows(&self) -> Vec<String> {
-        let model = &self.window.selection;
+        self.rows_of(&self.window)
+    }
+
+    fn rows_of(&self, window: &ArchiveWindow) -> Vec<String> {
+        let model = &window.selection;
         (0..model.n_items()).filter_map(|i| model.item(i)).filter_map(|o| tessel_archive::ui::model::row_entry(&o)).map(|e| e.path()).collect()
     }
 
@@ -240,6 +244,85 @@ fn test_main_window_tree_columns_and_info_panel(f: &mut Fixture) -> Outcome {
     f.select(&["dir/sub/c.txt"]);
     shot("main-window.png");
     Ok(())
+}
+
+/// Renders `widget` as the window draws it and returns (width, height, RGBA rows).
+fn render(widget: &gtk::Widget) -> Result<(usize, usize, Vec<u8>), String> {
+    let (w, h) = (widget.width(), widget.height());
+    ensure!(w > 0 && h > 0, "{} is not allocated", widget.widget_name());
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, w as f64, h as f64);
+    let node = snapshot.to_node().ok_or("nothing drawn")?;
+    let renderer = widget.native().and_then(|n| n.renderer()).ok_or("no renderer")?;
+    let texture = renderer.render_texture(&node, Some(&gtk::graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
+    let mut downloader = gdk::TextureDownloader::new(&texture);
+    downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, stride) = downloader.download_bytes();
+    let (tw, th) = (texture.width() as usize, texture.height() as usize);
+    let mut rows = Vec::with_capacity(tw * th * 4);
+    for y in 0..th {
+        rows.extend_from_slice(&bytes[y * stride..y * stride + tw * 4]);
+    }
+    Ok((tw, th, rows))
+}
+
+/// The divider between the entries and the information panel is GTK's 1px
+/// line, not a filled 9px grab area (the theme's generic `separator` fill once
+/// painted the whole handle as a thick grey bar), and dragging it still works.
+fn test_info_panel_divider_is_a_thin_line(f: &mut Fixture) -> Outcome {
+    let src = f.root.join("src");
+    std::fs::create_dir_all(src.join("only-folder/inner")).unwrap();
+    std::fs::write(src.join("only-folder/inner/readme.txt"), "hello\n").unwrap();
+    let path = f.root.join("single.tar.gz");
+    ops::create(&path, Kind::TarGz, &[src.join("only-folder")], &CreateOptions::default(), &Settings::default(), &Ctx::new()).unwrap();
+    let geometry = gdk::Display::default().unwrap().monitors().item(0).and_downcast::<gdk::Monitor>().unwrap().geometry();
+    // The compositor rule puts a "dnd-source" window at 0,0, 620x700.
+    let window = f.app.new_window();
+    window.window.set_title(Some("dnd-source"));
+    window.window.set_default_size(620, 700);
+    window.window.present();
+    window.open(&path);
+    wait!(|| !window.busy() && window.archive().is_some());
+    window.paned.set_position(380);
+    settle(0.5);
+    let paned = window.paned.clone();
+    let result = (|| -> Outcome {
+        ensure_eq!(f.rows_of(&window), vec!["only-folder"]);
+        ensure!(paned.end_child().unwrap().get_visible());
+        let handle = paned.start_child().unwrap().next_sibling().ok_or("no pane handle")?;
+        ensure_eq!(handle.css_name().as_str(), "separator");
+        let bounds = handle.compute_bounds(&paned).ok_or("no handle bounds")?;
+        let (left, right) = (bounds.x() as usize, (bounds.x() + bounds.width()) as usize);
+        ensure!(right - left >= 8, "the grab area is only {}px", right - left);
+        shot("divider.png");
+        // Every opaque column around the divider, sampled on several rows.
+        let (w, h, px) = render(paned.upcast_ref())?;
+        for y in [h / 4, h / 2, 3 * h / 4] {
+            let opaque: Vec<usize> = (left.saturating_sub(4)..(right + 4).min(w)).filter(|x| px[(y * w + x) * 4 + 3] > 0x80).collect();
+            ensure!(opaque.len() <= 1, "divider is {}px wide at row {y}: opaque columns {opaque:?} (handle {left}..{right})", opaque.len());
+        }
+        // Dragging the divider still moves it.
+        let at = handle.compute_bounds(&window.window).ok_or("no handle bounds")?;
+        let (x, y) = ((at.x() + at.width() / 2.0) as f64, (at.y() + at.height() / 2.0) as f64);
+        let mut pointer = pointer::Pointer::new((geometry.width() as u32, geometry.height() as u32))?;
+        pointer.move_to(x, y);
+        settle(0.3);
+        pointer.button(true);
+        settle(0.05);
+        for step in 1..=10 {
+            pointer.move_to(x - 6.0 * step as f64, y);
+            settle(0.03);
+        }
+        pointer.button(false);
+        settle(0.3);
+        pointer.move_to(10.0, 10.0);
+        ensure!((paned.position() - 320).abs() <= 3, "divider did not follow the drag: position {}", paned.position());
+        Ok(())
+    })();
+    window.window.close();
+    settle(0.2);
+    result
 }
 
 fn test_filter_bar_shows_matches_with_their_folders(f: &mut Fixture) -> Outcome {
@@ -910,6 +993,7 @@ type Check = fn(&mut Fixture) -> Outcome;
 fn checks() -> Vec<(&'static str, Check)> {
     vec![
         ("test_main_window_tree_columns_and_info_panel", test_main_window_tree_columns_and_info_panel),
+        ("test_info_panel_divider_is_a_thin_line", test_info_panel_divider_is_a_thin_line),
         ("test_filter_bar_shows_matches_with_their_folders", test_filter_bar_shows_matches_with_their_folders),
         ("test_create_dialog_new_archive_with_password_and_header_encryption", test_create_dialog_new_archive_with_password_and_header_encryption),
         ("test_password_prompt_retries_after_a_wrong_password", test_password_prompt_retries_after_a_wrong_password),
