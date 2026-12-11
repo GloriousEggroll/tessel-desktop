@@ -3158,5 +3158,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "白天使用较亮的壁纸和样式，夜间使用较暗的，在日出和日落时或您选择的时间切换。",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "使用天气中的位置，或输入纬度和经度，以跟随日出和日落。",
   "Use the light style during the day and the dark style at night.": "白天使用浅色样式，夜晚使用深色样式。",
-  "Wallpapers": "壁纸"
+  "Wallpapers": "壁纸",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "保持在窗口后面的程序坞仅在指针触碰屏幕边缘时才会重新出现，而不是在其区域上方任意位置。自动隐藏和避开窗口始终如此工作。",
+  "Dodge windows": "避开窗口",
+  "Hide the dock until the pointer reaches the screen edge.": "隐藏程序坞，直到指针到达屏幕边缘。",
+  "Move the pointer to the screen edge to reveal it.": "将指针移到屏幕边缘即可显示。",
+  "Stay visible until a window overlaps the dock, then hide.": "在窗口与程序坞重叠之前保持可见，重叠后隐藏。",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "在窗口与程序坞重叠之前保持可见，重叠后隐藏。将指针移到屏幕边缘即可显示。"
 }

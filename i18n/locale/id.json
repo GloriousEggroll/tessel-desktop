@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Gunakan wallpaper dan gaya yang lebih terang pada siang hari dan lebih gelap pada malam hari, berganti saat matahari terbit dan terbenam atau pada waktu yang Anda pilih.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Gunakan lokasi Cuaca, atau masukkan lintang dan bujur, untuk mengikuti matahari terbit dan terbenam.",
   "Use the light style during the day and the dark style at night.": "Gunakan gaya terang pada siang hari dan gaya gelap pada malam hari.",
-  "Wallpapers": "Wallpaper"
+  "Wallpapers": "Wallpaper",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Dok yang disimpan di belakang jendela hanya kembali saat penunjuk menyentuh tepi layar, bukan di mana saja di atas areanya. Sembunyikan otomatis dan Hindari jendela selalu bekerja seperti ini.",
+  "Dodge windows": "Hindari jendela",
+  "Hide the dock until the pointer reaches the screen edge.": "Sembunyikan dok sampai penunjuk mencapai tepi layar.",
+  "Move the pointer to the screen edge to reveal it.": "Gerakkan penunjuk ke tepi layar untuk menampilkannya.",
+  "Stay visible until a window overlaps the dock, then hide.": "Tetap terlihat sampai sebuah jendela menimpa dok, lalu tersembunyi.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Tetap terlihat sampai sebuah jendela menimpa dok, lalu tersembunyi. Gerakkan penunjuk ke tepi layar untuk menampilkannya."
 }

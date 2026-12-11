@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Folosiți un fundal și un stil mai luminoase ziua și mai întunecate noaptea, schimbate la răsărit și la apus sau la orele pe care le alegeți.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Folosiți locația din Vreme sau introduceți o latitudine și o longitudine pentru a urma răsăritul și apusul.",
   "Use the light style during the day and the dark style at night.": "Folosiți stilul luminos ziua și stilul întunecat noaptea.",
-  "Wallpapers": "Fundaluri"
+  "Wallpapers": "Fundaluri",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Un dock ținut în spatele ferestrelor revine doar când cursorul atinge marginea ecranului, nu oriunde deasupra zonei sale. Ascunderea automată și Evită ferestrele funcționează întotdeauna așa.",
+  "Dodge windows": "Evită ferestrele",
+  "Hide the dock until the pointer reaches the screen edge.": "Ascunde dock-ul până când cursorul ajunge la marginea ecranului.",
+  "Move the pointer to the screen edge to reveal it.": "Mutați cursorul la marginea ecranului pentru a-l afișa.",
+  "Stay visible until a window overlaps the dock, then hide.": "Rămâne vizibil până când o fereastră se suprapune peste dock, apoi se ascunde.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Rămâne vizibil până când o fereastră se suprapune peste dock, apoi se ascunde. Mutați cursorul la marginea ecranului pentru a-l afișa."
 }

@@ -201,6 +201,16 @@ Keyboard: Super+Ctrl+Shift+Left/Right (built-in defaults, `MoveToOutput` with `d
 (meson test `send-window-output`): a private headless session with two outputs and a normal, a
 maximized and a fullscreen Wayland window.
 
+## Held keyboard modifiers
+
+The tiling socket request `modifiers` answers the keyboard modifiers held now, as
+`"modifiers":{"shift":…,"ctrl":…,"alt":…,"logo":…}` (the keyboard group and virtual keyboards,
+`keyboard_get_all_modifiers()`, as mousebinds see them). Every other reply has `"modifiers":null`;
+every reply has `"modifiers_supported":true`. Refused while the session is locked. The dock asks it
+when the pointer scrolls on its volume icon, to step by 1 % while Shift is held: a panel never has
+keyboard focus, so it cannot see Shift itself. Test: `t/modifiers/run.sh` (meson test `modifiers`,
+skipped without wtype).
+
 ## Snapping at an edge between two displays
 
 While a floating window is moved, relative pointer motion stops at an edge shared with another

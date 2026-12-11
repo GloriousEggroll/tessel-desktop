@@ -1701,13 +1701,13 @@ fn dock_tests(app: &gtk::Application) {
         let fx = dock_fx(app, "dock", None);
         for name in ["mode", "monitor", "size", "float_mode", "rounded_corners", "auto_hide", "fullscreen", "application_display",
                      "separate_app_dock", "background_color", "bar_border_enabled", "app_dock_layout_controls", "group_media",
-                     "tray_icon_size", "reveal_at_edge", "reserve_space", "hover_style", "magnification_spread"] {
+                     "tray_icon_size", "dodge_windows", "reveal_at_edge", "reserve_space", "hover_style", "magnification_spread"] {
             assert!(fx.page.search_targets.borrow().contains_key(name), "{name}");
         }
         // Every dock target: in the search table resolves to a widget of this page.
         for line in include_str!("../../src/search.rs").lines().filter(|l| l.contains("section: \"dock\"")) {
             let target = line.split("target: \"").nth(1).and_then(|t| t.split('"').next()).unwrap_or_default();
-            if ["reveal_at_edge", "reserve_space", "hover_style", "magnification_spread"].contains(&target) {
+            if ["dodge_windows", "reveal_at_edge", "reserve_space", "hover_style", "magnification_spread"].contains(&target) {
                 assert!(fx.page.search_targets.borrow().contains_key(target), "{target}");
             }
         }

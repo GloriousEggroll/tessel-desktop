@@ -118,6 +118,8 @@ pub struct App {
     focused_title: Rc<RefCell<FocusedTitle>>,
     /// Move from a preview tile's menu (the compositor control socket).
     window_mover: Rc<crate::ui::window_move::SocketMover>,
+    /// Dodge windows: which docks a window overlaps (`ui::dodge`).
+    dodge: Rc<crate::ui::dodge::DodgeWatcher>,
     dock_app: OnceCell<Rc<AppRef>>,
 }
 
@@ -148,6 +150,7 @@ impl App {
             workarea_monitor_signals: RefCell::default(), signal_sources: RefCell::default(), quit_requested: Cell::new(false), menu_probe: RefCell::new(None),
             activities_request: RefCell::new(None), focused_title: Rc::new(RefCell::new(FocusedTitle::new())),
             window_mover: crate::ui::window_move::SocketMover::new(),
+            dodge: crate::ui::dodge::DodgeWatcher::new(),
             dock_app: OnceCell::new(),
         })
     }
@@ -161,6 +164,7 @@ impl App {
     pub fn docks(&self) -> Vec<Rc<DockSurface>> { self.docks.borrow().clone() }
     pub fn backend(&self) -> Option<WindowBackend> { self.backend.borrow().clone() }
     pub fn window_mover(&self) -> Rc<crate::ui::window_move::SocketMover> { self.window_mover.clone() }
+    pub fn dodge(&self) -> Rc<crate::ui::dodge::DodgeWatcher> { self.dodge.clone() }
     pub fn workspace_backend(&self) -> Option<WorkspaceBackend> { self.workspace_backend.borrow().clone() }
     pub fn status_backend(&self) -> Option<StatusBackend> { self.status_backend.borrow().clone() }
     pub fn tray_backend(&self) -> Option<Rc<StatusTrayBackend>> { self.tray_backend.borrow().clone() }
@@ -716,6 +720,7 @@ impl App {
         }
         self.refresh_backgrounds();
         self.queue_workareas_changed();
+        self.dodge.configure(self);
     }
 
     pub fn changed(self: &Rc<Self>) {
@@ -757,6 +762,8 @@ impl App {
         if let Some(corners) = self.hot_corners() {
             corners.refresh();
         }
+        // A window opened, closed, (un)maximized or was minimized: dodge now.
+        self.dodge.poll(self);
     }
 
     /// Reload the application catalog shortly (coalesced): installed
@@ -1147,9 +1154,17 @@ impl DockApp for AppRef {
     fn status(&self) -> Status { self.app().and_then(|app| app.status_backend()).map(|s| s.status()).unwrap_or_default() }
     fn status_action(&self, name: &str) -> bool { self.app().and_then(|app| app.status_backend()).is_some_and(|s| s.action(name)) }
     fn audio_scroll(&self, step: f64) {
-        if let Some(status) = self.app().and_then(|app| app.status_backend()) {
-            status.audio_scroll(step);
-        }
+        // Shift scrolls by 1 % (#72). The dock never has keyboard focus, so
+        // GTK cannot see Shift: tessel-wc's control socket tells.
+        let Some(app) = self.app() else { return };
+        let weak = Rc::downgrade(&app);
+        glib::spawn_future_local(async move {
+            let reply = gio::spawn_blocking(|| crate::wl::compositor_ctl::request("modifiers")).await;
+            let fine = matches!(&reply, Ok(Ok(reply)) if crate::wl::compositor_ctl::shift_held(reply));
+            if let Some(status) = weak.upgrade().and_then(|app| app.status_backend()) {
+                if fine { status.audio_scroll_fine(step) } else { status.audio_scroll(step) }
+            }
+        });
     }
     fn media_icon(&self) -> Option<gio::Icon> { self.app().and_then(|app| app.status_backend()).and_then(|s| s.media_icon()) }
     fn update_config(&self, change: Box<dyn FnOnce(&mut DockConfig)>) {

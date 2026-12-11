@@ -11,7 +11,8 @@
 //! - [`SettingsWindow::new(app, SettingsOptions)`] builds one window
 //!   (`SettingsOptions::default()` = standalone `section="all"`, not embedded).
 //!   `.window()`, `.present()`, `.destroy()`, `.apply()` (Apply button),
-//!   `.cancel()` (Cancel/Reset button), `.controls()` (every control under its
+//!   `.cancel()` (Cancel/Reset button), `.ok()` (OK button, standalone only),
+//!   `.controls()` (every control under its
 //!   Python attribute name, for tests and integration), `.tray_switches()`,
 //!   `.refresh_tray_rows()`, `.refresh_tray_list()`, `.mode_appearance()`.
 //! - [`show_settings(slot, app)`] — `Tessel Dock.show_settings` without
@@ -33,6 +34,11 @@
 //! embedded + `"dock"` omits the Match wallpaper row; embedded changes Cancel
 //! into Reset (calls `reset`) and Apply keeps the window and shows
 //! "Settings saved."; only standalone windows attach the palette theme.
+//!
+//! The standalone window has OK (apply and close), Cancel (close without
+//! saving) and Apply (save, keep the window, its page and scroll position).
+//! Apply is insensitive until a control differs from what was last saved.
+//! Enter activates OK (the default widget), Escape is Cancel.
 
 #![allow(deprecated)] // ComboBoxText/MessageDialog: kept for parity with the GTK4 Python UI.
 
@@ -359,6 +365,8 @@ pub struct SettingsControls {
     pub tray_refresh: gtk::Button,
     pub fullscreen: gtk::Switch,
     pub auto_hide: gtk::Switch,
+    /// Dodge windows: shown until a window overlaps the dock.
+    pub dodge_windows: gtk::Switch,
     /// Reveal only at the screen edge.
     pub reveal_at_edge: gtk::Switch,
     /// Reserve space for the dock.
@@ -375,6 +383,8 @@ pub struct SettingsControls {
     pub result_label: gtk::Label,
     pub cancel: gtk::Button,
     pub apply: gtk::Button,
+    /// OK: apply and close (standalone window only; hidden when embedded).
+    pub ok: gtk::Button,
     pub section_cards: IndexMap<String, gtk::Box>,
 }
 
@@ -397,6 +407,12 @@ struct Inner {
     state: RefCell<State>,
     switching_mode: Cell<bool>,
     tray_subscription: Cell<Option<u64>>,
+    /// Standalone window: the saved preferences the controls are compared
+    /// against and the configuration the controls produced from them right
+    /// after opening or the last Apply. Apply is sensitive while they differ.
+    baseline: RefCell<Option<(DockConfig, DockConfig)>>,
+    /// An Apply-sensitivity check is queued for the next idle.
+    check_queued: Cell<bool>,
 }
 
 /// Row/section builder state (`self.grid`, `self.row_number`).
@@ -903,13 +919,20 @@ impl SettingsWindow {
         b.row(&tr!("Keep behind windows"), &fullscreen, Some(&tr!("Reveal on hover, except in fullscreen.")));
         let auto_hide = switch(config.auto_hide);
         accessible_name(&auto_hide, &tr!("Auto-hide when inactive"));
-        b.row(&tr!("Auto-hide when inactive"), &auto_hide, Some(&tr!("Move the pointer over the dock’s area to reveal it.")));
+        b.row(&tr!("Auto-hide when inactive"), &auto_hide, Some(&tr!("Move the pointer to the screen edge to reveal it.")));
+        let dodge_windows = switch(config.dodge_windows);
+        accessible_name(&dodge_windows, &tr!("Dodge windows"));
+        b.row(
+            &tr!("Dodge windows"),
+            &dodge_windows,
+            Some(&tr!("Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.")),
+        );
         let reveal_at_edge = switch(config.reveal_at_edge);
         accessible_name(&reveal_at_edge, &tr!("Reveal only at the screen edge"));
         b.row(
             &tr!("Reveal only at the screen edge"),
             &reveal_at_edge,
-            Some(&tr!("A hidden dock comes back only when the pointer touches the screen edge, not anywhere over its area.")),
+            Some(&tr!("A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.")),
         );
         let reserve_space = switch(config.reserve_space);
         accessible_name(&reserve_space, &tr!("Reserve space for the dock"));
@@ -918,9 +941,27 @@ impl SettingsWindow {
             &reserve_space,
             Some(&tr!("Keep maximized windows and desktop icons clear of the dock. An auto-hiding dock never reserves space.")),
         );
-        let reserve_target = reserve_space.clone();
-        reserve_space.set_sensitive(!config.auto_hide);
-        auto_hide.connect_active_notify(move |switch| reserve_target.set_sensitive(!switch.is_active()));
+        // Auto-hide and Dodge windows exclude each other; a dock that hides by
+        // itself never reserves space and always reveals at the edge.
+        let hiding_sensitivity = {
+            let (auto_hide, dodge_windows) = (auto_hide.clone(), dodge_windows.clone());
+            let (reserve_space, reveal_at_edge) = (reserve_space.clone(), reveal_at_edge.clone());
+            move || {
+                let hides = auto_hide.is_active() || dodge_windows.is_active();
+                reserve_space.set_sensitive(!hides);
+                reveal_at_edge.set_sensitive(!hides);
+            }
+        };
+        hiding_sensitivity();
+        for (changed, other) in [(&auto_hide, &dodge_windows), (&dodge_windows, &auto_hide)] {
+            let (other, sync) = (other.clone(), hiding_sensitivity.clone());
+            changed.connect_active_notify(move |switch| {
+                if switch.is_active() && other.is_active() {
+                    other.set_active(false);
+                }
+                sync();
+            });
+        }
         let hover_choices: Vec<(String, String)> = HOVER_STYLES.iter().map(|(name, title)| (name.to_string(), tr!(title))).collect();
         let hover_style = combo(&hover_choices, &config.hover_style);
         accessible_name(&hover_style, &tr!("Hover style"));
@@ -1028,11 +1069,25 @@ impl SettingsWindow {
         cancel.set_size_request(86, -1);
         let apply = gtk::Button::with_label(&tr!("Apply"));
         apply.set_size_request(86, -1);
-        apply.add_css_class("suggested-action");
+        // Standalone: Cancel, Apply (stay open), OK (apply and close; the
+        // default, so Enter activates it). Embedded pages keep Reset and Apply.
+        let ok = gtk::Button::with_label(&tr!("OK"));
+        ok.set_size_request(86, -1);
+        if embedded {
+            apply.add_css_class("suggested-action");
+            ok.set_visible(false);
+        } else {
+            ok.add_css_class("suggested-action");
+            apply.set_sensitive(false);
+        }
         buttons.set_halign(gtk::Align::End);
         buttons.append(&cancel);
         buttons.append(&apply);
+        buttons.append(&ok);
         root.append(&buttons);
+        if !embedded {
+            window.set_default_widget(Some(&ok));
+        }
 
         let mut mode_appearance = HashMap::new();
         mode_appearance.insert("dock".to_owned(), (config.rounded_corners, config.float_mode));
@@ -1080,6 +1135,7 @@ impl SettingsWindow {
             tray_refresh,
             fullscreen,
             auto_hide,
+            dodge_windows,
             reveal_at_edge,
             reserve_space,
             hover_style,
@@ -1093,6 +1149,7 @@ impl SettingsWindow {
             result_label,
             cancel,
             apply,
+            ok,
             section_cards: b.cards,
         };
         let inner = Rc::new(Inner {
@@ -1112,10 +1169,15 @@ impl SettingsWindow {
             }),
             switching_mode: Cell::new(false),
             tray_subscription: Cell::new(None),
+            baseline: RefCell::new(None),
+            check_queued: Cell::new(false),
         });
         // The window owns the state; handles and closures only borrow it.
         unsafe { window.set_data("tessel-dock-settings-window", inner.clone()) };
         Inner::connect(&inner, &window);
+        if !embedded {
+            Inner::track_changes(&inner, &window, &content);
+        }
         Self { window, inner }
     }
 
@@ -1136,6 +1198,10 @@ impl SettingsWindow {
     }
     pub fn cancel(&self) {
         self.inner.c.cancel.emit_clicked();
+    }
+    /// The OK button: apply any change, then close (standalone window).
+    pub fn ok(&self) {
+        self.inner.c.ok.emit_clicked();
     }
     pub fn refresh_tray_rows(&self) {
         self.inner.refresh_tray_rows();
@@ -1306,8 +1372,12 @@ impl Inner {
             });
         }
         {
-            let f = call(Inner::apply);
-            c.apply.connect_clicked(move |_| f());
+            let weak = Rc::downgrade(this);
+            c.apply.connect_clicked(move |_| {
+                if let Some(inner) = weak.upgrade() {
+                    inner.apply();
+                }
+            });
         }
         if !this.embedded {
             tessel_gtk::theme::attach(window, None);
@@ -1318,20 +1388,37 @@ impl Inner {
         active_id(&self.c.mode)
     }
 
-    fn apply(&self) {
+    /// Apply: save and keep the window (its page and scroll position).
+    /// False when nothing was saved.
+    fn apply(&self) -> bool {
         let c = &self.c;
         if let Some(extra) = &self.extra_controls {
             if !extra.apply() {
                 c.result_label.set_visible(false);
-                return;
+                return false;
             }
         }
+        let config = self.pending_config(self.app.config());
+        if !self.app.save_config(config, true) {
+            return false;
+        }
+        if !self.embedded {
+            self.reset_baseline();
+        }
+        c.result_label.set_text(&tr!("Settings saved."));
+        c.result_label.set_visible(true);
+        true
+    }
+
+    /// The preferences the controls describe, on top of `base` (the saved
+    /// preferences): what Apply saves.
+    fn pending_config(&self, base: DockConfig) -> DockConfig {
+        let c = &self.c;
         let mode = self.mode_id();
         self.state
             .borrow_mut()
             .mode_appearance
             .insert(mode.clone(), (c.rounded_corners.is_active(), c.float_mode.is_active()));
-        let base = self.app.config();
         let mut overrides = base.monitor_overrides.clone();
         for (name, (edge, alignment)) in &c.edge_widgets {
             let mut value = OrderedMap::new();
@@ -1419,6 +1506,7 @@ impl Inner {
         config.hot_corner_delay_ms = c.hot_corner_delay.value_as_int() as i64;
         config.hide_on_fullscreen = c.fullscreen.is_active();
         config.auto_hide = c.auto_hide.is_active();
+        config.dodge_windows = c.dodge_windows.is_active() && !config.auto_hide;
         config.reveal_at_edge = c.reveal_at_edge.is_active();
         config.reserve_space = c.reserve_space.is_active();
         config.hover_style = active_id(&c.hover_style);
@@ -1436,14 +1524,114 @@ impl Inner {
             config.hover_scale = py_round(c.magnification_size.value()) as f64 / 100.0;
             config.hover_scale_int = IntHint(false);
         }
-        if self.app.save_config(config, true) {
-            if self.embedded {
-                c.result_label.set_text(&tr!("Settings saved."));
-                c.result_label.set_visible(true);
-            } else if let Some(window) = self.window.upgrade() {
-                window.destroy();
+        config
+    }
+
+    /// Standalone: what the controls hold now counts as saved.
+    fn reset_baseline(&self) {
+        let base = self.app.config();
+        let pending = self.pending_config(base.clone());
+        self.baseline.replace(Some((base, pending)));
+        self.c.apply.set_sensitive(false);
+    }
+
+    /// Standalone: whether the controls differ from what was last saved.
+    fn has_changes(&self) -> bool {
+        let baseline = self.baseline.borrow().clone();
+        match baseline {
+            Some((base, saved)) => self.pending_config(base) != saved,
+            None => true,
+        }
+    }
+
+    /// Standalone: Apply follows the controls (checked on the next idle,
+    /// after the control's own handlers have run).
+    fn queue_check(this: &Rc<Self>) {
+        if this.embedded || this.check_queued.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(this);
+        glib::idle_add_local_once(move || {
+            let Some(inner) = weak.upgrade() else { return };
+            inner.check_queued.set(false);
+            if inner.window.upgrade().is_none() || inner.switching_mode.get() {
+                return;
+            }
+            let changed = inner.has_changes();
+            inner.c.apply.set_sensitive(changed);
+            if changed {
+                inner.c.result_label.set_visible(false);
+            }
+        });
+    }
+
+    /// Standalone: OK and Escape, and Apply sensitivity for every control
+    /// on the page (including rows added later in the same tree).
+    fn track_changes(this: &Rc<Self>, window: &gtk::ApplicationWindow, content: &gtk::Box) {
+        fn walk(widget: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+            out.push(widget.clone());
+            let mut child = widget.first_child();
+            while let Some(item) = child {
+                walk(&item, out);
+                child = item.next_sibling();
             }
         }
+        let mut widgets = Vec::new();
+        walk(content.upcast_ref(), &mut widgets);
+        for widget in widgets {
+            let weak = Rc::downgrade(this);
+            let check = move || {
+                if let Some(inner) = weak.upgrade() {
+                    Inner::queue_check(&inner);
+                }
+            };
+            if let Some(w) = widget.downcast_ref::<gtk::Switch>() {
+                w.connect_active_notify(move |_| check());
+            } else if let Some(w) = widget.downcast_ref::<gtk::CheckButton>() {
+                w.connect_toggled(move |_| check());
+            } else if let Some(w) = widget.downcast_ref::<gtk::ToggleButton>() {
+                w.connect_toggled(move |_| check());
+            } else if let Some(w) = widget.downcast_ref::<gtk::SpinButton>() {
+                w.connect_value_changed(move |_| check());
+            } else if let Some(w) = widget.downcast_ref::<gtk::Range>() {
+                w.connect_value_changed(move |_| check());
+            } else if let Some(w) = widget.downcast_ref::<gtk::ComboBox>() {
+                w.connect_changed(move |_| check());
+            } else if let Some(w) = widget.downcast_ref::<gtk::DropDown>() {
+                w.connect_selected_notify(move |_| check());
+            } else if let Some(w) = widget.downcast_ref::<gtk::ColorButton>() {
+                w.connect_rgba_notify(move |_| check());
+            } else if let Some(w) = widget.downcast_ref::<gtk::Button>() {
+                // Reorder and reset buttons of the group layout rows.
+                w.connect_clicked(move |_| check());
+            }
+        }
+        {
+            let weak = Rc::downgrade(this);
+            this.c.ok.connect_clicked(move |_| {
+                let Some(inner) = weak.upgrade() else { return };
+                // A failed save keeps the window and the edits.
+                if inner.has_changes() && !inner.apply() {
+                    return;
+                }
+                if let Some(window) = inner.window.upgrade() {
+                    window.destroy();
+                }
+            });
+        }
+        {
+            let keys = gtk::EventControllerKey::new();
+            let cancel = this.c.cancel.clone();
+            keys.connect_key_pressed(move |_, key, _, state| {
+                if key == gdk::Key::Escape && !state.intersects(gdk::ModifierType::SHIFT_MASK | gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK) {
+                    cancel.emit_clicked();
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            });
+            window.add_controller(keys);
+        }
+        this.reset_baseline();
     }
 
     fn refresh_tray_list(&self) {
@@ -1506,12 +1694,15 @@ impl Inner {
                 let key = ident.clone();
                 toggle.connect_active_notify(move |widget| {
                     let Some(handle) = window.upgrade().and_then(|w| SettingsWindow::from_window(&w)) else { return };
-                    let mut state = handle.inner.state.borrow_mut();
-                    if widget.is_active() {
-                        state.tray_choices.insert(key.clone());
-                    } else {
-                        state.tray_choices.remove(&key);
+                    {
+                        let mut state = handle.inner.state.borrow_mut();
+                        if widget.is_active() {
+                            state.tray_choices.insert(key.clone());
+                        } else {
+                            state.tray_choices.remove(&key);
+                        }
                     }
+                    Inner::queue_check(&handle.inner);
                 });
             }
             row.append(&labels);

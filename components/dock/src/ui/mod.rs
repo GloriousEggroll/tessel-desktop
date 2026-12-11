@@ -12,6 +12,7 @@ pub mod search;
 pub mod app_audio;
 pub mod preview;
 pub mod window_move;
+pub mod dodge;
 pub mod surface;
 pub mod magnifier;
 pub mod hot_corners;

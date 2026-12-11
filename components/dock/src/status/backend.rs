@@ -438,6 +438,8 @@ struct Inner {
     started: Cell<bool>,
     closed: Cell<bool>,
     audio_steps: Cell<i64>,
+    /// Fine (Shift) volume steps of 1 %, beside the configured ones.
+    audio_fine_steps: Cell<i64>,
     bus_pending: Cell<bool>,
     capture_status: RefCell<Option<Rc<dyn CaptureSource>>>,
     media_status: RefCell<Option<Rc<dyn MediaSource>>>,
@@ -467,7 +469,7 @@ impl StatusBackend {
             program: options.program, job_factory: options.job_factory, scheduler: options.scheduler,
             services: options.services, status: RefCell::new(status), jobs: RefCell::default(), job_serial: Cell::new(0),
             sources: RefCell::default(), errors: RefCell::default(), started: Cell::new(false), closed: Cell::new(false),
-            audio_steps: Cell::new(0), bus_pending: Cell::new(false), capture_status: RefCell::new(None),
+            audio_steps: Cell::new(0), audio_fine_steps: Cell::new(0), bus_pending: Cell::new(false), capture_status: RefCell::new(None),
             media_status: RefCell::new(None), media_enabled: Cell::new(options.media), media_generation: Cell::new(0), keep_awake_status: RefCell::new(None), discovery_status: RefCell::new(None),
         }))
     }
@@ -861,13 +863,28 @@ impl StatusBackend {
         self.flush_audio();
     }
 
+    /// Scroll with Shift held: steps of 1 % instead of the configured step,
+    /// as KDE does (#72). Coalesced with [`Self::audio_scroll`] bursts.
+    pub fn audio_scroll_fine(&self, step: f64) {
+        if self.0.closed.get() || !step.is_finite() {
+            return;
+        }
+        self.0.audio_fine_steps.set((self.0.audio_fine_steps.get() + step.trunc() as i64).clamp(-100, 100));
+        self.flush_audio();
+    }
+
     fn flush_audio(&self) {
-        let steps = self.0.audio_steps.get();
-        if steps == 0 || self.0.closed.get() || self.0.jobs.borrow().contains_key("action-audio") {
+        let (steps, fine) = (self.0.audio_steps.get(), self.0.audio_fine_steps.get());
+        if (steps == 0 && fine == 0) || self.0.closed.get() || self.0.jobs.borrow().contains_key("action-audio") {
             return;
         }
         self.0.audio_steps.set(0);
-        let amount = format!("{}%{}", steps.abs() * (self.0.services.audio_step)(), if steps > 0 { '+' } else { '-' });
+        self.0.audio_fine_steps.set(0);
+        let percent = steps * (self.0.services.audio_step)() + fine;
+        if percent == 0 {
+            return;
+        }
+        let amount = format!("{}%{}", percent.abs(), if percent > 0 { '+' } else { '-' });
         self.run_action("audio", ["/usr/bin/wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@"].map(String::from)
             .into_iter().chain([amount]).collect(), "audio");
     }

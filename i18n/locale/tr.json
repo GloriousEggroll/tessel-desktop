@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Gündüz daha açık, gece daha koyu bir duvar kâğıdı ve stil kullanın; gün doğumu ve gün batımında ya da seçtiğiniz saatlerde değiştirilir.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Gün doğumu ve gün batımını izlemek için Hava Durumu konumunu kullanın veya bir enlem ve boylam girin.",
   "Use the light style during the day and the dark style at night.": "Gündüz açık stili, gece koyu stili kullan.",
-  "Wallpapers": "Duvar kâğıtları"
+  "Wallpapers": "Duvar kâğıtları",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Pencerelerin arkasında tutulan rıhtım, alanının üzerinde herhangi bir yerde değil, yalnızca işaretçi ekranın kenarına dokunduğunda geri gelir. Otomatik gizle ve Pencerelerden kaç her zaman böyle çalışır.",
+  "Dodge windows": "Pencerelerden kaç",
+  "Hide the dock until the pointer reaches the screen edge.": "İşaretçi ekranın kenarına ulaşana kadar rıhtımı gizle.",
+  "Move the pointer to the screen edge to reveal it.": "Göstermek için işaretçiyi ekranın kenarına götürün.",
+  "Stay visible until a window overlaps the dock, then hide.": "Bir pencere rıhtımla çakışana kadar görünür kalır, sonra gizlenir.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Bir pencere rıhtımla çakışana kadar görünür kalır, sonra gizlenir. Göstermek için işaretçiyi ekranın kenarına götürün."
 }

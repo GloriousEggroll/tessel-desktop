@@ -329,7 +329,9 @@ fn appearance_apply_persists_new_fields_without_losing_pins_or_placement(app: &R
     c.match_wallpaper.set_active(true);
     c.rounded_corners.set_active(false);
     c.float_mode.set_active(false);
-    click(&window, "Apply");
+    // OK applies and closes (Apply alone keeps the window: see
+    // apply_keeps_the_window_page_and_scroll_and_ok_closes).
+    click(&window, "OK");
     let stored = app.load();
     ensure_eq!(stored.transparency, 74);
     ensure!(stored.match_wallpaper && !stored.rounded_corners && !stored.float_mode, "stored {stored:?}");
@@ -347,6 +349,95 @@ fn appearance_apply_persists_new_fields_without_losing_pins_or_placement(app: &R
     ensure!(r.gap.is_sensitive(), "gap after float");
     ensure_eq!(r.gap.value_as_int(), 17);
     reopened.destroy();
+    Ok(())
+}
+
+/// Issue #73: Apply saves and keeps the window open on the same scroll
+/// position; it is insensitive until a control differs from what was saved.
+/// OK applies and closes, Cancel closes without saving; Enter is OK.
+fn apply_keeps_the_window_page_and_scroll_and_ok_closes(app: &Rc<FakeApp>) -> R {
+    let window = appearance_settings(app);
+    window.window().set_default_size(580, 500);
+    settle(0.3);
+    let c = window.controls();
+    let apply = button(&window, "Apply");
+    let ok = button(&window, "OK");
+    let cancel = button(&window, "Cancel");
+    ensure!(window.window().default_widget().as_ref() == Some(ok.upcast_ref::<gtk::Widget>()), "OK is not the default");
+    ensure!(!apply.is_sensitive(), "Apply sensitive before any change");
+    ensure!(ok.is_sensitive() && cancel.is_sensitive(), "OK/Cancel insensitive");
+    // Order: Cancel, Apply, OK.
+    ensure!(cancel.next_sibling().as_ref() == Some(apply.upcast_ref::<gtk::Widget>())
+            && apply.next_sibling().as_ref() == Some(ok.upcast_ref::<gtk::Widget>()), "button order");
+    // Scroll down to the Behavior card and change a setting there.
+    let scroll = descendants(window.window().upcast_ref()).into_iter()
+        .find_map(|w| w.downcast::<gtk::ScrolledWindow>().ok()).ok_or("no scrolled window")?;
+    let adjustment = scroll.vadjustment();
+    ensure!(wait_for(3.0, || adjustment.upper() > adjustment.page_size() + 400.0), "page not scrollable: {} {}", adjustment.upper(), adjustment.page_size());
+    adjustment.set_value(400.0);
+    settle(0.05);
+    let position = adjustment.value();
+    ensure!(position > 300.0, "scroll {position}");
+    let before = app.config();
+    c.auto_hide.set_active(!before.auto_hide);
+    settle(0.05);
+    ensure!(apply.is_sensitive(), "Apply insensitive after a change");
+    // Back to the saved value: nothing to apply.
+    c.auto_hide.set_active(before.auto_hide);
+    settle(0.05);
+    ensure!(!apply.is_sensitive(), "Apply sensitive with nothing changed");
+    c.auto_hide.set_active(!before.auto_hide);
+    c.hot_corner_delay.set_value(before.hot_corner_delay_ms as f64 + 50.0);
+    settle(0.05);
+    click(&window, "Apply");
+    let stored = app.load();
+    ensure_eq!(stored.auto_hide, !before.auto_hide);
+    ensure_eq!(stored.hot_corner_delay_ms, before.hot_corner_delay_ms + 50);
+    ensure!(app.application.windows().iter().any(|w| w == window.window().upcast_ref::<gtk::Window>()), "window closed by Apply");
+    ensure!(window.window().is_visible(), "window hidden by Apply");
+    ensure!(!apply.is_sensitive(), "Apply sensitive right after Apply");
+    ensure!(c.result_label.is_visible() && c.result_label.text() == "Settings saved.", "no saved note");
+    settle(0.2);
+    ensure!((adjustment.value() - position).abs() < 1.0, "scroll moved {} -> {}", position, adjustment.value());
+    // Another change, then Cancel: the unapplied change is discarded, the applied one stays.
+    c.magnification.set_active(!stored.magnification);
+    settle(0.05);
+    ensure!(apply.is_sensitive() && !c.result_label.is_visible(), "change after Apply");
+    let saves = app.history.borrow().iter().filter(|e| e.starts_with("settings-save")).count();
+    click(&window, "Cancel");
+    ensure!(!app.application.windows().iter().any(|w| w == window.window().upcast_ref::<gtk::Window>()), "Cancel kept the window");
+    ensure_eq!(app.load(), stored);
+    ensure_eq!(app.history.borrow().iter().filter(|e| e.starts_with("settings-save")).count(), saves);
+    // OK with no change closes without saving; with a change it saves and closes.
+    let second = reopen(app);
+    second.window().set_visible(true);
+    settle(0.05);
+    second.ok();
+    settle(0.05);
+    ensure!(!app.application.windows().iter().any(|w| w == second.window().upcast_ref::<gtk::Window>()), "OK kept the window");
+    ensure_eq!(app.history.borrow().iter().filter(|e| e.starts_with("settings-save")).count(), saves);
+    let third = reopen(app);
+    third.window().set_visible(true);
+    settle(0.05);
+    ensure!(third.controls().auto_hide.is_active() == !before.auto_hide, "reopened auto-hide");
+    third.controls().magnification.set_active(!stored.magnification);
+    settle(0.05);
+    third.ok();
+    settle(0.05);
+    ensure!(!app.application.windows().iter().any(|w| w == third.window().upcast_ref::<gtk::Window>()), "OK kept the window");
+    ensure_eq!(app.load().magnification, !stored.magnification);
+    // A failed save on OK keeps the window and the edit.
+    let fourth = reopen(app);
+    fourth.window().set_visible(true);
+    settle(0.05);
+    app.save_mode.set(SaveMode::Fail);
+    fourth.controls().magnification.set_active(stored.magnification);
+    settle(0.05);
+    fourth.ok();
+    settle(0.05);
+    ensure!(fourth.window().is_visible(), "failed OK closed the window");
+    ensure!(fourth.controls().apply.is_sensitive(), "failed OK lost the change");
+    fourth.destroy();
     Ok(())
 }
 
@@ -894,6 +985,42 @@ fn default_apps_settings_save_cancel_and_reopen(app: &Rc<FakeApp>) -> R {
     Ok(())
 }
 
+/// #72: Dodge windows is a Behavior switch beside Auto-hide; turning one on
+/// turns the other off, and while either is on the dock neither reserves
+/// space nor needs Reveal only at the screen edge (both insensitive).
+fn dodge_windows_excludes_auto_hide_and_saves(app: &Rc<FakeApp>) -> R {
+    let window = appearance_settings(app);
+    let before = app.config();
+    let c = window.controls();
+    // The fixture auto-hides.
+    ensure!(before.auto_hide && !before.dodge_windows, "fixture: {} {}", before.auto_hide, before.dodge_windows);
+    ensure!(c.auto_hide.is_active() && !c.dodge_windows.is_active(), "initial switches");
+    ensure!(!c.reserve_space.is_sensitive() && !c.reveal_at_edge.is_sensitive(), "auto-hide: reserve/reveal sensitive");
+    c.dodge_windows.set_active(true);
+    ensure!(c.dodge_windows.is_active() && !c.auto_hide.is_active(), "dodge did not turn auto-hide off");
+    ensure!(!c.reserve_space.is_sensitive() && !c.reveal_at_edge.is_sensitive(), "dodge: reserve/reveal sensitive");
+    c.auto_hide.set_active(true);
+    ensure!(c.auto_hide.is_active() && !c.dodge_windows.is_active(), "auto-hide did not turn dodge off");
+    c.dodge_windows.set_active(true);
+    window.apply();
+    let mut expected = before.clone();
+    expected.auto_hide = false;
+    expected.dodge_windows = true;
+    ensure_eq!(app.load(), expected);
+    window.destroy();
+    let reopened = reopen(app);
+    let c = reopened.controls();
+    ensure!(c.dodge_windows.is_active() && !c.auto_hide.is_active(), "reopened");
+    ensure!(!c.reserve_space.is_sensitive() && !c.reveal_at_edge.is_sensitive(), "reopened: reserve/reveal sensitive");
+    c.dodge_windows.set_active(false);
+    ensure!(c.reserve_space.is_sensitive() && c.reveal_at_edge.is_sensitive(), "neither: reserve/reveal insensitive");
+    reopened.apply();
+    expected.dodge_windows = false;
+    ensure_eq!(app.load(), expected);
+    reopened.destroy();
+    Ok(())
+}
+
 fn tray_icon_size_choice_saves_cancels_and_reopens(app: &Rc<FakeApp>) -> R {
     let window = appearance_settings(app);
     let before = app.config();
@@ -1123,6 +1250,7 @@ fn main() {
         ("appearance_controls_preview_without_saving_and_cancel_restores", appearance_controls_preview_without_saving_and_cancel_restores),
         ("appearance_apply_persists_new_fields_without_losing_pins_or_placement", appearance_apply_persists_new_fields_without_losing_pins_or_placement),
         ("appearance_failed_apply_retains_edits_and_window_close_reverts_preview", appearance_failed_apply_retains_edits_and_window_close_reverts_preview),
+        ("apply_keeps_the_window_page_and_scroll_and_ok_closes", apply_keeps_the_window_page_and_scroll_and_ok_closes),
         ("dock_transparency_toggle_keeps_level_and_app_preferences", dock_transparency_toggle_keeps_level_and_app_preferences),
         ("dock_frosted_preview_and_save_preserve_app_choices", dock_frosted_preview_and_save_preserve_app_choices),
         ("mode_settings_remember_separate_appearance_and_preserve_placement", mode_settings_remember_separate_appearance_and_preserve_placement),
@@ -1140,6 +1268,7 @@ fn main() {
         ("settings_enable_only_on_top_bars_and_save_independent_values", settings_enable_only_on_top_bars_and_save_independent_values),
         ("default_apps_settings_save_cancel_and_reopen", default_apps_settings_save_cancel_and_reopen),
         ("tray_icon_size_choice_saves_cancels_and_reopens", tray_icon_size_choice_saves_cancels_and_reopens),
+        ("dodge_windows_excludes_auto_hide_and_saves", dodge_windows_excludes_auto_hide_and_saves),
         ("settings_apply_and_cancel_keep_saved_pins_and_group_choices", settings_apply_and_cancel_keep_saved_pins_and_group_choices),
         ("preferences_cancel_apply_and_reopen_keep_offline_choices", preferences_cancel_apply_and_reopen_keep_offline_choices),
         ("empty_tray_subscription_and_refresh", empty_tray_subscription_and_refresh),

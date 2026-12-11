@@ -95,6 +95,35 @@ pub fn active_window(reply: &Reply) -> Option<(i64, String)> {
     Some((id, app_id))
 }
 
+/// A rectangle in output-layout (global logical) coordinates: x, y, width, height.
+pub type Area = (i32, i32, i32, i32);
+
+/// The windows of a `windows` reply that are on screen now (shown on the
+/// current workspace, not minimized), as their [`Area`]s.
+pub fn shown_window_areas(reply: &Reply) -> Vec<Area> {
+    let Some(windows) = reply.get("windows").and_then(Value::as_array) else { return Vec::new() };
+    let int = |window: &Value, key: &str| window.get(key).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok());
+    windows.iter()
+        .filter(|w| w.get("visible") == Some(&Value::Bool(true)) && w.get("minimized") != Some(&Value::Bool(true)))
+        .filter_map(|w| Some((int(w, "x")?, int(w, "y")?, int(w, "width")?, int(w, "height")?)))
+        .filter(|(_, _, width, height)| *width > 0 && *height > 0)
+        .collect()
+}
+
+/// Whether two areas share at least one pixel (touching edges do not count).
+pub fn overlaps(a: Area, b: Area) -> bool {
+    let (a_right, a_bottom) = (a.0 as i64 + a.2 as i64, a.1 as i64 + a.3 as i64);
+    let (b_right, b_bottom) = (b.0 as i64 + b.2 as i64, b.1 as i64 + b.3 as i64);
+    a.2 > 0 && a.3 > 0 && b.2 > 0 && b.3 > 0
+        && (a.0 as i64) < b_right && (b.0 as i64) < a_right && (a.1 as i64) < b_bottom && (b.1 as i64) < a_bottom
+}
+
+/// A `modifiers` reply says Shift is held on the seat's keyboard. Compositors
+/// without the request refuse it, which reads as not held.
+pub fn shift_held(reply: &Reply) -> bool {
+    reply.get("modifiers").and_then(|m| m.get("shift")) == Some(&Value::Bool(true))
+}
+
 struct PrivateDirectory(PathBuf);
 
 impl PrivateDirectory {
@@ -170,6 +199,39 @@ mod tests {
         assert_eq!(parse_reply(br#"{"version":1,"ready":false,"error":""}"#), Err(CtlError::Unsupported));
         assert_eq!(parse_reply(br#"{"version":1,"ready":true,"error":"The session is locked."}"#),
                    Err(CtlError::Refused("The session is locked.".into())));
+    }
+
+    #[test]
+    fn shown_windows_are_the_visible_unminimized_ones_with_a_size() {
+        let r = reply(r#"{"version":1,"ready":true,"error":"","windows":[
+            {"id":1,"visible":true,"minimized":false,"x":0,"y":600,"width":800,"height":200},
+            {"id":2,"visible":false,"minimized":false,"x":0,"y":0,"width":1280,"height":720},
+            {"id":3,"visible":true,"minimized":true,"x":0,"y":0,"width":1280,"height":720},
+            {"id":4,"visible":true,"minimized":false,"x":10,"y":10,"width":0,"height":5},
+            {"id":5,"visible":true,"x":"1","y":0,"width":5,"height":5},
+            {"id":6,"visible":true,"x":1280,"y":-30,"width":640,"height":480}]}"#);
+        assert_eq!(shown_window_areas(&r), vec![(0, 600, 800, 200), (1280, -30, 640, 480)]);
+        assert!(shown_window_areas(&reply(r#"{"version":1,"ready":true,"error":"","windows":[]}"#)).is_empty());
+        assert!(shown_window_areas(&reply(r#"{"version":1,"ready":true}"#)).is_empty());
+    }
+
+    #[test]
+    fn areas_overlap_only_when_they_share_pixels() {
+        let dock = (440, 660, 400, 60);
+        assert!(overlaps((0, 0, 1280, 720), dock), "a maximized window");
+        assert!(overlaps((800, 700, 100, 100), dock), "a corner");
+        assert!(!overlaps((0, 0, 1280, 660), dock), "a window ending where the dock starts");
+        assert!(!overlaps((840, 660, 100, 60), dock), "beside it");
+        assert!(!overlaps((1280, 0, 1280, 720), dock), "on the other output");
+        assert!(!overlaps((0, 0, 0, 720), dock) && !overlaps(dock, (500, 600, 10, 0)), "empty areas");
+    }
+
+    #[test]
+    fn shift_is_held_only_when_the_reply_says_so() {
+        assert!(shift_held(&reply(r#"{"version":1,"ready":true,"error":"","modifiers":{"shift":true,"ctrl":false}}"#)));
+        assert!(!shift_held(&reply(r#"{"version":1,"ready":true,"error":"","modifiers":{"shift":false}}"#)));
+        assert!(!shift_held(&reply(r#"{"version":1,"ready":true,"error":"","modifiers":null}"#)));
+        assert!(!shift_held(&reply(r#"{"version":1,"ready":true,"error":""}"#)));
     }
 
     #[test]

@@ -129,8 +129,40 @@ pub fn label(text: &str, css: Option<&str>) -> gtk::Label {
     widget
 }
 
+/// A volume slider's value after a scroll of (`dx`, `dy`): down or left
+/// lowers it by `step` percent per wheel notch, up or right raises it; Shift
+/// (`fine`) steps by 1 % instead, as in KDE (#72). Clamped to 0..`upper`.
+pub fn scrolled_volume(value: f64, upper: f64, dx: f64, dy: f64, step: u32, fine: bool) -> f64 {
+    let delta = if dy.abs() >= dx.abs() { dy } else { -dx };
+    let step = if fine { 1.0 } else { step as f64 };
+    if !delta.is_finite() || !value.is_finite() {
+        return value;
+    }
+    (value - delta * step).clamp(0.0, upper.max(0.0))
+}
+
+/// Wheel steps on a volume slider: the configured volume step, 1 % with
+/// Shift ([`scrolled_volume`]). GTK's own wheel step is the page (10 %).
+pub fn scroll_volume_steps(scale: &gtk::Scale) {
+    let controller = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+    controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let target = scale.clone();
+    controller.connect_scroll(move |controller, dx, dy| {
+        if !target.is_sensitive() || (dx == 0.0 && dy == 0.0) {
+            return gtk::glib::Propagation::Proceed;
+        }
+        let fine = controller.current_event_state().contains(gtk::gdk::ModifierType::SHIFT_MASK);
+        let step = crate::preferences::volume_step(None);
+        let adjustment = target.adjustment();
+        target.set_value(scrolled_volume(target.value(), adjustment.upper(), dx, dy, step, fine));
+        gtk::glib::Propagation::Stop
+    });
+    scale.add_controller(controller);
+}
+
 pub fn volume_scale() -> gtk::Scale {
     let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 150.0, 1.0);
+    scroll_volume_steps(&scale);
     scale.set_draw_value(false);
     scale.set_hexpand(true);
     scale.add_mark(100.0, gtk::PositionType::Bottom, None);
@@ -287,5 +319,29 @@ pub fn round_half_even(value: f64) -> i64 {
         (2.0 * (value / 2.0).round()) as i64
     } else {
         rounded as i64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scrolled_volume;
+
+    #[test]
+    fn wheel_steps_use_the_volume_step_and_shift_steps_one_percent() {
+        // One notch down (dy = 1) lowers, up raises; the configured step.
+        assert_eq!(scrolled_volume(50.0, 150.0, 0.0, 1.0, 5, false), 45.0);
+        assert_eq!(scrolled_volume(50.0, 150.0, 0.0, -1.0, 5, false), 55.0);
+        assert_eq!(scrolled_volume(50.0, 150.0, 0.0, -1.0, 10, false), 60.0);
+        // Shift: 1 % whatever the configured step.
+        assert_eq!(scrolled_volume(50.0, 150.0, 0.0, -1.0, 10, true), 51.0);
+        assert_eq!(scrolled_volume(50.0, 150.0, 0.0, 1.0, 5, true), 49.0);
+        // Horizontal scrolling: right raises.
+        assert_eq!(scrolled_volume(50.0, 150.0, 1.0, 0.0, 5, false), 55.0);
+        // Smooth (touchpad) deltas move part of a step.
+        assert_eq!(scrolled_volume(50.0, 150.0, 0.0, -0.4, 5, false), 52.0);
+        // Clamped to the slider's range.
+        assert_eq!(scrolled_volume(2.0, 150.0, 0.0, 1.0, 5, false), 0.0);
+        assert_eq!(scrolled_volume(148.0, 150.0, 0.0, -1.0, 5, false), 150.0);
+        assert_eq!(scrolled_volume(50.0, 150.0, 0.0, f64::NAN, 5, false), 50.0);
     }
 }

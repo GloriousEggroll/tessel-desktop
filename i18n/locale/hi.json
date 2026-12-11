@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "दिन में हल्का वॉलपेपर और शैली तथा रात में गहरा उपयोग करें, जो सूर्योदय और सूर्यास्त पर या आपके चुने समय पर बदलते हैं।",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "सूर्योदय और सूर्यास्त का पालन करने के लिए मौसम का स्थान उपयोग करें, या अक्षांश और देशांतर दर्ज करें।",
   "Use the light style during the day and the dark style at night.": "दिन में हल्की शैली और रात में गहरी शैली उपयोग करें।",
-  "Wallpapers": "वॉलपेपर"
+  "Wallpapers": "वॉलपेपर",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "विंडो के पीछे रखा गया डॉक केवल तब लौटता है जब पॉइंटर स्क्रीन के किनारे को छूता है, उसके क्षेत्र के ऊपर कहीं भी नहीं। स्वतः छिपाएँ और विंडो से बचें हमेशा इसी तरह काम करते हैं।",
+  "Dodge windows": "विंडो से बचें",
+  "Hide the dock until the pointer reaches the screen edge.": "जब तक पॉइंटर स्क्रीन के किनारे तक न पहुँचे, डॉक छिपाएँ।",
+  "Move the pointer to the screen edge to reveal it.": "इसे दिखाने के लिए पॉइंटर को स्क्रीन के किनारे पर ले जाएँ।",
+  "Stay visible until a window overlaps the dock, then hide.": "जब तक कोई विंडो डॉक पर न आए तब तक दिखता रहता है, फिर छिप जाता है।",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "जब तक कोई विंडो डॉक पर न आए तब तक दिखता रहता है, फिर छिप जाता है। इसे दिखाने के लिए पॉइंटर को स्क्रीन के किनारे पर ले जाएँ।"
 }

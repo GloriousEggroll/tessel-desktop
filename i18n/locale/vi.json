@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Dùng hình nền và kiểu sáng hơn vào ban ngày và tối hơn vào ban đêm, chuyển đổi lúc mặt trời mọc và lặn hoặc vào thời gian bạn chọn.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Dùng vị trí của Thời tiết, hoặc nhập vĩ độ và kinh độ, để theo giờ mặt trời mọc và lặn.",
   "Use the light style during the day and the dark style at night.": "Dùng kiểu sáng vào ban ngày và kiểu tối vào ban đêm.",
-  "Wallpapers": "Hình nền"
+  "Wallpapers": "Hình nền",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Dock được giữ phía sau cửa sổ chỉ quay lại khi con trỏ chạm vào cạnh màn hình, không phải ở bất kỳ đâu trên vùng của nó. Tự động ẩn và Tránh cửa sổ luôn hoạt động như vậy.",
+  "Dodge windows": "Tránh cửa sổ",
+  "Hide the dock until the pointer reaches the screen edge.": "Ẩn dock cho đến khi con trỏ chạm tới cạnh màn hình.",
+  "Move the pointer to the screen edge to reveal it.": "Di chuyển con trỏ đến cạnh màn hình để hiện nó.",
+  "Stay visible until a window overlaps the dock, then hide.": "Luôn hiển thị cho đến khi một cửa sổ chồng lên dock, rồi ẩn đi.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Luôn hiển thị cho đến khi một cửa sổ chồng lên dock, rồi ẩn đi. Di chuyển con trỏ đến cạnh màn hình để hiện nó."
 }

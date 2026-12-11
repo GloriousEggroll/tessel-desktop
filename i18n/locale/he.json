@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "שימוש ברקע ובסגנון בהירים יותר במהלך היום וכהים יותר בלילה, עם החלפה בזריחה ובשקיעה או בשעות שתבחרו.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "שימוש במיקום ממזג האוויר, או הזנת קו רוחב וקו אורך, כדי לעקוב אחר הזריחה והשקיעה.",
   "Use the light style during the day and the dark style at night.": "שימוש בסגנון הבהיר ביום ובסגנון הכהה בלילה.",
-  "Wallpapers": "רקעים"
+  "Wallpapers": "רקעים",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "מעגן שנשמר מאחורי חלונות חוזר רק כשהמצביע נוגע בקצה המסך, לא בכל מקום מעל האזור שלו. הסתרה אוטומטית והתחמקות מחלונות פועלות תמיד כך.",
+  "Dodge windows": "התחמקות מחלונות",
+  "Hide the dock until the pointer reaches the screen edge.": "הסתרת המעגן עד שהמצביע מגיע לקצה המסך.",
+  "Move the pointer to the screen edge to reveal it.": "הזיזו את המצביע לקצה המסך כדי להציג אותו.",
+  "Stay visible until a window overlaps the dock, then hide.": "נשאר גלוי עד שחלון חופף את המעגן, ואז מוסתר.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "נשאר גלוי עד שחלון חופף את המעגן, ואז מוסתר. הזיזו את המצביע לקצה המסך כדי להציג אותו."
 }

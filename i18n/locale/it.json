@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Usa uno sfondo e uno stile più chiari durante il giorno e più scuri di notte, cambiati all’alba e al tramonto o agli orari che scegli.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Usa la posizione del Meteo, oppure inserisci latitudine e longitudine, per seguire alba e tramonto.",
   "Use the light style during the day and the dark style at night.": "Usa lo stile chiaro di giorno e quello scuro di notte.",
-  "Wallpapers": "Sfondi"
+  "Wallpapers": "Sfondi",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Una dock tenuta dietro le finestre ricompare solo quando il puntatore tocca il bordo dello schermo, non in un punto qualsiasi sopra la sua area. Nascondi automaticamente ed Evita le finestre funzionano sempre così.",
+  "Dodge windows": "Evita le finestre",
+  "Hide the dock until the pointer reaches the screen edge.": "Nascondi la dock finché il puntatore non raggiunge il bordo dello schermo.",
+  "Move the pointer to the screen edge to reveal it.": "Sposta il puntatore sul bordo dello schermo per mostrarla.",
+  "Stay visible until a window overlaps the dock, then hide.": "Resta visibile finché una finestra non si sovrappone alla dock, poi si nasconde.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Resta visibile finché una finestra non si sovrappone alla dock, poi si nasconde. Sposta il puntatore sul bordo dello schermo per mostrarla."
 }

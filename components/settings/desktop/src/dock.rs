@@ -392,6 +392,7 @@ impl DockPage {
             page.add_target("float_mode", &c.float_mode);
             page.add_target("rounded_corners", &c.rounded_corners);
             page.add_target("auto_hide", &c.auto_hide);
+            page.add_target("dodge_windows", &c.dodge_windows);
             page.add_target("reveal_at_edge", &c.reveal_at_edge);
             page.add_target("reserve_space", &c.reserve_space);
             page.add_target("hover_style", &c.hover_style);

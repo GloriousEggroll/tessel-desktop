@@ -232,9 +232,13 @@ pub struct DockConfig {
     pub auto_hide: bool,
     pub reveal_delay_ms: i64,
     pub hide_delay_ms: i64,
-    /// A hidden (auto-hidden or behind-windows) dock reveals only when the
-    /// pointer touches the screen edge, not anywhere over its area.
+    /// A dock kept behind windows reveals only when the pointer touches the
+    /// screen edge, not anywhere over its area. An auto-hiding (or
+    /// window-dodging) dock always reveals only at the edge.
     pub reveal_at_edge: bool,
+    /// Dodge windows: the dock stays shown while no window overlaps it and
+    /// hides (as auto-hide does) while one does. Never reserves space.
+    pub dodge_windows: bool,
     /// The dock keeps maximized windows and desktop icons clear of it while it
     /// stays on screen. An auto-hiding dock never reserves space.
     pub reserve_space: bool,
@@ -259,7 +263,7 @@ const FIELD_NAMES: &[&str] = &[
     "window_buttons_left", "colored_window_buttons", "window_shadows", "match_wallpaper", "background_color",
     "accent_color", "apps_background_color", "rounded_corners", "float_mode", "bar_rounded_corners", "bar_float_mode", "bar_border_enabled", "bar_border_sides",
     "bar_border_color", "hide_on_fullscreen", "menu_hotkey_fullscreen", "app_menu_session", "group_visibility", "hot_corners",
-    "hot_corner_delay_ms", "auto_hide", "reveal_delay_ms", "hide_delay_ms", "reveal_at_edge", "reserve_space", "hover_style",
+    "hot_corner_delay_ms", "auto_hide", "reveal_delay_ms", "hide_delay_ms", "reveal_at_edge", "dodge_windows", "reserve_space", "hover_style",
     "magnification_spread", "layout_preset",
 ];
 
@@ -348,6 +352,7 @@ impl Default for DockConfig {
             reveal_delay_ms: 120,
             hide_delay_ms: 500,
             reveal_at_edge: false,
+            dodge_windows: false,
             reserve_space: true,
             hover_style: DEFAULT_HOVER_STYLE.into(),
             magnification_spread: DEFAULT_MAGNIFICATION_SPREAD.into(),
@@ -523,6 +528,8 @@ impl DockConfig {
             match_wallpaper: self.app_dock_match_wallpaper,
             background_color: Some(self.app_dock_background_color.clone()),
             auto_hide: self.app_dock_auto_hide,
+            // Dodge windows is the bar's or dock's own mode.
+            dodge_windows: false,
             // The app dock sizes to its own icons.
             bar_height: 0,
             icon_size_follows_bar: false,
@@ -647,6 +654,7 @@ impl DockConfig {
         put("reveal_delay_ms", Value::from(self.reveal_delay_ms));
         put("hide_delay_ms", Value::from(self.hide_delay_ms));
         put("reveal_at_edge", Value::from(self.reveal_at_edge));
+        put("dodge_windows", Value::from(self.dodge_windows));
         put("reserve_space", Value::from(self.reserve_space));
         put("hover_style", Value::from(self.hover_style.clone()));
         put("magnification_spread", Value::from(self.magnification_spread.clone()));
@@ -912,7 +920,7 @@ impl DockConfig {
         if !str_in(&c["notch_avoidance"], &notch_choices) {
             return Err("Choose Automatic, Always or Never for avoiding the camera notch.".into());
         }
-        for name in ["reveal_at_edge", "reserve_space"] {
+        for name in ["reveal_at_edge", "dodge_windows", "reserve_space"] {
             if !c[name].is_boolean() {
                 return Err(format!("Invalid dock setting: {name}."));
             }
@@ -1010,6 +1018,7 @@ impl DockConfig {
             reveal_delay_ms: int("reveal_delay_ms"),
             hide_delay_ms: int("hide_delay_ms"),
             reveal_at_edge: flag("reveal_at_edge"),
+            dodge_windows: flag("dodge_windows"),
             reserve_space: flag("reserve_space"),
             hover_style: text(&c["hover_style"]),
             magnification_spread: text(&c["magnification_spread"]),

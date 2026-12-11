@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "استخدم خلفية ونمطًا أفتح أثناء النهار وأغمق ليلًا، مع التبديل عند شروق الشمس وغروبها أو في الأوقات التي تختارها.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "استخدم موقع الطقس، أو أدخل خط عرض وخط طول، لاتباع شروق الشمس وغروبها.",
   "Use the light style during the day and the dark style at night.": "استخدام النمط الفاتح نهارًا والنمط الداكن ليلًا.",
-  "Wallpapers": "الخلفيات"
+  "Wallpapers": "الخلفيات",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "الشريط المُبقى خلف النوافذ يعود فقط عندما يلمس المؤشر حافة الشاشة، وليس في أي مكان فوق منطقته. الإخفاء التلقائي وتفادي النوافذ يعملان دائمًا بهذه الطريقة.",
+  "Dodge windows": "تفادي النوافذ",
+  "Hide the dock until the pointer reaches the screen edge.": "أخفِ الشريط حتى يصل المؤشر إلى حافة الشاشة.",
+  "Move the pointer to the screen edge to reveal it.": "حرّك المؤشر إلى حافة الشاشة لإظهاره.",
+  "Stay visible until a window overlaps the dock, then hide.": "يبقى ظاهرًا حتى تتداخل نافذة مع الشريط، ثم يختفي.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "يبقى ظاهرًا حتى تتداخل نافذة مع الشريط، ثم يختفي. حرّك المؤشر إلى حافة الشاشة لإظهاره."
 }

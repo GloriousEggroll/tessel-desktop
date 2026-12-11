@@ -3158,5 +3158,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "낮에는 더 밝은 배경 화면과 스타일을, 밤에는 더 어두운 것을 사용하며, 일출과 일몰 또는 선택한 시간에 전환합니다.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "일출과 일몰을 따르기 위해 날씨 위치를 사용하거나 위도와 경도를 입력합니다.",
   "Use the light style during the day and the dark style at night.": "낮에는 밝은 스타일, 밤에는 어두운 스타일을 사용합니다.",
-  "Wallpapers": "배경 화면"
+  "Wallpapers": "배경 화면",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "창 뒤에 두는 독은 영역 위 아무 곳이 아니라 포인터가 화면 가장자리에 닿을 때만 다시 나타납니다. 자동 숨기기와 창 피하기는 항상 이렇게 동작합니다.",
+  "Dodge windows": "창 피하기",
+  "Hide the dock until the pointer reaches the screen edge.": "포인터가 화면 가장자리에 닿을 때까지 독을 숨깁니다.",
+  "Move the pointer to the screen edge to reveal it.": "포인터를 화면 가장자리로 옮기면 나타납니다.",
+  "Stay visible until a window overlaps the dock, then hide.": "창이 독과 겹칠 때까지 보이다가 겹치면 숨겨집니다.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "창이 독과 겹칠 때까지 보이다가 겹치면 숨겨집니다. 포인터를 화면 가장자리로 옮기면 나타납니다."
 }

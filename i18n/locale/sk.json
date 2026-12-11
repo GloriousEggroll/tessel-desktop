@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Používajte cez deň svetlejšiu tapetu a štýl a v noci tmavšie, prepínané pri východe a západe slnka alebo v časoch, ktoré zvolíte.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Použiť polohu z Počasia alebo zadať zemepisnú šírku a dĺžku na sledovanie východu a západu slnka.",
   "Use the light style during the day and the dark style at night.": "Cez deň používať svetlý štýl a v noci tmavý.",
-  "Wallpapers": "Tapety"
+  "Wallpapers": "Tapety",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Dok ponechaný za oknami sa vráti, len keď sa ukazovateľ dotkne okraja obrazovky, nie kdekoľvek nad jeho oblasťou. Automatické skrývanie a Uhýbať oknám fungujú vždy takto.",
+  "Dodge windows": "Uhýbať oknám",
+  "Hide the dock until the pointer reaches the screen edge.": "Skryť dok, kým ukazovateľ nedosiahne okraj obrazovky.",
+  "Move the pointer to the screen edge to reveal it.": "Zobrazíte ho presunutím ukazovateľa k okraju obrazovky.",
+  "Stay visible until a window overlaps the dock, then hide.": "Zostane viditeľný, kým ho neprekryje okno, potom sa skryje.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Zostane viditeľný, kým ho neprekryje okno, potom sa skryje. Zobrazíte ho presunutím ukazovateľa k okraju obrazovky."
 }

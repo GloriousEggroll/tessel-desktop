@@ -239,6 +239,13 @@ if dep_cmocka.found() and have_send_output_test
     is_parallel: false, timeout: 120)
 endif
 
+# The control socket request "modifiers" (wtype holds keys). See t/modifiers/run.sh.
+if dep_cmocka.found()
+  test('modifiers', find_program('t/modifiers/run.sh'),
+    args: [labwc_exe],
+    is_parallel: false, timeout: 90)
+endif
+
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry
 # and xdg-desktop-portal-tessel provide them.
 

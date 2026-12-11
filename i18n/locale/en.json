@@ -1129,5 +1129,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.",
   "Use the light style during the day and the dark style at night.": "Use the light style during the day and the dark style at night.",
-  "Wallpapers": "Wallpapers"
+  "Wallpapers": "Wallpapers",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.",
+  "Dodge windows": "Dodge windows",
+  "Hide the dock until the pointer reaches the screen edge.": "Hide the dock until the pointer reaches the screen edge.",
+  "Move the pointer to the screen edge to reveal it.": "Move the pointer to the screen edge to reveal it.",
+  "Stay visible until a window overlaps the dock, then hide.": "Stay visible until a window overlaps the dock, then hide.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it."
 }

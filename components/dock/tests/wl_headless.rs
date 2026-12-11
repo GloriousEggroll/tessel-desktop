@@ -299,6 +299,51 @@ fn move_to_monitor(w: &World) -> Result<(), String> {
     Ok(())
 }
 
+/// Shift for fine volume steps (#72): the control socket's `modifiers` reply
+/// follows a virtual keyboard (wtype) holding Shift. Skipped (with a note)
+/// without wtype or by a compositor without the request.
+fn shift_modifier(_w: &World) -> Result<(), String> {
+    let status = compositor_ctl::request("status").map_err(|e| format!("status: {e:?}"))?;
+    if status.get("modifiers_supported") != Some(&serde_json::Value::Bool(true)) {
+        println!("note: this tessel-wc has no modifiers request; Shift volume steps not exercised");
+        return Ok(());
+    }
+    let ask = || compositor_ctl::request("modifiers").map(|reply| compositor_ctl::shift_held(&reply));
+    ensure!(ask() == Ok(false), "Shift held before any key: {:?}", ask());
+    let Ok(mut keyboard) = Command::new("wtype").args(["-M", "shift", "-s", "2000", "-m", "shift"]).spawn() else {
+        println!("note: no wtype; Shift volume steps not exercised");
+        return Ok(());
+    };
+    let seen = wait_for(1.5, || ask() == Ok(true));
+    let _ = keyboard.wait();
+    ensure!(seen, "Shift not seen while wtype held it: {:?}", ask());
+    ensure!(wait_for(2.0, || ask() == Ok(false)), "Shift still held after release");
+    Ok(())
+}
+
+/// Dodge windows (#72) reads window areas from the control socket's
+/// `windows` reply: a maximized window covers its output, a minimized one
+/// is not shown.
+fn dodge_window_areas(w: &World) -> Result<(), String> {
+    let areas = || compositor_ctl::request("windows").map(|reply| compositor_ctl::shown_window_areas(&reply)).unwrap_or_default();
+    let (window, id) = w.gtk_window("Dodge area")?;
+    window.maximize();
+    ensure!(wait_for(5.0, || w.windows.window(&id).is_some_and(|x| x.maximized)), "not maximized");
+    let output = w.windows.window(&id).unwrap().outputs.first().cloned().ok_or("no output")?;
+    let geometry = w.windows.outputs().get(&output).cloned().ok_or("unknown output")?;
+    let full = (geometry.x as i32, geometry.y as i32, geometry.width as i32, geometry.height as i32);
+    // The content area: the whole width, down to the bottom (a title bar may sit above it).
+    let covers = |a: &(i32, i32, i32, i32)| a.0 == full.0 && a.2 == full.2 && a.1 + a.3 == full.1 + full.3 && a.1 < full.1 + 48;
+    ensure!(wait_for(3.0, || areas().iter().any(covers)), "maximized window does not cover {full:?}: {:?}", areas());
+    let bottom = (full.0 + full.2 / 2 - 100, full.1 + full.3 - 48, 200, 48);
+    ensure!(tessel_dock::ui::dodge::overlapped(&areas(), bottom), "a dock at the bottom is not overlapped");
+    window.minimize();
+    ensure!(wait_for(3.0, || !areas().iter().any(covers)), "a minimized window still counts: {:?}", areas());
+    window.destroy();
+    ensure!(wait_for(5.0, || w.id("Dodge area").is_none()), "not closed");
+    Ok(())
+}
+
 fn native_fullscreen(w: &World) -> Result<(), String> {
     let (window, id) = w.gtk_window("Native fullscreen")?;
     let source = w.windows.clone();
@@ -461,6 +506,8 @@ fn main() {
         ("fullscreen guard: Xwayland borderless", xwayland),
         ("move to workspace (dock application menu)", move_to_workspace),
         ("move to monitor (dock application menu)", move_to_monitor),
+        ("dodge windows: window areas", dodge_window_areas),
+        ("fine volume steps: Shift held", shift_modifier),
         ("close", close),
     ];
     let mut failed = 0;

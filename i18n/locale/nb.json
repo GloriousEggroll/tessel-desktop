@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Bruk et lysere bakgrunnsbilde og en lysere stil om dagen og en mørkere om natten, byttet ved soloppgang og solnedgang eller til tider du velger.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Bruk stedet fra Vær, eller skriv inn bredde- og lengdegrad, for å følge soloppgang og solnedgang.",
   "Use the light style during the day and the dark style at night.": "Bruk lys stil om dagen og mørk stil om natten.",
-  "Wallpapers": "Bakgrunnsbilder"
+  "Wallpapers": "Bakgrunnsbilder",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "En dokk som holdes bak vinduer, kommer bare tilbake når pekeren berører skjermkanten, ikke hvor som helst over området. Skjul automatisk og Unngå vinduer fungerer alltid slik.",
+  "Dodge windows": "Unngå vinduer",
+  "Hide the dock until the pointer reaches the screen edge.": "Skjul dokken til pekeren når skjermkanten.",
+  "Move the pointer to the screen edge to reveal it.": "Flytt pekeren til skjermkanten for å vise den.",
+  "Stay visible until a window overlaps the dock, then hide.": "Forblir synlig til et vindu overlapper dokken, og skjules da.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Forblir synlig til et vindu overlapper dokken, og skjules da. Flytt pekeren til skjermkanten for å vise den."
 }

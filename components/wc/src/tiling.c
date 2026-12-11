@@ -14,6 +14,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_xdg_shell.h>
@@ -27,6 +28,7 @@
 #include "window-rules.h"
 #include "session-lock.h"
 #include "foreign-toplevel/foreign.h"
+#include "input/keyboard.h"
 #include "config/rcxml.h"
 
 struct tile;
@@ -1039,6 +1041,7 @@ static int control(int fd, uint32_t mask, void *data) {
     if (!strcmp(request, "status") || !strcmp(request, "windows")) { }
     else if (locked) error = "The session is locked.";
     else if (!strncmp(request, "capture-output ", 15)) { /* Read-only lookup below. */ }
+    else if (!strcmp(request, "modifiers")) { /* Read-only, below. */ }
     else if (!strncmp(request, "move-window ", 12)) error = move_window(request + 12);
     else if (!strncmp(request, "send-window-output ", 19)) error = send_window_output(request + 19);
     else if (!strncmp(request, "send-window ", 12)) error = send_window(request + 12);
@@ -1087,6 +1090,16 @@ static int control(int fd, uint32_t mask, void *data) {
         if (capture_box.width > 0 && capture_box.height > 0) {
             fprintf(stream, "{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
                 capture_box.x, capture_box.y, capture_box.width, capture_box.height);
+        } else fputs("null", stream);
+        /* "modifiers": the keyboard modifiers held now (all keyboards, as for
+         * mousebinds). The dock never has keyboard focus, so it cannot see
+         * Shift for fine volume steps by itself. */
+        fputs(",\"modifiers_supported\":true,\"modifiers\":", stream);
+        if (!locked && !strcmp(request, "modifiers")) {
+            uint32_t mods = keyboard_get_all_modifiers(&server.seat);
+            fprintf(stream, "{\"shift\":%s,\"ctrl\":%s,\"alt\":%s,\"logo\":%s}",
+                mods & WLR_MODIFIER_SHIFT ? "true" : "false", mods & WLR_MODIFIER_CTRL ? "true" : "false",
+                mods & WLR_MODIFIER_ALT ? "true" : "false", mods & WLR_MODIFIER_LOGO ? "true" : "false");
         } else fputs("null", stream);
         fputs(",\"move_supported\":true,\"positions_supported\":true,\"send_window_supported\":true,\"send_output_supported\":true}", stream); fclose(stream);
         if (length < 60000 || strcmp(request, "windows")) break;

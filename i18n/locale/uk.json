@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Світліші шпалери та стиль удень і темніші вночі, з перемиканням на сході й заході сонця або у вибраний вами час.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Використовувати місце з погоди або ввести широту й довготу, щоб стежити за сходом і заходом сонця.",
   "Use the light style during the day and the dark style at night.": "Використовувати світлий стиль удень і темний уночі.",
-  "Wallpapers": "Шпалери"
+  "Wallpapers": "Шпалери",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Док-панель, залишена за вікнами, з’являється лише тоді, коли вказівник торкається краю екрана, а не будь-де над її областю. Автоприховування та «Ухилятися від вікон» завжди працюють так.",
+  "Dodge windows": "Ухилятися від вікон",
+  "Hide the dock until the pointer reaches the screen edge.": "Приховувати док-панель, доки вказівник не досягне краю екрана.",
+  "Move the pointer to the screen edge to reveal it.": "Щоб показати її, перемістіть вказівник до краю екрана.",
+  "Stay visible until a window overlaps the dock, then hide.": "Залишається видимою, доки вікно не перекриє док-панель, потім ховається.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Залишається видимою, доки вікно не перекриє док-панель, потім ховається. Щоб показати її, перемістіть вказівник до краю екрана."
 }

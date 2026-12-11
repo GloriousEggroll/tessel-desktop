@@ -136,6 +136,7 @@ impl VolumePopup {
         volume_scale.set_hexpand(true);
         volume_scale.set_has_origin(true);
         volume_scale.add_mark(100.0, gtk::PositionType::Bottom, Some("100%"));
+        scroll_volume_steps(&volume_scale);
         accessible(&volume_scale, &tr!("System output volume"));
         append(&content, &volume_box, false, false);
 

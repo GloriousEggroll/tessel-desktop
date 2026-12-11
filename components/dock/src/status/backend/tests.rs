@@ -413,6 +413,38 @@ fn scroll_uses_the_configured_volume_step_at_each_burst() {
 }
 
 #[test]
+fn shift_scroll_steps_by_one_percent_and_coalesces_with_normal_steps() {
+    let f = Fixture::new();
+    f.backend.audio_scroll_fine(1.0);
+    let first = f.job("action-audio");
+    assert_eq!(first.command, ["/usr/bin/wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "1%+"]);
+    // While one change runs, normal and fine steps add up: 5 + 1 + 1.
+    f.backend.audio_scroll(1.0);
+    f.backend.audio_scroll_fine(1.0);
+    f.backend.audio_scroll_fine(1.0);
+    first.finish(None);
+    let second = f.job("action-audio");
+    assert_eq!(second.command.last().unwrap(), "7%+");
+    // Opposite steps that cancel out change nothing.
+    f.backend.audio_scroll(1.0);
+    for _ in 0..5 {
+        f.backend.audio_scroll_fine(-1.0);
+    }
+    second.finish(None);
+    assert!(!f.backend.0.jobs.borrow().contains_key("action-audio"));
+    f.backend.audio_scroll_fine(-1.0);
+    assert_eq!(f.job("action-audio").command.last().unwrap(), "1%-");
+    // The configured step does not change the fine one.
+    f.job("action-audio").finish(None);
+    f.audio_step.set(10);
+    f.backend.audio_scroll_fine(1.0);
+    assert_eq!(f.job("action-audio").command.last().unwrap(), "1%+");
+    f.job("action-audio").finish(None);
+    f.backend.audio_scroll_fine(f64::NAN);
+    assert!(!f.backend.0.jobs.borrow().contains_key("action-audio"));
+}
+
+#[test]
 fn audio_volume_step_reads_tessel_audio_settings() {
     // Beside the build output, never in TMPDIR or the user's config.
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-scratch").join(format!("dock-audio-step-{}", std::process::id()));

@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Χρησιμοποιήστε φωτεινότερη ταπετσαρία και στυλ τη μέρα και σκουρότερα τη νύχτα, με εναλλαγή στην ανατολή και τη δύση του ηλίου ή σε ώρες που επιλέγετε.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Χρήση της τοποθεσίας του Καιρού ή εισαγωγή γεωγραφικού πλάτους και μήκους για να ακολουθείται η ανατολή και η δύση του ηλίου.",
   "Use the light style during the day and the dark style at night.": "Χρήση του φωτεινού στυλ τη μέρα και του σκοτεινού τη νύχτα.",
-  "Wallpapers": "Ταπετσαρίες"
+  "Wallpapers": "Ταπετσαρίες",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Ένα dock που μένει πίσω από τα παράθυρα επιστρέφει μόνο όταν ο δείκτης αγγίξει την άκρη της οθόνης, όχι οπουδήποτε πάνω από την περιοχή του. Η αυτόματη απόκρυψη και η Αποφυγή παραθύρων λειτουργούν πάντα έτσι.",
+  "Dodge windows": "Αποφυγή παραθύρων",
+  "Hide the dock until the pointer reaches the screen edge.": "Απόκρυψη του dock μέχρι ο δείκτης να φτάσει στην άκρη της οθόνης.",
+  "Move the pointer to the screen edge to reveal it.": "Μετακινήστε τον δείκτη στην άκρη της οθόνης για να εμφανιστεί.",
+  "Stay visible until a window overlaps the dock, then hide.": "Παραμένει ορατό μέχρι να το επικαλύψει ένα παράθυρο και μετά κρύβεται.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Παραμένει ορατό μέχρι να το επικαλύψει ένα παράθυρο και μετά κρύβεται. Μετακινήστε τον δείκτη στην άκρη της οθόνης για να εμφανιστεί."
 }

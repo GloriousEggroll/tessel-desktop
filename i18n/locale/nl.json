@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Gebruik overdag een lichtere achtergrond en stijl en 's nachts een donkerdere, gewisseld bij zonsopkomst en zonsondergang of op tijden die u kiest.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Gebruik de locatie van Weer, of voer een breedte- en lengtegraad in, om zonsopkomst en zonsondergang te volgen.",
   "Use the light style during the day and the dark style at night.": "Overdag de lichte stijl en 's nachts de donkere stijl gebruiken.",
-  "Wallpapers": "Achtergronden"
+  "Wallpapers": "Achtergronden",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Een dock dat achter vensters blijft, komt alleen terug als de aanwijzer de schermrand raakt, niet ergens boven zijn gebied. Automatisch verbergen en Vensters ontwijken werken altijd zo.",
+  "Dodge windows": "Vensters ontwijken",
+  "Hide the dock until the pointer reaches the screen edge.": "Verberg het dock totdat de aanwijzer de schermrand bereikt.",
+  "Move the pointer to the screen edge to reveal it.": "Beweeg de aanwijzer naar de schermrand om het te tonen.",
+  "Stay visible until a window overlaps the dock, then hide.": "Blijft zichtbaar totdat een venster het dock overlapt en verbergt zich dan.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Blijft zichtbaar totdat een venster het dock overlapt en verbergt zich dan. Beweeg de aanwijzer naar de schermrand om het te tonen."
 }

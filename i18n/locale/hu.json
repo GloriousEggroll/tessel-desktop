@@ -2979,5 +2979,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "Nappal világosabb háttérkép és stílus, éjszaka sötétebb – napkeltekor és napnyugtakor vagy a választott időpontokban váltva.",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "Az Időjárás helyének használata, vagy szélesség és hosszúság megadása a napkelte és napnyugta követéséhez.",
   "Use the light style during the day and the dark style at night.": "Nappal a világos, éjszaka a sötét stílus használata.",
-  "Wallpapers": "Háttérképek"
+  "Wallpapers": "Háttérképek",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "Az ablakok mögött tartott dokk csak akkor tér vissza, ha a mutató a képernyő széléhez ér, nem bárhol a területe fölött. Az automatikus elrejtés és az Ablakok kikerülése mindig így működik.",
+  "Dodge windows": "Ablakok kikerülése",
+  "Hide the dock until the pointer reaches the screen edge.": "A dokk elrejtése, amíg a mutató el nem éri a képernyő szélét.",
+  "Move the pointer to the screen edge to reveal it.": "Megjelenítéséhez vigye a mutatót a képernyő szélére.",
+  "Stay visible until a window overlaps the dock, then hide.": "Látható marad, amíg egy ablak át nem fedi a dokkot, ezután elrejtőzik.",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Látható marad, amíg egy ablak át nem fedi a dokkot, ezután elrejtőzik. Megjelenítéséhez vigye a mutatót a képernyő szélére."
 }

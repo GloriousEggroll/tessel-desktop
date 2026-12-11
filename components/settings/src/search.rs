@@ -137,8 +137,9 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "dock", key: "bar_height", title: "Bar height", detail: "Set the bar's height in pixels, or let it fit its contents.", keywords: "dock panel bar taskbar height size thickness thick thin tall short pixels automatic", labels: &["Bar height"], target: "bar_height", subpage: "" },
     Setting { section: "dock", key: "float", title: "Float mode", detail: "Keep a gap between the dock and screen edges.", keywords: "dock panel bar floating gap margin space edge", labels: &["Float mode"], target: "float_mode", subpage: "" },
     Setting { section: "dock", key: "corners", title: "Rounded corners", detail: "Round the dock outline.", keywords: "dock panel bar round rounded corner square", labels: &["Rounded corners"], target: "rounded_corners", subpage: "" },
-    Setting { section: "dock", key: "autohide", title: "Auto-hide when inactive", detail: "Hide the dock until the pointer moves over its area.", keywords: "dock panel bar auto hide autohide reveal inactive", labels: &["Auto-hide when inactive"], target: "auto_hide", subpage: "" },
+    Setting { section: "dock", key: "autohide", title: "Auto-hide when inactive", detail: "Hide the dock until the pointer reaches the screen edge.", keywords: "dock panel bar auto hide autohide reveal inactive", labels: &["Auto-hide when inactive"], target: "auto_hide", subpage: "" },
     Setting { section: "dock", key: "behind", title: "Keep behind windows", detail: "Keep the dock behind windows and reveal it on hover outside fullscreen.", keywords: "dock panel bar fullscreen maximize hover behind windows", labels: &["Keep behind windows"], target: "fullscreen", subpage: "" },
+    Setting { section: "dock", key: "dodge_windows", title: "Dodge windows", detail: "Stay visible until a window overlaps the dock, then hide.", keywords: "dock panel bar dodge windows intellihide intelligent smart auto hide autohide overlap overlapping cover covers covered maximized hide when window", labels: &["Dodge windows"], target: "dodge_windows", subpage: "" },
     Setting { section: "dock", key: "reveal_at_edge", title: "Reveal only at the screen edge", detail: "A hidden dock comes back only when the pointer touches the screen edge, not anywhere over its area.", keywords: "dock panel bar autohide auto hide auto-hide reveal show edge screen edge pointer hover unhide", labels: &["Reveal only at the screen edge"], target: "reveal_at_edge", subpage: "" },
     Setting { section: "dock", key: "reserve_space", title: "Reserve space for the dock", detail: "Keep maximized windows and desktop icons clear of the dock. An auto-hiding dock never reserves space.", keywords: "dock panel bar reserve space exclusive zone maximize maximized windows overlap cover desktop icons strut", labels: &["Reserve space for the dock"], target: "reserve_space", subpage: "" },
     Setting { section: "dock", key: "hover_style", title: "Hover style", detail: "How the button under the pointer stands out: a stronger highlight, an outline, or a slightly larger icon.", keywords: "dock panel bar hover highlight outline pop effect pointer mouse over button icon", labels: &["Hover style"], target: "hover_style", subpage: "" },
@@ -515,7 +516,10 @@ mod tests {
                              ("zoom neighbours", "magnification_spread")] {
             assert!(keys(&index, query).contains(&("dock", key)), "{query}");
         }
-        for (title, key) in [("Reveal only at the screen edge", "reveal_at_edge"), ("Reserve space for the dock", "reserve_space"),
+        for query in ["dodge windows", "intellihide", "smart hide", "hide when windows overlap", "window covers dock"] {
+            assert!(keys(&index, query).contains(&("dock", "dodge_windows")), "{query}");
+        }
+        for (title, key) in [("Dodge windows", "dodge_windows"), ("Reveal only at the screen edge", "reveal_at_edge"), ("Reserve space for the dock", "reserve_space"),
                              ("Hover style", "hover_style"), ("Magnification spread", "magnification_spread")] {
             assert_eq!(keys(&index, title)[0], ("dock", key), "{title}");
         }

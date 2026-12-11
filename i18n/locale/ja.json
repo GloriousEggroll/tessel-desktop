@@ -3158,5 +3158,11 @@
   "Use a lighter wallpaper and style during the day and a darker one at night, switched at sunrise and sunset or at times you choose.": "日中は明るめの壁紙とスタイル、夜は暗めのものを使い、日の出と日の入り、または指定した時刻に切り替えます。",
   "Use the Weather location, or enter a latitude and longitude, to follow sunrise and sunset.": "天気の場所を使うか、緯度と経度を入力して、日の出と日の入りに合わせます。",
   "Use the light style during the day and the dark style at night.": "日中はライトスタイル、夜はダークスタイルを使います。",
-  "Wallpapers": "壁紙"
+  "Wallpapers": "壁紙",
+  "A dock kept behind windows comes back only when the pointer touches the screen edge, not anywhere over its area. Auto-hide and Dodge windows always work this way.": "ウィンドウの背後に置いたドックは、領域の上のどこかではなく、ポインターが画面の端に触れたときにだけ再表示されます。自動的に隠す設定とウィンドウを避ける設定は常にこの動作です。",
+  "Dodge windows": "ウィンドウを避ける",
+  "Hide the dock until the pointer reaches the screen edge.": "ポインターが画面の端に届くまでドックを隠します。",
+  "Move the pointer to the screen edge to reveal it.": "ポインターを画面の端に移動すると表示されます。",
+  "Stay visible until a window overlaps the dock, then hide.": "ウィンドウがドックに重なるまで表示され、重なると隠れます。",
+  "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "ウィンドウがドックに重なるまで表示され、重なると隠れます。ポインターを画面の端に移動すると表示されます。"
 }

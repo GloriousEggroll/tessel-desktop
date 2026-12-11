@@ -1066,6 +1066,76 @@ fn custom_layout_center_survives_auto_hide() -> Result<(), String> {
     Ok(())
 }
 
+/// The bottom middle of HEADLESS-1, where a centred bottom dock floats.
+fn dock_region() -> String { format!("{},{} 400x40", H1 + 440, 720 - 50) }
+
+/// The dock's icons show in `region` (or a uniform background: none do).
+fn dock_drawn(region: &str) -> bool { content_lines(region, true).is_ok_and(|(count, _, _)| count >= 30) }
+fn dock_gone(region: &str) -> bool { content_lines(region, true).is_ok_and(|(count, _, _)| count <= 2) }
+
+/// #72: an auto-hidden dock comes back only when the pointer touches the
+/// screen edge, not when it passes over the hidden dock's area (a video's
+/// controls near the bottom of the screen); once shown, its area keeps it.
+fn auto_hide_reveals_only_at_the_screen_edge() -> Result<(), String> {
+    let dock = Dock::start("edge-reveal", serde_json::json!({"mode": "dock", "edge": "bottom", "monitor": "HEADLESS-1",
+        "auto_hide": true, "hide_on_fullscreen": false, "hide_delay_ms": 0, "reveal_delay_ms": 0, "float_mode": true, "gap": 8}))?;
+    let region = dock_region();
+    pointer(H1 + 640, 300);
+    ensure!(wait_for(5.0, || dock_gone(&region)), "auto-hidden dock still shown: {:?}", content_lines(&region, true));
+    // Twice: the sensor must shrink back to the edge after the dock was shown.
+    for round in 1..=2 {
+        for y in [720 - 45, 720 - 30, 720 - 15, 720 - 5] {
+            pointer(H1 + 640, y);
+            settle(0.8);
+            ensure!(dock_gone(&region), "round {round}: revealed with the pointer at y={y}, above the screen edge: {:?}",
+                    content_lines(&region, true));
+        }
+        pointer(H1 + 640, 719);
+        ensure!(wait_for(5.0, || dock_drawn(&region)), "round {round}: not revealed at the screen edge: {:?}", content_lines(&region, true));
+        pointer(H1 + 640, 720 - 30);
+        settle(0.8);
+        ensure!(dock_drawn(&region), "round {round}: hid while the pointer was on it");
+        pointer(H1 + 640, 300);
+        ensure!(wait_for(5.0, || dock_gone(&region)), "round {round}: did not hide again");
+    }
+    dock.stop()?;
+    Ok(())
+}
+
+/// #72 Dodge windows: shown on an empty desktop and beside windows, hidden
+/// while a window overlaps it (revealed at the screen edge then), back when
+/// the window leaves (unmaximized, minimized). It never reserves space.
+fn dodge_windows_hides_only_while_a_window_overlaps() -> Result<(), String> {
+    let observer = Observer::new()?;
+    let dock = Dock::start("dodge", serde_json::json!({"mode": "dock", "edge": "bottom", "monitor": "HEADLESS-1",
+        "dodge_windows": true, "auto_hide": false, "hide_on_fullscreen": false, "hide_delay_ms": 0, "reveal_delay_ms": 0,
+        "float_mode": true, "gap": 8}))?;
+    let region = dock_region();
+    pointer(H1 + 640, 200);
+    ensure!(wait_for(5.0, || dock_drawn(&region)), "not shown on an empty desktop: {:?}", content_lines(&region, true));
+    let inset = insets(&workareas()?, "HEADLESS-1").ok_or("missing monitor")?;
+    ensure!(inset == [0, 0, 0, 0], "a dock that dodges windows reserved {inset:?}");
+    let window = gtk_window(&observer, "Dodge me", |_| {})?;
+    settle(1.5);
+    ensure!(dock_drawn(&region), "hid for a window clear of it: {:?}", observer.window("Dodge me"));
+    window.maximize();
+    ensure!(wait_for(5.0, || observer.window("Dodge me").is_some_and(|w| w.maximized)), "not maximized");
+    ensure!(wait_for(5.0, || dock_gone(&region)), "still shown over a maximized window: {:?}", content_lines(&region, true));
+    pointer(H1 + 640, 719);
+    ensure!(wait_for(5.0, || dock_drawn(&region)), "the screen edge does not reveal it over the window");
+    pointer(H1 + 640, 200);
+    ensure!(wait_for(5.0, || dock_gone(&region)), "did not hide again over the window");
+    window.unmaximize();
+    ensure!(wait_for(5.0, || dock_drawn(&region)), "not back after the window was unmaximized");
+    window.maximize();
+    ensure!(wait_for(5.0, || dock_gone(&region)), "not hidden after maximizing again");
+    window.minimize();
+    ensure!(wait_for(5.0, || dock_drawn(&region)), "not back after the window was minimized");
+    window.destroy();
+    dock.stop()?;
+    Ok(())
+}
+
 fn fullscreen_window_covers_the_dock() -> Result<(), String> {
     let observer = Observer::new()?;
     let dock = Dock::start("fullscreen", serde_json::json!({"mode": "dock", "monitor": "HEADLESS-1"}))?;
@@ -1528,6 +1598,8 @@ fn main() {
         ("custom_layout_center_groups_render", custom_layout_center_groups_render),
         ("custom_layout_center_survives_auto_hide", custom_layout_center_survives_auto_hide),
         ("fullscreen_window_covers_the_dock", fullscreen_window_covers_the_dock),
+        ("auto_hide_reveals_only_at_the_screen_edge", auto_hide_reveals_only_at_the_screen_edge),
+        ("dodge_windows_hides_only_while_a_window_overlaps", dodge_windows_hides_only_while_a_window_overlaps),
         ("menu_churn_does_not_grow_memory", menu_churn_does_not_grow_memory),
         ("menu_icon_follows_a_dark_and_a_light_bar", menu_icon_follows_a_dark_and_a_light_bar),
         ("more_apps_opens_a_popup_and_right_click_its_options", more_apps_opens_a_popup_and_right_click_its_options),

@@ -135,6 +135,8 @@ pub struct DockSurface {
     /// The reveal sensor is the thin strip at the screen edge
     /// ([`reveals_at_edge_only`]).
     sensor_strip: Cell<bool>,
+    /// Dodge windows: a window overlaps the panel right now (`ui::dodge`).
+    overlapped: Cell<bool>,
     hover: RefCell<HoverState>,
     preview: OnceCell<Rc<WindowPreview<Window>>>,
     menu: OnceCell<Rc<AppMenu>>,
@@ -282,7 +284,7 @@ impl DockSurface {
                 app: Rc::downgrade(app), this: this.clone(), monitor: monitor.clone(), monitor_name: monitor_name.to_owned(),
                 config: config.clone(), is_app_dock: app_dock, top_bar: top_bar.map(Rc::downgrade), bar_mode, avoids_notch,
                 positioned_layout, horizontal, orientation, edge, requested_float_mode: Cell::new(float),
-                float_mode: Cell::new(float), has_maximized: Cell::new(false), sensor_strip: Cell::new(false), hover: RefCell::new(hover),
+                float_mode: Cell::new(float), has_maximized: Cell::new(false), sensor_strip: Cell::new(false), overlapped: Cell::new(false), hover: RefCell::new(hover),
                 preview: OnceCell::new(), menu: OnceCell::new(), search: OnceCell::new(), context_menu: RefCell::new(None),
                 buttons: RefCell::default(), utility_buttons: RefCell::default(), utility_items: RefCell::default(),
                 render_items: RefCell::default(), source_items: RefCell::new(Rc::new(Vec::new())),
@@ -797,12 +799,37 @@ impl DockSurface {
         self.hover.borrow_mut().tick(now());
         if !self.hover.borrow().active() {
             self.close_preview();
-            if self.config.auto_hide {
+            if self.hides_now() {
                 self.window.set_visible(false);
+            } else if self.config.dodge_windows && !self.window.is_visible() {
+                // The last window moved off the panel: dodge mode shows it again.
+                self.window.set_visible(true);
             }
         }
         self.sync_layer();
         self.needs_tick(geometry_changed)
+    }
+
+    /// Whether the panel is hidden while the pointer is away: auto-hide, or
+    /// dodge windows with a window over the panel.
+    pub fn hides_now(&self) -> bool {
+        self.config.auto_hide || (self.config.dodge_windows && self.overlapped.get())
+    }
+
+    /// Dodge windows: whether a window overlaps the panel changed.
+    pub fn set_overlapped(&self, overlapped: bool) {
+        if self.overlapped.replace(overlapped) != overlapped {
+            self.wake(1.0);
+        }
+    }
+
+    /// The panel's area in global (output layout) coordinates: x, y, width,
+    /// height. What a window must overlap for dodge windows to hide the panel.
+    pub fn panel_area(&self) -> (i32, i32, i32, i32) {
+        let geometry = self.monitor.geometry();
+        let (_w, _h, x, y) = self.panel_frost_geometry();
+        let (width, height) = self.dock_dimensions();
+        (geometry.x() + x, geometry.y() + y, width, height)
     }
 
     /// `dock_dimensions()`: the panel's (width, height) without headroom.
@@ -1232,15 +1259,21 @@ impl PreviewHost<Window> for DockSurface {
 /// screen edge.
 pub const REVEAL_STRIP: i32 = 2;
 
-/// Whether the dock keeps windows (and desktop icons) clear of its strip of
-/// the screen: never while it auto-hides or with Reserve space off.
-pub fn reserves_space(config: &DockConfig) -> bool { config.reserve_space && !config.auto_hide }
+/// Whether the dock hides by itself: auto-hide, or dodge windows (hidden
+/// while a window overlaps it).
+pub fn hides_automatically(config: &DockConfig) -> bool { config.auto_hide || config.dodge_windows }
 
-/// Whether the reveal sensor is only the [`REVEAL_STRIP`] at the screen edge:
-/// Reveal only at the screen edge is on, the dock hides (auto-hide) or waits
-/// behind windows, and it is not shown right now (`active`).
+/// Whether the dock keeps windows (and desktop icons) clear of its strip of
+/// the screen: never while it hides by itself or with Reserve space off.
+pub fn reserves_space(config: &DockConfig) -> bool { config.reserve_space && !hides_automatically(config) }
+
+/// Whether the reveal sensor is only the [`REVEAL_STRIP`] at the screen edge
+/// while the dock is not shown right now (`active`): always for a dock that
+/// hides by itself (auto-hide, dodge windows), so that pointing near the
+/// bottom of a video does not bring it back (#72); for a dock kept behind
+/// windows when Reveal only at the screen edge is on.
 pub fn reveals_at_edge_only(config: &DockConfig, active: bool) -> bool {
-    config.reveal_at_edge && (config.auto_hide || config.hide_on_fullscreen) && !active
+    !active && (hides_automatically(config) || (config.reveal_at_edge && config.hide_on_fullscreen))
 }
 
 struct NoWindows;
@@ -1265,6 +1298,7 @@ mod tests {
         assert!(reserves_space(&config), "the default dock keeps windows clear of it");
         assert!(!reserves_space(&DockConfig { auto_hide: true, ..config.clone() }), "auto-hide never reserves");
         assert!(!reserves_space(&DockConfig { mode: "bar".into(), auto_hide: true, ..config.clone() }), "nor does an auto-hiding bar");
+        assert!(!reserves_space(&DockConfig { dodge_windows: true, ..config.clone() }), "nor does a dock that dodges windows");
         assert!(!reserves_space(&DockConfig { reserve_space: false, ..config.clone() }));
         assert!(reserves_space(&DockConfig { mode: "bar".into(), ..config }));
     }
@@ -1279,5 +1313,22 @@ mod tests {
         assert!(reveals_at_edge_only(&DockConfig { hide_on_fullscreen: false, auto_hide: true, ..edge.clone() }, false));
         assert!(!reveals_at_edge_only(&DockConfig { hide_on_fullscreen: false, auto_hide: false, ..edge }, false),
                 "a dock that is always on top never hides");
+    }
+
+    #[test]
+    fn a_dock_that_hides_by_itself_reveals_only_at_the_screen_edge() {
+        // #72: the reveal sensor used to cover the whole hidden dock, so
+        // pointing near the bottom of the screen brought it back.
+        let config = DockConfig { reveal_at_edge: false, hide_on_fullscreen: false, ..DockConfig::default() };
+        for hiding in [DockConfig { auto_hide: true, ..config.clone() }, DockConfig { dodge_windows: true, ..config.clone() },
+                       DockConfig { auto_hide: true, hide_on_fullscreen: true, ..config.clone() }] {
+            assert!(hides_automatically(&hiding));
+            assert!(reveals_at_edge_only(&hiding, false), "hidden: only the edge strip");
+            assert!(!reveals_at_edge_only(&hiding, true), "shown: the whole area keeps it shown");
+        }
+        assert!(!hides_automatically(&config));
+        assert!(!reveals_at_edge_only(&DockConfig { hide_on_fullscreen: true, ..config }, false),
+                "behind windows without the option: its whole area");
+        assert!(REVEAL_STRIP > 0 && REVEAL_STRIP <= 4, "a thin strip, but one the pointer can reach");
     }
 }

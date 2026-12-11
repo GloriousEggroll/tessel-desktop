@@ -41,7 +41,7 @@ const DOCK_BASE_FIELDS: &[&str] = &["mode", "application_display", "monitor", "m
     "transparency_enabled", "match_wallpaper", "background_color", "frosted", "frost_strength", "rounded_corners", "float_mode",
     "bar_rounded_corners", "bar_float_mode", "group_visibility", "group_layouts", "hide_on_fullscreen", "auto_hide",
     "always_show_tray", "always_visible_apps", "tray_icon_size", "workspace_indicator", "utility_items", "app_menu_session", "magnification", "hover_scale", "compact_bar", "bar_height", "icon_size_follows_bar", "bar_islands", "notch_avoidance",
-    "reveal_at_edge", "reserve_space", "hover_style", "magnification_spread"];
+    "reveal_at_edge", "dodge_windows", "reserve_space", "hover_style", "magnification_spread"];
 pub const DESKTOP_FIELDS: &[&str] = &["menu_hotkey_fullscreen", "hot_corners", "hot_corner_delay_ms"];
 /// Desktop Layout presets also set the global placement and timing that no
 /// single page edits. Pinned applications are personal and never part of one.
