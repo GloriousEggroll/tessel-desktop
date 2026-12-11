@@ -746,6 +746,7 @@ impl AppMenu {
         content.set_visible(true);
         position_popup(&*host, &popup, &PopupAnchor::Menu);
         popup.set_visible(true);
+        blur_after_first_layout(self.host.clone(), &popup);
         search.grab_focus();
     }
 
@@ -1066,6 +1067,40 @@ impl MenuState {
             }
         });
     }
+}
+
+/// Issue #65: the blur region must arrive with the menu's first buffer. The
+/// blur binding measures the menu when it is mapped, but GTK maps a window
+/// before its first allocation, so that region was a stray 34×18 px box and
+/// the real one followed only with the blur binding's next 200 ms poll: the
+/// menu showed unblurred for 0.1–0.2 s (more on a slow first frame). GTK
+/// allocates the window in the frame clock's layout phase and draws and
+/// commits it in the paint phase of the same frame, so measuring again right
+/// after that first layout puts the right region into the first commit.
+fn blur_after_first_layout(host: Weak<dyn MenuHost>, popup: &gtk::Window) {
+    let Some(clock) = popup.frame_clock() else { return };
+    let handler: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
+    let (weak, slot) = (popup.downgrade(), handler.clone());
+    // Connected after GDK's and GTK's own layout handlers, so this runs once
+    // the window has its size for this frame and before it is drawn.
+    let id = clock.connect_layout(move |clock| {
+        let Some(popup) = weak.upgrade().filter(|popup| popup.is_mapped()) else {
+            if let Some(id) = slot.take() {
+                clock.disconnect(id);
+            }
+            return;
+        };
+        if popup.width() <= 0 || popup.height() <= 0 {
+            return;
+        }
+        if let Some(id) = slot.take() {
+            clock.disconnect(id);
+        }
+        if let Some(host) = host.upgrade() {
+            host.set_popup_blur(&popup, true);
+        }
+    });
+    handler.replace(Some(id));
 }
 
 /// A secondary click on a tile opens its menu ([`AppMenu::open_tile_menu`]).
