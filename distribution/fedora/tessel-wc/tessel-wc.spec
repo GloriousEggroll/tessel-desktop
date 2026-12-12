@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit de715103f14de109692f56e9c549e69d055bdfb8}
+%{!?commit:%global commit f9525d098697cea7410bc7ff96252b63b50c053c}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        13%{?dist}
+Release:        14%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,10 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Sat Dec 12 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-14
+- Hidden and minimized windows keep getting frame callbacks at display pace, so
+  vsynced games no longer stall or crash while on another workspace
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-13
 - Tiled dmabufs packed tighter than stride * height are accepted; GTK Vulkan popups
   on Intel Arrow Lake no longer disconnect the client (#69)
