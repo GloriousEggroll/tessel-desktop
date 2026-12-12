@@ -332,8 +332,14 @@ static void params_create_common(struct wl_resource *params_resource,
 			goto err_out;
 		}
 
-		// planes > 0 might be subsampled according to fourcc format
-		if (i == 0 && attribs.offset[i] +
+		// planes > 0 might be subsampled according to fourcc format.
+		// stride * height is the size of a linear plane only: a tiled
+		// layout may legitimately be smaller (Mesa's Intel drivers pack
+		// the last row of tiles to the image width, so a 156x94 4-tiled
+		// plane with a 1024-byte pitch takes 86016 bytes, not 96256).
+		// Those layouts are validated by the renderer's import below.
+		if (i == 0 && attribs.modifier == DRM_FORMAT_MOD_LINEAR &&
+				attribs.offset[i] +
 				attribs.stride[i] * height > size) {
 			wl_resource_post_error(params_resource,
 				ZWP_LINUX_BUFFER_PARAMS_V1_ERROR_OUT_OF_BOUNDS,

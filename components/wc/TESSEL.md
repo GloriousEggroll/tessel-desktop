@@ -43,6 +43,12 @@ changes still apply.
 - `xwayland/selection/dnd.c`: a drag from a Wayland window over an X11 window sends one
   `XdndPosition` at a time and waits for its `XdndStatus`, as XDND asks. Chromium-based X11
   programs (Discord) lost the drag's data otherwise.
+- `types/wlr_linux_dmabuf_v1.c`: the `offset + stride * height <= size` check on plane 0 applies
+  to linear buffers only. Mesa's Intel drivers pack the last row of tiles of a tiled plane to the
+  image width, so a small GTK Vulkan popup (156x94, `I915_FORMAT_MOD_4_TILED_MTL_RC_CCS_CC`,
+  pitch 1024) had its compression plane at 86016, below 1024 * 94, and wlroots disconnected the
+  client with "invalid buffer stride or height for plane 0" (issue #69). The renderer's import
+  still validates tiled buffers.
 
 ## Fixes made here (candidates for upstream labwc)
 
