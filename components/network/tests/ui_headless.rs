@@ -74,6 +74,57 @@ fn find_button(widget: &gtk::Widget, text: &str) -> Option<gtk::Button> {
     None
 }
 
+fn find_by_tooltip(widget: &gtk::Widget, text: &str) -> Option<gtk::Button> {
+    if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+        if button.tooltip_text().as_deref() == Some(text) && button.is_visible() {
+            return Some(button.clone());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        if let Some(found) = find_by_tooltip(&c, text) {
+            return Some(found);
+        }
+        child = c.next_sibling();
+    }
+    None
+}
+
+fn toplevels(title: &str) -> Vec<gtk::Window> {
+    gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<gtk::Window>().ok())
+        .filter(|w| w.title().as_deref() == Some(title) && w.get_visible()).collect()
+}
+
+/// #74: open a window `twice`, each time closing it as the titlebar X does
+/// (`gtk_window_close`). Every window object seen must end up closed, and
+/// each open must show exactly one live (toplevel) window.
+fn reopen_closes(title: &str, prior: &[gtk::Window], open: &dyn Fn()) -> bool {
+    let mut seen: Vec<gtk::Window> = prior.to_vec();
+    let mut ok = true;
+    for round in 0..3 {
+        open();
+        pump(Duration::from_millis(400));
+        let live = toplevels(title);
+        // A window GTK already destroyed shown again: visible but no longer a toplevel.
+        let zombie = seen.iter().any(|w| w.get_visible());
+        if live.len() != 1 || zombie {
+            eprintln!("{title}: round {round}: {} live, stale window shown again: {zombie}", live.len());
+            ok = false;
+        }
+        for w in live.iter().chain(seen.clone().iter()) {
+            if w.get_visible() { w.close(); }
+            if !seen.contains(w) { seen.push(w.clone()); }
+        }
+        pump(Duration::from_millis(300));
+        let left = seen.iter().filter(|w| w.get_visible()).count() + toplevels(title).len();
+        if left != 0 {
+            eprintln!("{title}: round {round}: {left} window(s) still open after close");
+            ok = false;
+        }
+    }
+    ok && !seen.is_empty()
+}
+
 fn main() {
     if std::env::var_os("NETWORK_UI_ISOLATED_TEST").is_none() {
         println!("ui_headless: skipped (run tests/run_headless.sh)");
@@ -162,6 +213,30 @@ fn main() {
     let text = info.as_ref().map(|w| labels(w.upcast_ref())).unwrap_or_default();
     results.push(("info shows profile, device and active details", ["Wired connection", "Profile ID", "Interface", "enp4s0", "Connection status"]
         .iter().all(|t| text.iter().any(|x| x == t))));
+
+    // #74: windows opened from the popup close again when opened a second time.
+    {
+        // The settings and information windows opened above, closed with the titlebar X.
+        let prior: Vec<gtk::Window> = toplevels("Network Settings").into_iter().chain(toplevels("Connection Information")).collect();
+        for w in &prior { w.close(); }
+        pump(Duration::from_millis(300));
+        let click = |tooltip: &str| {
+            gui.show_popup("bottom", 76);
+            pump(Duration::from_millis(300));
+            let button = toplevels("Network").first().and_then(|p| find_by_tooltip(p.upcast_ref(), tooltip));
+            match button { Some(b) => b.emit_clicked(), None => eprintln!("no popup button {tooltip:?}") }
+        };
+        results.push(("#74 Network Settings opened from the popup closes every time",
+                      reopen_closes("Network Settings", &prior, &|| click("Network settings"))));
+        results.push(("#74 Connection information opened from the popup closes every time",
+                      reopen_closes("Connection Information", &prior, &|| click("Connection information for enp4s0"))));
+        results.push(("#74 connection editor closes every time",
+                      reopen_closes("Edit Connection", &[], &|| gui.launch_editor(Some("11111111-1111-4111-8111-111111111111"), None))));
+        results.push(("#74 notification preferences close every time", reopen_closes("Network Notifications", &[], &|| gui.show_preferences())));
+        let id = backend.state().networks.keys().next().cloned().unwrap_or_default();
+        results.push(("#74 Wi-Fi connect form closes every time", reopen_closes("Connect to Wi-Fi", &[], &|| gui.show_wifi_dialog("network", Some(&id)))));
+        results.push(("#74 closed windows are forgotten", wait("forgotten", || gui.editors().is_empty() && gui.children().is_empty())));
+    }
 
     // Agent prompt: masked entries, remember checkbox, entries blanked after OK.
     let prompter = GtkPrompter { gui: Rc::downgrade(&gui) };

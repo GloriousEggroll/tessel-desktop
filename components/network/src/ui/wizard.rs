@@ -175,6 +175,8 @@ impl ConnectionWizard {
         });
         let w = Rc::downgrade(&wizard);
         window.connect_destroy(move |_| if let Some(wz) = w.upgrade() { wz.destroyed() });
+        let w = Rc::downgrade(&wizard);
+        crate::gui::connect_closed(&window, move |_| if let Some(wz) = w.upgrade() { wz.destroyed() });
         // A Stack can only select a visible child: prepare before choosing.
         root.set_visible(true);
         if let Some(remote) = &options.remote {

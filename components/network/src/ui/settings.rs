@@ -209,15 +209,20 @@ impl NetworkSettingsWindow {
         });
         let w = settings.weak();
         window.connect_unrealize(move |_| if let Some(s) = w.upgrade() { s.on_destroy() });
+        // Closed (titlebar X, Escape): `::destroy` only comes after the last
+        // reference is gone, and the Gui holds one (see `connect_closed`).
         let w = settings.weak();
-        window.connect_destroy(move |_| {
+        let closed = move || {
             if let Some(s) = w.upgrade() {
                 s.on_destroy();
                 if let Some(gui) = s.gui.upgrade() {
-                    gui.settings_destroyed();
+                    gui.settings_destroyed(&s);
                 }
             }
-        });
+        };
+        let c = closed.clone();
+        window.connect_destroy(move |_| c());
+        crate::gui::connect_closed(&window, move |_| closed());
         settings.refresh();
         settings
     }

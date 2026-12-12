@@ -43,6 +43,29 @@ pub fn launch_context() -> Option<gio::AppLaunchContext> {
     gtk::gdk::Display::default().map(|d| d.app_launch_context().upcast())
 }
 
+/// Whether `window` is still one of GTK's toplevels. GTK4's
+/// `gtk_window_destroy` (the titlebar X, `close()`, `destroy()`) removes it
+/// from that list and only drops GTK's own reference: `::destroy` comes when
+/// the last reference goes, which never happens while a registry here holds
+/// the window. A destroyed window can still be shown again, but every later
+/// `gtk_window_destroy` ignores it, so it could never be closed (#74).
+pub fn window_open(window: &gtk::Window) -> bool {
+    gtk::Window::list_toplevels().iter().any(|w| w == window.upcast_ref::<gtk::Widget>())
+}
+
+/// Call `closed` once `window` was destroyed by GTK (see [`window_open`]),
+/// on idle so it never runs inside a caller that is destroying windows.
+pub fn connect_closed(window: &gtk::Window, closed: impl Fn(&gtk::Window) + 'static) {
+    let closed = Rc::new(closed);
+    window.connect_unrealize(move |w| {
+        if window_open(w) {
+            return;
+        }
+        let (closed, w) = (closed.clone(), w.clone());
+        glib::idle_add_local_once(move || closed(&w));
+    });
+}
+
 /// Global Settings' facade (`NetworkPageApplication`): dialogs belong to the
 /// settings host window, and "show settings"/"show popup" switch the page's
 /// tabs instead of opening windows. The popup is a page and never dismissed.
@@ -145,8 +168,31 @@ impl Gui {
         }
     }
 
-    pub fn settings_destroyed(&self) {
-        self.settings.replace(None);
+    pub fn settings_destroyed(&self, settings: &NetworkSettingsWindow) {
+        let current = self.settings.borrow().as_ref().is_some_and(|s| std::ptr::eq(s.as_ref(), settings));
+        if current {
+            self.settings.replace(None);
+        }
+    }
+
+    /// Forget a destroyed dialog (child, information window or editor).
+    fn forget(&self, window: &gtk::Window) {
+        self.children.borrow_mut().retain(|c| c != window);
+        self.infos.borrow_mut().retain(|i| &i.window != window);
+        self.editors.borrow_mut().retain(|_, e| &e.window != window);
+    }
+
+    /// Track a dialog in `children` until it is destroyed.
+    fn track(&self, window: &gtk::Window) {
+        let known = self.children.borrow().iter().any(|w| w == window);
+        if known {
+            return;
+        }
+        self.children.borrow_mut().push(window.clone());
+        let weak = self.weak();
+        window.connect_destroy(move |w| if let Some(gui) = weak.upgrade() { gui.forget(w) });
+        let weak = self.weak();
+        connect_closed(window, move |w| if let Some(gui) = weak.upgrade() { gui.forget(w) });
     }
 
     /// `prepare_dialog(window)`: dismiss the popup; `None` only dismisses.
@@ -163,18 +209,7 @@ impl Gui {
                 window.set_transient_for(Some(&settings.window));
             }
         }
-        let known = self.children.borrow().iter().any(|w| w == window);
-        if !known {
-            self.children.borrow_mut().push(window.clone());
-            let weak = self.weak();
-            window.connect_destroy(move |w| {
-                if let Some(gui) = weak.upgrade() {
-                    gui.children.borrow_mut().retain(|c| c != w);
-                    gui.infos.borrow_mut().retain(|i| &i.window != w);
-                    gui.editors.borrow_mut().retain(|_, e| &e.window != w);
-                }
-            });
-        }
+        self.track(window);
         window.set_visible(true);
         self.present(window);
     }
@@ -194,18 +229,7 @@ impl Gui {
             window.set_transient_for(Some(host));
         }
         window.set_destroy_with_parent(true);
-        let known = self.children.borrow().iter().any(|w| w == window);
-        if !known {
-            self.children.borrow_mut().push(window.clone());
-            let weak = self.weak();
-            window.connect_destroy(move |w| {
-                if let Some(gui) = weak.upgrade() {
-                    gui.children.borrow_mut().retain(|c| c != w);
-                    gui.infos.borrow_mut().retain(|i| &i.window != w);
-                    gui.editors.borrow_mut().retain(|_, e| &e.window != w);
-                }
-            });
-        }
+        self.track(window);
         window.unminimize();
         window.present();
     }
@@ -235,7 +259,7 @@ impl Gui {
             return;
         }
         let ids = (profile.map(String::from), active.map(String::from), device.map(String::from));
-        let existing = self.infos.borrow().iter().find(|i| i.identifiers == ids).cloned();
+        let existing = self.infos.borrow().iter().find(|i| i.identifiers == ids && window_open(&i.window)).cloned();
         let info = existing.unwrap_or_else(|| {
             let info = ConnectionInfo::new(&app.backend(), ids.clone());
             self.infos.borrow_mut().push(info.clone());
@@ -260,7 +284,7 @@ impl Gui {
             }
         }
         let key = uuid.unwrap_or("new").to_owned();
-        let existing = self.editors.borrow().get(&key).cloned();
+        let existing = self.editors.borrow().get(&key).filter(|e| window_open(&e.window)).cloned();
         if let Some(existing) = existing {
             self.prepare_dialog(Some(&existing.window));
             return;
@@ -288,7 +312,7 @@ impl Gui {
             return;
         }
         let title = tr!("Network Notifications");
-        let existing = self.children.borrow().iter().find(|w| w.title().as_deref() == Some(title.as_str())).cloned();
+        let existing = self.children.borrow().iter().find(|w| w.title().as_deref() == Some(title.as_str()) && window_open(w)).cloned();
         if let Some(existing) = existing {
             self.prepare_dialog(Some(&existing));
             return;
@@ -391,15 +415,9 @@ impl Gui {
             }
             // The dialog's buttons only hold weak references: without an owner
             // the wizard is dropped here and Connect and Cancel do nothing. It is
-            // forgotten once its window closes: the wizard owns the window, so
-            // GTK's destroy signal alone would never come.
+            // forgotten once its window closes (`track`, see [`connect_closed`]).
             let key = format!("wifi-dialog:{:p}", Rc::as_ptr(&wizard));
-            self.editors.borrow_mut().insert(key.clone(), wizard.clone());
-            let weak = self.weak();
-            wizard.window.connect_unrealize(move |_| {
-                let (weak, key) = (weak.clone(), key.clone());
-                glib::idle_add_local_once(move || if let Some(gui) = weak.upgrade() { gui.editors.borrow_mut().remove(&key); });
-            });
+            self.editors.borrow_mut().insert(key, wizard.clone());
             self.prepare_dialog(Some(&wizard.window));
             Ok(())
         })();
@@ -471,7 +489,7 @@ impl Surfaces for Gui {
         if !ensure_gtk() {
             return;
         }
-        let existing = self.settings.borrow().clone();
+        let existing = self.settings.borrow().clone().filter(|s| window_open(&s.window));
         let settings = existing.unwrap_or_else(|| {
             let window = NetworkSettingsWindow::new(self, &app.backend());
             self.settings.replace(Some(window.clone()));
