@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 914b63c58d8caf45acad7314a65c02d9b1303bc5}
+%{!?commit:%global commit 4890adae9ce3ecd5b6ae3424c00945643bf89707}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-network
 Version:        0.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Tessel network manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -86,6 +86,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.NetworkManager.desktop
 %{_datadir}/applications/org.tessel.NetworkManager.desktop
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
+- Network Settings and Connection Information windows close again after reopening (#74)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
 - NetworkManager's loopback profile is hidden from saved connections (#57)
 - Notifications are titled Network instead of org.tessel.NetworkManager (#58)
