@@ -17,14 +17,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tessel_core::pyerr::{os_error_path, os_error_text, python_error_text};
 
-pub const MAX_BYTES: usize = 64 * 1024 * 1024;
 pub const ENCODINGS: [&str; 12] = ["utf-8", "utf-8-sig", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be",
                                    "windows-1252", "iso-8859-1", "shift_jis", "gb18030", "big5", "koi8-r"];
 /// `NEWLINES` (dict order).
 pub const NEWLINES: [(&str, &str); 3] = [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")];
 pub const CONFLICT: &str = "The file changed outside Text Editor. Reload it or save your changes as another file.";
 pub const EXISTS: &str = "The selected file already exists.";
-pub const TOO_LARGE: &str = "This file is larger than the editor's 64 MiB limit.";
 
 pub fn newline_sequence(name: &str) -> Option<&'static str> {
     NEWLINES.iter().find(|(key, _)| *key == name).map(|(_, value)| *value)
@@ -37,7 +35,7 @@ pub enum DocError {
     Conflict(String),
     /// `FileExistsError`.
     Exists(String),
-    /// `ValueError` (size limit, binary data, untitled, non-regular file).
+    /// `ValueError` (binary data, untitled, non-regular file).
     Value(String),
     /// `UnicodeDecodeError`: the UI asks for an encoding instead of showing it.
     Decode(String),
@@ -117,9 +115,6 @@ pub struct Decoded {
 }
 
 pub fn decode(data: &[u8], encoding: Option<&str>) -> Result<Decoded, DocError> {
-    if data.len() > MAX_BYTES {
-        return Err(DocError::Value(TOO_LARGE.into()));
-    }
     let mut encoding: Option<String> = match encoding.filter(|e| !e.is_empty()) {
         Some(name) => Some(Codec::lookup(name).map_err(DocError::Lookup)?.name().to_owned()),
         None => None,
@@ -268,9 +263,6 @@ impl Document {
         if !meta.is_file() {
             return Err(DocError::Value("Only regular local files can be opened.".into()));
         }
-        if meta.len() as usize > MAX_BYTES {
-            return Err(DocError::Value(TOO_LARGE.into()));
-        }
         let (data, etag) = gio::File::for_path(&resolved).load_contents(None::<&gio::Cancellable>)?;
         let decoded = decode(&data, encoding)?;
         Ok(Document { path: Some(path), resolved: Some(resolved), text: decoded.text, encoding: decoded.encoding, bom: decoded.bom,
@@ -280,12 +272,9 @@ impl Document {
 
     /// Load any GIO location (GVfs may block: worker thread only).
     pub fn load_gio(file: &gio::File, encoding: Option<&str>) -> Result<Document, DocError> {
-        let info = file.query_info("standard::type,standard::size", gio::FileQueryInfoFlags::NONE, None::<&gio::Cancellable>)?;
+        let info = file.query_info("standard::type", gio::FileQueryInfoFlags::NONE, None::<&gio::Cancellable>)?;
         if !matches!(info.file_type(), gio::FileType::Regular | gio::FileType::Unknown) {
             return Err(DocError::Value("Only regular files can be opened.".into()));
-        }
-        if info.size() > MAX_BYTES as i64 {
-            return Err(DocError::Value(TOO_LARGE.into()));
         }
         let (data, etag) = file.load_contents(None::<&gio::Cancellable>)?;
         let decoded = decode(&data, encoding)?;
@@ -394,9 +383,6 @@ impl Document {
             return Err(DocError::Exists(EXISTS.into()));
         }
         let data = self.encode(text, encoding, newline)?;
-        if data.len() > MAX_BYTES {
-            return Err(DocError::Value(TOO_LARGE.into()));
-        }
         if text.contains('\0') {
             return Err(DocError::Value("Binary null characters cannot be saved as a text document.".into()));
         }
@@ -491,9 +477,6 @@ impl Document {
             return Err(DocError::Exists(EXISTS.into()));
         }
         let data = self.encode(text, encoding, newline)?;
-        if data.len() > MAX_BYTES {
-            return Err(DocError::Value(TOO_LARGE.into()));
-        }
         if text.contains('\0') {
             return Err(DocError::Value("Binary null characters cannot be saved as a text document.".into()));
         }
