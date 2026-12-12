@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
+%{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-auth
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Tessel polkit authentication agent
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -75,6 +75,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-auth.service
 %{_userunitdir}/tessel-auth.service
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- Bluetooth: one connection prompt per device; Always Allow trusts it (#66)
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
 

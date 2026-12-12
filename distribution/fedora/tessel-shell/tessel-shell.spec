@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 332af9ab70b091199fbfe8ff0b01ebba6165686c}
+%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-shell
 Version:        0.1.0
-Release:        20%{?dist}
+Release:        21%{?dist}
 Summary:        Tessel Shell: desktop, window switcher, overview and prompts
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -91,6 +91,10 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-shell.service
 %{_userunitdir}/tessel-shell.service
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-21
+- Day and night wallpaper and style schedule (#71)
+- Desktop icons are real drags and can be dropped on Files (#67)
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-20
 - Right-click Properties for desktop launchers: edit name, description, command, start folder, terminal and icon
 

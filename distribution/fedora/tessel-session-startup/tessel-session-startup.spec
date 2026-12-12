@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e59fbb1ec3f987ab77463705bf3fbb607e7135f9}
+%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        24%{?dist}
+Release:        25%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -32,6 +32,7 @@ Requires:       tessel-wc >= 0.20.2-1
 # Releases from before tessel-wc read and write labwc's files: all move together.
 Conflicts:      tessel-capture < 0.1.0-5
 Conflicts:      tessel-capture-picker < 0.1.0-5
+Conflicts:      tessel-audio < 0.1.0-7
 Conflicts:      tessel-common < 0.1.0-30
 Conflicts:      tessel-displays < 0.1.0-13
 Conflicts:      tessel-dock < 0.1.0-32
@@ -132,6 +133,9 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-25
+- Shift+Volume Up/Down keybindings for 1% steps (#72)
+
 * Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-24
 - Tessel's portal config wins over a portals.conf another desktop left in ~/.config (#61)
 

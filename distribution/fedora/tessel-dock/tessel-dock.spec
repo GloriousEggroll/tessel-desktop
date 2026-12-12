@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit ad20bd1a122e02089fe335d570e250450502e211}
+%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        49%{?dist}
+Release:        50%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,11 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-50
+- Application menu blurred from its first frame (#65)
+- Dodge windows hide mode; auto-hide reveals only at the screen edge; Shift+scroll on the volume icon steps 1% (#72)
+- Dock Settings: Apply keeps the window open, with OK and Cancel (#73)
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-49
 - Minimize / restore windows applet: KDE Nobara's current Peek at Desktop icon
 - Trash: the white symbolic can for empty and full

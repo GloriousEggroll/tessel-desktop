@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 25ac41ff7dc7c4e12f140012797af3042fe891fc}
+%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-lock
 Version:        0.1.0
-Release:        8%{?dist}
+Release:        9%{?dist}
 Summary:        Tessel secure screen lock
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -93,6 +93,9 @@ done
 %config(noreplace) %{_sysconfdir}/pam.d/tessel-lock-fingerprint
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-9
+- A wrong password goes straight back to the password field; matching show-password eye; centred status (#64)
+
 * Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
 - Default wallpaper from the distribution's list, nearest each screen's shape
 

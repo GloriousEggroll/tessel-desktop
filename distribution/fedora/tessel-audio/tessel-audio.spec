@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 914b63c58d8caf45acad7314a65c02d9b1303bc5}
+%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-audio
 Version:        0.1.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Tessel audio manager and PipeWire loopbacks
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -85,6 +85,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-audio-loopbacks.service
 %{_userunitdir}/tessel-audio-loopbacks.service
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
+- Shift+Volume keys and Shift+scroll on volume sliders step 1% (#72)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
 - Configurable volume-key step, 1-25%, default 5% (#60)
 

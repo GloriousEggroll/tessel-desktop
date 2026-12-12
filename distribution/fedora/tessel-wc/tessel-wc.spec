@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 352f80a75e756122e09bdba861a222b6a394621e}
+%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        11%{?dist}
+Release:        12%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,10 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-12
+- XTEST keys join the keyboard group, so Steam Input's Alt+Tab works (#70)
+- Control socket modifiers request (#72)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-11
 - Fix a race in the send-window-output test that failed the build
 
