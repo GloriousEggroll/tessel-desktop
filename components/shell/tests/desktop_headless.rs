@@ -161,11 +161,18 @@ fn layer_surfaces_and_workareas(env: &Env, app: &gtk::Application) {
         assert_eq!(w.namespace().unwrap(), format!("desktop-grid-{conn}"));
         assert_eq!(w.widget_name(), format!("desktop-grid-win-{conn}"));
         assert!(w.has_css_class("tessel-shell-desktop"));
-        assert_eq!(view.overlay.widget_name(), "main-overlay");
+        // With no wallpapers.json entry the screen shows the default picture
+        // when one is installed (the distribution's list, e.g. Nobara
+        // Hexfield on the host), which names the overlay for its color.
+        let g = monitor.geometry();
+        let overlay = match tessel_core::wallpaper::default_wallpaper(Some((g.width(), g.height()))) {
+            Some(_) => format!("overlay-bg-{conn}"),
+            None => "main-overlay".to_owned(),
+        };
+        assert_eq!(view.overlay.widget_name(), overlay);
         assert!(view.grid.has_css_class("desktop-grid"));
         assert!(!view.background.can_target() && !view.ghost_layer.can_target());
         assert_eq!(w.monitor().unwrap(), *monitor);
-        let g = monitor.geometry();
         assert!(wait_until(|| (w.width(), w.height()) == (g.width(), g.height()), 3.0), "surface spans the physical monitor");
     }
 
@@ -645,7 +652,8 @@ fn efficiency(env: &Env, app: &gtk::Application) {
         Some(bytes) => std::fs::write(config::config_file(), bytes).unwrap(),
         None => { let _ = std::fs::remove_file(config::config_file()); }
     }
-    let _ = std::fs::remove_dir_all(default_png.parent().unwrap());
+    // Only the Slate written above: the default may be a system folder.
+    let _ = std::fs::remove_file(&slate_png);
 
     // The wallpaper texture is shared across views and released on destroy.
     let png = env.root.join("wall2.png");
@@ -912,6 +920,9 @@ fn similar_names(app: &gtk::Application) {
     view.is_grid.set(true);
     inner.register_grid(&monitor.connector().unwrap(), &view);
     view.load_icons();
+    // Mapped, as a desktop always is, so the item menus below really open
+    // and can be closed again.
+    view.window.present();
     assert_eq!(view.item_names().len(), 5);
     let gestures = |name: &str| -> Vec<gtk::GestureClick> {
         let item = view.item(name).unwrap();
@@ -925,9 +936,26 @@ fn similar_names(app: &gtk::Application) {
             gesture.emit_by_name::<()>("pressed", &[&1i32, &5.0f64, &5.0f64]);
             settle(0.05);
             assert_eq!(view.selected_names(), [name.to_string()].into(), "button {button} on {name}");
+            // Close the item menu a right click opened, as interaction() does: a
+            // menu still open (or popped up on an unmapped window) when its
+            // desktop is destroyed keeps this process's later real drags from
+            // starting (files_dnd).
+            popdown_all(view.window.upcast_ref());
         }
     }
     inner.shutdown();
+}
+
+/// Pop down every popover inside `widget`.
+fn popdown_all(widget: &gtk::Widget) {
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        if let Some(popover) = c.downcast_ref::<gtk::Popover>() {
+            popover.popdown();
+        }
+        popdown_all(&c);
+        child = c.next_sibling();
+    }
 }
 
 /// Issue #25: a program runs instead of opening in an archive manager, an

@@ -1279,9 +1279,10 @@ impl FakeTrayItems {
 fn more_apps_opens_a_popup_and_right_click_its_options() -> Result<(), String> {
     let layout: Value = serde_json::from_str(include_str!("../../settings/desktop/layouts/tessel.layout")).map_err(|e| e.to_string())?;
     let mut config = layout["dock"].clone();
-    // Every applet in the bar and no session button: More apps ends the bar.
+    // Every applet in the bar and no session or show desktop button: More apps ends the bar.
     config["always_visible_apps"] = serde_json::json!(tessel_dock::ui::indicators::INDICATORS);
     config["group_visibility"]["session"] = Value::from(false);
+    config["group_visibility"]["showdesktop"] = Value::from(false);
     config["monitor"] = Value::from("HEADLESS-1");
     // A compact top bar that More apps ends, whatever the layout says today.
     config["edge"] = Value::from("top");
