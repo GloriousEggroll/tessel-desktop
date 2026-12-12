@@ -5,6 +5,7 @@
 #include <wlr/types/wlr_output.h>
 #include <wlr/util/addon.h>
 #include "fifo-v1-protocol.h"
+#include "types/wlr_compositor.h"
 
 #define FIFO_MANAGER_VERSION 1
 
@@ -14,9 +15,8 @@
 #define FIFO_BARRIER_TIMEOUT_MSEC 100
 
 // The barrier of a surface that no output shows is cleared by a timer, after
-// one refresh interval of the output that showed it last. This is the
-// interval for a surface that has never been shown (60 Hz).
-#define FIFO_HIDDEN_INTERVAL_MSEC 17
+// one refresh interval of the output that showed it last
+// (surface_hidden_refresh_msec()).
 
 struct fifo_surface_state {
 	bool set_barrier;
@@ -140,25 +140,6 @@ static void fifo_surface_handle_client_commit(struct wl_listener *listener, void
 	wl_list_insert(fifo->waiting.prev, &commit->link);
 }
 
-/**
- * How long the barrier of a surface that no output shows stays: as long as
- * a refresh of the fastest output that showed it took.
- */
-static int fifo_surface_hidden_interval(struct fifo_surface *fifo) {
-	int32_t refresh = 0; // mHz
-	struct wlr_surface_output *surface_output;
-	wl_list_for_each(surface_output, &fifo->surface->current_outputs, link) {
-		if (surface_output->output->refresh > refresh) {
-			refresh = surface_output->output->refresh;
-		}
-	}
-	if (refresh <= 0) {
-		return FIFO_HIDDEN_INTERVAL_MSEC;
-	}
-	int msec = (1000000 + refresh - 1) / refresh;
-	return msec < 1 ? 1 : msec;
-}
-
 static void fifo_surface_handle_commit(struct wl_listener *listener, void *data) {
 	struct fifo_surface *fifo = wl_container_of(listener, fifo, commit);
 
@@ -182,7 +163,7 @@ static void fifo_surface_handle_commit(struct wl_listener *listener, void *data)
 			// while ignoring the constraint lets a client that has no other
 			// throttle render as fast as it can for nobody to see.
 			wl_event_source_timer_update(fifo->timeout,
-				fifo_surface_hidden_interval(fifo));
+				surface_hidden_refresh_msec(fifo->surface));
 		}
 	}
 

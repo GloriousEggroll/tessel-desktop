@@ -153,6 +153,10 @@ struct wlr_scene_surface {
 		struct wl_listener surface_destroy;
 		struct wl_listener surface_commit;
 		struct wl_listener surface_content_scale;
+
+		// Tessel: frame callbacks while no output shows the surface
+		struct wl_event_source *hidden_frame_timer;
+		bool hidden_frame_armed;
 	} WLR_PRIVATE;
 };
 

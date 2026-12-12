@@ -2,11 +2,17 @@
  * client connection in the same process: no GPU, no display, no socket in the
  * file system. The output is a headless one that is never started; the test
  * plays its refresh cycle by sending the present events itself.
+ *
+ * Also the frame callbacks of a wlr_scene surface that no output shows
+ * (test_hidden_frame_callbacks), with a pixman renderer and a second headless
+ * output that the scene shows.
  */
+#define _GNU_SOURCE // for memfd_create()
 #include <assert.h>
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
@@ -14,11 +20,15 @@
 #include <wayland-server-core.h>
 #include <wlr/backend/headless.h>
 #include <wlr/interfaces/wlr_output.h>
+#include <wlr/render/allocator.h>
+#include <wlr/render/pixman.h>
 #include <wlr/types/wlr_commit_timing_v1.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_fifo_v1.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_presentation_time.h>
+#include <wlr/types/wlr_scene.h>
+#include <wlr/types/wlr_shm.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include "commit-timing-v1-client-protocol.h"
 #include "fifo-v1-client-protocol.h"
@@ -42,6 +52,12 @@ static struct {
 	struct wlr_commit_timing_manager_v1 *commit_timing;
 	struct wl_listener new_surface;
 	struct wlr_surface *last_surface;
+
+	struct wlr_renderer *renderer;
+	struct wlr_allocator *allocator;
+	struct wlr_scene *scene;
+	struct wlr_output *shown_output; // enabled, 120 Hz, in the scene at 0,0
+	struct wlr_scene_output *scene_output;
 } server;
 
 /* A client and its one surface (plus what the tests need of it) */
@@ -54,6 +70,7 @@ struct client {
 	struct wp_commit_timing_manager_v1 *timing_manager;
 	struct wp_presentation *presentation;
 	uint32_t presentation_version;
+	struct wl_shm *shm;
 
 	struct wl_surface *surface;
 	struct wp_fifo_v1 *fifo;
@@ -79,6 +96,8 @@ static void registry_handle_global(void *data, struct wl_registry *registry,
 	} else if (strcmp(interface, wp_commit_timing_manager_v1_interface.name) == 0) {
 		client->timing_manager = wl_registry_bind(registry, name,
 			&wp_commit_timing_manager_v1_interface, 1);
+	} else if (strcmp(interface, wl_shm_interface.name) == 0) {
+		client->shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
 	} else if (strcmp(interface, wp_presentation_interface.name) == 0) {
 		assert(version == 3);
 		client->presentation = wl_registry_bind(registry, name,
@@ -825,6 +844,154 @@ static void test_presentation_refresh_kind(void) {
 	client_disconnect(&client);
 }
 
+/* Frame callbacks of a surface that no output shows */
+
+// A surface role that maps the surface once it has a buffer
+static void test_role_commit(struct wlr_surface *surface) {
+	if (wlr_surface_has_buffer(surface)) {
+		wlr_surface_map(surface);
+	}
+}
+
+static const struct wlr_surface_role test_role = {
+	.name = "frame-timing-test",
+	.no_object = true,
+	.commit = test_role_commit,
+};
+
+static struct wl_buffer *create_shm_buffer(struct client *client, int width, int height) {
+	int stride = width * 4, size = stride * height;
+	int fd = memfd_create("frame-timing", MFD_CLOEXEC);
+	assert(fd >= 0);
+	assert(ftruncate(fd, size) == 0);
+	struct wl_shm_pool *pool = wl_shm_create_pool(client->shm, fd, size);
+	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height,
+		stride, WL_SHM_FORMAT_ARGB8888);
+	wl_shm_pool_destroy(pool);
+	close(fd);
+	return buffer;
+}
+
+static void frame_handle_done(void *data, struct wl_callback *callback, uint32_t time) {
+	int *done = data;
+	(*done)++;
+	wl_callback_destroy(callback);
+}
+
+static const struct wl_callback_listener frame_listener = {
+	.done = frame_handle_done,
+};
+
+/* Ask for a frame callback with the next content update, as EGL with a swap
+ * interval and Mesa's Vulkan FIFO without fifo-v1 do for every frame. */
+static void commit_with_frame(struct client *client, int *done) {
+	struct wl_callback *callback = wl_surface_frame(client->surface);
+	wl_callback_add_listener(callback, &frame_listener, done);
+	wl_surface_commit(client->surface);
+}
+
+/* Run both sides until the frame callback came or `timeout` passed */
+static bool wait_frame(struct client *client, int *done, int64_t timeout) {
+	int64_t end = now_nsec() + timeout;
+	while (*done == 0 && now_nsec() < end) {
+		pump(client);
+		wl_event_loop_dispatch(server.loop, 1);
+	}
+	pump(client);
+	return *done != 0;
+}
+
+static void test_hidden_frame_callbacks(void) {
+	struct client client;
+	client_connect(&client, 3);
+	assert(client.shm);
+	assert(wlr_surface_set_role(client.wlr_surface, &test_role, NULL, 0));
+
+	// A workspace that is not shown
+	struct wlr_scene_tree *workspace = wlr_scene_tree_create(&server.scene->tree);
+	assert(workspace);
+	wlr_scene_node_set_enabled(&workspace->node, false);
+	assert(wlr_scene_surface_create(workspace, client.wlr_surface));
+	// The surface is in a second scene with no output too, as labwc puts
+	// every window in a capture scene of its own: still one display's pace
+	struct wlr_scene *capture = wlr_scene_create();
+	assert(capture);
+	assert(wlr_scene_surface_create(&capture->tree, client.wlr_surface));
+
+	// Not mapped yet: no callback
+	int done = 0;
+	commit_with_frame(&client, &done);
+	assert(!wait_frame(&client, &done, 100 * MSEC));
+
+	// Mapped on the hidden workspace: the callback (the one pending and the
+	// next) comes although no output shows the surface
+	struct wl_buffer *buffer = create_shm_buffer(&client, 64, 64);
+	wl_surface_attach(client.surface, buffer, 0, 0);
+	wl_surface_damage_buffer(client.surface, 0, 0, 64, 64);
+	commit_with_frame(&client, &done);
+	pump(&client);
+	assert(client.wlr_surface->mapped);
+	assert(wlr_surface_get_frame_pacing_output(client.wlr_surface) == NULL);
+	assert(wait_frame(&client, &done, SEC));
+
+	// A client that asks for one after each: a display's pace (60 Hz for a
+	// surface no output has shown yet), neither faster nor stopped
+	int64_t start = now_nsec();
+	for (int i = 0; i < 20; i++) {
+		done = 0;
+		commit_with_frame(&client, &done);
+		assert(wait_frame(&client, &done, SEC));
+	}
+	int64_t took = now_nsec() - start;
+	assert(took >= 19 * 16 * MSEC);
+	assert(took < 5 * SEC);
+
+	// Shown: the callbacks come from the output's frames only
+	wlr_scene_node_set_enabled(&workspace->node, true);
+	pump(&client);
+	assert(wlr_surface_get_frame_pacing_output(client.wlr_surface) == server.shown_output);
+	done = 0;
+	commit_with_frame(&client, &done);
+	assert(!wait_frame(&client, &done, 100 * MSEC));
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	wlr_scene_output_send_frame_done(server.scene_output, &now);
+	assert(wait_frame(&client, &done, 100 * MSEC));
+	assert(done == 1);
+
+	// Hidden (workspace switched away, minimized) while it waits for one:
+	// it comes without an output frame
+	done = 0;
+	commit_with_frame(&client, &done);
+	pump(&client);
+	assert(done == 0);
+	wlr_scene_node_set_enabled(&workspace->node, false);
+	assert(wlr_surface_get_frame_pacing_output(client.wlr_surface) == NULL);
+	assert(wait_frame(&client, &done, SEC));
+
+	// Now at the pace of the 120 Hz output that showed it last
+	start = now_nsec();
+	for (int i = 0; i < 20; i++) {
+		done = 0;
+		commit_with_frame(&client, &done);
+		assert(wait_frame(&client, &done, SEC));
+	}
+	took = now_nsec() - start;
+	assert(took >= 19 * 8 * MSEC);
+	assert(took < 5 * SEC);
+
+	// No callback asked for: none sent, nothing woken
+	done = 0;
+	wl_surface_commit(client.surface);
+	pump_for(&client, 50 * MSEC);
+	assert(done == 0);
+
+	wl_buffer_destroy(buffer);
+	client_disconnect(&client);
+	wlr_scene_node_destroy(&workspace->node);
+	wlr_scene_node_destroy(&capture->tree.node);
+}
+
 int main(void) {
 	server.display = wl_display_create();
 	assert(server.display);
@@ -834,8 +1001,14 @@ int main(void) {
 	server.output = wlr_headless_add_output(server.backend, 640, 480);
 	assert(server.output);
 
-	struct wlr_compositor *compositor = wlr_compositor_create(server.display, 4, NULL);
+	server.renderer = wlr_pixman_renderer_create();
+	assert(server.renderer);
+	server.allocator = wlr_allocator_autocreate(server.backend, server.renderer);
+	assert(server.allocator);
+	struct wlr_compositor *compositor =
+		wlr_compositor_create(server.display, 4, server.renderer);
 	assert(compositor);
+	assert(wlr_shm_create_with_renderer(server.display, 1, server.renderer));
 	server.new_surface.notify = handle_new_surface;
 	wl_signal_add(&compositor->events.new_surface, &server.new_surface);
 	assert(wlr_subcompositor_create(server.display));
@@ -864,9 +1037,29 @@ int main(void) {
 	test_mesa_fifo_with_timestamps_hidden();
 	test_presentation_refresh_kind();
 
+	// The scene and its output, for the frame callbacks of hidden surfaces
+	server.scene = wlr_scene_create();
+	assert(server.scene);
+	server.shown_output = wlr_headless_add_output(server.backend, 640, 480);
+	assert(server.shown_output);
+	assert(wlr_output_init_render(server.shown_output, server.allocator, server.renderer));
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, true);
+	wlr_output_state_set_custom_mode(&state, 640, 480, 120000);
+	assert(wlr_output_commit_state(server.shown_output, &state));
+	wlr_output_state_finish(&state);
+	assert(server.shown_output->refresh == 120000);
+	server.scene_output = wlr_scene_output_create(server.scene, server.shown_output);
+	assert(server.scene_output);
+	test_hidden_frame_callbacks();
+	wlr_scene_node_destroy(&server.scene->tree.node);
+
 	wl_list_remove(&server.new_surface.link);
 	wlr_backend_destroy(server.backend);
 	wl_display_destroy(server.display);
+	wlr_allocator_destroy(server.allocator);
+	wlr_renderer_destroy(server.renderer);
 	printf("frame timing: all tests passed\n");
 	return 0;
 }

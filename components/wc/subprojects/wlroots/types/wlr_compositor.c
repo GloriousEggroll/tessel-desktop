@@ -10,6 +10,7 @@
 #include <wlr/util/log.h>
 #include <wlr/util/region.h>
 #include <wlr/util/transform.h>
+#include "types/wlr_compositor.h"
 #include "types/wlr_buffer.h"
 #include "types/wlr_region.h"
 #include "types/wlr_subcompositor.h"
@@ -1024,6 +1025,21 @@ struct wlr_output *wlr_surface_get_frame_pacing_output(struct wlr_surface *surfa
 	return frame_pacing_output;
 }
 
+int surface_hidden_refresh_msec(struct wlr_surface *surface) {
+	int32_t refresh = 0; // mHz
+	struct wlr_surface_output *surface_output;
+	wl_list_for_each(surface_output, &surface->current_outputs, link) {
+		if (surface_output->output->refresh > refresh) {
+			refresh = surface_output->output->refresh;
+		}
+	}
+	if (refresh <= 0) {
+		return 17;
+	}
+	int msec = (1000000 + refresh - 1) / refresh;
+	return msec < 1 ? 1 : msec;
+}
+
 bool wlr_surface_is_synchronized(struct wlr_surface *surface) {
 	struct wlr_subsurface *subsurface;
 	while ((subsurface = wlr_subsurface_try_from_wlr_surface(surface))) {
@@ -1171,6 +1187,9 @@ void wlr_surface_send_leave(struct wlr_surface *surface,
 
 void wlr_surface_send_frame_done(struct wlr_surface *surface,
 		const struct timespec *when) {
+	if (!wl_list_empty(&surface->current.frame_callback_list)) {
+		surface->last_frame_done_msec = timespec_to_msec(when);
+	}
 	struct wl_resource *resource, *tmp;
 	wl_resource_for_each_safe(resource, tmp,
 			&surface->current.frame_callback_list) {

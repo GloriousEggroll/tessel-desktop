@@ -84,9 +84,26 @@ through XWayland only when fifo-v1 is there. `<core><presentTiming>no</presentTi
 hides both protocols from programs started afterwards (Global Settings > Displays > Present
 timing).
 
+Frame callbacks of hidden surfaces (`types/scene/surface.c`): upstream `wlr_scene` sends a surface's
+frame callbacks only after a frame of an output that shows it, so a surface on a workspace that is
+not shown, minimized, or on an output that is off got none until it was shown again. Programs that
+throttle on them wait in the meantime: EGL with a swap interval in `eglSwapBuffers()`, Mesa's Vulkan
+FIFO in `vkQueuePresentKHR()` when fifo-v1 is not offered (`presentTiming` off, or on Sway; Unreal
+Engine games end themselves after 60 s, proton-ge-custom#1120), Xwayland's Present (1 frame a
+second). A mapped surface that no output paces and that has asked for a frame callback gets it from
+a timer, at most once per refresh of the fastest output that showed it last (60 Hz if none did),
+the same pace as the FIFO barrier timer above (`surface_hidden_refresh_msec()` in
+`types/wlr_compositor.c`), counted from the surface's last frame callbacks
+(`wlr_surface.last_frame_done_msec`): every window is also in a capture scene of its own, whose
+scene surface has a timer too. The timer is armed only while a callback is pending, so a hidden program
+that asks for none is not woken; visible surfaces get theirs from their output's frames as before.
+A program that keeps drawing while hidden draws at display rate, as it would on X11.
+
 Tests: `subprojects/wlroots/tests/frame_timing.c` (meson option `wlroots:frame-timing-tests`) plays
 Mesa's content update sequences against the three protocols over a real client connection, without
-a GPU or a display. `WLR_HEADLESS_VSYNC=fixed|variable` makes a headless output keep time like a
+a GPU or a display; `test_hidden_frame_callbacks` there runs a `wlr_scene` surface on a disabled
+tree (a hidden workspace) plus a second scene without outputs, and on an enabled 120 Hz headless
+output (pixman renderer). `WLR_HEADLESS_VSYNC=fixed|variable` makes a headless output keep time like a
 display (present events with a refresh interval), for trying real Vulkan clients in a nested
 session; unset, a headless output behaves as upstream.
 

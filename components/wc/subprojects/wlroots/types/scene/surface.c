@@ -13,7 +13,9 @@
 #include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_single_pixel_buffer_v1.h>
 #include <wlr/util/transform.h>
+#include "types/wlr_compositor.h"
 #include "types/wlr_scene.h"
+#include "util/time.h"
 #include <wlr/util/region.h>
 
 static double get_surface_preferred_buffer_scale(struct wlr_surface *surface) {
@@ -88,6 +90,85 @@ static void get_surface_preferred_image_description(struct wlr_surface *surface,
 	};
 }
 
+/*
+ * Tessel: frame callbacks of a surface that no output shows (on a workspace
+ * not shown, minimized, or on an output that is off). No output frame sends
+ * them, and clients that throttle on them (EGL with a swap interval, Mesa's
+ * Vulkan FIFO without fifo-v1, Xwayland) would wait for as long as the
+ * surface stays hidden: Unreal Engine games end themselves after 60 s in
+ * vkQueuePresentKHR.
+ *
+ * A mapped surface that no output paces and that asked for a frame callback
+ * gets it from a timer, at most once per refresh of the output that showed it
+ * last (surface_hidden_refresh_msec(), the pace the FIFO barrier timer keeps
+ * too). The timer runs only while such a callback is pending: a hidden client
+ * that does not ask for one is not woken, and one that asks again after each
+ * callback is held to that pace. Visible surfaces are not touched; their
+ * callbacks come from their output's frames (handle_scene_buffer_frame_done).
+ */
+static bool scene_surface_wants_hidden_frame(struct wlr_scene_surface *scene_surface) {
+	struct wlr_surface *surface = scene_surface->surface;
+	return surface->mapped &&
+		!wl_list_empty(&surface->current.frame_callback_list) &&
+		wlr_surface_get_frame_pacing_output(surface) == NULL;
+}
+
+/* Milliseconds until the surface may have its next frame callbacks */
+static int64_t scene_surface_hidden_frame_delay(struct wlr_scene_surface *scene_surface) {
+	int64_t interval = surface_hidden_refresh_msec(scene_surface->surface);
+	// Paced by the surface's last callbacks, whoever sent them: a surface can
+	// be in more than one scene (labwc's per-view capture scene), each with a
+	// timer of its own.
+	int64_t delay = scene_surface->surface->last_frame_done_msec + interval -
+		get_current_time_msec();
+	return delay > interval ? interval : delay;
+}
+
+static void scene_surface_arm_hidden_frame(struct wlr_scene_surface *scene_surface,
+		int64_t delay) {
+	// 0 would disarm the timer
+	wl_event_source_timer_update(scene_surface->hidden_frame_timer,
+		delay < 1 ? 1 : (int)delay);
+	scene_surface->hidden_frame_armed = true;
+}
+
+static void scene_surface_update_hidden_frame(struct wlr_scene_surface *scene_surface) {
+	if (scene_surface->hidden_frame_timer == NULL) {
+		return;
+	}
+	if (!scene_surface_wants_hidden_frame(scene_surface)) {
+		if (scene_surface->hidden_frame_armed) {
+			wl_event_source_timer_update(scene_surface->hidden_frame_timer, 0);
+			scene_surface->hidden_frame_armed = false;
+		}
+		return;
+	}
+	if (!scene_surface->hidden_frame_armed) {
+		scene_surface_arm_hidden_frame(scene_surface,
+			scene_surface_hidden_frame_delay(scene_surface));
+	}
+}
+
+static int handle_hidden_frame_timer(void *data) {
+	struct wlr_scene_surface *scene_surface = data;
+	scene_surface->hidden_frame_armed = false;
+	if (!scene_surface_wants_hidden_frame(scene_surface)) {
+		return 0;
+	}
+	// Another timer (or an output) may have sent callbacks since this one
+	// was armed, and the client asked for new ones: wait for their turn.
+	int64_t delay = scene_surface_hidden_frame_delay(scene_surface);
+	if (delay > 0) {
+		scene_surface_arm_hidden_frame(scene_surface, delay);
+		return 0;
+	}
+
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	wlr_surface_send_frame_done(scene_surface->surface, &now);
+	return 0;
+}
+
 static void handle_scene_buffer_outputs_update(
 		struct wl_listener *listener, void *data) {
 	struct wlr_scene_surface *surface =
@@ -136,6 +217,7 @@ static void handle_scene_buffer_outputs_update(
 		// the FIFO barrier it may have. (Those it sets from now on are cleared
 		// by a timer.)
 		wlr_fifo_v1_surface_clear_barrier(surface->surface);
+		scene_surface_update_hidden_frame(surface);
 		return;
 	}
 
@@ -155,6 +237,9 @@ static void handle_scene_buffer_outputs_update(
 		wlr_color_manager_v1_set_surface_preferred_image_description(scene->color_manager_v1,
 			surface->surface, &img_desc);
 	}
+
+	// Shown again: its output's frames send the frame callbacks
+	scene_surface_update_hidden_frame(surface);
 }
 
 static void handle_scene_buffer_output_sample(
@@ -399,6 +484,8 @@ static void handle_scene_surface_surface_commit(
 	if (!wl_list_empty(&surface->surface->current.frame_callback_list) && output && enabled) {
 		wlr_output_schedule_frame(output);
 	}
+
+	scene_surface_update_hidden_frame(surface);
 }
 
 static bool scene_buffer_point_accepts_input(struct wlr_scene_buffer *scene_buffer,
@@ -436,6 +523,9 @@ static void surface_addon_destroy(struct wlr_addon *addon) {
 	wl_list_remove(&surface->surface_destroy.link);
 	wl_list_remove(&surface->surface_commit.link);
 	wl_list_remove(&surface->surface_content_scale.link);
+	if (surface->hidden_frame_timer != NULL) {
+		wl_event_source_remove(surface->hidden_frame_timer);
+	}
 
 	free(surface);
 }
@@ -491,6 +581,11 @@ struct wlr_scene_surface *wlr_scene_surface_create(struct wlr_scene_tree *parent
 
 	surface->surface_content_scale.notify = handle_scene_surface_content_scale;
 	wl_signal_add(&wlr_surface->events.content_scale, &surface->surface_content_scale);
+
+	struct wl_display *display =
+		wl_client_get_display(wl_resource_get_client(wlr_surface->resource));
+	surface->hidden_frame_timer = wl_event_loop_add_timer(
+		wl_display_get_event_loop(display), handle_hidden_frame_timer, surface);
 
 	wlr_addon_init(&surface->addon, &scene_buffer->node.addons,
 		scene_buffer, &surface_addon_impl);

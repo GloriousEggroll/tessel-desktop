@@ -271,6 +271,10 @@ struct wlr_surface {
 
 		bool opaque;
 
+		// Tessel: when frame callbacks were last sent (CLOCK_MONOTONIC),
+		// for pacing those of a surface no output shows
+		int64_t last_frame_done_msec;
+
 		bool handling_commit;
 		bool pending_rejected;
 
