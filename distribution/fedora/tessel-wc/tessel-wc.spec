@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
+%{!?commit:%global commit de715103f14de109692f56e9c549e69d055bdfb8}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        12%{?dist}
+Release:        13%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,10 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-13
+- Tiled dmabufs packed tighter than stride * height are accepted; GTK Vulkan popups
+  on Intel Arrow Lake no longer disconnect the client (#69)
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-12
 - XTEST keys join the keyboard group, so Steam Input's Alt+Tab works (#70)
 - Control socket modifiers request (#72)
