@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 3a7eb7d9b26ef27ffc5a0c653b1992411dae0e86}
+%{!?commit:%global commit ca0ccd75e4c60787b1e4b6268c238cd38605fbc9}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-hdr-calibration
 Version:        0.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Tessel HDR calibration
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -77,6 +77,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.HDRCalibration.desktop
 %{_datadir}/applications/org.tessel.HDRCalibration.desktop
 
 %changelog
+* Mon Dec 14 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
+- Pattern instructions are centred at the bottom, clear of the display identifier
+- Descriptions name the square the patterns show, not a cross
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
 - Explain why Import HDR correction is unavailable (it needs the Vulkan renderer)
 
