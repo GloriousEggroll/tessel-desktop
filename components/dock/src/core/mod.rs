@@ -27,6 +27,8 @@
 //! - [`monitors`] — `monitor_label`, `monitor_entries`, `select_monitors`.
 //! - [`spawn`] — `Spawner` trait, `GioSpawner` (real), `FakeSpawner` (tests).
 //! - [`pyjson_loads`] — Python `json.loads`/UTF-8 decode error texts.
+//! - [`window_icons`] — `WindowIcons`: when to ask tessel-wc for a window's own
+//!   icon (`Fetched`, `SIZE`, `RETRIES`).
 
 pub mod app_catalog;
 pub mod config;
@@ -41,6 +43,7 @@ pub mod pyjson_loads;
 pub mod spawn;
 pub mod trash;
 pub mod tray_prefs;
+pub mod window_icons;
 
 #[cfg(test)]
 mod config_tests;

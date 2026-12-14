@@ -4,6 +4,7 @@
  * process polls windows or rewrites geometry through simulated keyboard input.
  */
 #define _GNU_SOURCE
+#include <cairo.h>
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
@@ -20,6 +21,7 @@
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
 #include "tiling.h"
+#include "buffer.h"
 #include "labwc.h"
 #include "view.h"
 #include "output.h"
@@ -1021,6 +1023,109 @@ static const char *send_window_output(const char *argument) {
     desktop_focus_view(found, /*raise*/ true);
     return "";
 }
+/*
+ * "icon <size> <app id>": the window's own icon for the dock, which knows
+ * only app ids (the window-list protocols carry no icons). The icon is the
+ * one labwc keeps for its titlebar: _NET_WM_ICON of X11 windows,
+ * xdg_toplevel_icon_v1 of Wayland ones (view->icon). The active window of
+ * that app id first, else the topmost one that has an icon. Its best image
+ * for <size> pixels (the smallest at least that big, else the largest),
+ * scaled down to fit <size>, as a base64 PNG; smaller when the reply would
+ * not fit a datagram. "icon":null when no window of that app id has one.
+ */
+struct png_out { unsigned char *data; size_t length, capacity; };
+static cairo_status_t png_write(void *closure, const unsigned char *bytes, unsigned int length) {
+    struct png_out *out = closure;
+    if (out->length + length > out->capacity) {
+        size_t capacity = out->capacity ? out->capacity : 4096;
+        while (capacity < out->length + length) capacity *= 2;
+        unsigned char *grown = realloc(out->data, capacity);
+        if (!grown) return CAIRO_STATUS_WRITE_ERROR;
+        out->data = grown; out->capacity = capacity;
+    }
+    memcpy(out->data + out->length, bytes, length); out->length += length;
+    return CAIRO_STATUS_SUCCESS;
+}
+static bool view_has_icon(struct view *v) {
+    return v->app_id && (v->icon.buffers.size || (v->icon.name && *v->icon.name));
+}
+static struct view *icon_view(const char *app_id) {
+    struct view *active = server.active_view, *v;
+    if (active && view_has_icon(active) && !strcmp(active->app_id, app_id)) return active;
+    wl_list_for_each(v, &server.views, link)
+        if (view_has_icon(v) && !strcmp(v->app_id, app_id)) return v;
+    return NULL;
+}
+/* PNG of `buffer` fitted into size x size (never enlarged); false on failure. */
+static bool icon_png(struct lab_data_buffer *buffer, int size, struct png_out *out, int *width, int *height) {
+    int w = cairo_image_surface_get_width(buffer->surface), h = cairo_image_surface_get_height(buffer->surface);
+    if (w <= 0 || h <= 0) return false;
+    double scale = fmin(1.0, fmin((double)size / w, (double)size / h));
+    *width = fmax(1, round(w * scale)); *height = fmax(1, round(h * scale));
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, *width, *height);
+    cairo_t *cairo = cairo_create(surface);
+    cairo_scale(cairo, (double)*width / w, (double)*height / h);
+    cairo_set_source_surface(cairo, buffer->surface, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(cairo), CAIRO_FILTER_GOOD);
+    cairo_set_operator(cairo, CAIRO_OPERATOR_SOURCE);
+    cairo_paint(cairo);
+    cairo_destroy(cairo);
+    cairo_surface_flush(surface);
+    out->length = 0;
+    bool ok = cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS
+        && cairo_surface_write_to_png_stream(surface, png_write, out) == CAIRO_STATUS_SUCCESS;
+    cairo_surface_destroy(surface);
+    return ok && out->length;
+}
+static void put_base64(FILE *stream, const unsigned char *data, size_t length) {
+    static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for (size_t i = 0; i < length; i += 3) {
+        uint32_t chunk = (uint32_t)data[i] << 16 | (i + 1 < length ? (uint32_t)data[i + 1] << 8 : 0)
+            | (i + 2 < length ? data[i + 2] : 0);
+        fputc(alphabet[chunk >> 18 & 63], stream); fputc(alphabet[chunk >> 12 & 63], stream);
+        fputc(i + 1 < length ? alphabet[chunk >> 6 & 63] : '=', stream);
+        fputc(i + 2 < length ? alphabet[chunk & 63] : '=', stream);
+    }
+}
+/* The largest base64 PNG put in a reply (the whole reply must stay under 60000 bytes). */
+#define ICON_PNG_LIMIT 45000
+static void put_icon(FILE *stream, const char *app_id, int size) {
+    struct view *v = icon_view(app_id);
+    if (!v) { fputs("null", stream); return; }
+    struct lab_data_buffer **item, *best = NULL;
+    wl_array_for_each(item, &v->icon.buffers) {
+        int w = (*item)->base.width;
+        int best_w = best ? best->base.width : 0;
+        /* The smallest one at least `size` wide, else the largest. */
+        bool better = !best || (w >= size ? best_w < size || w < best_w : best_w < size && w > best_w);
+        if (better) best = *item;
+    }
+    fputs("{\"name\":", stream);
+    put_string(stream, v->icon.name, 200);
+    struct png_out png = {0};
+    int width = 0, height = 0;
+    bool encoded = false;
+    for (int fit = size; best && fit >= 16 && !encoded; fit /= 2)
+        encoded = icon_png(best, fit, &png, &width, &height) && (png.length + 2) / 3 * 4 <= ICON_PNG_LIMIT;
+    /* FNV-1a of the PNG: the dock redraws only when the icon changed. */
+    uint64_t key = 14695981039346656037ULL;
+    for (size_t i = 0; encoded && i < png.length; i++) key = (key ^ png.data[i]) * 1099511628211ULL;
+    fprintf(stream, ",\"window\":%lu,\"width\":%d,\"height\":%d,\"key\":\"%016llx\",\"png\":\"",
+        (unsigned long)v->creation_id, encoded ? width : 0, encoded ? height : 0,
+        encoded ? (unsigned long long)key : 0ULL);
+    if (encoded) put_base64(stream, png.data, png.length);
+    fputs("\"}", stream);
+    free(png.data);
+}
+/* The size and app id of an "icon <size> <app id>" request, false if malformed. */
+static bool icon_request(const char *argument, int *size, const char **app_id) {
+    if (*argument < '1' || *argument > '9') return false;
+    char *end; errno = 0;
+    long value = strtol(argument, &end, 10);
+    if (errno || *end != ' ' || !end[1] || value < 16 || value > 256) return false;
+    *size = value; *app_id = end + 1;
+    return true;
+}
 static int control(int fd, uint32_t mask, void *data) {
     (void)mask; (void)data;
     struct sockaddr_un peer;
@@ -1042,6 +1147,10 @@ static int control(int fd, uint32_t mask, void *data) {
     else if (locked) error = "The session is locked.";
     else if (!strncmp(request, "capture-output ", 15)) { /* Read-only lookup below. */ }
     else if (!strcmp(request, "modifiers")) { /* Read-only, below. */ }
+    else if (!strncmp(request, "icon ", 5)) {
+        int size; const char *app_id;
+        if (!icon_request(request + 5, &size, &app_id)) error = "Invalid icon request.";
+    }
     else if (!strncmp(request, "move-window ", 12)) error = move_window(request + 12);
     else if (!strncmp(request, "send-window-output ", 19)) error = send_window_output(request + 19);
     else if (!strncmp(request, "send-window ", 12)) error = send_window(request + 12);
@@ -1101,6 +1210,12 @@ static int control(int fd, uint32_t mask, void *data) {
                 mods & WLR_MODIFIER_SHIFT ? "true" : "false", mods & WLR_MODIFIER_CTRL ? "true" : "false",
                 mods & WLR_MODIFIER_ALT ? "true" : "false", mods & WLR_MODIFIER_LOGO ? "true" : "false");
         } else fputs("null", stream);
+        /* "icon": a window's own icon (put_icon); null in every other reply. */
+        fputs(",\"icon_supported\":true,\"icon\":", stream);
+        int icon_size; const char *icon_app_id;
+        if (!locked && !*error && !strncmp(request, "icon ", 5) && icon_request(request + 5, &icon_size, &icon_app_id))
+            put_icon(stream, icon_app_id, icon_size);
+        else fputs("null", stream);
         fputs(",\"move_supported\":true,\"positions_supported\":true,\"send_window_supported\":true,\"send_output_supported\":true}", stream); fclose(stream);
         if (length < 60000 || strcmp(request, "windows")) break;
     }

@@ -212,7 +212,7 @@ fn identities_name_games_and_shortcuts() {
     assert_eq!(identities.lookup("wow.exe"),
                Some(Identity { name: "World of Warcraft: Forever".into(), icon: IconSource::File(home.join("icons/wow.png")) }));
     assert_eq!(identities.lookup("Other.exe").map(|i| (i.name, i.icon)),
-               Some(("Launched Game".into(), IconSource::themed(&["wine", "application-x-executable"]))));
+               Some(("Launched Game".into(), IconSource::window_or(IconSource::themed(&["wine", "application-x-executable"])))));
     assert_eq!(identities.lookup("steam_app_2222222222"),
                Some(Identity { name: "Lightforge".into(), icon: IconSource::File(native.join("userdata/123/config/grid/2222222222_icon.png")) }));
     assert_eq!(identities.lookup("pro.tuxcore.Lightforge"), None);
@@ -251,4 +251,28 @@ fn binary_vdf_round_trip() {
     let value = Vdf::Map(vec![("shortcuts".into(), Vdf::Map(vec![("0".into(), entry)]))]);
     let bytes = binary_vdf(&value);
     assert_eq!(parse_binary_vdf(&bytes), Some(value));
+}
+
+#[test]
+fn guessed_icons_ask_for_the_window_icon() {
+    let (home, icons) = fixture("guess");
+    let identities = Identities::with_paths(home.clone(), vec![icons]);
+    let wine = IconSource::themed(&["wine", "application-x-executable"]);
+    assert_eq!(identities.describe("unknown.exe", "Some Program"),
+               Identity { name: "Some Program".into(), icon: IconSource::window_or(wine.clone()) });
+    let reverse = identities.describe("pro.tuxcore.Lightforge", "").icon;
+    assert_eq!(reverse, IconSource::window_or(fallback_icon("pro.tuxcore.Lightforge")));
+    // Steam's theme icon or library cache are real icons; a game with neither is a guess.
+    assert!(matches!(identities.describe("steam_app_1942280", "").icon, IconSource::Themed(_)));
+    assert!(matches!(identities.describe("steam_app_3431300", "").icon, IconSource::File(_)));
+    assert!(matches!(identities.describe("steam_app_570", "").icon, IconSource::WindowOr(_)));
+    assert!(matches!(identities.describe("steam_app_99", "").icon, IconSource::WindowOr(_)));
+    // A guess shows its fallback where no window icon is asked for.
+    assert!(gio::prelude::IconExt::equal(&IconSource::window_or(wine.clone()).gicon(), Some(&wine.gicon())));
+    assert_eq!(IconSource::window_or(IconSource::window_or(wine.clone())), IconSource::window_or(wine));
+    let image = |key: &str, bytes: &[u8]| IconSource::Image(WindowImage { key: key.into(), bytes: bytes.into() });
+    assert_eq!(image("a", b"png"), image("a", b"PNG"), "compared by key and length");
+    assert_ne!(image("a", b"png"), image("b", b"png"));
+    assert_eq!(format!("{:?}", image("ab", b"png")), "Image(WindowImage(ab, 3 bytes))");
+    fs::remove_dir_all(home).unwrap();
 }

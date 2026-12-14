@@ -57,6 +57,16 @@ Status must import no GTK (watch is long-running inside tessel-dock).
   into the new usable area and fully inside it (made smaller if needed); the restore geometry moves along; minimized windows are
   restored. Its own output: `error:""`, nothing changes. Errors: `No such window.`, `No such output.` (unknown, disabled or
   unusable), `The session is locked.`. The `MoveToOutput` action uses the same code (`view_send_to_output()`).
+- `icon <size> <app id>` (tessel-wc, components/wc/TESSEL.md "Window icons"; `<size>` 16-256 px, `<app id>` the rest of the line,
+  exact and case-sensitive as in the `windows` entries): every reply has `"icon_supported":true` and `"icon"`, `null` except
+  for this request. The active window of that app id if it has an icon, else the topmost one that has: `{"name":…,"window":<id>,
+  "width":W,"height":H,"key":"<16 hex digits>","png":"<base64>"}` — `name` the xdg_toplevel_icon_v1 icon name ("" none, ≤200
+  bytes), `png` the window's own image (X11 `_NET_WM_ICON`, xdg_toplevel_icon_v1 buffers): the smallest at least `<size>` wide
+  else the largest, scaled down to fit `<size>` (never enlarged; halved again while its base64 would pass 45000 bytes), "" and
+  sizes 0 when only a name is set; `key` an FNV-1a hash of the PNG (same icon, same key). `null` when no window of that app id has
+  an icon. Errors: `Invalid icon request.` (size missing, not a number or outside 16-256, no app id), `The session is locked.`.
+  Consumer: tessel-dock (`core::window_icons`, `wl::compositor_ctl::icon_result`) for apps without a desktop entry or Steam
+  icon, whatever the app id (Wine's `battle.net.exe`).
 - Other consumers: `tessel-shell/capture_output.py:22-41` (`request('capture-output '+id)` → match Gdk monitor geometry → connector; falls back to `tessel-dock-toplevel --snapshot`). `tessel-shell/install_capture_picker.py:34` ships `tiling_client.py`. So the Rust crate must expose the client as a library (tessel-core) too.
 
 ### status() dict (tiling_client.py:57-68) — the tessel-dock status-stream schema

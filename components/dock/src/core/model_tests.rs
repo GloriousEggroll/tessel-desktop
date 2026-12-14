@@ -449,8 +449,9 @@ fn windows_without_entries_get_described_names_and_icons() {
     let items = model.update(&[], &windows, &catalog).to_vec();
     let by_id = |id: &str| items.iter().find(|i| i.id == id).unwrap_or_else(|| panic!("{id}: {items:?}"));
     assert_eq!(by_id("app:steam_app_1942280").name, "Brotato");
+    // No theme icon or library cache here: a guess the window's own icon may replace.
     assert_eq!(by_id("app:steam_app_1942280").fallback_icon,
-               Some(IconSource::themed(&["steam_icon_1942280", "steam", "application-x-executable"])));
+               Some(IconSource::window_or(IconSource::themed(&["steam_icon_1942280", "steam", "application-x-executable"]))));
     // Steam's own entry for the game: a real, pinnable app.
     let slow = by_id("Slow Roads.desktop");
     assert_eq!((slow.name.as_str(), slow.desktop_id().as_str(), slow.fallback_icon.is_none()), ("Slow Roads", "Slow Roads.desktop", true));
@@ -459,4 +460,66 @@ fn windows_without_entries_get_described_names_and_icons() {
     assert_eq!(by_id("app:pro.tuxcore.Lightforge").desktop_id(), "");
     assert!(by_id("app:pro.tuxcore.Lightforge").icon().is_some());
     assert_eq!((by_id("window:5").name.as_str(), by_id("window:5").fallback_icon.is_none()), ("Untitled tool", true));
+}
+
+/// Battle.net run by umu/Lutris/Wine showed the generic `wine` icon. The
+/// order: desktop entry, Steam shortcut, the window's own icon (from
+/// tessel-wc), then the guess (`wine` for `.exe`, theme names otherwise).
+/// Any app id without an entry or Steam match takes the window's icon.
+#[test]
+fn icon_fallback_order_for_windows_without_entries() {
+    use super::app_catalog::{AppCatalog, AppInfoData};
+    use super::window_icons::Fetched;
+    use tessel_core::app_identity::{binary_vdf, fallback_icon, IconSource, Vdf, WindowImage};
+    let home = super::testutil::TempDir::new();
+    // A Steam shortcut for Wow.exe, with its own grid icon.
+    let grid = home.path().join(".local/share/Steam/userdata/1/config/grid");
+    std::fs::create_dir_all(&grid).unwrap();
+    std::fs::write(grid.join("3000000001_icon.png"), b"png").unwrap();
+    let shortcut = Vdf::Map(vec![
+        ("appid".into(), Vdf::Int(3_000_000_001)),
+        ("AppName".into(), Vdf::Str("World of Warcraft".into())),
+        ("Exe".into(), Vdf::Str("\"/games/wow/Wow.exe\"".into())),
+    ]);
+    let shortcuts = Vdf::Map(vec![("shortcuts".into(), Vdf::Map(vec![("0".into(), shortcut)]))]);
+    std::fs::write(grid.parent().unwrap().join("shortcuts.vdf"), binary_vdf(&shortcuts)).unwrap();
+    // Wine's own desktop entry for an installed program.
+    let mut notepad = AppInfoData::fake("wine-notepad.desktop", "Notepad");
+    notepad.commandline = Some("wine C:\\\\windows\\\\notepad.exe".into());
+    let mut catalog = AppCatalog::from_infos(vec![notepad]);
+    catalog.set_identity_paths(home.path().to_path_buf(), Vec::new());
+    let image = |key: &str| IconSource::Image(WindowImage { key: key.into(), bytes: b"\x89PNG".as_slice().into() });
+    {
+        // Every window set its own icon; only guesses give way to it.
+        let mut own = catalog.window_icons().borrow_mut();
+        for app_id in ["notepad.exe", "wow.exe", "battle.net.exe", "org.example.NoEntry"] {
+            assert!(own.want(app_id, "1"));
+            own.finished(app_id, Fetched::Icon(image(app_id)));
+        }
+    }
+    let windows = vec![
+        titled("1", "notepad.exe", "Untitled - Notepad"),
+        titled("2", "wow.exe", "World of Warcraft"),
+        titled("3", "battle.net.exe", "Battle.net"),
+        titled("4", "org.example.NoEntry", "No Entry"),
+        titled("5", "other.exe", "Other"),
+        titled("6", "org.example.Plain", "Plain"),
+    ];
+    let mut model = DockModel::new();
+    let items = model.update(&[], &windows, &catalog).to_vec();
+    let by_id = |id: &str| items.iter().find(|i| i.id == id).unwrap_or_else(|| panic!("{id}: {items:?}")).clone();
+    let notepad = by_id("wine-notepad.desktop");
+    assert_eq!((notepad.name.as_str(), notepad.fallback_icon.is_none()), ("Notepad", true), "the desktop entry first");
+    let wow = by_id("app:wow.exe");
+    assert_eq!((wow.name.as_str(), wow.fallback_icon.clone()),
+               ("World of Warcraft", Some(IconSource::File(grid.canonicalize().unwrap().join("3000000001_icon.png")))), "then Steam's icon");
+    let battlenet = by_id("app:battle.net.exe");
+    assert_eq!((battlenet.name.as_str(), battlenet.fallback_icon.clone()), ("Battle.net", Some(image("battle.net.exe"))),
+               "then the window's own icon");
+    assert!(battlenet.icon().is_some());
+    assert_eq!(by_id("app:org.example.NoEntry").fallback_icon, Some(image("org.example.NoEntry")), "for any app id");
+    assert_eq!(by_id("app:other.exe").fallback_icon,
+               Some(IconSource::window_or(IconSource::themed(&["wine", "application-x-executable"]))),
+               "and the wine icon until the window's own icon is known");
+    assert_eq!(by_id("app:org.example.Plain").fallback_icon, Some(IconSource::window_or(fallback_icon("org.example.Plain"))));
 }

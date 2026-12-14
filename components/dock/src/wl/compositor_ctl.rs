@@ -10,6 +10,9 @@
 //! (`ui::window_move::SocketMover` does).
 
 use serde_json::{Map, Value};
+use tessel_core::app_identity::{IconSource, WindowImage};
+
+use crate::core::window_icons::Fetched;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
@@ -124,6 +127,33 @@ pub fn shift_held(reply: &Reply) -> bool {
     reply.get("modifiers").and_then(|m| m.get("shift")) == Some(&Value::Bool(true))
 }
 
+/// The window icon of an `icon <size> <app id>` reply: the PNG the window
+/// set (`_NET_WM_ICON`, `xdg_toplevel_icon_v1` buffers), else its icon name.
+pub fn window_icon(reply: &Reply) -> Fetched {
+    let Some(icon) = reply.get("icon").filter(|icon| icon.is_object()) else { return Fetched::NoIcon };
+    let text = |key: &str| icon.get(key).and_then(Value::as_str).unwrap_or_default();
+    if let Some(bytes) = tessel_core::base64::decode_strict(text("png")).filter(|b| b.starts_with(b"\x89PNG\r\n\x1a\n")) {
+        return Fetched::Icon(IconSource::Image(WindowImage { key: text("key").to_owned(), bytes: bytes.into() }));
+    }
+    let name = text("name").trim();
+    if !name.is_empty() && !name.contains('/') {
+        return Fetched::Icon(IconSource::Themed(vec![name.to_owned(), "application-x-executable".into()]));
+    }
+    Fetched::NoIcon
+}
+
+/// What an `icon` request brought: compositors without it refuse it as an
+/// unknown request (or answer without `icon_supported`); no answer or a
+/// refusal (session locked) is no icon for now.
+pub fn icon_result(result: &Result<Reply, CtlError>) -> Fetched {
+    match result {
+        Ok(reply) if reply.get("icon_supported") == Some(&Value::Bool(true)) => window_icon(reply),
+        Ok(_) => Fetched::Unsupported,
+        Err(CtlError::Refused(text)) if text == "Unknown tiling request." => Fetched::Unsupported,
+        Err(_) => Fetched::NoIcon,
+    }
+}
+
 struct PrivateDirectory(PathBuf);
 
 impl PrivateDirectory {
@@ -181,6 +211,25 @@ mod tests {
     use super::*;
 
     fn reply(text: &str) -> Reply { parse_reply(text.as_bytes()).expect("reply") }
+
+    #[test]
+    fn icon_replies() {
+        let png = tessel_core::base64::encode(b"\x89PNG\r\n\x1a\nrest");
+        let found = reply(&format!(r#"{{"version":1,"ready":true,"error":"","icon_supported":true,"icon":{{"name":"","window":3,"width":64,"height":64,"key":"00ff","png":"{png}"}}}}"#));
+        assert_eq!(icon_result(&Ok(found)), Fetched::Icon(IconSource::Image(WindowImage { key: "00ff".into(), bytes: b"\x89PNG\r\n\x1a\nrest".as_slice().into() })));
+        let named = reply(r#"{"version":1,"ready":true,"icon_supported":true,"icon":{"name":"org.example.App","png":""}}"#);
+        assert_eq!(icon_result(&Ok(named)), Fetched::Icon(IconSource::themed(&["org.example.App", "application-x-executable"])));
+        // Not a PNG, no name, a path for a name: no icon.
+        for icon in [r#"{"name":"","png":"bm90IGEgcG5n"}"#, r#"{"name":"/tmp/x.png","png":""}"#, "null"] {
+            let text = format!(r#"{{"version":1,"ready":true,"icon_supported":true,"icon":{icon}}}"#);
+            assert_eq!(icon_result(&Ok(reply(&text))), Fetched::NoIcon, "{icon}");
+        }
+        // Older compositors.
+        assert_eq!(icon_result(&Ok(reply(r#"{"version":1,"ready":true,"error":""}"#))), Fetched::Unsupported);
+        assert_eq!(icon_result(&Err(CtlError::Refused("Unknown tiling request.".into()))), Fetched::Unsupported);
+        assert_eq!(icon_result(&Err(CtlError::Refused("The session is locked.".into()))), Fetched::NoIcon);
+        assert_eq!(icon_result(&Err(CtlError::NoReply)), Fetched::NoIcon);
+    }
 
     #[test]
     fn the_socket_is_the_one_tessel_wc_creates() {

@@ -19,6 +19,10 @@
 //! - [`fallback_name`] / [`fallback_icon`]: a readable name for anything else
 //!   (the window title for Steam and Windows ids, otherwise the title-cased
 //!   last part of the id) and themed icon names GTK tries in order.
+//! - Icons that are only a guess (no entry, no Steam icon) come as
+//!   [`IconSource::WindowOr`]: a caller that can ask tessel-wc for the
+//!   window's own icon (the dock) shows that instead ([`IconSource::Image`]),
+//!   e.g. what Wine sets for a game run by umu, Lutris or plain Wine.
 //!
 //! Results are remembered per app id until [`Identities::clear`]; misses are
 //! retried after [`RETRY`], so a game installed while the session runs is
@@ -45,11 +49,47 @@ pub enum IconSource {
     Themed(Vec<String>),
     /// An image file.
     File(PathBuf),
+    /// Only a guess: nothing named this app's icon. The window's own icon
+    /// (tessel-wc's `icon` request) is better where the caller can get one;
+    /// otherwise this icon ([`gicon`](Self::gicon) shows it).
+    WindowOr(Box<IconSource>),
+    /// The icon a window set itself, as the compositor sent it.
+    Image(WindowImage),
+}
+
+/// Encoded image data (PNG) of a window's own icon. Compared by `key` (the
+/// compositor's hash of the image) and length, never byte by byte.
+#[derive(Clone)]
+pub struct WindowImage {
+    pub key: String,
+    pub bytes: std::sync::Arc<[u8]>,
+}
+
+impl PartialEq for WindowImage {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key && self.bytes.len() == other.bytes.len()
+    }
+}
+
+impl Eq for WindowImage {}
+
+impl std::fmt::Debug for WindowImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "WindowImage({}, {} bytes)", self.key, self.bytes.len())
+    }
 }
 
 impl IconSource {
     pub fn themed(names: &[&str]) -> Self {
         Self::Themed(names.iter().map(|n| n.to_string()).collect())
+    }
+
+    /// `icon`, marked as a guess the window's own icon may replace.
+    pub fn window_or(icon: IconSource) -> Self {
+        match icon {
+            Self::WindowOr(_) => icon,
+            other => Self::WindowOr(Box::new(other)),
+        }
     }
 
     pub fn gicon(&self) -> gio::Icon {
@@ -60,6 +100,8 @@ impl IconSource {
                 gio::ThemedIcon::from_names(&names).upcast()
             }
             Self::File(path) => gio::FileIcon::new(&gio::File::for_path(path)).upcast(),
+            Self::WindowOr(fallback) => fallback.gicon(),
+            Self::Image(image) => gio::BytesIcon::new(&glib::Bytes::from(&image.bytes[..])).upcast(),
         }
     }
 }
@@ -642,12 +684,14 @@ impl Identities {
 
     fn steam_icon(&self, install: &SteamInstall, id: u64) -> IconSource {
         let themed = format!("steam_icon_{id}");
-        if !theme_has_icon(&self.icon_dirs, &themed) {
-            if let Some(file) = install.cached_icon(id) {
-                return IconSource::File(file);
-            }
+        let fallback = fallback_icon(&format!("steam_app_{id}"));
+        if theme_has_icon(&self.icon_dirs, &themed) {
+            return fallback;
         }
-        fallback_icon(&format!("steam_app_{id}"))
+        match install.cached_icon(id) {
+            Some(file) => IconSource::File(file),
+            None => IconSource::window_or(fallback),
+        }
     }
 
     fn find(&self, app_id: &str) -> Option<Identity> {
@@ -661,7 +705,8 @@ impl Identities {
             });
         }
         if let Some(exe) = windows_executable(app_id) {
-            return self.steam(|install| install.shortcut_for_exe(exe).and_then(|s| s.identity(fallback_icon(exe))));
+            let guess = IconSource::window_or(fallback_icon(exe));
+            return self.steam(|install| install.shortcut_for_exe(exe).and_then(|s| s.identity(guess)));
         }
         None
     }
@@ -696,7 +741,7 @@ impl Identities {
                     icon
                 })
             }
-            None => fallback_icon(app_id),
+            None => IconSource::window_or(fallback_icon(app_id)),
         };
         Identity { name: fallback_name(app_id, title), icon }
     }

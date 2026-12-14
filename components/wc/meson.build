@@ -239,6 +239,12 @@ if dep_cmocka.found() and have_send_output_test
     is_parallel: false, timeout: 120)
 endif
 
+if dep_cmocka.found() and have_icon_test
+  test('window-icon', icon_run,
+    args: [labwc_exe, icon_window],
+    is_parallel: false, timeout: 120)
+endif
+
 # The control socket request "modifiers" (wtype holds keys). See t/modifiers/run.sh.
 if dep_cmocka.found()
   test('modifiers', find_program('t/modifiers/run.sh'),

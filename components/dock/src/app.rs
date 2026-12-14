@@ -744,6 +744,7 @@ impl App {
             Rc::new(self.model.borrow_mut().update(&pins, &windows, &*catalog).to_vec())
         };
         self.items.replace(items.clone());
+        self.request_window_icons(&items);
         // Keep the shortcut's fullscreen verdict current without blocking it.
         if let Some(guard) = self.guard.borrow().clone() {
             guard.windows_changed();
@@ -764,6 +765,61 @@ impl App {
         }
         // A window opened, closed, (un)maximized or was minimized: dodge now.
         self.dodge.poll(self);
+    }
+
+    /// Ask tessel-wc for the own icons of running apps nothing else gives an
+    /// icon (no desktop entry or Steam match: `IconSource::WindowOr`),
+    /// once per app and again when its windows change (`WindowIcons`).
+    fn request_window_icons(self: &Rc<Self>, items: &[crate::core::model::DockItem<Window>]) {
+        use tessel_core::app_identity::IconSource;
+        let wanted: Vec<_> = items
+            .iter()
+            .filter(|item| item.app.is_none() && !item.app_id.is_empty())
+            .filter(|item| matches!(item.fallback_icon, Some(IconSource::WindowOr(_) | IconSource::Image(_))))
+            .collect();
+        let ask: Vec<String> = {
+            let catalog = self.catalog.borrow();
+            let mut icons = catalog.window_icons().borrow_mut();
+            icons.retain(|app_id| wanted.iter().any(|item| item.app_id == app_id));
+            wanted
+                .iter()
+                .filter(|item| {
+                    let trigger: Vec<String> = item.windows.iter().map(|w| format!("{}\u{1}{}", w.id, w.title)).collect();
+                    icons.want(&item.app_id, &trigger.join("\u{2}"))
+                })
+                .map(|item| item.app_id.clone())
+                .collect()
+        };
+        for app_id in ask {
+            self.fetch_window_icon(app_id);
+        }
+    }
+
+    fn fetch_window_icon(self: &Rc<Self>, app_id: String) {
+        let weak = self.weak();
+        glib::spawn_future_local(async move {
+            let command = format!("icon {} {app_id}", crate::core::window_icons::SIZE);
+            let reply = gio::spawn_blocking(move || crate::wl::compositor_ctl::request(&command)).await;
+            let fetched = match &reply {
+                Ok(result) => crate::wl::compositor_ctl::icon_result(result),
+                Err(_) => crate::core::window_icons::Fetched::NoIcon,
+            };
+            let Some(app) = weak.upgrade() else { return };
+            let (changed, retry) = app.catalog.borrow().window_icons().borrow_mut().finished(&app_id, fetched);
+            if let Some(delay) = retry {
+                let weak = app.weak();
+                glib::timeout_add_local_once(delay, move || {
+                    let Some(app) = weak.upgrade() else { return };
+                    let due = app.catalog.borrow().window_icons().borrow_mut().retry(&app_id);
+                    if due {
+                        app.fetch_window_icon(app_id);
+                    }
+                });
+            }
+            if changed {
+                app.changed();
+            }
+        });
     }
 
     /// Reload the application catalog shortly (coalesced): installed

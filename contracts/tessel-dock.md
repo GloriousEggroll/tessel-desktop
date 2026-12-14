@@ -248,7 +248,11 @@ Group layouts (group_layout.py): LAYOUT_GROUPS (12; Tessel change: `system_tray`
 9. Dock model: pins join alias windows (StartupWMClass), no duplicates on unpin/close/repin, first-seen order stable, empty app_id windows separate, dialogs inherit parent, missing pins hidden but retained; windows whose app_id has no entry are matched by Exec for
    `steam_app_<id>` (`steam://rungameid/<id>`) and `*.exe`, else named from Steam's manifests/shortcuts or the window title
    / title-cased id, with Steam or theme fallback icons (`tessel_core::app_identity`, shared with the tessel-shell switcher;
-   read-only, issue #52); utility routing of Home/Settings/Trash windows (conservative trash title match, child dialogs follow parent) (test_dock_model, test_utility_groups).
+   read-only, issue #52). Icons that are only a guess (no entry, no Steam icon: `IconSource::WindowOr`, any app id) give way to
+   the window's own icon from tessel-wc's `icon <size> <app id>` socket request (contracts/tessel-tiling.md; Wine's
+   `_NET_WM_ICON`, `xdg_toplevel_icon_v1`; a PNG shown through `gio::BytesIcon`), asked once per app id, again when its windows
+   change (open/close/title) and 1/3/8 s after a reply without an icon, never again after `Unknown tiling request.`
+   (`core::window_icons`); order: entry, StartupWMClass, Exec, Steam metadata/icon, window icon, `wine`/theme guess. Utility routing of Home/Settings/Trash windows (conservative trash title match, child dialogs follow parent) (test_dock_model, test_utility_groups).
 10. Hover: sensor→dock grace period, menu/preview hold, stale timer cannot hide new hover, per-output independence, zero delay (test_dock_model HoverState).
 11. Bar reservation: every edge reserves bar+gap even while hidden; dock never reserves; maximized window drops gap & rounding per monitor until last maximized leaves; WorkareasChanged coalesced and only on change (test_bar_reservation, test_workareas).
 12. Menu hotkey: uses current monitor, toggles, cancels pending repeat, closes other clones; launcher never starts dock; fullscreen guard reads cached state, ignores unfocused fullscreen; click/`--menu` still work (test_dock_ui).

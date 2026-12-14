@@ -234,6 +234,22 @@ when the pointer scrolls on its volume icon, to step by 1 % while Shift is held:
 keyboard focus, so it cannot see Shift itself. Test: `t/modifiers/run.sh` (meson test `modifiers`,
 skipped without wtype).
 
+## Window icons
+
+The tiling socket request `icon <size> <app id>` answers the icon a window set itself, the one
+labwc draws in its titlebar (`view->icon`: `_NET_WM_ICON` of X11 windows read in xwayland.c
+`handle_set_icon`, the buffers and name of `xdg_toplevel_icon_v1` in xdg.c), for the dock: the
+window-list protocols carry no icons, and programs Wine runs (`battle.net.exe`) have no desktop
+entry naming one. The active window of that app id first, else the topmost one with an icon; its
+image closest to `<size>` (16-256; the smallest at least that wide, else the largest), scaled down
+to fit and sent as a base64 PNG with an FNV-1a `key` (halved until the reply fits a datagram),
+plus the icon name if the client set one: `"icon":{"name","window","width","height","key","png"}`,
+`null` when none has an icon. Every reply has `"icon_supported":true` and `"icon"` (`null` but for
+this request). Refused while the session is locked; `Invalid icon request.` when malformed. Format:
+contracts/tessel-tiling.md. Test: `t/icon/run.sh` (meson test `window-icon`, skipped without
+Xwayland): an X11 window with WM_CLASS `battle.net.exe` sets 128 and 16 px icons, changes them and
+removes them; the replies' PNGs are decoded and checked.
+
 ## Snapping at an edge between two displays
 
 While a floating window is moved, relative pointer motion stops at an edge shared with another

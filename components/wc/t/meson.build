@@ -112,3 +112,16 @@ if have_send_output_test
   )
   send_output_run = find_program('send-output/run.sh')
 endif
+
+# The control socket request "icon <size> <app id>": an X11 window's
+# _NET_WM_ICON as a PNG for the dock. See icon/run.sh (skipped without Xwayland).
+icon_x11 = dependency('x11', required: false)
+have_icon_test = have_xwayland and icon_x11.found()
+if have_icon_test
+  icon_window = executable(
+    'x11-icon-window',
+    sources: 'icon/x11-icon-window.c',
+    dependencies: [icon_x11],
+  )
+  icon_run = find_program('icon/run.sh')
+endif

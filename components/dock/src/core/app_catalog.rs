@@ -33,11 +33,12 @@ use std::rc::Rc;
 use glib::translate::{from_glib, from_glib_full, ToGlibPtr};
 use gio::prelude::*;
 use serde_json::Value;
-use tessel_core::app_identity::{command_launches, Identities, Identity};
+use tessel_core::app_identity::{command_launches, IconSource, Identities, Identity};
 use tessel_core::pyjson::casefold;
 
 use super::ordered::OrderedMap;
 use super::spawn::{GioSpawner, Spawner};
+use super::window_icons::WindowIcons;
 
 // ---- GDesktopAppInfo (GioUnix, not wrapped by gio-rs 0.22) --------------
 
@@ -437,6 +438,8 @@ pub struct AppCatalog {
     commands: Vec<String>,
     /// Steam metadata and readable fallbacks for windows without an entry.
     identities: Identities,
+    /// The icons windows without an entry or Steam icon set themselves.
+    window_icons: RefCell<WindowIcons>,
     /// `Gio.AppInfo.get_default_for_uri_scheme("https"/"http")` id lookup.
     pub browser_lookup: Box<dyn Fn() -> Option<String>>,
 }
@@ -473,6 +476,7 @@ impl AppCatalog {
             basenames: Default::default(),
             commands: Vec::new(),
             identities: Identities::new(),
+            window_icons: RefCell::new(WindowIcons::new()),
             browser_lookup: Box::new(gio_browser),
         };
         catalog.refresh();
@@ -666,9 +670,22 @@ impl AppCatalog {
     }
 
     /// Name and icon for a window `resolve` found no entry for: Steam's
-    /// metadata, else a readable fallback (see `tessel_core::app_identity`).
+    /// metadata, else a readable fallback (see
+    /// `tessel_core::app_identity`). An icon that is only a guess gives way to
+    /// the window's own icon once tessel-wc sent it ([`Self::window_icons`]).
     pub fn describe(&self, app_id: &str, title: &str) -> Identity {
-        self.identities.describe(app_id, title)
+        let mut identity = self.identities.describe(app_id, title);
+        if matches!(identity.icon, IconSource::WindowOr(_)) {
+            if let Some(icon) = self.window_icons.borrow().icon(app_id) {
+                identity.icon = icon.clone();
+            }
+        }
+        identity
+    }
+
+    /// The windows' own icons (kept across `refresh`).
+    pub fn window_icons(&self) -> &RefCell<WindowIcons> {
+        &self.window_icons
     }
 
     /// Read Steam folders and icons under `home`/`icon_dirs` (tests).
