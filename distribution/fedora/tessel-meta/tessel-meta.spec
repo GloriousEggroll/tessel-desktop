@@ -1,7 +1,7 @@
 # Installs the complete Tessel desktop. It ships no files of its own.
 Name:           tessel-meta
 Version:        0.1.0
-Release:        9%{?dist}
+Release:        10%{?dist}
 Summary:        The complete Tessel desktop
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -51,6 +51,8 @@ Requires:       nobara-community-wallpapers
 # Folder icons follow the wallpaper colours: tessel-dock runs it on private
 # copies of the Papirus themes, never the installed ones.
 Requires:       papirus-folders
+# AppImages (type 2) need libfuse 2
+Requires:       fuse-libs
 Requires:       tessel-wayland-helpers >= %{version}
 Requires:       tessel-weather >= %{version}
 Requires:       tessel-welcome >= %{version}
@@ -74,6 +76,9 @@ compositor, the Ptyxis terminal and the xdg-desktop-portal-tessel screen-share p
 %files
 
 %changelog
+* Sun Dec 13 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
+- Requires fuse-libs, so AppImages run
+
 * Thu Dec 10 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-9
 - Require papirus-folders: Papirus folder colours follow the wallpaper
 
