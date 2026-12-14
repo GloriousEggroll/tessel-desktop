@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit f9525d098697cea7410bc7ff96252b63b50c053c}
+%{!?commit:%global commit b35c7c8b715ee01bf15622fd1ec9841909cfa18a}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        14%{?dist}
+Release:        15%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Dec 14 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-15
+- New control request `icon`: a window's own icon for the dock
+
 * Sat Dec 12 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-14
 - Hidden and minimized windows keep getting frame callbacks at display pace, so
   vsynced games no longer stall or crash while on another workspace

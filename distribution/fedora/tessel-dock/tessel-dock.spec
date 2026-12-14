@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
+%{!?commit:%global commit b35c7c8b715ee01bf15622fd1ec9841909cfa18a}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        50%{?dist}
+Release:        51%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -38,7 +38,7 @@ BuildRequires:  rust
 BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
-Requires:       tessel-wc >= 0.20.2-5
+Requires:       tessel-wc >= 0.20.2-15
 Requires:       tessel-wayland-helpers
 Requires:       tessel-shell
 Requires:       pipewire-utils
@@ -102,6 +102,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Mon Dec 14 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-51
+- Programs without a desktop entry (Wine games run by umu, Lutris or Wine)
+  show their window's own icon instead of the generic Wine icon
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-50
 - Application menu blurred from its first frame (#65)
 - Dodge windows hide mode; auto-hide reveals only at the screen edge; Shift+scroll on the volume icon steps 1% (#72)
