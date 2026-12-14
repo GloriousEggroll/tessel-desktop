@@ -28,9 +28,9 @@ pub const FIELD_SPECS: [(&str, &str, f64, f64, f64, u32, &str); 4] = [
     ("black", "Shadow clipping", 0.0, 19.0, 0.001, 4,
      "Reduce the bright patch until it just disappears into black. This estimates a signal threshold; it does not measure emitted black luminance."),
     ("peak", "Small-highlight limit", 40.0, 10000.0, 10.0, 1,
-     "Increase the 10% patch until its darker cross just disappears. If it never disappears, the monitor is tone mapping; use measured limits or its documented HDR-mode limits."),
+     "Increase the value until the square in the middle of the 10% patch just disappears into the bright frame around it. If it never disappears, the monitor is tone mapping; use measured limits or its documented HDR-mode limits."),
     ("fullFrame", "Full-screen limit", 20.0, 10000.0, 10.0, 1,
-     "Increase the full-screen pattern until the cross just disappears. Allow brightness to settle. Hide the instructions with H to view the full field."),
+     "Increase the value until the square in the middle just disappears into the bright screen around it. Allow brightness to settle. Hide the instructions with H to view the full field."),
     ("white", "SDR reference white", 20.0, 500.0, 5.0, 1,
      "Choose a comfortable white level for SDR windows in your current room lighting. This changes SDR brightness while preserving absolute PQ HDR signal levels."),
 ];

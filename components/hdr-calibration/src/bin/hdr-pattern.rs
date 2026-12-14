@@ -148,27 +148,49 @@ impl State {
     }
 }
 
-/// The title, value and instructions on a black panel in the top left corner.
+/// The title, value and instructions on a black panel at the bottom centre
+/// (the top left is where the compositor shows the display's identifier).
 fn overlay(pixels: &mut [u32], field: Field, nits: f64, width: u32, height: u32) {
     use gtk::cairo;
-    let (panel_width, panel_height) = (width.min(1100).saturating_sub(40), 150u32.min(height / 3));
+    let value = if field.is_reference() { String::new() } else { format!(": {} nits", format_nits(nits)) };
+    let title = format!("{}{value}", field.title());
+    let lines = field.instructions();
+    // Measure the text first, so the panel is only as wide as it.
+    let text_width = {
+        let Ok(probe) = cairo::ImageSurface::create(cairo::Format::ARgb32, 1, 1) else { return };
+        let Ok(context) = cairo::Context::new(&probe) else { return };
+        context.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+        context.set_font_size(28.0);
+        let mut widest = context.text_extents(&title).map(|e| e.x_advance()).unwrap_or(0.0);
+        context.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
+        context.set_font_size(18.0);
+        for text in lines {
+            widest = widest.max(context.text_extents(text).map(|e| e.x_advance()).unwrap_or(0.0));
+        }
+        widest.ceil() as u32
+    };
+    let margin = pattern::HELP_MARGIN;
+    let panel_width = (text_width + 40).min(width.saturating_sub(2 * margin));
+    let panel_height = pattern::help_panel_height(height);
     if panel_width < 40 || panel_height < 40 {
         return;
     }
     let Ok(mut image) = cairo::ImageSurface::create(cairo::Format::ARgb32, panel_width as i32, panel_height as i32) else { return };
     {
         let Ok(context) = cairo::Context::new(&image) else { return };
-        context.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+        let centre = |context: &cairo::Context, text: &str, y: f64| {
+            let advance = context.text_extents(text).map(|e| e.x_advance()).unwrap_or(0.0);
+            context.move_to(((f64::from(panel_width) - advance) / 2.0).max(20.0), y);
+            let _ = context.show_text(text);
+        };
         context.set_source_rgb(1.0, 1.0, 1.0);
+        context.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
         context.set_font_size(28.0);
-        context.move_to(20.0, 44.0);
-        let value = if field.is_reference() { String::new() } else { format!(": {} nits", format_nits(nits)) };
-        let _ = context.show_text(&format!("{}{value}", field.title()));
+        centre(&context, &title, 44.0);
         context.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
         context.set_font_size(18.0);
-        for (line, text) in field.instructions().iter().enumerate() {
-            context.move_to(20.0, 84.0 + 30.0 * line as f64);
-            let _ = context.show_text(text);
+        for (line, text) in lines.iter().enumerate() {
+            centre(&context, text, 84.0 + 30.0 * line as f64);
         }
     }
     image.flush();
@@ -176,7 +198,9 @@ fn overlay(pixels: &mut [u32], field: Field, nits: f64, width: u32, height: u32)
     let Ok(data) = image.data() else { return };
     // HDR patterns: text at 100 nits, not at the 10000 nit maximum. SDR: near white.
     let text_code = if field.is_reference() { 900 } else { pattern::pq_code(100.0) };
-    pattern::draw_overlay(pixels, width, &data, panel_width, panel_height, stride, 20, 20, text_code);
+    let left = (width - panel_width) / 2;
+    let top = height.saturating_sub(margin + panel_height);
+    pattern::draw_overlay(pixels, width, &data, panel_width, panel_height, stride, left, top, text_code);
 }
 
 fn format_nits(nits: f64) -> String {

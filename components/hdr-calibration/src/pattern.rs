@@ -97,6 +97,20 @@ impl Field {
     }
 }
 
+/// Space between the help panel and the screen's bottom edge.
+pub const HELP_MARGIN: u32 = 20;
+
+/// Height of the help panel (title and two lines of instructions).
+pub fn help_panel_height(height: u32) -> u32 {
+    130u32.min(height / 3)
+}
+
+/// The band at the bottom of the screen the help panel covers; patterns keep
+/// what is to be judged above it.
+pub fn help_band(height: u32) -> u32 {
+    help_panel_height(height) + 2 * HELP_MARGIN
+}
+
 /// SMPTE ST 2084 (PQ): the 10-bit full-range code of a luminance in nits.
 pub fn pq_code(nits: f64) -> u32 {
     let (m1, m2) = (2610.0 / 16384.0, 2523.0 / 4096.0 * 128.0);
@@ -156,7 +170,7 @@ pub fn render(field: Field, nits: f64, width: u32, height: u32) -> Vec<u32> {
             pixels.fill(grey(pq_code(5.0)));
             fill(&mut pixels, width, centred_square(width, height, 0.4), patch);
         }
-        // White, red, green and blue around the middle, a grey ramp below.
+        // White, red, green and blue around the middle, a grey ramp above.
         Field::SdrSrgb | Field::Sdr709 => {
             pixels.fill(grey(0));
             let (x, y, side, _) = centred_square(width, height, 0.5);
@@ -165,8 +179,9 @@ pub fn render(field: Field, nits: f64, width: u32, height: u32) -> Vec<u32> {
             fill(&mut pixels, width, (x + half, y, side - half, half), pixel(1023, 0, 0));
             fill(&mut pixels, width, (x, y + half, half, side - half), pixel(0, 1023, 0));
             fill(&mut pixels, width, (x + half, y + half, side - half, side - half), pixel(0, 0, 1023));
-            let ramp_top = (y + side + height / 20).min(height.saturating_sub(1));
-            let ramp_height = (height / 12).min(height - ramp_top);
+            // The ramp is above the square: the help panel is at the bottom.
+            let ramp_height = height / 12;
+            let ramp_top = y.saturating_sub(height / 40 + ramp_height);
             let (ramp_left, ramp_width) = (width / 10, width - width / 5);
             for step in 0..16u32 {
                 let left = ramp_left + ramp_width * step / 16;
@@ -232,6 +247,32 @@ mod tests {
         let black = render(Field::Black, 0.1, 1280, 720);
         assert_eq!(at(&black, 1280, 10, 10), 0);
         assert_eq!(at(&black, 1280, 640, 360), grey(pq_code(0.1)));
+    }
+
+    #[test]
+    fn the_help_panel_covers_nothing_to_be_judged() {
+        // The help panel sits at the bottom centre; what is judged stays above it.
+        for (width, height) in [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (1920, 1200), (3440, 1440), (1280, 1024)] {
+            let band_top = height - help_band(height);
+            for field in [Field::Black, Field::Peak, Field::FullFrame, Field::White] {
+                let pixels = render(field, 400.0, width, height);
+                let patch = grey(pq_code(400.0));
+                for y in band_top..height {
+                    assert_ne!(at(&pixels, width, width / 2, y), patch, "{field:?} {width}x{height} row {y}");
+                }
+            }
+            for field in [Field::SdrSrgb, Field::Sdr709] {
+                let pixels = render(field, 100.0, width, height);
+                for y in band_top..height {
+                    for x in (0..width).step_by(7) {
+                        assert_eq!(at(&pixels, width, x, y), 0, "{field:?} {width}x{height} ({x}, {y})");
+                    }
+                }
+                // The ramp is still there, above the square.
+                let above_square = (height - width.min(height) / 2) / 2 - height / 40 - 2;
+                assert_ne!(at(&pixels, width, width - width / 10 - 2, above_square), 0, "{width}x{height} ramp");
+            }
+        }
     }
 
     #[test]
