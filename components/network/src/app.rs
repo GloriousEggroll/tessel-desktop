@@ -42,6 +42,8 @@ pub fn portal_uri(connectivity_uri: &str) -> String {
 pub trait Surfaces {
     fn refresh(&self);
     fn set_settings_error(&self, message: &str);
+    /// `message` is out of date: drop it if the settings window still shows it.
+    fn retire_settings_error(&self, message: &str);
     fn show_popup(&self, edge: &str, offset: i64);
     fn show_settings(&self);
     fn dismiss_popup(&self);
@@ -108,6 +110,7 @@ impl App {
         if self.0.stopping.get() {
             return;
         }
+        self.retire_error();
         if let Some(surfaces) = self.surfaces() {
             surfaces.refresh();
         }
@@ -116,6 +119,19 @@ impl App {
         }
         self.notify_connections();
         self.notify_portal();
+    }
+
+    /// Drop our copies of a backend error that went out of date (#77).
+    fn retire_error(&self) {
+        let retired = self.0.backend.borrow().as_ref().and_then(|b| b.take_retired_error());
+        let Some(message) = retired else { return };
+        let text = tessel_core::i18n::translate(&message);
+        if *self.0.error.borrow() == text {
+            self.0.error.replace(String::new());
+        }
+        if let Some(surfaces) = self.surfaces() {
+            surfaces.retire_settings_error(&text);
+        }
     }
 
     /// `_error(message)`: translated, shown in the settings window, then refresh.

@@ -504,6 +504,13 @@ impl NetworkSettingsWindow {
         Some(dialog)
     }
 
+    /// Forget `message` if it is the error shown here; the caller refreshes.
+    pub fn retire_error(&self, message: &str) {
+        if *self.error.borrow() == message {
+            self.error.replace(String::new());
+        }
+    }
+
     pub fn set_error(&self, message: &str) {
         self.error.replace(message.to_owned());
         self.refresh();

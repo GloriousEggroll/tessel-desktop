@@ -450,6 +450,13 @@ impl Surfaces for Gui {
         }
     }
 
+    fn retire_settings_error(&self, message: &str) {
+        let settings = self.settings.borrow().clone();
+        if let Some(settings) = settings {
+            settings.retire_error(message);
+        }
+    }
+
     fn show_popup(&self, edge: &str, offset: i64) {
         let hook = self.embedding.borrow().as_ref().map(|e| e.show_popup.clone());
         if let Some(hook) = hook {

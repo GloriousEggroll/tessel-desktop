@@ -814,3 +814,209 @@ fn loopback_profile_is_not_a_saved_connection() {
     assert!(crate::backend::hidden_profile_kind("loopback"));
     assert!(!crate::backend::hidden_profile_kind("wired"));
 }
+
+// --- #77: errors from connections nobody here asked for must not outlive them ---
+
+const TUN_FAILED: &str = "tun0 failed: device disconnected.";
+
+/// The app owning `h`'s backend, with the error copy the popup and the
+/// settings windows prefer; new backend errors reach it as in main.rs.
+fn app_for(h: &Harness) -> crate::app::App {
+    let app = crate::app::App::new(&gio::Application::new(None, gio::ApplicationFlags::NON_UNIQUE));
+    app.0.quiet.set(true);
+    app.0.backend.replace(Some(h.backend.clone()));
+    app
+}
+
+/// An interface another program made, as NetworkManager publishes it.
+fn add_tun(world: &mut World, serial: u32, flags: u32) -> (String, String) {
+    let (device, active) = (format!("/devices/tun{serial}"), format!("/active/tun{serial}"));
+    world.device(&device, "tun0", 16);
+    world.set(&device, DEVICE_IFACE, vec![("State", 100u32.to_variant()), ("ActiveConnection", o(&active))]);
+    world.active(&active, &format!("tun-uuid-{serial}"), "tun", &[&device], false, flags);
+    world.set(&active, ACTIVE_IFACE, vec![("Id", "tun0".to_variant()), ("Default", false.to_variant())]);
+    (device, active)
+}
+
+fn remove(world: &mut World, iface: &str, name: &'static str, path: &str) {
+    world.objects.remove(path);
+    let left: Vec<String> = world.get_list(NM_PATH, iface, name).into_iter().filter(|p| p != path).collect();
+    world.list(NM_PATH, iface, name, &left);
+}
+
+impl Harness {
+    /// Publish `world` through ordinary signals (no daemon restart) and refresh.
+    fn publish(&self, gone: &[&str]) {
+        for path in gone {
+            self.signal(":1.7", OBJECT_MANAGER_PATH, "org.freedesktop.DBus.ObjectManager", "InterfacesRemoved",
+                        tuple(&[o(path), vec![DEVICE_IFACE, ACTIVE_IFACE, CONNECTION_IFACE].to_variant()]));
+        }
+        for (path, interfaces) in &self.world.objects {
+            for (iface, props) in interfaces {
+                for (name, value) in props {
+                    self.signal(":1.7", path, "org.freedesktop.DBus.Properties", "PropertiesChanged", changed(iface, name, value.clone()));
+                }
+            }
+        }
+        self.backend.refresh();
+    }
+
+    fn deactivated(&self, path: &str, reason: u32) {
+        self.signal(":1.7", path, ACTIVE_IFACE, "StateChanged", (4u32, reason).to_variant());
+    }
+}
+
+/// Report `h`'s last backend error to the app, as the `on_error` callback does.
+fn forward(h: &Harness, app: &crate::app::App) {
+    app.report_error(&h.errors.borrow().last().cloned().unwrap());
+}
+
+fn banner(h: &Harness, app: &crate::app::App) -> String {
+    app.changed();
+    if app.error().is_empty() { h.backend.error() } else { app.error() }
+}
+
+#[test]
+fn external_interface_teardown_is_not_a_failure() {
+    let (mut world, _) = base_world();
+    let (device, active) = add_tun(&mut world, 1, ACTIVATION_FLAG_EXTERNAL);
+    let mut h = Harness::new(world);
+    h.deactivated(&active, 3);
+    assert!(h.errors.borrow().is_empty(), "{:?}", h.errors.borrow());
+    remove(&mut h.world, NM_IFACE, "ActiveConnections", &active);
+    remove(&mut h.world, NM_IFACE, "Devices", &device);
+    h.publish(&[&active, &device]);
+    assert_eq!(h.backend.error(), "");
+    // It does not hide an error that was already there either.
+    h.backend.fail("Enable networking first.");
+    let (_, active) = add_tun(&mut h.world, 2, ACTIVATION_FLAG_EXTERNAL);
+    h.publish(&[]);
+    h.deactivated(&active, 3);
+    h.publish(&[]);
+    assert_eq!(h.backend.error(), "Enable networking first.");
+}
+
+#[test]
+fn disconnect_error_clears_when_the_interface_is_gone() {
+    let (mut world, _) = base_world();
+    let (device, active) = add_tun(&mut world, 1, 0);
+    let mut h = Harness::new(world);
+    let app = app_for(&h);
+    h.deactivated(&active, 3);
+    forward(&h, &app);
+    assert_eq!(banner(&h, &app), TUN_FAILED);
+    remove(&mut h.world, NM_IFACE, "ActiveConnections", &active);
+    h.publish(&[&active]);
+    assert_eq!(banner(&h, &app), TUN_FAILED, "the interface is still there, disconnected");
+    remove(&mut h.world, NM_IFACE, "Devices", &device);
+    h.publish(&[&device]);
+    assert_eq!(h.backend.error(), "");
+    assert_eq!(banner(&h, &app), "", "the app's copy goes too");
+}
+
+#[test]
+fn disconnect_error_clears_when_the_interface_reconnects() {
+    let (mut world, _) = base_world();
+    let (device, active) = add_tun(&mut world, 1, 0);
+    let mut h = Harness::new(world);
+    let app = app_for(&h);
+    h.deactivated(&active, 3);
+    forward(&h, &app);
+    // A refresh before NetworkManager's property update still sees the old `activated`.
+    h.backend.refresh();
+    assert_eq!(banner(&h, &app), TUN_FAILED);
+    // Same device, new activation with another (generated) profile.
+    remove(&mut h.world, NM_IFACE, "ActiveConnections", &active);
+    h.world.active("/active/again", "tun-uuid-again", "tun", &[&device], false, 0);
+    h.world.set("/active/again", ACTIVE_IFACE, vec![("State", 1u32.to_variant())]);
+    h.publish(&[&active]);
+    assert_eq!(banner(&h, &app), TUN_FAILED, "still connecting");
+    h.world.set("/active/again", ACTIVE_IFACE, vec![("State", 2u32.to_variant())]);
+    h.publish(&[]);
+    assert_eq!(banner(&h, &app), "");
+}
+
+#[test]
+fn retiring_a_disconnect_error_keeps_other_errors() {
+    let (mut world, _) = base_world();
+    let (device, active) = add_tun(&mut world, 1, 0);
+    let mut h = Harness::new(world);
+    let app = app_for(&h);
+    h.deactivated(&active, 3);
+    forward(&h, &app);
+    // The secret agent reports through the app only, after the disconnect.
+    app.report_error("The keyring is locked.");
+    remove(&mut h.world, NM_IFACE, "ActiveConnections", &active);
+    remove(&mut h.world, NM_IFACE, "Devices", &device);
+    h.publish(&[&active, &device]);
+    assert_eq!(h.backend.error(), "");
+    assert_eq!(banner(&h, &app), "The keyring is locked.");
+}
+
+#[test]
+fn wrong_wifi_password_stays_until_that_network_connects() {
+    let (mut world, profile) = base_world();
+    world.active("/active/1", &profile.uuid(), "802-11-wireless", &["/wifi1"], false, 0);
+    world.set("/active/1", ACTIVE_IFACE, vec![("State", 1u32.to_variant())]);
+    world.set("/wifi1", DEVICE_IFACE, vec![("ActiveConnection", o("/active/1"))]);
+    let mut h = Harness::new(world);
+    let app = app_for(&h);
+    h.signal(":1.7", "/wifi1", DEVICE_IFACE, "StateChanged", (120u32, 60u32, 7u32).to_variant());
+    forward(&h, &app);
+    let message = "Connection on wlan0 failed: no secrets.";
+    assert_eq!(banner(&h, &app), message);
+    // NetworkManager falls back to another saved network on the same adapter.
+    remove(&mut h.world, NM_IFACE, "ActiveConnections", "/active/1");
+    h.world.active("/active/2", "other-network", "802-11-wireless", &["/wifi1"], false, 0);
+    h.publish(&["/active/1"]);
+    assert_eq!(banner(&h, &app), message);
+    // The same network, this time with the right password.
+    remove(&mut h.world, NM_IFACE, "ActiveConnections", "/active/2");
+    h.world.active("/active/3", &profile.uuid(), "802-11-wireless", &["/wifi1"], false, 0);
+    h.publish(&["/active/2"]);
+    assert_eq!(banner(&h, &app), "");
+}
+
+#[test]
+fn failed_vpn_stays_until_that_vpn_connects() {
+    let (mut world, profile) = base_world();
+    world.active("/active/1", &profile.uuid(), "802-11-wireless", &["/wifi1"], false, 0);
+    // A plugin VPN lists its parent's device, which stays connected.
+    world.active("/vpn", "vpn-uuid", "vpn", &["/wifi1"], true, 0);
+    world.set("/vpn", ACTIVE_IFACE, vec![("State", 1u32.to_variant())]);
+    let mut h = Harness::new(world);
+    let app = app_for(&h);
+    h.signal(":1.7", "/vpn", VPN_IFACE, "VpnStateChanged", (6u32, 10u32).to_variant());
+    h.deactivated("/vpn", 10);
+    forward(&h, &app);
+    remove(&mut h.world, NM_IFACE, "ActiveConnections", "/vpn");
+    h.publish(&["/vpn"]);
+    assert_eq!(banner(&h, &app), "Work VPN failed: login failed.");
+    h.world.active("/vpn2", "vpn-uuid", "vpn", &["/wifi1"], true, 0);
+    h.publish(&[]);
+    assert_eq!(banner(&h, &app), "");
+}
+
+/// NetworkManager deletes a saved WireGuard profile's interface when the
+/// activation fails, so "the interface is gone" says nothing about it.
+#[test]
+fn failed_wireguard_stays_although_its_interface_is_removed() {
+    let (mut world, _) = base_world();
+    let wireguard = wireguard_profile();
+    world.profile("/profiles/wg", &wireguard, 0);
+    world.device("/devices/wg", "wg-example", 29);
+    world.active("/active/wg", &wireguard.uuid(), "wireguard", &["/devices/wg"], false, 0);
+    world.set("/active/wg", ACTIVE_IFACE, vec![("Id", "External tunnel".to_variant()), ("State", 1u32.to_variant())]);
+    let mut h = Harness::new(world);
+    let app = app_for(&h);
+    h.deactivated("/active/wg", 5);
+    forward(&h, &app);
+    remove(&mut h.world, NM_IFACE, "ActiveConnections", "/active/wg");
+    remove(&mut h.world, NM_IFACE, "Devices", "/devices/wg");
+    h.publish(&["/active/wg", "/devices/wg"]);
+    assert_eq!(banner(&h, &app), "External tunnel failed: ip config invalid.");
+    h.world.device("/devices/wg2", "wg-example", 29);
+    h.world.active("/active/wg2", &wireguard.uuid(), "wireguard", &["/devices/wg2"], false, 0);
+    h.publish(&[]);
+    assert_eq!(banner(&h, &app), "");
+}

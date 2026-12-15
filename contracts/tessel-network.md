@@ -152,6 +152,11 @@ External ownership: `Settings.Connection.Flags & EXTERNAL(0x8)` and `ActiveConne
 
 Error mapping (`friendly_error`, network_model.py:7-39): cancellation → "" (silent); AccessDenied/PermissionDenied/NotAuthorized → "You are not allowed to change this network setting."; ServiceUnknown/NameHasNoOwner/UnknownObject → "NetworkManager is not running."; Timeout → "The network service did not respond in time."; UnknownConnection/UnknownDevice/NotFound → "That connection or adapter is no longer available."; otherwise strip `quark:` / `GDBus.Error:name:` prefixes and a trailing ` (N)`.
 Failure reporting: device→FAILED "Connection on {iface} failed: {reason}."; active DEACTIVATED with an abnormal reason (not NONE/UNKNOWN/USER_DISCONNECTED/CONNECTION_REMOVED) → "{id} failed: {reason}."; VPN FAILED (:300-317).
+An external activation (`StateFlags` EXTERNAL: an interface another program made, e.g. a sing-box TUN) ending is never reported.
+A reported failure is dropped, with the copies in the popup and settings windows, once it is out of date (#77): the same
+connection is up again; for a connection that had been up, its interface is connected again; or its interface is gone
+(not for VPNs, nor for a saved tunnel/virtual profile, whose interface NetworkManager deletes on failure). A failed attempt
+(wrong password, VPN login) stays until that connection succeeds or the user starts another action. Other errors are unaffected.
 
 ### 2.5 Other services consumed
 * **Notifications** through `Gio.Application.send_notification` (GLib fdo backend → `org.freedesktop.Notifications`, tessel-notifications). IDs and content:

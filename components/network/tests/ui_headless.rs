@@ -137,12 +137,12 @@ fn main() {
     gtk::init().expect("headless display");
     tessel_core::i18n::initialize();
     let world: fake_nm::Shared = Default::default();
-    let _nm = fake_nm::serve_nm(&address, &world);
+    let nm = fake_nm::serve_nm(&address, &world);
     let gapp = gio::Application::new(Some("org.tessel.NetworkManagerTest"), gio::ApplicationFlags::NON_UNIQUE);
     let app = App::new(&gapp);
-    let w = app.downgrade();
+    let (w, e) = (app.downgrade(), app.downgrade());
     let backend = NetworkBackend::new(move || if let Some(a) = w.upgrade() { App(a).changed() },
-                                      |_| {}, Options::default());
+                                      move |m| if let Some(a) = e.upgrade() { App(a).report_error(m) }, Options::default());
     app.0.backend.replace(Some(backend.clone()));
     let gui = Gui::new(&app);
     app.0.surfaces.replace(Some(gui.clone() as Rc<dyn Surfaces>));
@@ -236,6 +236,33 @@ fn main() {
         let id = backend.state().networks.keys().next().cloned().unwrap_or_default();
         results.push(("#74 Wi-Fi connect form closes every time", reopen_closes("Connect to Wi-Fi", &[], &|| gui.show_wifi_dialog("network", Some(&id)))));
         results.push(("#74 closed windows are forgotten", wait("forgotten", || gui.editors().is_empty() && gui.children().is_empty())));
+    }
+
+    // #77: a lost interface's error leaves the popup and the settings window with the interface.
+    for (external, reported) in [(false, true), (true, false)] {
+        let message = "tun0 failed: device disconnected.";
+        app.perform(|_| Ok(true));
+        nm.add_tun(external);
+        let up = wait("tun0 up", || backend.state().devices.values().any(|d| d.interface == "tun0"));
+        gui.show_settings();
+        pump(Duration::from_millis(300));
+        let shown = |title: &str| toplevels(title).iter().any(|w| labels(w.upcast_ref()).iter().any(|t| t == message));
+        nm.tun_disconnected();
+        pump(Duration::from_millis(300));
+        let in_settings = shown("Network Settings");
+        gui.show_popup("bottom", 76);
+        pump(Duration::from_millis(400));
+        let in_popup = shown("Network");
+        results.push((if external { "#77 an external interface going away is not an error" } else { "#77 a lost connection is reported in both windows" },
+                      up && in_settings == reported && in_popup == reported));
+        nm.remove_tun();
+        let gone = wait("tun0 gone", || !backend.state().devices.values().any(|d| d.interface == "tun0"));
+        pump(Duration::from_millis(200));
+        let popup_clear = !toplevels("Network").is_empty() && !shown("Network");
+        gui.show_settings();
+        pump(Duration::from_millis(300));
+        results.push((if external { "#77 no error after the external interface is gone" } else { "#77 the error is gone with the interface" },
+                      gone && popup_clear && !toplevels("Network Settings").is_empty() && !shown("Network Settings")));
     }
 
     // Agent prompt: masked entries, remember checkbox, entries blanked after OK.

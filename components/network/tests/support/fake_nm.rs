@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 pub const NM: &str = "org.freedesktop.NetworkManager";
+const TUN_DEVICE: &str = "/org/freedesktop/NetworkManager/Devices/20";
+const TUN_ACTIVE: &str = "/org/freedesktop/NetworkManager/ActiveConnection/20";
 
 #[derive(Default)]
 pub struct World {
@@ -171,6 +173,47 @@ impl FakeNm {
     pub fn root_changed(&self, name: &str, value: Variant) {
         self.connection.emit_signal(None, "/org/freedesktop/NetworkManager", "org.freedesktop.DBus.Properties", "PropertiesChanged",
             Some(&tuple(&[NM.to_variant(), dict(vec![(name, value)]), Vec::<String>::new().to_variant()]))).unwrap();
+    }
+
+    fn object_manager(&self, signal: &str, params: Variant) {
+        self.connection.emit_signal(None, "/org/freedesktop", "org.freedesktop.DBus.ObjectManager", signal, Some(&params)).unwrap();
+    }
+
+    fn lists(&self, device: bool, active: bool) {
+        let mut devices = vec!["/org/freedesktop/NetworkManager/Devices/10", "/org/freedesktop/NetworkManager/Devices/11"];
+        let mut actives = vec!["/org/freedesktop/NetworkManager/ActiveConnection/10", "/org/freedesktop/NetworkManager/ActiveConnection/1"];
+        if device { devices.push(TUN_DEVICE) }
+        if active { actives.push(TUN_ACTIVE) }
+        self.root_changed("Devices", ao(&devices));
+        self.root_changed("ActiveConnections", ao(&actives));
+    }
+
+    /// A connected `tun0` appears (#77); `external`: another program made it.
+    pub fn add_tun(&self, external: bool) {
+        let added = |path: &str, iface: &str, props: Variant| tuple(&[o(path), Variant::array_from_iter_with_type(
+            glib::VariantTy::new("{sa{sv}}").unwrap(), [Variant::from_dict_entry(&iface.to_variant(), &props)])]);
+        self.object_manager("InterfacesAdded", added(TUN_DEVICE, "org.freedesktop.NetworkManager.Device", dict(vec![
+            ("Interface", "tun0".to_variant()), ("DeviceType", 16u32.to_variant()), ("State", 100u32.to_variant()),
+            ("StateReason", (100u32, 0u32).to_variant()), ("Managed", true.to_variant()), ("ActiveConnection", o(TUN_ACTIVE))])));
+        self.object_manager("InterfacesAdded", added(TUN_ACTIVE, "org.freedesktop.NetworkManager.Connection.Active", dict(vec![
+            ("Id", "tun0".to_variant()), ("Uuid", "44444444-4444-4444-8444-444444444444".to_variant()), ("Type", "tun".to_variant()),
+            ("Devices", ao(&[TUN_DEVICE])), ("State", 2u32.to_variant()),
+            ("StateFlags", (if external { 0x80u32 } else { 0 }).to_variant()), ("Vpn", false.to_variant())])));
+        self.lists(true, true);
+    }
+
+    /// `tun0` goes down: DEACTIVATED, reason DEVICE_DISCONNECTED.
+    pub fn tun_disconnected(&self) {
+        self.connection.emit_signal(None, TUN_ACTIVE, "org.freedesktop.NetworkManager.Connection.Active", "StateChanged",
+                                    Some(&(4u32, 3u32).to_variant())).unwrap();
+        self.lists(true, false);
+    }
+
+    pub fn remove_tun(&self) {
+        for (path, iface) in [(TUN_ACTIVE, "org.freedesktop.NetworkManager.Connection.Active"), (TUN_DEVICE, "org.freedesktop.NetworkManager.Device")] {
+            self.object_manager("InterfacesRemoved", tuple(&[o(path), vec![iface].to_variant()]));
+        }
+        self.lists(false, false);
     }
 }
 

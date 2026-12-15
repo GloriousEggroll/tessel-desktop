@@ -147,6 +147,22 @@ impl Options {
     }
 }
 
+/// The connection behind an error that NetworkManager's signals reported, kept
+/// to tell when that error is out of date (#77).
+struct Failure {
+    message: String,
+    /// The active connection that ended ("" = not known).
+    active: String,
+    uuid: String,
+    vpn: bool,
+    /// It had been up: a lost connection, not a failed attempt to connect.
+    established: bool,
+    /// `(device path, interface name)`.
+    devices: Vec<(String, String)>,
+    /// A network adapter, not an interface that exists only while connected.
+    hardware: bool,
+}
+
 pub struct Inner {
     state: RefCell<State>,
     on_changed: Box<dyn Fn()>,
@@ -171,6 +187,12 @@ pub struct Inner {
     sources: RefCell<HashMap<String, u64>>,
     subscriptions: RefCell<Vec<u32>>,
     scans: RefCell<HashMap<String, i64>>,
+    /// What the last signal-reported error was about.
+    failure: RefCell<Option<Failure>>,
+    /// The message of a failure that is out of date, for [`NetworkBackend::take_retired_error`].
+    retired: RefCell<Option<String>>,
+    /// Active connections that reached `activated`.
+    established: RefCell<HashSet<String>>,
     weak: RefCell<Weak<Inner>>,
 }
 
@@ -308,6 +330,7 @@ impl NetworkBackend {
             settings: RefCell::new(HashMap::new()), closed: Cell::new(false), started: Cell::new(false),
             generation: Cell::new(0), load_serial: Cell::new(0), loading: Cell::new(false), dirty: Cell::new(false),
             sources: RefCell::new(HashMap::new()), subscriptions: RefCell::new(Vec::new()), scans: RefCell::new(HashMap::new()),
+            failure: RefCell::new(None), retired: RefCell::new(None), established: RefCell::new(HashSet::new()),
             weak: RefCell::new(Weak::new()),
         });
         inner.weak.replace(Rc::downgrade(&inner));
@@ -503,12 +526,88 @@ impl NetworkBackend {
 
     /// `_fail(message)`: record, report and notify; always `false`.
     pub fn fail(&self, message: &str) -> bool {
+        self.0.failure.replace(None);
         self.0.state.borrow_mut().error = message.to_owned();
         if !self.0.closed.get() {
             (self.0.on_error)(message);
             self.notify();
         }
         false
+    }
+
+    /// Report a failure that a NetworkManager signal announced. `active` is
+    /// the active connection that ended and `device` the failed device ("" =
+    /// not known).
+    fn fail_signal(&self, message: &str, active: &str, device: &str, vpn: bool) {
+        let failure = {
+            let objects = self.0.objects.borrow();
+            let state = self.0.state.borrow();
+            let model = state.active.get(active);
+            if prop_u32(&objects, active, ACTIVE_IFACE, "StateFlags") & ACTIVATION_FLAG_EXTERNAL != 0 || model.is_some_and(|m| m.external) {
+                // Another program made this interface and NetworkManager only
+                // mirrors it: its end is that program's doing, not an error.
+                return;
+            }
+            let uuid = prop_str(&objects, active, ACTIVE_IFACE, "Uuid");
+            let mut paths = if device.is_empty() { prop_paths(&objects, active, ACTIVE_IFACE, "Devices") } else { vec![device.to_owned()] };
+            if let (true, Some(model)) = (paths.is_empty(), model) {
+                paths = model.device_ids.clone();
+            }
+            Failure {
+                message: message.to_owned(), active: active.to_owned(),
+                uuid: if uuid.is_empty() { model.map(|m| m.profile_id.clone()).unwrap_or_default() } else { uuid },
+                vpn: vpn || prop_bool(&objects, active, ACTIVE_IFACE, "Vpn"),
+                // Not known: any later connection on the interface settles it.
+                established: active.is_empty() || self.0.established.borrow().contains(active),
+                hardware: paths.iter().any(|p| matches!(device_kind(prop_u32(&objects, p, DEVICE_IFACE, "DeviceType")).as_str(),
+                                                        "wired" | "wifi" | "mobile" | "bluetooth")),
+                devices: paths.into_iter().map(|p| { let name = prop_str(&objects, &p, DEVICE_IFACE, "Interface"); (p, name) }).collect(),
+            }
+        };
+        self.fail(message);
+        self.0.failure.replace(Some(failure));
+    }
+
+    /// Drop the last signal-reported error once it is out of date (#77):
+    /// that connection is up again, or the interface is connected again or
+    /// gone. A failed attempt to connect (wrong password, VPN login) is
+    /// only settled by that same connection succeeding: NetworkManager falls
+    /// back to another network on the adapter, and deletes the interface of a
+    /// saved tunnel, right after the failure.
+    fn retire_failure(&self) {
+        let outdated = {
+            let failure = self.0.failure.borrow();
+            let Some(failure) = failure.as_ref() else { return };
+            let state = self.0.state.borrow();
+            // The ended connection itself may still read `activated` in the cache.
+            let mut up = state.active.values().filter(|a| a.state == 2 && a.id != failure.active);
+            let interface_up = |a: &ActiveConnection| failure.established && !failure.vpn && !a.vpn
+                && a.device_ids.iter().filter_map(|id| state.devices.get(id))
+                    .any(|d| !d.interface.is_empty() && failure.devices.iter().any(|(_, name)| *name == d.interface));
+            let saved = || state.profiles.get(&failure.uuid).is_some_and(|p| !p.external);
+            let gone = || !failure.vpn && failure.devices.iter().all(|(path, _)| !state.devices.contains_key(path))
+                && (failure.hardware || !saved());
+            up.any(|a| (!failure.uuid.is_empty() && a.profile_id == failure.uuid) || interface_up(a)) || gone()
+        };
+        if outdated {
+            self.retire();
+        }
+    }
+
+    fn retire(&self) {
+        if let Some(failure) = self.0.failure.take() {
+            let mut state = self.0.state.borrow_mut();
+            if state.error == failure.message {
+                state.error.clear();
+            }
+            self.0.retired.replace(Some(failure.message));
+        }
+    }
+
+    /// The reported error that went out of date since the last call: whoever
+    /// keeps a copy of it drops that copy.
+    pub fn take_retired_error(&self) -> Option<String> {
+        self.0.retired.take()
     }
 
     fn fail_bus(&self, error: &BusError) -> bool {
@@ -545,6 +644,8 @@ impl NetworkBackend {
         self.0.objects.borrow_mut().clear();
         self.0.settings.borrow_mut().clear();
         self.0.scans.borrow_mut().clear();
+        self.0.established.borrow_mut().clear();
+        self.retire();
         {
             let mut state = self.0.state.borrow_mut();
             if state.ready {
@@ -684,16 +785,20 @@ impl NetworkBackend {
                 if let Some((new, _old, reason)) = signal.params.get::<(u32, u32, u32)>() {
                     if new == 120 {
                         let iface_name = prop_str(&self.0.objects.borrow(), &signal.path, DEVICE_IFACE, "Interface");
-                        self.fail(&format!("Connection on {iface_name} failed: {}.", device_reason_name(reason)));
+                        let active = prop_path(&self.0.objects.borrow(), &signal.path, DEVICE_IFACE, "ActiveConnection").unwrap_or_default();
+                        self.fail_signal(&format!("Connection on {iface_name} failed: {}.", device_reason_name(reason)), &active, &signal.path, false);
                     }
                 }
             }
             (ACTIVE_IFACE, "StateChanged") => {
                 if let Some((state, reason)) = signal.params.get::<(u32, u32)>() {
+                    if state == 2 {
+                        self.0.established.borrow_mut().insert(signal.path.clone());
+                    }
                     if state == 4 && ![1, 0, 2, 11].contains(&reason) {
                         let id = prop_str(&self.0.objects.borrow(), &signal.path, ACTIVE_IFACE, "Id");
                         let id = if id.is_empty() { "Connection".to_owned() } else { id };
-                        self.fail(&format!("{id} failed: {}.", active_reason_name(reason)));
+                        self.fail_signal(&format!("{id} failed: {}.", active_reason_name(reason)), &signal.path, "", false);
                     }
                 }
             }
@@ -702,7 +807,7 @@ impl NetworkBackend {
                     if state == 6 {
                         let id = prop_str(&self.0.objects.borrow(), &signal.path, ACTIVE_IFACE, "Id");
                         let id = if id.is_empty() { "VPN connection".to_owned() } else { id };
-                        self.fail(&format!("{id} failed: {}.", vpn_reason_name(reason)));
+                        self.fail_signal(&format!("{id} failed: {}.", vpn_reason_name(reason)), &signal.path, "", true);
                     }
                 }
             }
@@ -991,6 +1096,11 @@ impl NetworkBackend {
             model.carrier = carrier;
             device_models.insert(path.clone(), model);
         }
+        {
+            let mut established = self.0.established.borrow_mut();
+            established.retain(|path| active_models.contains_key(path));
+            established.extend(active_models.values().filter(|a| a.state == 2).map(|a| a.id.clone()));
+        }
         state.devices = device_models;
         state.profiles = profile_models;
         state.active = active_models;
@@ -1008,6 +1118,7 @@ impl NetworkBackend {
         } else if misses == 0 {
             self.0.misses.set(0);
         }
+        self.retire_failure();
         self.notify();
     }
 
