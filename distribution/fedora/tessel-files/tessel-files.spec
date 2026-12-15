@@ -42,6 +42,9 @@ Requires:       tessel-common >= %{version}
 Requires:       ptyxis
 Requires:       acl
 Requires:       gvfs
+# Android phones and cameras over USB
+Requires:       gvfs-mtp
+Requires:       gvfs-gphoto2
 Requires:       tar
 Requires:       gzip
 Requires:       xdg-utils

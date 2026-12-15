@@ -14,8 +14,11 @@
 # application installed last that lists a type could take it: VSCodium took text
 # files and folders, Filelight and Amberol the folders (issue #37). GLib looks up a
 # type's own default before its parent's (text/plain), so every type is listed.
+# PDF4QT Viewer (pdf4qt, required by tessel-meta) opens PDF files; without a default
+# GIMP could take them (issue #87).
 # ~/.config/mimeapps.list (Global Settings > Default Apps) overrides these per user.
 [Default Applications]
+application/pdf=io.github.JakubMelka.Pdf4qt.Pdf4QtViewer.desktop;
 application/x-tar=org.tessel.ArchiveManager.desktop;
 application/x-cbt=org.tessel.ArchiveManager.desktop;
 application/x-compressed-tar=org.tessel.ArchiveManager.desktop;

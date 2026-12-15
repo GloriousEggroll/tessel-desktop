@@ -45,7 +45,8 @@ Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
 Requires:       tessel-capture-picker
 Requires:       libxkbcommon
 Requires:       vulkan-loader
-Recommends:     pulseaudio-utils
+# pactl lists the system audio and microphones a recording can use
+Requires:       pulseaudio-utils
 
 %description
 Tessel screenshots and screen recording. Part of the Tessel desktop.

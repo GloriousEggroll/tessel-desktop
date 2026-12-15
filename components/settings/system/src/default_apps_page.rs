@@ -93,6 +93,9 @@ pub fn desktop_categories(app: &gio::AppInfo) -> Option<String> {
     }
 }
 
+/// The terminal tessel-meta requires.
+const PTYXIS: &str = "org.gnome.Ptyxis.desktop";
+
 pub fn terminal_apps(apps: Option<Vec<gio::AppInfo>>) -> Vec<App> {
     let apps = apps.unwrap_or_else(gio::AppInfo::all);
     sorted(apps.into_iter().filter(|app| {
@@ -145,6 +148,13 @@ pub fn terminal_key(command: &str) -> String {
         }
     }
     first
+}
+
+/// The terminal that opens while `$TERMINAL` is not set: the first installed one
+/// in xdg-terminals.list, else Ptyxis, which Tessel ships (#87: "Not set").
+fn unset_terminal(list: &str, candidates: &[App]) -> Option<App> {
+    let by_id = |id: &str| candidates.iter().find(|app| app.id == id).cloned();
+    list.lines().find_map(|line| by_id(line.trim())).or_else(|| by_id(PTYXIS))
 }
 
 fn info_command(app: &App) -> String {
@@ -251,7 +261,11 @@ impl DefaultApps for DefaultAppsBackend {
         if key == "terminal" {
             let value = labwc_settings::read_environment(self.environment.as_deref()).ok()?.get("TERMINAL").cloned().unwrap_or_default();
             let wanted = terminal_key(&value);
-            return candidates.iter().find(|app| !wanted.is_empty() && terminal_key(&info_command(app)) == wanted).cloned();
+            if wanted.is_empty() {
+                let list = std::fs::read_to_string(&self.terminals_list).unwrap_or_default();
+                return unset_terminal(&list, candidates);
+            }
+            return candidates.iter().find(|app| terminal_key(&info_command(app)) == wanted).cloned();
         }
         gio::AppInfo::default_for_type(types[0], false).map(App::from_info)
     }
@@ -437,6 +451,16 @@ mod tests {
         assert_ne!(terminal_key("flatpak run org.other"), terminal_key("flatpak run org.wezfurlong.wezterm"));
         assert_eq!(terminal_key("/usr/bin/foot --title x"), "foot");
         assert_eq!(terminal_key(""), "");
+    }
+
+    #[test]
+    fn without_a_chosen_terminal_the_one_that_opens_is_shown() {
+        let apps = [App::new("foot.desktop", "Foot"), App::new(PTYXIS, "Ptyxis")];
+        let id = |list: &str, apps: &[App]| unset_terminal(list, apps).map(|app| app.id);
+        assert_eq!(id("", &apps).as_deref(), Some(PTYXIS));
+        assert_eq!(id("# comment\ngone.desktop\n foot.desktop \n", &apps).as_deref(), Some("foot.desktop"));
+        assert_eq!(id("gone.desktop\n", &apps).as_deref(), Some(PTYXIS));
+        assert_eq!(id("", &apps[..1]), None);
     }
 
     #[test]

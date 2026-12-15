@@ -1,9 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 
-# X11 terminals are at the back of the list in case the script is run
+# Ptyxis is the terminal Tessel ships. X11 terminals are at the back of the list in case the script is run
 # without XWayland support
 terminals="\
+	ptyxis \
 	x-terminal-emulator \
 	alacritty \
 	foot \

@@ -53,6 +53,8 @@ Requires:       nobara-community-wallpapers
 Requires:       papirus-folders
 # AppImages (type 2) need libfuse 2
 Requires:       fuse-libs
+# The default PDF viewer (packaging/defaults tessel-mimeapps.list)
+Requires:       pdf4qt
 Requires:       tessel-wayland-helpers >= %{version}
 Requires:       tessel-weather >= %{version}
 Requires:       tessel-welcome >= %{version}
