@@ -36,6 +36,13 @@ is_keyboard_emulated_by_input_method(struct wlr_keyboard *keyboard,
 	return virtual_keyboard && SAME_CLIENT(virtual_keyboard, input_method);
 }
 
+bool
+input_method_emulates_keyboard(struct keyboard *keyboard)
+{
+	return is_keyboard_emulated_by_input_method(keyboard->wlr_keyboard,
+		keyboard->base.seat->input_method_relay->input_method);
+}
+
 /*
  * Get keyboard grab of the seat from keyboard if we should forward events
  * to it.

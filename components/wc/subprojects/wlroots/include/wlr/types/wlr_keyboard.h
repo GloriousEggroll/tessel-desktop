@@ -69,6 +69,10 @@ struct wlr_keyboard {
 	size_t num_keycodes;
 	struct wlr_keyboard_modifiers modifiers;
 
+	// Set by wlr_keyboard_finish(): the release events that follow are for
+	// keys still pressed when the keyboard went away
+	bool finishing;
+
 	struct {
 		int32_t rate;
 		int32_t delay;

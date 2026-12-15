@@ -65,6 +65,9 @@ struct text_input {
 	struct wl_listener destroy;
 };
 
+/* Whether the keyboard is a virtual one of the seat's input method */
+bool input_method_emulates_keyboard(struct keyboard *keyboard);
+
 /*
  * Forward key event to keyboard grab of the seat from the keyboard
  * if the keyboard grab exists.

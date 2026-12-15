@@ -82,6 +82,30 @@ if have_xtest_test
     sources: 'xtest/xtest-send.c',
     dependencies: [xtest_x11, xtest_xtst],
   )
+
+  # Issue #78: a key held on one keyboard stays held for the client. The
+  # XTEST keyboards stand for physical ones. See held-keys/run.sh.
+  held_keys_protocols = []
+  foreach name, xml : {
+    'xdg-shell': xtest_xdg_shell,
+    'text-input': wl_protocol_dir / 'unstable/text-input/text-input-unstable-v3.xml',
+    'input-method': meson.current_source_dir() / 'held-keys/input-method-unstable-v2.xml',
+    'virtual-keyboard': meson.current_source_dir() / 'held-keys/virtual-keyboard-unstable-v1.xml',
+  }
+    held_keys_protocols += custom_target('held_keys_@0@_c'.format(name), input: xml,
+      output: 'held-keys-@0@-protocol.c'.format(name),
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    held_keys_protocols += custom_target('held_keys_@0@_h'.format(name), input: xml,
+      output: 'held-keys-@0@-client-protocol.h'.format(name),
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  held_keys = executable(
+    'held-keys',
+    sources: ['held-keys/held-keys.c'] + held_keys_protocols,
+    dependencies: [xtest_wayland_client, xtest_x11, xtest_xtst],
+  )
+  held_keys_run = find_program('held-keys/run.sh')
+
   xtest_run = find_program('xtest/run.sh')
   xtest_keybind_run = find_program('xtest/keybind.sh')
 endif

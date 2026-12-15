@@ -686,6 +686,33 @@ keyboard_cancel_all_keybind_repeats(struct seat *seat)
 	}
 }
 
+/*
+ * Whether another keyboard of the seat holds the key. The input method's
+ * virtual keyboard does not count: it only repeats the keys of the others,
+ * and needs their releases to release its own.
+ */
+static bool
+key_is_held_elsewhere(struct keyboard *keyboard, uint32_t keycode)
+{
+	struct input *input;
+	wl_list_for_each(input, &keyboard->base.seat->inputs, link) {
+		if (input->wlr_input_device->type != WLR_INPUT_DEVICE_KEYBOARD) {
+			continue;
+		}
+		struct keyboard *other = wl_container_of(input, other, base);
+		if (other == keyboard || input_method_emulates_keyboard(other)) {
+			continue;
+		}
+		struct wlr_keyboard *kb = other->wlr_keyboard;
+		for (size_t i = 0; i < kb->num_keycodes; i++) {
+			if (kb->keycodes[i] == keycode) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 static void
 handle_key(struct wl_listener *listener, void *data)
 {
@@ -701,6 +728,17 @@ handle_key(struct wl_listener *listener, void *data)
 
 	/* any new press/release cancels current keybind repeat */
 	keyboard_cancel_keybind_repeat(keyboard);
+
+	/*
+	 * A keyboard that goes away releases the keys pressed on it. Fcitx 5
+	 * destroys its virtual keyboard on deactivate with the modifiers it
+	 * passed on still pressed: a key the user still holds stays pressed,
+	 * its own keyboard releases it (issue #78).
+	 */
+	if (keyboard->wlr_keyboard->finishing
+			&& key_is_held_elsewhere(keyboard, event->keycode)) {
+		return;
+	}
 
 	enum lab_key_handled handled =
 		handle_compositor_keybindings(keyboard, event);

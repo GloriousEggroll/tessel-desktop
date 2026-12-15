@@ -54,6 +54,17 @@ input_device_destroy(struct wl_listener *listener, void *data)
 		wl_list_remove(&keyboard->key.link);
 		wl_list_remove(&keyboard->modifiers.link);
 		keyboard_cancel_keybind_repeat(keyboard);
+
+		/*
+		 * A virtual keyboard takes its modifiers with it: give the
+		 * focused client those of the keyboard group again.
+		 */
+		struct wlr_seat *wlr_seat = keyboard->base.seat->wlr_seat;
+		if (keyboard->is_virtual && wlr_seat_get_keyboard(wlr_seat)
+				== keyboard->wlr_keyboard) {
+			wlr_seat_set_keyboard(wlr_seat,
+				&keyboard->base.seat->keyboard_group->keyboard);
+		}
 	}
 	free(input);
 }
@@ -463,7 +474,14 @@ new_keyboard(struct seat *seat, struct wlr_input_device *device, bool is_virtual
 
 	keyboard_setup_handlers(keyboard);
 
-	wlr_seat_set_keyboard(seat->wlr_seat, kb);
+	/*
+	 * A virtual keyboard becomes the seat's with its first key. Until then
+	 * it must not put its (empty) modifiers on the focused client: input
+	 * methods create one on activate, maybe with Ctrl held (issue #78).
+	 */
+	if (!is_virtual || !wlr_seat_get_keyboard(seat->wlr_seat)) {
+		wlr_seat_set_keyboard(seat->wlr_seat, kb);
+	}
 
 	return (struct input *)keyboard;
 }

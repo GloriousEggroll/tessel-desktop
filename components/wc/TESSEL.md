@@ -234,6 +234,52 @@ when the pointer scrolls on its volume icon, to step by 1 % while Shift is held:
 keyboard focus, so it cannot see Shift itself. Test: `t/modifiers/run.sh` (meson test `modifiers`,
 skipped without wtype).
 
+## Keys held while virtual keyboards come and go (issue #78; not in upstream labwc)
+
+Fcitx 5 creates a virtual keyboard on activate and destroys it on deactivate with the modifiers it
+passed on still pressed. `wlr_keyboard_finish()` releases such keys; it now sets
+`wlr_keyboard.finishing` first, and `handle_key()` drops those releases for a key that another
+keyboard of the seat still holds (the input method's own virtual keyboard does not count). Keys only
+the virtual keyboard held are released as before. `src/seat.c`: a new virtual keyboard becomes the
+seat's keyboard with its first key, not when it is created, so it no longer puts empty modifiers on
+the focused client; when it goes away the seat returns to the keyboard group's keyboard and
+modifiers. `t/held-keys/run.sh` (meson test `held-keys`, skipped without Xwayland) checks this with
+two XTEST keyboards and an input method that does as Fcitx 5.
+
+## Logout waits for the shutdown script
+
+After the event loop ends (`--exit`, SIGTERM, SIGINT, the Exit action), `session_shutdown()` in
+`src/config/session.c` runs the `shutdown` script and keeps serving clients until it ends, for at
+most 5 s (`SHUTDOWN_SCRIPT_TIMEOUT_MS`); upstream closes the display at once, so the services the
+script stops died with a broken pipe (issue #79). A script that takes longer goes on by itself,
+detached as before. The commands that then clear the D-Bus and systemd activation environment get
+2 s together (`SHUTDOWN_ENV_TIMEOUT_MS`) and are killed if stuck; upstream waits for them forever.
+A compositor crash runs no script: the next sign-in's autostart stops what was left active
+(components/session-startup/src/xdg.rs).
+
+## Dead keys and the Compose key without an input method (issue #98; not in upstream labwc)
+
+GTK 4.20 and later use text-input-v3 whenever the compositor offers it and leave compose sequences
+to the input method behind it. With none, dead keys did nothing. `src/input/ime.c` now sends
+text-input `enter` without an input method too, and `input_method_compose_key()` composes for the
+enabled text input with xkbcommon's table: `~/.XCompose`, else that of LC_ALL, LC_CTYPE or LANG as
+tessel-wc was started with. An input method that has grabbed the keyboard gets every key as before;
+one without a grab (the on-screen keyboard) leaves composing to tessel-wc. In password fields the
+pending accent is not shown.
+
+## Outputs that are replaced, unplugged or refused (issues #88 and #89)
+
+- wlroots DRM backend: a connector whose object ID the kernel gave to another connector (MST docks
+  replaced during suspend) is announced as a new output with its own name, instead of keeping the old
+  one. Every scan checks this, also one for a single connector. Test: `drm-connectors`
+  (`-Dwlroots:drm-tests=true`, static wlroots).
+- When the last output in the layout is unplugged, a connected one that is off is turned on, the
+  built-in panel first. Outputs that are asleep stay so, and a client may still turn all of them off.
+  An output configuration that fails turns the outputs it had turned off back on where they were, and
+  the refused state is dropped instead of retried with every frame. An output that cannot be turned on
+  is not kept in the layout. Test: `last-output`.
+- wlroots headless backend: `WLR_HEADLESS_REFUSE=<name>` makes turning on that output fail, for tests.
+
 ## Window icons
 
 The tiling socket request `icon <size> <app id>` answers the icon a window set itself, the one

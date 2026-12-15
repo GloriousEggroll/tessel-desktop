@@ -164,6 +164,7 @@ static void keyboard_unset_keymap(struct wlr_keyboard *kb) {
 
 void wlr_keyboard_finish(struct wlr_keyboard *kb) {
 	/* Release pressed keys */
+	kb->finishing = true;
 	int64_t time_msec = get_current_time_msec();
 	while (kb->num_keycodes > 0) {
 		struct wlr_keyboard_key_event event = {
