@@ -8,6 +8,7 @@ pub mod icon_store;
 pub mod launch;
 pub mod menus;
 pub mod settings;
+pub mod thumbnails;
 pub mod trash;
 pub mod view;
 pub mod wallpaper;
@@ -86,6 +87,11 @@ pub struct DesktopsInner {
     /// `wallpapers.json` watch: Global Settings saves Show Trash there.
     prefs_monitor: RefCell<Option<(gio::FileMonitor, glib::SignalHandlerId)>>,
     prefs_check: RefCell<Option<glib::SourceId>>,
+    /// Pictures of the files shown, for every monitor.
+    pub thumbnails: thumbnails::Thumbnails,
+    /// Files' Show Previews, and the watch on its preferences.
+    show_previews: Cell<bool>,
+    previews_monitor: RefCell<Option<(gio::FileMonitor, glib::SignalHandlerId)>>,
     monitor_list: RefCell<Option<(gio::ListModel, glib::SignalHandlerId)>>,
     geometry_handlers: RefCell<Vec<(gdk::Monitor, glib::SignalHandlerId)>>,
     monitor_check: RefCell<Option<glib::SourceId>>,
@@ -161,6 +167,9 @@ impl DesktopsInner {
             icon_size: Cell::new(IconSize::default()),
             prefs_monitor: RefCell::default(),
             prefs_check: RefCell::default(),
+            thumbnails: thumbnails::Thumbnails::new(thumbnails::Config::from_env()),
+            show_previews: Cell::new(thumbnails::load_show_previews()),
+            previews_monitor: RefCell::default(),
             monitor_list: RefCell::default(),
             geometry_handlers: RefCell::default(),
             monitor_check: RefCell::default(),
@@ -204,6 +213,7 @@ impl DesktopsInner {
         self.monitor_snapshot.replace(self.snapshot_monitors());
         self.watch_monitors();
         self.watch_view_prefs();
+        self.watch_previews();
     }
 
     pub fn workarea_source(&self) -> Option<Rc<dyn WorkareaSource>> {
@@ -804,6 +814,45 @@ impl DesktopsInner {
         }
     }
 
+    // ----------------------------------------------------------- thumbnails
+
+    /// Whether files show their thumbnails: Files' Show Previews.
+    pub fn show_previews(&self) -> bool {
+        self.show_previews.get()
+    }
+
+    /// Follow Show Previews when Files saves it (it replaces its whole file).
+    fn watch_previews(&self) {
+        if self.previews_monitor.borrow().is_some() {
+            return;
+        }
+        self.previews_changed();
+        let Ok(monitor) = gio::File::for_path(thumbnails::previews_file()).monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
+        let weak = self.weak();
+        let handler = monitor.connect_changed(move |_, _, _, event| {
+            use gio::FileMonitorEvent as E;
+            if matches!(event, E::ChangesDoneHint | E::Created | E::Deleted | E::Renamed | E::MovedIn | E::MovedOut) {
+                if let Some(d) = weak.upgrade() {
+                    d.previews_changed();
+                }
+            }
+        });
+        self.previews_monitor.replace(Some((monitor, handler)));
+    }
+
+    fn previews_changed(&self) {
+        let show = thumbnails::load_show_previews();
+        if self.show_previews.replace(show) == show {
+            return;
+        }
+        if !show {
+            self.thumbnails.clear();
+        }
+        for view in self.grid_views() {
+            view.update_thumbnails();
+        }
+    }
+
     // ------------------------------------------------------------ icon size
 
     pub fn icon_size(&self) -> IconSize {
@@ -965,6 +1014,11 @@ impl DesktopsInner {
         }
         self.unwatch_monitors();
         self.unwatch_view_prefs();
+        if let Some((monitor, handler)) = self.previews_monitor.take() {
+            monitor.disconnect(handler);
+            monitor.cancel();
+        }
+        self.thumbnails.clear();
         if let Some(trash) = self.trash.take() {
             trash.close();
         }

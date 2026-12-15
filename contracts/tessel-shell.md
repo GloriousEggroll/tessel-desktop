@@ -543,6 +543,20 @@ asynchronously (tessel-shell:1757). Paste prefers the gnome format.
   cell). The new layout is saved like a drop (`desktop_icons.json`, with `cell`). Going to another size and back
   gives the same layout when nothing had to move. Shown icons are resized in place (selection kept); a hidden
   desktop gets the new sizes when its icons are shown again.
+- Thumbnails (Rust-only, issue #93, `src/desktop/thumbnails.rs`): a regular file on a local filesystem shows its
+  picture in place of its type icon, the same one as Tessel Files. `.desktop` files, folders and the Trash keep their
+  icons. Order: a valid entry (`Thumb::URI`, `Thumb::MTime`) of `$XDG_CACHE_HOME/thumbnails` at least as large as
+  needed; an `image/*` file of at most 32 MiB and 64 million pixels decoded here (embedded orientation applied, not
+  written to the cache); the file type's `.thumbnailer` (same lookup, `Exec` codes and cache entries as Files,
+  contracts/tessel-files.md); a smaller valid entry; else the type icon stays.
+  - Size: the icon size × the monitor's (whole) scale factor, shape kept, centred in the same square slot. A new icon
+    size or scale asks again; the old picture shows until the new one is there. Dragged icons show it too.
+  - Work runs on GIO's threads: at most two decodes and two thumbnailers at once, 64 pictures kept in memory beside
+    those shown. Requests of icons that are gone are dropped. A thumbnailer has its own process group, killed after 30 s
+    or when the desktop stops. A failure leaves `fail/tessel-shell/<md5(uri)>.png`: not tried again until the file's
+    modification time changes. No thumbnailer runs until 2 s after the file's last change (it may still be written).
+  - No setting of its own: it follows Files' Show Previews (`show_previews` in `$XDG_CONFIG_HOME/tessel/file-manager.json`,
+    on when unset; not the per-folder choice), live.
 
 ---
 

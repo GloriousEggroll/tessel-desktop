@@ -45,6 +45,8 @@ Requires:       gvfs
 # Android phones and cameras over USB
 Requires:       gvfs-mtp
 Requires:       gvfs-gphoto2
+# Video thumbnails, in Files and on the desktop (tessel-shell)
+Requires:       ffmpegthumbnailer
 Requires:       tar
 Requires:       gzip
 Requires:       xdg-utils

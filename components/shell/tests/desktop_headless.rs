@@ -1661,6 +1661,7 @@ fn desktop_headless() {
         ("trash_icon", Box::new(|| trash_icon(&app))),
         ("launcher_properties", Box::new(|| launcher_properties(&app))),
         ("icon_sizes", Box::new(|| icon_sizes(&app))),
+        ("thumbnails", Box::new(|| thumbnails(&env, &app))),
         ("overlapping_outputs", Box::new(|| overlapping_outputs(&app))),
         ("files_dnd", Box::new(|| files_dnd(&app))),
     ];
@@ -1672,6 +1673,150 @@ fn desktop_headless() {
     }
     println!("desktop_headless: all scenarios passed");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+// ------------------------------------------------------------ thumbnails
+
+fn colored_png(path: &Path, width: i32, height: i32, color: u32) {
+    let pixbuf = gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, false, 8, width, height).unwrap();
+    pixbuf.fill(color);
+    pixbuf.savev(path, "png", &[]).unwrap();
+}
+
+/// Issue #93: images and videos show their picture at every icon size and
+/// scale, follow the file and Files' Show Previews, and stay ordinary icons
+/// for selecting and dragging. The video's thumbnailer is a private one.
+fn thumbnails(env: &Env, app: &gtk::Application) {
+    use tessel_shell::desktop::icon_layout::IconSize;
+    const RED: [u8; 3] = [0xe0, 0x20, 0x20];
+    const GREEN: [u8; 3] = [0x20, 0xc0, 0x40];
+    reset_desktop(&["notes.txt", "broken.png"]);
+    let previews = tessel_shell::desktop::thumbnails::previews_file();
+    assert!(previews.starts_with(&env.root));
+    let _ = std::fs::remove_file(&previews);
+    std::fs::create_dir_all(desktop().join("Folder.png")).unwrap();
+    colored_png(&desktop().join("wide.png"), 800, 400, 0xe02020ff);
+    colored_png(&desktop().join("tall.png"), 300, 600, 0x2040e0ff);
+    let launcher = "[Desktop Entry]\nType=Application\nName=Tool\nExec=true\nIcon=utilities-terminal\n";
+    std::fs::write(desktop().join("tool.desktop"), launcher).unwrap();
+    // A real clip and ffmpeg where there is one, else a picture copied into place.
+    let clip = desktop().join("clip.mp4");
+    let frame = env.root.join("frame.png");
+    colored_png(&frame, 640, 360, 0x20c040ff);
+    let made = std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=10:duration=1", "-pix_fmt", "yuv420p"]).arg(&clip).status().is_ok_and(|s| s.success());
+    let command = if made { "exec ffmpeg -v error -y -i \"$1\" -frames:v 1 -vf scale=$3:-2 -c:v png -f image2 \"$2\"".to_owned() } else {
+        std::fs::write(&clip, b"\0\0\0\x18ftypmp42\0\0\0\0mp42isom").unwrap();
+        format!("exec cp '{}' \"$2\"", frame.display())
+    };
+    println!("thumbnails: video through {}", if made { "ffmpeg" } else { "a copied frame" });
+    let log = env.root.join("thumbnailer.log");
+    fake(&env.bin, "video-thumb", &format!("echo run >> '{}'\n{command}", log.display()));
+    let data = tessel_core::paths::data_home().join("thumbnailers");
+    assert!(data.starts_with(&env.root));
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("video.thumbnailer"), format!("[Thumbnailer Entry]\nExec={} %i %o %s\nMimeType=video/mp4;\n", env.bin.join("video-thumb").display())).unwrap();
+
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(Rc::new(Fixture::default())));
+    desktops.start();
+    let monitors = monitors_sorted();
+    let conn = monitors[0].connector().unwrap().to_string();
+    let first = || desktops.monitor_desktop(&conn).unwrap();
+    let shown = |name: &str| first().item(name).and_then(|i| i.thumbnail()).map(|t| (t.width(), t.height()));
+    assert!(wait_until(|| shown("wide.png").is_some() && shown("tall.png").is_some() && shown("clip.mp4").is_some(), 15.0),
+        "{:?} {:?} {:?}", shown("wide.png"), shown("tall.png"), shown("clip.mp4"));
+    assert_eq!((shown("wide.png"), shown("tall.png"), shown("clip.mp4")), (Some((64, 32)), Some((32, 64)), Some((64, 36))));
+    settle(1.0);
+    for name in ["notes.txt", "broken.png", "Folder.png", "tool.desktop"] {
+        assert_eq!(shown(name), None, "{name}");
+    }
+    assert_eq!(first().item("tool.desktop").unwrap().image.icon_name().as_deref(), Some("utilities-terminal"));
+    assert_eq!(first().item("Folder.png").unwrap().image.icon_name().as_deref(), Some("folder"));
+    let video_runs = || std::fs::read_to_string(&log).map_or(0, |t| t.lines().count());
+    assert_eq!(video_runs(), 1);
+    let cache = tessel_core::paths::cache_home().join("thumbnails/normal");
+    assert!(cache.starts_with(&env.root));
+    assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1, "the video's entry, no temporary files");
+
+    // On screen: the colour at the middle of the icon, none above the wide
+    // picture (its shape is kept), in a slot as big as any other icon's.
+    let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) < 12);
+    let pixel = |name: &str, dy: f64| {
+        let view = first();
+        let image = view.item(name).unwrap().image.clone();
+        let (w, h) = (image.width() as f32, image.height() as f32);
+        let at = image.compute_point(&view.window, &gtk::graphene::Point::new(w / 2.0, h / 2.0)).unwrap();
+        screen_pixel((view.origin.0 as i32 + at.x() as i32, view.origin.1 as i32 + (at.y() as f64 + dy * h as f64) as i32))
+    };
+    settle(0.3);
+    assert!(near(pixel("wide.png", 0.0), RED), "{:?}", pixel("wide.png", 0.0));
+    assert!(!near(pixel("wide.png", -0.4), RED), "not stretched");
+    let slot = |name: &str| { let i = first().item(name).unwrap().image.clone(); (i.width(), i.height()) };
+    assert_eq!((slot("wide.png"), slot("tall.png"), slot("notes.txt")), ((64, 64), (64, 64), (64, 64)));
+    shot("thumbs-medium");
+
+    // Every icon size: the old picture stays until the sharper one is here.
+    for (size, side) in [(IconSize::Large, 96), (IconSize::Small, 48), (IconSize::Medium, 64)] {
+        desktops.set_icon_size(size).unwrap();
+        assert!(shown("wide.png").is_some(), "never back to the type icon");
+        assert!(wait_until(|| shown("wide.png") == Some((side, side / 2)) && shown("clip.mp4").is_some_and(|s| s.0 == side), 5.0), "{size:?} {:?}", shown("wide.png"));
+        settle(0.3);
+        assert_eq!(slot("wide.png"), (side, side));
+        assert!(near(pixel("wide.png", 0.0), RED), "{size:?}");
+        shot(&format!("thumbs-{}", size.key()));
+    }
+    assert_eq!(video_runs(), 1, "one entry serves every size");
+
+    // Selecting and a refresh change nothing; a changed file gets its new picture.
+    let item = first().item("wide.png").unwrap();
+    first().set_selected_names(["wide.png".to_owned()]);
+    desktops.workareas_changed();
+    assert!(Rc::ptr_eq(&item, &first().item("wide.png").unwrap()) && item.highlight.has_css_class("selected") && shown("wide.png").is_some());
+    colored_png(&desktop().join("wide.png"), 400, 400, 0x20c040ff);
+    assert!(wait_until(|| shown("wide.png") == Some((64, 64)), 5.0), "follows the file: {:?}", shown("wide.png"));
+    settle(0.3);
+    assert!(near(pixel("wide.png", 0.0), GREEN));
+
+    // A real drag: the icon moves, shows its picture on the way, the file stays.
+    let extent = monitors.iter().fold((0, 0), |(w, h), m| { let g = m.geometry(); (w.max(g.x() + g.width()), h.max(g.y() + g.height())) });
+    let mut pointer = vptr::Pointer::new((extent.0 as u32, extent.1 as u32)).expect("virtual pointer");
+    let before = local_of(&first(), "wide.png");
+    let from = icon_point(&first(), "wide.png");
+    real_drag(&mut pointer, from, (640.0, 400.0), Some("thumbs-drag"));
+    let after = local_of(&first(), "wide.png");
+    assert!(after != before && after.0 > 400, "{before:?} -> {after:?}");
+    assert!(desktop().join("wide.png").exists() && shown("wide.png").is_some());
+    drop(pointer);
+
+    // Files' Show Previews, live: off gives the type icons back.
+    std::fs::create_dir_all(previews.parent().unwrap()).unwrap();
+    let save = |text: &str| {
+        let temp = previews.with_extension("tmp");
+        std::fs::write(&temp, text).unwrap();
+        std::fs::rename(&temp, &previews).unwrap();
+    };
+    save(r#"{"show_previews": false}"#);
+    assert!(wait_until(|| shown("wide.png").is_none() && shown("clip.mp4").is_none(), 3.0), "off");
+    assert!(first().item("wide.png").unwrap().image.gicon().is_some(), "the type icon is back");
+    save(r#"{"show_previews": true}"#);
+    assert!(wait_until(|| shown("wide.png").is_some() && shown("clip.mp4").is_some(), 5.0), "on");
+
+    // Scale 2: twice the pixels, the same slot.
+    let scale = |value: &str| assert!(std::process::Command::new("wlr-randr").args(["--output", &conn, "--scale", value]).status().unwrap().success());
+    for (value, side) in [("2", 128), ("1.5", 128)] {
+        scale(value);
+        assert!(wait_until(|| shown("wide.png") == Some((side, side)), 8.0), "scale {value}: {:?}", shown("wide.png"));
+        settle(0.5);
+        assert_eq!(slot("wide.png"), (64, 64));
+        shot(&format!("thumbs-scale-{value}"));
+    }
+    scale("1");
+    assert!(wait_until(|| shown("wide.png") == Some((64, 64)), 8.0), "{:?}", shown("wide.png"));
+    assert_eq!(video_runs(), 1);
+    desktops.shutdown();
+    assert_eq!(desktops.thumbnails.load().2, 0);
+    settle(0.5);
+    let _ = std::fs::remove_file(&previews);
 }
 
 // ------------------------------------------------- drag and drop with Files

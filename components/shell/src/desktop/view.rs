@@ -5,6 +5,7 @@ use super::config;
 use super::icon_layout::{self, cell, clamp_point, inset, IconSize, Point, Rect};
 use super::icon_store;
 use super::launch;
+use super::thumbnails;
 use super::trash::{self, TRASH_KEY, TRASH_URI};
 use super::wallpaper;
 use super::DesktopsInner;
@@ -203,6 +204,12 @@ pub struct Item {
     pub signature: Signature,
     /// Local position in the grid (what `Fixed.get_child_position` reports once realized).
     pub pos: Cell<(f64, f64)>,
+    /// The file as it was when the icon was made, if it can have a thumbnail.
+    source: Option<thumbnails::Key>,
+    /// The thumbnail asked for last; an older one shows until it is here.
+    thumbnail_key: RefCell<Option<thumbnails::Key>>,
+    /// The thumbnail shown in place of the type icon.
+    thumbnail: RefCell<Option<gdk::Texture>>,
 }
 
 impl Item {
@@ -212,6 +219,18 @@ impl Item {
         self.label.set_max_width_chars(size.label_chars());
         let (width, height) = size.cell();
         self.widget.set_size_request(width as i32, height as i32);
+    }
+
+    pub fn thumbnail(&self) -> Option<gdk::Texture> {
+        self.thumbnail.borrow().clone()
+    }
+
+    /// Back to the type icon.
+    fn drop_thumbnail(&self) {
+        self.thumbnail_key.replace(None);
+        if self.thumbnail.take().is_some() {
+            DesktopView::set_file_icon(&self.image, &self.fullpath);
+        }
     }
 }
 
@@ -387,6 +406,8 @@ impl DesktopView {
         });
         view.me.replace(Rc::downgrade(&view));
         view.build();
+        let weak = Rc::downgrade(&view);
+        view.window.connect_scale_factor_notify(move |_| if let Some(view) = weak.upgrade() { view.update_thumbnails() });
         desktops.views.borrow_mut().push(view.clone());
         if is_grid {
             view.load_view_prefs();
@@ -921,9 +942,26 @@ impl DesktopView {
     pub fn image_for_file(path: &str, size: i32) -> gtk::Image {
         let image = gtk::Image::new();
         image.set_pixel_size(size);
+        Self::set_file_icon(&image, path);
+        image
+    }
+
+    /// The icon of a dragged item: its thumbnail, or its file's icon.
+    fn image_for_item(item: &Item, size: i32) -> gtk::Image {
+        match item.thumbnail() {
+            Some(texture) => {
+                let image = gtk::Image::from_paintable(Some(&texture));
+                image.set_pixel_size(size);
+                image
+            }
+            None => Self::image_for_file(&item.fullpath, size),
+        }
+    }
+
+    fn set_file_icon(image: &gtk::Image, path: &str) {
         if Path::new(path).is_dir() {
             image.set_icon_name(Some("folder"));
-            return image;
+            return;
         }
         if path.ends_with(".desktop") {
             match desktop_key(path, "Icon").filter(|i| !i.is_empty()) {
@@ -934,11 +972,45 @@ impl DesktopView {
                 },
                 Some(icon) => image.set_icon_name(Some(&icon)),
             }
-            return image;
+            return;
         }
         let (content_type, _) = gio::content_type_guess(Some(path), None::<&[u8]>);
         image.set_from_gicon(&gio::content_type_get_icon(&content_type));
-        image
+    }
+
+    /// Ask for the thumbnails of the icons shown, at the icon size and scale
+    /// in use. The icon stays as it is until (and unless) one arrives.
+    pub fn update_thumbnails(&self) {
+        let Some(desktops) = self.desktops() else { return };
+        if self.closed.get() || self.hide_icons_enabled() {
+            return;
+        }
+        let items = self.items.borrow().clone();
+        if !desktops.show_previews() {
+            items.iter().for_each(|item| item.drop_thumbnail());
+            return;
+        }
+        // Before the window is on its monitor it has no scale of its own.
+        let scale = if self.window.is_mapped() { self.window.scale_factor() } else { self.monitor.scale_factor() };
+        let pixels = self.icon_size().icon_pixels() * scale.max(1);
+        for item in items {
+            let Some(key) = item.source.as_ref().map(|source| source.at(pixels)) else { continue };
+            if item.thumbnail_key.borrow().as_ref() == Some(&key) {
+                continue;
+            }
+            item.thumbnail_key.replace(Some(key.clone()));
+            let (weak, shown, asked) = (Rc::downgrade(&item), Rc::downgrade(&item), key.clone());
+            desktops.thumbnails.request(
+                key,
+                move || weak.upgrade().is_some_and(|item| item.thumbnail_key.borrow().as_ref() == Some(&asked)),
+                move |texture| {
+                    if let Some(item) = shown.upgrade() {
+                        item.image.set_paintable(Some(&texture));
+                        item.thumbnail.replace(Some(texture));
+                    }
+                },
+            );
+        }
     }
 
     fn make_item(self: &Rc<Self>, name: &str, display: &str, image: gtk::Image, fullpath: &str, is_trash: bool, signature: Signature) -> Rc<Item> {
@@ -979,6 +1051,8 @@ impl DesktopView {
         for w in [image.upcast_ref::<gtk::Widget>(), label.upcast_ref(), highlight.upcast_ref(), item_box.upcast_ref()] {
             w.set_can_target(false);
         }
+        // Launchers and the Trash keep their own icons.
+        let source = if is_trash || fullpath.ends_with(".desktop") { None } else { thumbnails::Key::new(Path::new(fullpath), 0) };
         let item = Rc::new(Item {
             name: name.to_owned(),
             fullpath: fullpath.to_owned(),
@@ -990,6 +1064,9 @@ impl DesktopView {
             is_trash,
             signature,
             pos: Cell::new((0.0, 0.0)),
+            source,
+            thumbnail_key: RefCell::default(),
+            thumbnail: RefCell::default(),
         });
         item.resize(self.icon_size());
 
@@ -1155,6 +1232,7 @@ impl DesktopView {
             s.selection_anchor = None;
         }
         self.apply_selection_visuals();
+        self.update_thumbnails();
         if !screens.is_empty() {
             config::save_store(&arrangement.store);
         }
@@ -2418,7 +2496,7 @@ impl DesktopView {
         let ghost = gtk::Box::new(gtk::Orientation::Vertical, 8);
         ghost.add_css_class("ghost-icon");
         ghost.set_size_request(source.widget.width(), -1);
-        let image = Self::image_for_file(&source.fullpath, self.icon_size().icon_pixels());
+        let image = Self::image_for_item(&source, self.icon_size().icon_pixels());
         image.set_halign(gtk::Align::Center);
         let label = gtk::Label::new(Some(&source.display_name));
         label.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -2567,7 +2645,7 @@ impl DesktopView {
         ghost.set_can_target(false);
         ghost.add_css_class("ghost-icon");
         let size = self.icon_size();
-        let image = Self::image_for_file(&source.fullpath, size.icon_pixels());
+        let image = Self::image_for_item(source, size.icon_pixels());
         image.set_halign(gtk::Align::Center);
         let label = gtk::Label::new(Some(&source.display_name));
         label.set_wrap(true);
