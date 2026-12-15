@@ -1519,7 +1519,92 @@ fn more_checks() -> Vec<(&'static str, Check)> {
          test_places_pane_keeps_its_layout_when_disk_space_arrives_and_on_unchanged_refreshes),
         ("test_programs_run_appimages_ask_and_scripts_offer_run_or_open", test_programs_run_appimages_ask_and_scripts_offer_run_or_open),
         ("test_root_owned_linux_drive_is_taken_automatically", test_root_owned_linux_drive_is_taken_automatically),
+        ("test_recoloured_folder_icons_reach_an_open_window", test_recoloured_folder_icons_reach_an_open_window),
     ]
+}
+
+/// The colour in the middle of an icon as it is drawn now.
+fn icon_color(f: &Fixture, image: &gtk::Image) -> Option<[u8; 3]> {
+    let (width, height) = (image.width(), image.height());
+    let snapshot = gtk::Snapshot::new();
+    gtk::WidgetPaintable::new(Some(image)).snapshot(&snapshot, width as f64, height as f64);
+    let texture = f.window.window.renderer()?.render_texture(snapshot.to_node()?, None);
+    let stride = texture.width() as usize * 4;
+    let mut data = vec![0u8; stride * texture.height() as usize];
+    texture.download(&mut data, stride);
+    // B8G8R8A8, premultiplied.
+    let at = texture.height() as usize / 2 * stride + texture.width() as usize / 2 * 4;
+    Some([data[at + 2], data[at + 1], data[at]])
+}
+
+/// Issue #92: the dock recolours folder icons inside the theme that is in use. This does
+/// what its Papirus publisher does: a private mirror linked into the user's icon directory
+/// (which may not exist yet), other folder links, then the time of the theme's directory.
+fn test_recoloured_folder_icons_reach_an_open_window(f: &mut Fixture) -> Outcome {
+    let data = glib::user_data_dir();
+    ensure!(data.to_string_lossy().contains("/cbt/"), "not the private data directory");
+    let theme = gtk::IconTheme::for_display(&gdk::Display::default().unwrap()).theme_name().to_string();
+    let (icons, mirrors) = (data.join("icons"), data.join("tessel/dock/papirus-icons"));
+    ensure!(!icons.exists(), "a fresh account has no icon directory");
+    for index in 0..150 {
+        std::fs::create_dir(f.source.join(format!("Folder {index:03}"))).unwrap();
+    }
+    wait!(|| f.names().len() >= 150);
+    f.select("Folder 080")?;
+    let pane = f.pane();
+    let index = f.names().iter().position(|n| n == "Folder 080").unwrap() as u32;
+    pane.icons.scroll_to(index, gtk::ListScrollFlags::NONE, None);
+    wait!(|| f.tile("Folder 080").is_some_and(|t| t.is_mapped()));
+    settle(0.5);
+    let picture = f.tile("Folder 080").and_then(|t| t.picture()).ok_or("no icon")?;
+    let scroll = pane.icons.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().ok_or("no scroll")?;
+    let position = scroll.vadjustment().value();
+    ensure!(position > 0., "the folder must be scrolled");
+    let (red, green, blue) = ([255, 0, 0], [0, 128, 0], [0, 0, 255]);
+    ensure!(icon_color(f, &picture).is_some_and(|c| ![red, green, blue].contains(&c)));
+
+    let build = |name: &str, color: &str| {
+        let places = mirrors.join(name).join("64x64/places");
+        std::fs::create_dir_all(&places).unwrap();
+        write(&mirrors.join(name).join("index.theme"), "[Icon Theme]\nName=Mirror\nDirectories=64x64/places\n\n\
+              [64x64/places]\nSize=64\nContext=Places\nType=Scalable\nMinSize=8\nMaxSize=512\n");
+        for (color, fill) in [("red", "#ff0000"), ("green", "#008000"), ("blue", "#0000ff")] {
+            write(&places.join(format!("folder-{color}.svg")), &format!("<svg xmlns=\"http://www.w3.org/2000/svg\" \
+                  width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\" fill=\"{fill}\"/></svg>"));
+        }
+        for link in ["folder.svg", "inode-directory.svg"] {
+            std::os::unix::fs::symlink(format!("folder-{color}.svg"), places.join(link)).unwrap();
+        }
+    };
+    let result = (|| -> Outcome {
+        // The first recolouring creates the mirror and its link.
+        build("mirror", "red");
+        std::fs::create_dir_all(&icons).unwrap();
+        std::os::unix::fs::symlink(mirrors.join("mirror"), icons.join(&theme)).unwrap();
+        ensure!(wait_for(8.0, || icon_color(f, &picture) == Some(red)), "first: {:?}", icon_color(f, &picture));
+        // Another wallpaper: only links deep inside change, and then the directory's time.
+        let places = mirrors.join("mirror/64x64/places");
+        for link in ["folder.svg", "inode-directory.svg"] {
+            std::fs::remove_file(places.join(link)).unwrap();
+            std::os::unix::fs::symlink("folder-green.svg", places.join(link)).unwrap();
+        }
+        std::fs::File::open(mirrors.join("mirror")).unwrap().set_modified(std::time::SystemTime::now()).unwrap();
+        ensure!(wait_for(8.0, || icon_color(f, &picture) == Some(green)), "second: {:?}", icon_color(f, &picture));
+        // An updated system theme: the dock replaces the whole mirror.
+        build(".new", "blue");
+        std::fs::rename(mirrors.join("mirror"), mirrors.join(".old")).unwrap();
+        std::fs::rename(mirrors.join(".new"), mirrors.join("mirror")).unwrap();
+        std::fs::remove_dir_all(mirrors.join(".old")).unwrap();
+        ensure!(wait_for(8.0, || icon_color(f, &picture) == Some(blue)), "third: {:?}", icon_color(f, &picture));
+        ensure_eq!(scroll.vadjustment().value(), position);
+        ensure_eq!(f.selected_names(), ["Folder 080"]);
+        ensure!(f.tile("Folder 080").and_then(|t| t.picture()).as_ref() == Some(&picture), "the tile was rebuilt");
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&icons);
+    let _ = std::fs::remove_dir_all(&mirrors);
+    settle(0.5);
+    result
 }
 
 /// Regression for the scrolled-menu bug: on an output too short for the menu

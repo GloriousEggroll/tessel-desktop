@@ -59,6 +59,8 @@ pub struct AppInner {
     pub session_restored: Cell<bool>,
     pub hooks: Hooks,
     appearance: RefCell<Option<tessel_dock::appearance::AppearanceController>>,
+    /// Recoloured folder icons (a new wallpaper) reach open windows.
+    icon_watch: RefCell<Option<tessel_gtk::icon_watch::IconThemeWatch>>,
     pub file_manager_bus: RefCell<Option<FileManagerBus>>,
 }
 
@@ -143,7 +145,8 @@ impl FilesApplication {
             bookmarks: RefCell::new(Rc::new(RefCell::new(GTKBookmarks::new(None)))), operations: RefCell::new(Operations::new()),
             thumbnails: Thumbnails::new(), jobs, clipboard_files: RefCell::new(Vec::new()), clipboard_cut: Cell::new(false),
             clipboard_provider: RefCell::new(None), clipboard_generation: Cell::new(0), clipboard_signal: RefCell::new(None),
-            session_restored: Cell::new(false), hooks: Hooks::default(), appearance: RefCell::new(None), file_manager_bus: RefCell::new(None),
+            session_restored: Cell::new(false), hooks: Hooks::default(), appearance: RefCell::new(None), icon_watch: RefCell::new(None),
+            file_manager_bus: RefCell::new(None),
         });
         APP.with(|a| *a.borrow_mut() = Rc::downgrade(&inner));
         let this = FilesApplication(inner);
@@ -229,6 +232,7 @@ impl FilesApplication {
         tessel_gtk::utils::add_css(tessel_files_widgets::style::NAVIGATION_CSS, display.as_ref(), tessel_gtk::utils::PRIORITY_APPLICATION + 31);
         tessel_gtk::theme::attach_application(&self.app);
         if let Some(display) = &display {
+            self.icon_watch.replace(Some(tessel_gtk::icon_watch::IconThemeWatch::new(display)));
             let weak = self.downgrade();
             let id = display.clipboard().connect_changed(move |_| {
                 if let Some(app) = weak.upgrade() {
@@ -392,6 +396,7 @@ impl FilesApplication {
     }
 
     fn shutdown(&self) {
+        self.icon_watch.take();
         if let Some(appearance) = self.appearance.borrow_mut().take() {
             appearance.close();
         }

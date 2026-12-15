@@ -92,6 +92,8 @@ pub struct DesktopsInner {
     /// Files' Show Previews, and the watch on its preferences.
     show_previews: Cell<bool>,
     previews_monitor: RefCell<Option<(gio::FileMonitor, glib::SignalHandlerId)>>,
+    /// Folder icons the dock recoloured after a wallpaper change (issue #92).
+    icon_watch: RefCell<Option<tessel_gtk::icon_watch::IconThemeWatch>>,
     monitor_list: RefCell<Option<(gio::ListModel, glib::SignalHandlerId)>>,
     geometry_handlers: RefCell<Vec<(gdk::Monitor, glib::SignalHandlerId)>>,
     monitor_check: RefCell<Option<glib::SourceId>>,
@@ -170,6 +172,7 @@ impl DesktopsInner {
             thumbnails: thumbnails::Thumbnails::new(thumbnails::Config::from_env()),
             show_previews: Cell::new(thumbnails::load_show_previews()),
             previews_monitor: RefCell::default(),
+            icon_watch: RefCell::default(),
             monitor_list: RefCell::default(),
             geometry_handlers: RefCell::default(),
             monitor_check: RefCell::default(),
@@ -214,6 +217,7 @@ impl DesktopsInner {
         self.watch_monitors();
         self.watch_view_prefs();
         self.watch_previews();
+        self.icon_watch.replace(gdk::Display::default().map(|display| tessel_gtk::icon_watch::IconThemeWatch::new(&display)));
     }
 
     pub fn workarea_source(&self) -> Option<Rc<dyn WorkareaSource>> {
@@ -1014,6 +1018,7 @@ impl DesktopsInner {
         }
         self.unwatch_monitors();
         self.unwatch_view_prefs();
+        self.icon_watch.take();
         if let Some((monitor, handler)) = self.previews_monitor.take() {
             monitor.disconnect(handler);
             monitor.cancel();
