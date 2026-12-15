@@ -179,8 +179,6 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
     for name in ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"] {
         stub(&bin, name, &format!("#!/bin/sh\necho \"{name}|$*|$XDG_CURRENT_DESKTOP\" >> \"{}\"\n", log.display()));
     }
-    // xdg-user-dirs.service is not enabled here: the block makes the folders itself.
-    stub(&bin, "systemctl", &format!("#!/bin/sh\necho \"systemctl|$*|$XDG_CURRENT_DESKTOP\" >> \"{}\"\ncase \"$*\" in *is-enabled*) exit 1;; esac\n", log.display()));
     for optional in [false, true] {
         let _ = fs::remove_file(&log);
         let mut command = Command::new("sh");
@@ -195,37 +193,38 @@ fn shell_imports_optional_xdg_paths_only_when_set_before_reload() {
         }
         let output = command.output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-        let calls: Vec<Vec<String>> = fs::read_to_string(&log).unwrap().lines().map(|l| l.split('|').map(str::to_owned).collect()).collect();
+        // The fake manager has no target active: nothing is stopped.
+        let calls: Vec<Vec<String>> = fs::read_to_string(&log).unwrap().lines().filter(|l| !l.starts_with(ACTIVE_STATE))
+            .map(|l| l.split('|').map(str::to_owned).collect()).collect();
         assert_eq!(calls.iter().map(|c| c[0].as_str()).collect::<Vec<_>>(),
-                   ["dbus-update-activation-environment", "systemctl", "systemctl", "xdg-user-dirs-update"]);
+                   ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"]);
         assert_eq!(calls[0][2], "Tessel:wlroots");
         assert_eq!(calls[1][1], "--user daemon-reload");
-        assert_eq!(calls[2][1], "--user --quiet is-enabled xdg-user-dirs.service");
-        // The user folders are made in the session itself, with no arguments (issue #35).
-        assert_eq!(calls[3][1], "");
+        // The user folders are made in the session itself, with no arguments (issues #35, #91).
+        assert_eq!(calls[2][1], "");
         for name in ["XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"].into_iter().chain(session) {
             assert_eq!(calls[0][1].split(' ').any(|w| w == name), optional, "{name}");
         }
     }
 }
 
-/// Where xdg-user-dirs.service is enabled, graphical-session-pre.target runs it
-/// (tessel-wc-session.target pulls that in, issue #43): the block leaves it to the unit.
+/// The folders are made in this session's language, whether xdg-user-dirs.service is enabled
+/// or not: the unit runs only when graphical-session-pre.target starts anew, and with the
+/// systemd user manager's language (issue #91).
 #[test]
-fn shell_leaves_user_folders_to_an_enabled_xdg_user_dirs_service() {
+fn shell_makes_user_folders_even_where_xdg_user_dirs_service_is_enabled() {
     let root = scratch("tessel-wc-xdg-user-dirs-unit");
     let bin = root.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let log = root.join("commands.log");
+    // Every query of the fake systemctl succeeds, is-enabled too.
     for name in ["dbus-update-activation-environment", "systemctl", "xdg-user-dirs-update"] {
-        stub(&bin, name, &format!("#!/bin/sh\necho \"{name}|$*\" >> \"{}\"\n", log.display()));
+        stub(&bin, name, &format!("#!/bin/sh\necho \"{name}|$*|$LANG\" >> \"{}\"\n", log.display()));
     }
-    let output = Command::new("/bin/sh").arg("-c").arg(xdg::ENV_BLOCK).env_clear().env("PATH", &bin).output().unwrap();
+    let output = Command::new("/bin/sh").arg("-c").arg(xdg::ENV_BLOCK).env_clear().env("PATH", &bin).env("LANG", "fr_FR.UTF-8").output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let log = fs::read_to_string(&log).unwrap();
-    assert!(log.starts_with("dbus-update-activation-environment|"), "{log}");
-    assert!(log.ends_with("\nsystemctl|--user daemon-reload\nsystemctl|--user --quiet is-enabled xdg-user-dirs.service\n"), "{log}");
-    assert!(!log.contains("xdg-user-dirs-update|"), "{log}");
+    assert!(log.ends_with("\nsystemctl|--user daemon-reload|fr_FR.UTF-8\nxdg-user-dirs-update||fr_FR.UTF-8\n"), "{log}");
 }
 
 /// Without xdg-user-dirs installed the block still succeeds and runs nothing else.
@@ -241,7 +240,126 @@ fn shell_runs_without_xdg_user_dirs() {
     // Only the stubs on PATH: the real xdg-user-dirs-update (if any) is out of reach.
     let output = Command::new("/bin/sh").arg("-c").arg(xdg::ENV_BLOCK).env_clear().env("PATH", &bin).output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert_eq!(fs::read_to_string(&log).unwrap(), "dbus-update-activation-environment\nsystemctl\n");
+    assert!(fs::read_to_string(&log).unwrap().ends_with("dbus-update-activation-environment\nsystemctl\n"));
+}
+
+/// How the block asks the (fake) systemctl whether an earlier session's target is active.
+const ACTIVE_STATE: &str = "systemctl|--user show --property=ActiveState";
+const TARGETS: &str = "tessel-xdg-autostart.target tessel-wc-session.target graphical-session.target graphical-session-pre.target";
+
+/// A sign-in after a session whose targets were left active (issue #79).
+struct Leftover {
+    /// graphical-session.target's state.
+    state: &'static str,
+    /// The login session of this compositor, and the control group it runs in.
+    session: &'static str,
+    cgroup: &'static str,
+    /// What the compositor was started with.
+    environ: &'static str,
+    /// loginctl's sessions of the user: (id, properties).
+    sessions: &'static [(&'static str, &'static str)],
+    /// The stop does not finish.
+    stuck: bool,
+}
+
+const LEFTOVER: Leftover = Leftover {
+    state: "active",
+    session: "6",
+    cgroup: "0::/user.slice/user-1000.slice/session-6.scope\n",
+    environ: "HOME=/home/user\0XDG_SESSION_ID=6\0",
+    sessions: &[("7", "Type=unspecified\nSeat=\nState=active"), ("6", "Type=wayland\nSeat=seat0\nState=active")],
+    stuck: false,
+};
+
+/// The systemctl calls that change something before the session's environment is imported.
+fn stopped_at_sign_in(case: &Leftover) -> Vec<String> {
+    let root = scratch("tessel-wc-leftover-session");
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let log = root.join("commands.log");
+    write(&root.join("proc/4242/cgroup"), case.cgroup);
+    write(&root.join("proc/4242/environ"), case.environ);
+    for (id, properties) in case.sessions {
+        write(&root.join("sessions").join(id), &format!("{properties}\n"));
+    }
+    let ids = case.sessions.iter().map(|(id, _)| *id).collect::<Vec<_>>().join(" ");
+    stub(&bin, "loginctl", &format!("#!/bin/sh\ncase $1 in show-user) echo '{ids}' ;; show-session) cat '{}/sessions/'\"$2\" ;; esac\n", root.display()));
+    stub(&bin, "systemctl", &format!(
+        "#!/bin/sh\necho \"systemctl|$*\" >> '{}'\ncase \"$*\" in *ActiveState*graphical-session.target) echo {} ;; *ActiveState*) echo inactive ;; *Job*pre.target) echo 0 ;; *Job*) echo 17 ;; *' stop '*) exit {} ;; esac\n",
+        log.display(), case.state, if case.stuck { 124 } else { 0 }));
+    stub(&bin, "dbus-update-activation-environment", &format!("#!/bin/sh\necho import >> '{}'\n", log.display()));
+    stub(&bin, "xdg-user-dirs-update", "#!/bin/sh\n");
+    let output = Command::new("/bin/sh").arg("-c").arg(xdg::ENV_BLOCK.replace("/proc/", &format!("{}/proc/", root.display())))
+        .env_clear().env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env("XDG_SESSION_ID", case.session).env("TESSEL_WC_PID", "4242").output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let log = fs::read_to_string(&log).unwrap();
+    let (before, after) = log.split_once("import\n").expect("the environment is imported in every case");
+    assert_eq!(after, "systemctl|--user daemon-reload\n");
+    before.lines().filter(|l| !l.contains(" show ")).map(|l| l.trim_start_matches("systemctl|--user ").to_owned()).collect()
+}
+
+#[test]
+fn sign_in_stops_the_targets_an_earlier_session_left_active() {
+    let stop = format!("stop --job-mode=replace-irreversibly {TARGETS}");
+    assert_eq!(stopped_at_sign_in(&LEFTOVER), [stop.clone()]);
+    // Still stopping: wait for it.
+    assert_eq!(stopped_at_sign_in(&Leftover { state: "deactivating", ..LEFTOVER }), [stop.clone()]);
+    // Programs of the ended session still run; an SSH login.
+    assert_eq!(stopped_at_sign_in(&Leftover {
+        sessions: &[("3", "Type=wayland\nSeat=seat0\nState=closing"), ("4", "Type=tty\nSeat=\nState=active"), ("6", "Type=wayland\nSeat=seat0\nState=active")],
+        ..LEFTOVER
+    }), [stop.clone()]);
+    // A program that does not stop: the targets' pending stops are given up, so that they can start.
+    assert_eq!(stopped_at_sign_in(&Leftover { stuck: true, ..LEFTOVER }), [stop.as_str(), "cancel 17", "cancel 17", "cancel 17"]);
+}
+
+#[test]
+fn sign_in_stops_nothing_that_another_session_may_own() {
+    let own = ("6", "Type=wayland\nSeat=seat0\nState=active");
+    let cases = [
+        ("a clean start", Leftover { state: "inactive", ..LEFTOVER }),
+        ("the manager does not answer", Leftover { state: "", ..LEFTOVER }),
+        ("a window in another desktop", Leftover { environ: "HOME=/home/user\0WAYLAND_DISPLAY=wayland-0\0", ..LEFTOVER }),
+        ("a window in an X11 desktop", Leftover { environ: "DISPLAY=:0\0", ..LEFTOVER }),
+        ("started from a desktop's terminal", Leftover { cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-foot.scope\n", ..LEFTOVER }),
+        ("another session's number", Leftover { cgroup: "0::/user.slice/user-1000.slice/session-61.scope\n", ..LEFTOVER }),
+        ("no login session", Leftover { session: "", ..LEFTOVER }),
+        ("logind does not know the session", Leftover { sessions: &[], ..LEFTOVER }),
+    ];
+    for (name, case) in cases {
+        assert_eq!(stopped_at_sign_in(&case), [] as [String; 0], "{name}");
+    }
+    let others: [&'static [(&str, &str)]; 4] = [
+        &[("3", "Type=wayland\nSeat=seat0\nState=online"), ("6", "Type=wayland\nSeat=seat0\nState=active")],
+        &[("3", "Type=x11\nSeat=seat0\nState=online"), ("6", "Type=wayland\nSeat=seat0\nState=active")],
+        // Remote desktop: no seat.
+        &[("6", "Type=wayland\nSeat=seat0\nState=active"), ("9", "Type=wayland\nSeat=\nState=active")],
+        // A compositor started from a text console.
+        &[("3", "Type=tty\nSeat=seat0\nState=online"), ("6", "Type=wayland\nSeat=seat0\nState=active")],
+    ];
+    for sessions in others {
+        assert!(sessions.contains(&own));
+        assert_eq!(stopped_at_sign_in(&Leftover { sessions, ..LEFTOVER }), [] as [String; 0], "{sessions:?}");
+    }
+}
+
+/// Sign-out: the app list is frozen first; the login identity is gone before the stop, which can
+/// end when the next session has set its own; the stop cannot be cancelled (issue #79).
+#[test]
+fn sign_out_stops_the_session_irreversibly_and_last() {
+    let root = scratch("tessel-wc-xdg-stop");
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let log = root.join("commands.log");
+    stub(&bin, "systemctl", &format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", log.display()));
+    let output = Command::new("/bin/sh").arg("-c").arg(xdg::STOP_BLOCK).env_clear().env("PATH", &bin).output().unwrap();
+    assert!(output.status.success() && output.stderr.is_empty(), "{output:?}");
+    assert_eq!(fs::read_to_string(&log).unwrap().lines().collect::<Vec<_>>(), [
+        "--user stop tessel-session-apps.service",
+        "--user unset-environment XAUTHORITY XDG_SESSION_ID XDG_SESSION_CLASS XDG_SESSION_DESKTOP XDG_SEAT XDG_VTNR DESKTOP_SESSION",
+        &format!("--user stop --job-mode=replace-irreversibly {TARGETS}"),
+    ]);
 }
 
 /// A desktop name left by another desktop would choose that desktop's portal
@@ -268,7 +386,7 @@ fn shell_replaces_another_desktops_name() {
         }
         let output = command.output().unwrap();
         assert!(output.status.success(), "{before:?}: {}", String::from_utf8_lossy(&output.stderr));
-        let first = fs::read_to_string(&log).unwrap().lines().next().unwrap().to_owned();
+        let first = fs::read_to_string(&log).unwrap().lines().find(|l| l.starts_with("dbus-update")).unwrap().to_owned();
         assert_eq!(first.split('|').nth(1), Some(after), "{before:?}");
         let stdout = String::from_utf8_lossy(&output.stdout);
         let mut words = "a b";
@@ -358,9 +476,9 @@ fn xdg_preview_and_install_are_idempotent_and_do_not_activate_services() {
     assert!(startup.find("existing-session-helper.service").unwrap() < startup.find(xdg::START_BEGIN).unwrap());
     let shutdown = fs::read_to_string(home.join(".config/tessel-wc/shutdown")).unwrap();
     assert!(shutdown.find("existing-session-helper.service").unwrap() < shutdown.find(xdg::STOP_BEGIN).unwrap());
-    assert!(shutdown.contains("stop tessel-xdg-autostart.target tessel-wc-session.target graphical-session.target \\\n    graphical-session-pre.target\n"));
+    assert!(shutdown.contains("stop --job-mode=replace-irreversibly tessel-xdg-autostart.target \\\n    tessel-wc-session.target graphical-session.target graphical-session-pre.target\n"));
     // The app list for the next sign-in is frozen before any window closes (issue #50).
-    assert!(shutdown.find("stop tessel-session-apps.service").unwrap() < shutdown.find("stop tessel-xdg-autostart.target").unwrap());
+    assert!(shutdown.find("stop tessel-session-apps.service").unwrap() < shutdown.find("stop --job-mode=").unwrap());
     assert!(shutdown.contains("unset-environment XAUTHORITY XDG_SESSION_ID"));
 }
 

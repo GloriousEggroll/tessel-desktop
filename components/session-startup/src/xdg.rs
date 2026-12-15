@@ -21,6 +21,44 @@ pub const STOP_BEGIN: &str = "# Begin tessel-wc XDG session cleanup";
 pub const STOP_END: &str = "# End tessel-wc XDG session cleanup";
 
 pub const ENV_BLOCK: &str = r#"# Begin tessel-wc XDG session environment
+# The targets of an earlier session can still be active: its compositor crashed,
+# or its sign-out did not finish. Services wanted by graphical-session.target or
+# graphical-session-pre.target would then not start in this session, so stop
+# what is left first. This is done only when no other session can own it: this
+# compositor is the one of a login session (not a window in another desktop),
+# and that is this user's only session on a screen. In doubt, nothing is stopped.
+(
+    tessel_targets="tessel-xdg-autostart.target tessel-wc-session.target graphical-session.target graphical-session-pre.target"
+    tessel_active=
+    for unit in graphical-session.target graphical-session-pre.target; do
+        case "$(timeout 5 systemctl --user show --property=ActiveState --value "$unit" 2>/dev/null)" in
+            active|activating|deactivating|reloading) tessel_active=1 ;;
+        esac
+    done
+    [ -n "$tessel_active" ] && [ -n "${XDG_SESSION_ID:-}" ] && [ -n "${TESSEL_WC_PID:-}" ] || exit 0
+    proc="/proc/$TESSEL_WC_PID"
+    grep -q "/session-$XDG_SESSION_ID\.scope" "$proc/cgroup" 2>/dev/null || exit 0
+    [ -r "$proc/environ" ] || exit 0
+    if tr '\0' '\n' < "$proc/environ" | grep -qE '^(WAYLAND_DISPLAY|DISPLAY)=.'; then exit 0; fi
+    sessions=$(timeout 5 loginctl show-user "$(id -u)" --property=Sessions --value 2>/dev/null)
+    case " $sessions " in *" $XDG_SESSION_ID "*) ;; *) exit 0 ;; esac
+    for session in $sessions; do
+        [ "$session" = "$XDG_SESSION_ID" ] && continue
+        # A session that has ended is gone, or "closing" while a program of it runs.
+        # One started from a text console (Type=tty) has a seat; an SSH login has none.
+        properties=$(timeout 5 loginctl show-session "$session" --property=Type --property=Seat --property=State 2>/dev/null)
+        case "$properties" in *State=closing*) continue ;; esac
+        case "$properties" in *Type=wayland*|*Type=x11*|*Type=mir*|*Seat=seat*) exit 0 ;; esac
+    done
+    echo "tessel: stopping what an earlier session left running" >&2
+    timeout 10 systemctl --user stop --job-mode=replace-irreversibly $tessel_targets && exit 0
+    # Something does not stop. A stop that is still waiting for it would refuse
+    # to let this session's targets start: give it up.
+    for unit in $tessel_targets; do
+        job=$(timeout 5 systemctl --user show --property=Job --value "$unit" 2>/dev/null)
+        case "$job" in ''|0|*[!0-9]*) ;; *) timeout 5 systemctl --user cancel "$job" ;; esac
+    done
+) </dev/null
 # The portal chooses its backends by the first desktop name with a
 # portals.conf, and GIO its default applications the same way: Tessel comes
 # first. A name left by another desktop (KDE, GNOME) would send screen capture
@@ -41,15 +79,14 @@ dbus-update-activation-environment --systemd \
     ${XDG_SESSION_CLASS+XDG_SESSION_CLASS} ${XDG_SESSION_DESKTOP+XDG_SESSION_DESKTOP} \
     ${XDG_SEAT+XDG_SEAT} ${XDG_VTNR+XDG_VTNR} ${DESKTOP_SESSION+DESKTOP_SESSION}
 systemctl --user daemon-reload
-# The user folders (Desktop, Documents, Downloads, Music, Pictures, ...), in the
-# session's language, as GNOME and Plasma make them at sign-in. Where it is
-# enabled (Fedora's presets enable it), xdg-user-dirs.service does this: it is
-# wanted by graphical-session-pre.target, which tessel-wc-session.target starts
-# below. Otherwise it is done here; the autostart entry says X-systemd-skip.
-# Existing folders are kept, and enabled=False in ~/.config/user-dirs.conf
-# turns this off.
-if command -v xdg-user-dirs-update >/dev/null 2>&1 &&
-   ! systemctl --user --quiet is-enabled xdg-user-dirs.service 2>/dev/null; then
+# The user folders (Desktop, Documents, Downloads, Music, Pictures, ...), as
+# GNOME and Plasma make them at sign-in. It is done here even where
+# xdg-user-dirs.service is enabled (Fedora's presets enable it): that runs only
+# when graphical-session-pre.target starts anew, and in the language of the
+# systemd user manager, which can differ from this session's. When it runs after
+# this, it finds the folders made. Existing folders are kept, and enabled=False
+# in ~/.config/user-dirs.conf turns this off.
+if command -v xdg-user-dirs-update >/dev/null 2>&1; then
     xdg-user-dirs-update >/dev/null 2>&1
 fi
 # End tessel-wc XDG session environment"#;
@@ -62,20 +99,26 @@ systemctl --user start tessel-dock.service
 # TryExec and Exec argument parsing. Active services are not launched twice.
 systemctl --user --no-block start tessel-xdg-autostart.target
 # End tessel-wc XDG application autostart";
-pub const STOP_BLOCK: &str = "# Begin tessel-wc XDG session cleanup
+pub const STOP_BLOCK: &str = r#"# Begin tessel-wc XDG session cleanup
 # The list of open apps for the next sign-in is kept as it was before windows
 # start to close.
 systemctl --user stop tessel-session-apps.service >/dev/null 2>&1
+# This session's X11 cookie and login identity must not reach the next one.
+# Before the stop below, which can take long: the next session may have set its
+# own by the time that ends.
+systemctl --user unset-environment XAUTHORITY XDG_SESSION_ID XDG_SESSION_CLASS \
+    XDG_SESSION_DESKTOP XDG_SEAT XDG_VTNR DESKTOP_SESSION
 # Generated apps belong to graphical-session.target; stop them before the
 # compositor exits so they do not carry over into the next desktop session.
 # graphical-session-pre.target and tessel-wc-session.target end with it
-# (systemd.special(7)), so the next session starts them again.
-systemctl --user stop tessel-xdg-autostart.target tessel-wc-session.target graphical-session.target \\
-    graphical-session-pre.target
-# This session's X11 cookie and login identity must not reach the next one.
-systemctl --user unset-environment XAUTHORITY XDG_SESSION_ID XDG_SESSION_CLASS \
-    XDG_SESSION_DESKTOP XDG_SEAT XDG_VTNR DESKTOP_SESSION
-# End tessel-wc XDG session cleanup";
+# (systemd.special(7)), so the next session starts them again. tessel-wc keeps
+# the display open until this is done, for a few seconds at most. The job mode
+# keeps a program that asks for the desktop portal meanwhile from cancelling the
+# stop: the portal's Requisite= on graphical-session.target would replace it, and
+# the target would stay active into the next session.
+systemctl --user stop --job-mode=replace-irreversibly tessel-xdg-autostart.target \
+    tessel-wc-session.target graphical-session.target graphical-session-pre.target
+# End tessel-wc XDG session cleanup"#;
 
 /// Replace the managed block, or insert it before `before`, or append it.
 pub fn block(text: &str, begin: &str, end: &str, content: &str, before: Option<&str>) -> Result<String, Error> {

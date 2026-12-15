@@ -93,7 +93,7 @@ Template: `XDG_CURRENT_DESKTOP=Tessel:wlroots`, `MOZ_ENABLE_WAYLAND=1`, `_JAVA_A
 `# Tessel language — managed by Language Settings` … `# End Tessel language` (tessel-language) (495-497). Other vars (last value only) move to `~/.config/tessel-wc/environment.d/90-local.env`. **tessel-displays & tessel-language ports must keep writing exactly these marker lines.**
 
 ### 3.5 `~/.config/tessel-wc/shutdown` (live; from configure.py:61-66 and configure_xdg_autostart.py:44-48)
-Blocks `# Begin tessel-wc app service cleanup` (stop the 7 units) and `# Begin tessel-wc XDG session cleanup` (`systemctl --user stop tessel-xdg-autostart.target graphical-session.target`); live file also stops tessel-shell, tessel-keep-awake, tessel-keyboard.
+Blocks `# Begin tessel-wc app service cleanup` (stop the 7 units) and `# Begin tessel-wc XDG session cleanup` (`systemctl --user stop --job-mode=replace-irreversibly tessel-xdg-autostart.target tessel-wc-session.target graphical-session.target graphical-session-pre.target`); live file also stops tessel-shell, tessel-keep-awake, tessel-keyboard.
 
 ### 3.6 systemd user units (`~/.config/systemd/user/`)
 | Unit | Source | Content |
