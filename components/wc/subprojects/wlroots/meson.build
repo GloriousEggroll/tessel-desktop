@@ -218,6 +218,15 @@ if get_option('xwayland-tests') and features['xwayland']
 	test('xwayland-associate', xwayland_test)
 endif
 
+# Needs -Ddefault_library=static: it calls into the DRM backend
+if get_option('drm-tests') and features['drm-backend']
+	drm_connectors_test = executable('test-drm-connectors', 'tests/drm_connectors.c',
+		dependencies: wlroots,
+		include_directories: wlr_inc,
+		c_args: ['-UNDEBUG'])
+	test('drm-connectors', drm_connectors_test)
+endif
+
 if get_option('frame-timing-tests')
 	frame_timing_test = executable('test-frame-timing',
 		['tests/frame_timing.c',

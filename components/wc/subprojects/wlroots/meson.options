@@ -14,3 +14,4 @@ option('install', type: 'boolean', value: true, description: 'Install wlroots li
 option('background-blur-tests', type: 'boolean', value: false, description: 'Build isolated background blur pixel regression')
 option('xwayland-tests', type: 'boolean', value: false, description: 'Build Xwayland surface association regressions')
 option('frame-timing-tests', type: 'boolean', value: false, description: 'Build the fifo-v1, commit-timing-v1 and presentation-time regressions')
+option('drm-tests', type: 'boolean', value: false, description: 'Build the DRM connector tests (static library only)')

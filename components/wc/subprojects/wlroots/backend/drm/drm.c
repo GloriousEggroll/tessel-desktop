@@ -1550,6 +1550,57 @@ static struct wlr_drm_crtc *connector_get_current_crtc(
 	return NULL;
 }
 
+static void format_connector_name(char *str, size_t size,
+		const drmModeConnector *drm_conn) {
+	const char *conn_type_name =
+		drmModeGetConnectorTypeName(drm_conn->connector_type);
+	if (conn_type_name == NULL) {
+		conn_type_name = "Unknown";
+	}
+	snprintf(str, size, "%s-%"PRIu32, conn_type_name, drm_conn->connector_type_id);
+}
+
+/**
+ * Whether the kernel gave this connector's ID to another connector.
+ *
+ * Connectors of DisplayPort MST hubs and docks come and go, and the kernel
+ * hands out the lowest free object ID. When several of them are replaced
+ * between two scans (the session is paused during suspend), an ID we know can
+ * come back as another connector: the one we call DP-5 is now DP-6, while the
+ * new DP-5 has an ID we haven't seen yet.
+ */
+static bool connector_id_was_reused(struct wlr_drm_connector *wlr_conn,
+		const drmModeConnector *drm_conn) {
+	char name[sizeof(wlr_conn->name)];
+	format_connector_name(name, sizeof(name), drm_conn);
+	return strcmp(name, wlr_conn->name) != 0;
+}
+
+/**
+ * Read what's fixed for the lifetime of a KMS connector.
+ */
+static bool init_connector_identity(struct wlr_drm_connector *wlr_conn,
+		const drmModeConnector *drm_conn) {
+	struct wlr_drm_backend *drm = wlr_conn->backend;
+
+	struct wlr_drm_connector_props props = {0};
+	if (!get_drm_connector_props(drm->fd, wlr_conn->id, &props)) {
+		return false;
+	}
+	wlr_conn->props = props;
+
+	format_connector_name(wlr_conn->name, sizeof(wlr_conn->name), drm_conn);
+
+	wlr_conn->possible_crtcs =
+		drmModeConnectorGetPossibleCrtcs(drm->fd, drm_conn);
+	if (wlr_conn->possible_crtcs == 0) {
+		wlr_drm_conn_log(wlr_conn, WLR_ERROR, "No CRTC possible");
+	}
+
+	wlr_conn->crtc = connector_get_current_crtc(wlr_conn, drm_conn);
+	return true;
+}
+
 static struct wlr_drm_connector *create_drm_connector(struct wlr_drm_backend *drm,
 		const drmModeConnector *drm_conn) {
 	struct wlr_drm_connector *wlr_conn = calloc(1, sizeof(*wlr_conn));
@@ -1562,27 +1613,10 @@ static struct wlr_drm_connector *create_drm_connector(struct wlr_drm_backend *dr
 	wlr_conn->status = DRM_MODE_DISCONNECTED;
 	wlr_conn->id = drm_conn->connector_id;
 
-	if (!get_drm_connector_props(drm->fd, wlr_conn->id, &wlr_conn->props)) {
+	if (!init_connector_identity(wlr_conn, drm_conn)) {
 		free(wlr_conn);
 		return NULL;
 	}
-
-	const char *conn_type_name =
-		drmModeGetConnectorTypeName(drm_conn->connector_type);
-	if (conn_type_name == NULL) {
-		conn_type_name = "Unknown";
-	}
-
-	snprintf(wlr_conn->name, sizeof(wlr_conn->name),
-		"%s-%"PRIu32, conn_type_name, drm_conn->connector_type_id);
-
-	wlr_conn->possible_crtcs =
-		drmModeConnectorGetPossibleCrtcs(drm->fd, drm_conn);
-	if (wlr_conn->possible_crtcs == 0) {
-		wlr_drm_conn_log(wlr_conn, WLR_ERROR, "No CRTC possible");
-	}
-
-	wlr_conn->crtc = connector_get_current_crtc(wlr_conn, drm_conn);
 
 	wl_list_insert(drm->connectors.prev, &wlr_conn->link);
 	return wlr_conn;
@@ -1774,6 +1808,31 @@ static bool connect_drm_connector(struct wlr_drm_connector *wlr_conn,
 
 static void disconnect_drm_connector(struct wlr_drm_connector *conn);
 
+/**
+ * Turn the connector we know under this ID into the one the kernel has now.
+ */
+static bool replace_reused_connector(struct wlr_drm_connector *wlr_conn,
+		const drmModeConnector *drm_conn) {
+	char old_name[sizeof(wlr_conn->name)];
+	snprintf(old_name, sizeof(old_name), "%s", wlr_conn->name);
+
+	disconnect_drm_connector(wlr_conn);
+	if (!init_connector_identity(wlr_conn, drm_conn)) {
+		return false;
+	}
+	wlr_log(WLR_INFO, "Connector %"PRIu32" was '%s' and is now '%s'",
+		wlr_conn->id, old_name, wlr_conn->name);
+
+	// Another connector of ours may have been given that CRTC already
+	struct wlr_drm_connector *c;
+	wl_list_for_each(c, &wlr_conn->backend->connectors, link) {
+		if (c != wlr_conn && wlr_conn->crtc != NULL && c->crtc == wlr_conn->crtc) {
+			wlr_conn->crtc = NULL;
+		}
+	}
+	return true;
+}
+
 void scan_drm_connectors(struct wlr_drm_backend *drm,
 		struct wlr_device_hotplug_event *event) {
 	if (event != NULL && event->connector_id != 0) {
@@ -1815,13 +1874,24 @@ void scan_drm_connectors(struct wlr_drm_backend *drm,
 		}
 
 		// If the hotplug event contains a connector ID, ignore any other
-		// connector.
+		// connector, unless it isn't the one we know anymore.
+		bool reused = false;
 		if (event != NULL && event->connector_id != 0 &&
 				event->connector_id != conn_id) {
 			if (wlr_conn != NULL) {
+				// Doesn't probe the connector, so this is cheap
+				drmModeConnector *current =
+					drmModeGetConnectorCurrent(drm->fd, conn_id);
+				reused = current != NULL &&
+					connector_id_was_reused(wlr_conn, current);
+				drmModeFreeConnector(current);
+			}
+			if (!reused && wlr_conn != NULL) {
 				seen[index] = true;
 			}
-			continue;
+			if (!reused) {
+				continue;
+			}
 		}
 
 		drmModeConnector *drm_conn = drmModeGetConnector(drm->fd, conn_id);
@@ -1836,6 +1906,11 @@ void scan_drm_connectors(struct wlr_drm_backend *drm,
 				continue;
 			}
 			wlr_log(WLR_INFO, "Found connector '%s'", wlr_conn->name);
+		} else if (connector_id_was_reused(wlr_conn, drm_conn) &&
+				!replace_reused_connector(wlr_conn, drm_conn)) {
+			// Not marked as seen: destroyed below
+			drmModeFreeConnector(drm_conn);
+			continue;
 		} else {
 			seen[index] = true;
 		}
