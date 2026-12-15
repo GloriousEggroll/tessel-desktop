@@ -23,6 +23,7 @@ use icon_store::{MonitorInfo, Screen, Store};
 use std::cell::{Cell, RefCell};
 use std::ops::Deref;
 use std::rc::{Rc, Weak};
+use crate::wallpaper_slideshow::{self, Slideshow};
 use view::DesktopView;
 use workarea::{Areas, WorkareaClient, WorkareaSource};
 
@@ -99,6 +100,8 @@ pub struct DesktopsInner {
     monitor_check: RefCell<Option<glib::SourceId>>,
     pub monitor_snapshot: RefCell<Vec<Rect>>,
     pub wallpaper_window: RefCell<Option<Rc<settings::WallpaperWindow>>>,
+    /// The wallpaper slideshow, followed from `start` on.
+    slideshow: RefCell<Option<Rc<Slideshow>>>,
     pub wallpaper_style: RefCell<Option<gtk::CssProvider>>,
     /// Number of BACKGROUND→BOTTOM→BACKGROUND bounces started (tests).
     pub layer_bounces: Cell<u32>,
@@ -178,6 +181,7 @@ impl DesktopsInner {
             monitor_check: RefCell::default(),
             monitor_snapshot: RefCell::default(),
             wallpaper_window: RefCell::default(),
+            slideshow: RefCell::default(),
             wallpaper_style: RefCell::default(),
             layer_bounces: Cell::new(0),
             rebuild_hook: RefCell::default(),
@@ -218,6 +222,11 @@ impl DesktopsInner {
         self.watch_view_prefs();
         self.watch_previews();
         self.icon_watch.replace(gdk::Display::default().map(|display| tessel_gtk::icon_watch::IconThemeWatch::new(&display)));
+        if self.slideshow.borrow().is_none() {
+            let target = Rc::new(SlideshowTarget(self.weak()));
+            let slideshow = Slideshow::start(wallpaper_slideshow::config_path(), wallpaper_slideshow::state_path(), target);
+            self.slideshow.replace(Some(slideshow));
+        }
     }
 
     pub fn workarea_source(&self) -> Option<Rc<dyn WorkareaSource>> {
@@ -307,6 +316,10 @@ impl DesktopsInner {
             self.make_grid_window(&monitor, index as u32);
         }
         self.workareas_changed();
+        // A display connected just now may have an older picture saved.
+        if let Some(slideshow) = self.slideshow() {
+            slideshow.show_again();
+        }
     }
 
     pub fn raise_grids_over_wallpaper(&self) {
@@ -374,6 +387,38 @@ impl DesktopsInner {
         }
         if let Err(error) = config::merge_wallpapers(keys, file_path, mode, &color.to_str()) {
             eprintln!("Failed to save wallpapers: {error}");
+        }
+    }
+
+    /// Show one picture on every monitor that does not show it yet, keeping
+    /// each monitor's placement and colour (the slideshow, Day & Night).
+    pub fn show_on_all_monitors(&self, path: &str) {
+        use crate::wallpaper_schedule::{monitor_file, monitor_style};
+        let saved = config::read_cfg();
+        for (key, _) in self.monitors() {
+            let entry = saved.get(&key);
+            if monitor_file(entry) == Some(path) {
+                continue;
+            }
+            let (mode, color) = monitor_style(entry);
+            let rgba = gdk::RGBA::parse(color.as_str()).unwrap_or(gdk::RGBA::BLACK);
+            self.apply_wallpaper_to_keys(&[key], Some(path), &mode, &rgba);
+        }
+    }
+
+    pub fn slideshow(&self) -> Option<Rc<Slideshow>> {
+        self.slideshow.borrow().clone()
+    }
+
+    /// True while the wallpaper slideshow is on.
+    pub fn slideshow_on(&self) -> bool {
+        self.slideshow.borrow().as_ref().is_some_and(|s| s.enabled())
+    }
+
+    /// The user chose a wallpaper: it stays.
+    pub fn end_slideshow(&self) {
+        if let Some(slideshow) = self.slideshow() {
+            slideshow.end();
         }
     }
 
@@ -1030,5 +1075,29 @@ impl DesktopsInner {
         if let Some(window) = self.wallpaper_window.take() {
             window.window.destroy();
         }
+        if let Some(slideshow) = self.slideshow.take() {
+            slideshow.stop();
+        }
+    }
+}
+
+/// The slideshow's pictures go through the route of every other wallpaper,
+/// with the texture decoded on the worker.
+struct SlideshowTarget(Weak<DesktopsInner>);
+
+impl wallpaper_slideshow::Target for SlideshowTarget {
+    fn show(&self, path: &str, texture: Option<&gdk::Texture>) {
+        let Some(desktops) = self.0.upgrade() else { return };
+        if let Some(texture) = texture {
+            desktops.textures.borrow_mut().insert(path, texture);
+        }
+        desktops.show_on_all_monitors(path);
+    }
+
+    fn screen(&self) -> Option<(i32, i32)> {
+        let desktops = self.0.upgrade()?;
+        let (_, monitor) = desktops.monitors().into_iter().next()?;
+        let size = monitor.geometry();
+        Some((size.width(), size.height()))
     }
 }

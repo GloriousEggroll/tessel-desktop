@@ -116,6 +116,14 @@ impl DesktopApp {
         let _ = (keys, file_path, mode, color);
     }
 
+    /// Turn the wallpaper slideshow off: a wallpaper was chosen by hand.
+    pub fn end_slideshow(&self) {
+        #[cfg(feature = "desktop")]
+        if let Some(d) = self.desktops.borrow().clone() {
+            d.end_slideshow();
+        }
+    }
+
     /// `do_command_line`: messages go to the daemon's own stdout like Python's print().
     pub fn command_line(self: &Rc<Self>, argv: &[String]) -> i32 {
         if argv.iter().any(|a| a == "-h" || a == "--help") {
@@ -183,6 +191,7 @@ impl DesktopApp {
                         return 1;
                     }
                 }
+                self.end_slideshow();
                 self.apply_wallpaper(&keys, file.as_deref(), &mode, &rgba);
                 print!("OK\n\n");
                 0
@@ -199,6 +208,7 @@ impl DesktopApp {
                     print!("Invalid color '{color}'\n\n");
                     return 1;
                 };
+                self.end_slideshow();
                 self.apply_wallpaper(&keys, None, &mode, &rgba);
                 print!("OK\n\n");
                 0
@@ -234,6 +244,7 @@ impl DesktopApp {
                             }
                         }
                         let file = if mode == "Color Only" { None } else { path.as_deref() };
+                        self.end_slideshow();
                         self.apply_wallpaper(&[key.clone()], file, &mode, &rgba);
                     }
                 }
@@ -277,32 +288,26 @@ impl DesktopApp {
 }
 
 /// Shows the scheduled wallpaper on every monitor (keeping each monitor's
-/// placement and colour) and sets the light or dark style.
+/// placement and colour) and sets the light or dark style. While the
+/// slideshow is on it decides the wallpaper, and only the style is set.
 struct AppDayNight(std::rc::Weak<DesktopApp>);
 
 impl crate::wallpaper_schedule::Target for AppDayNight {
     fn apply(&self, switch: &crate::wallpaper_schedule::Switch) {
-        use crate::wallpaper_schedule::{monitor_file, monitor_style, set_color_scheme};
         let Some(app) = self.0.upgrade() else { return };
-        if let Some(path) = switch.wallpaper.as_deref() {
-            if std::path::Path::new(path).is_file() {
-                let saved: Value = std::fs::read(tessel_core::paths::component_config_dir("shell").join("wallpapers.json")).ok()
-                    .and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(Value::Null);
-                for key in app.monitor_keys() {
-                    let entry = saved.get(&key);
-                    if monitor_file(entry) == Some(path) {
-                        continue;
-                    }
-                    let (mode, color) = monitor_style(entry);
-                    let rgba = gdk::RGBA::parse(color.as_str()).unwrap_or(gdk::RGBA::BLACK);
-                    app.apply_wallpaper(&[key], Some(path), &mode, &rgba);
-                }
+        #[cfg(feature = "desktop")]
+        if let (Some(path), Some(desktops)) = (switch.wallpaper.as_deref(), app.desktops.borrow().clone()) {
+            if desktops.slideshow_on() {
+                // The slideshow's pictures stay.
+            } else if std::path::Path::new(path).is_file() {
+                desktops.show_on_all_monitors(path);
             } else {
                 eprintln!("Day and night: the wallpaper {path} is missing");
             }
         }
+        let _ = &app;
         if let Some(scheme) = switch.color_scheme {
-            set_color_scheme(scheme);
+            crate::wallpaper_schedule::set_color_scheme(scheme);
         }
     }
 }
@@ -325,6 +330,11 @@ impl Shell for AppShell {
     fn apply_wallpaper(&self, keys: &[String], file_path: Option<&str>, mode: &str, color: &gdk::RGBA) {
         if let Some(a) = self.0.upgrade() {
             a.apply_wallpaper(keys, file_path, mode, color);
+        }
+    }
+    fn end_slideshow(&self) {
+        if let Some(a) = self.0.upgrade() {
+            a.end_slideshow();
         }
     }
     fn set_desktop_icons(&self, show: bool) -> Result<(), String> {

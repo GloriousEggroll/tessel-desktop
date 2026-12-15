@@ -115,6 +115,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "notifications", key: "popup_size", title: "Notification size", detail: "How large notification popups are on screen.", keywords: "notifications popup size small medium large bigger smaller oversized huge too big scale avatar picture image", labels: &["Notification size"], target: "popup_size", subpage: "" },
     Setting { section: "layout", key: "presets", title: "Desktop Layout", detail: "Apply a preset arrangement of the dock, panel and desktop.", keywords: "layout preset windows win taskbar start menu arrangement dock panel bar", labels: &["Desktop Layout"], target: "presets", subpage: "" },
     Setting { section: "theme", key: "wallpaper", title: "Wallpaper", detail: "Choose an image, video, placement, or background color for each display.", keywords: "theme background wallpaper picture photo video browse add remove desktop", labels: &["Image or video", "Placement", "Theme & Wallpaper"], target: "", subpage: "" },
+    Setting { section: "theme", key: "slideshow", title: "Wallpaper slideshow", detail: "Change the wallpaper automatically, with pictures from a folder or ones you choose.", keywords: "wallpaper background slideshow slide show rotate rotation change cycle switch automatic automatically interval timer minutes hour daily random shuffle folder pictures photos next", labels: &["Slideshow", "Pictures from", "Change picture every", "Shuffle"], target: "slideshow", subpage: "" },
     Setting { section: "theme", key: "match", title: "Match wallpaper colors", detail: "Match the shell and applications to the wallpaper palette.", keywords: "theme palette accent automatic colors colour papirus folder", labels: &["Match wallpaper colors"], target: "match", subpage: "" },
     Setting { section: "theme", key: "accent_color", title: "Accent color", detail: "Choose the color of switches, sliders, selections and highlighted buttons when Match wallpaper colors is off.", keywords: "accent color colour highlight selection slider switch button tint custom pick choose theme application apps gtk", labels: &["Accent color"], target: "accent_color", subpage: "" },
     Setting { section: "theme", key: "apps_background_color", title: "Window background", detail: "Choose the background color of windows, menus and title bars when Match wallpaper colors is off.", keywords: "window background color colour application apps menu title bar titlebar custom pick choose theme dark light gtk", labels: &["Window background"], target: "apps_background_color", subpage: "" },
@@ -433,6 +434,15 @@ mod tests {
             let found = keys(&index, query);
             assert!(found.contains(&("dock", "tray")) && found.contains(&("dock", "default_apps")), "{query}: {found:?}");
         }
+    }
+
+    #[test]
+    fn the_wallpaper_slideshow_is_found_by_its_words() {
+        let index = SearchIndex::new(SECTIONS, &plain);
+        for query in ["slideshow", "rotate wallpaper", "change wallpaper automatic", "wallpaper interval", "random wallpaper", "shuffle", "wallpaper folder"] {
+            assert!(keys(&index, query).contains(&("theme", "slideshow")), "{query}: {:?}", keys(&index, query));
+        }
+        assert_eq!(keys(&index, "Wallpaper slideshow")[0], ("theme", "slideshow"));
     }
 
     #[test]

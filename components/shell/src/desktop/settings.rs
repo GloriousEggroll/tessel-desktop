@@ -300,6 +300,13 @@ pub fn apply_wallpaper_settings(view: &Rc<DesktopView>) {
     let Some(window) = desktops.wallpaper_window.borrow().clone() else { return };
     let old = config::read_cfg();
     let mut new = old.clone();
+    // A picture (or no picture) chosen here ends the slideshow; another
+    // placement or colour does not, and keeps the slideshow's picture.
+    let chosen = |entry: &MonitorControls| entry.selected_path.borrow().as_ref().is_some_and(|p| !p.is_empty()) || MODES.get(entry.mode.selected() as usize) == Some(&"Color Only");
+    let shown = desktops.slideshow().and_then(|s| s.shown());
+    if window.controls.iter().any(|entry| chosen(entry)) {
+        desktops.end_slideshow();
+    }
     for entry in &window.controls {
         let Some(target) = desktops.monitor_desktop(&entry.key) else {
             eprintln!("No wallpaper window registered for {}", entry.key);
@@ -307,6 +314,7 @@ pub fn apply_wallpaper_settings(view: &Rc<DesktopView>) {
         };
         let old_entry = old.get(&entry.key);
         let mut path = entry.selected_path.borrow().clone().filter(|p| !p.is_empty())
+            .or_else(|| shown.clone())
             .or_else(|| entry.file_path.borrow().clone().filter(|p| !p.is_empty()))
             .or_else(|| old_entry.and_then(|o| o.get("file_path")).and_then(|v| v.as_str()).map(str::to_owned).filter(|p| !p.is_empty()));
         let selected = entry.mode.selected() as usize;

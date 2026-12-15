@@ -192,6 +192,13 @@ Every page that Python built from another component's module is built from that 
   applies it when it starts. Read again on page activation; a failed save puts the drop-down back and shows
   `tr("The desktop icon size could not be saved: {error}")`. Backend injectable for tests
   (`set_icon_size_backend`, trait `layout_presets::DesktopIconSizeBackend`). Layout presets do not carry it.
+- Theme & Wallpaper slideshow (Rust-only, `gs_desktop::slideshow`, under the wallpaper rows, search target `slideshow`):
+  switch, pictures from a folder or chosen ones, interval (1, 5, 15, 30 minutes, 1, 3, 6 hours, 1 day) and Shuffle.
+  Saved at once in `~/.config/tessel/shell/slideshow.json` (contracts/tessel-shell.md); the shell follows the file.
+  The rows follow `wallpapers.json` while the slideshow changes it. Apply wallpaper sends `"keep_slideshow": true`
+  for displays where no file was chosen; a chosen file ends the slideshow and the page says so. Both this card
+  and Day & Night say that the Day & Night wallpapers are not used while the slideshow is on. Theme packs do not
+  carry the slideshow; applying a pack with wallpapers ends it.
 - Theme & Wallpaper chosen colors (Rust-only): "Accent color" and "Window background" in the Match wallpaper colors
   card write tessel-dock `accent_color` / `apps_background_color` (`#rrggbb` lowercase, `null` = built-in) through
   the dock settings bridge (APPEARANCE_FIELDS), applied at once and reverted when the save fails. Both rows are

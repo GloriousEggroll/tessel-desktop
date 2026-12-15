@@ -720,7 +720,9 @@ impl WallpaperBackend for ShellWallpapers {
                     std::fs::create_dir_all(parent).map_err(|e| tessel_core::pyerr::os_error_path(&e, parent))?;
                 }
                 let text = tessel_core::pyfmt::json_dumps(&Value::Object(data), &tessel_shell::desktop::config::INDENT2);
-                write_atomic(&self.config_path, text.as_bytes())
+                write_atomic(&self.config_path, text.as_bytes())?;
+                // As when the running shell sets it: a chosen wallpaper ends the slideshow.
+                tessel_shell::wallpaper_slideshow::turn_off(&self.config_path.with_file_name("slideshow.json")).map_err(|e| e.to_string())
             }
             Err(error) => Err(error),
         }

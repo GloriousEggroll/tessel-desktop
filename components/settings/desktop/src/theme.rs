@@ -236,6 +236,8 @@ pub struct WallpaperRow {
     pub color: gtk::ColorDialogButton,
     pub path: RefCell<Option<String>>,
     pub dirty: Cell<bool>,
+    /// A file was chosen here (not only another placement or colour).
+    pub chosen: Cell<bool>,
     /// The screen's size, for the picker's choice among a picture's sizes.
     pub screen: (i32, i32),
 }
@@ -293,6 +295,11 @@ pub struct ThemeWallpaperPage {
     pub video_warning: gtk::Label,
     pub discard_button: gtk::Button,
     pub apply_button: gtk::Button,
+    pub slideshow: Rc<crate::slideshow::SlideshowCard>,
+    /// Wallpapers changed by the slideshow or Day & Night while the page is open.
+    wallpaper_monitor: RefCell<Option<gio::FileMonitor>>,
+    /// The slideshow was on when Apply wallpaper was pressed.
+    slideshow_was_on: Cell<bool>,
     pub rows: RefCell<IndexMap<String, Rc<WallpaperRow>>>,
     style_provider: gtk::CssProvider,
     pub closed: Cell<bool>,
@@ -481,7 +488,9 @@ impl ThemeWallpaperPage {
         apply_button.add_css_class("suggested-action");
 
         let config_path = options.config_path.unwrap_or_else(|| tessel_core::paths::component_config_dir("shell").join("wallpapers.json"));
+        let slideshow = crate::slideshow::SlideshowCard::new(host, config_path.with_file_name("slideshow.json"), config_path.with_file_name("day-night.json"));
         let page = Rc::new(Self {
+            slideshow, wallpaper_monitor: RefCell::new(None), slideshow_was_on: Cell::new(false),
             host: host.clone(), widget, content: content.clone(),
             request: options.request.unwrap_or_else(|| Arc::new(wallpaper_request)), config_path,
             bridge: RefCell::new(None), color_settings, scheme_buttons, scheme_card, scheme_handler: Cell::new(0), icons,
@@ -534,6 +543,7 @@ impl ThemeWallpaperPage {
                         page.icons.close();
                         page.cursors.close();
                         page.fonts.close();
+                        page.slideshow.close();
                         return Err(error);
                     }
                 }
@@ -624,8 +634,10 @@ impl ThemeWallpaperPage {
         }
         actions.append(&apply_button);
         wallpaper.append(&actions);
+        wallpaper.append(&page.slideshow.card);
         content.append(&wallpaper);
         page.load_rows();
+        page.watch_wallpapers();
         let bridge = page.bridge();
         if bridge.has_async() {
             let weak = Rc::downgrade(&page);
@@ -1025,7 +1037,7 @@ impl ThemeWallpaperPage {
                 path = tessel_core::wallpaper::default_wallpaper(Some((size.width(), size.height()))).map(|p| p.to_string_lossy().into_owned());
             }
             let row = Rc::new(WallpaperRow { chooser: chooser.clone(), mode: modes.clone(), color: colors.clone(),
-                                             path: RefCell::new(path), dirty: Cell::new(false),
+                                             path: RefCell::new(path), dirty: Cell::new(false), chosen: Cell::new(false),
                                              screen: (size.width(), size.height()) });
             self.rows.borrow_mut().insert(connector.clone(), row);
             self.update_media_label(&connector);
@@ -1057,6 +1069,34 @@ impl ThemeWallpaperPage {
             self.cards.append(&label(&tr!("No displays found."), Some("subtitle")));
         }
         self.apply_button.set_sensitive(!self.rows.borrow().is_empty());
+    }
+
+    /// Show the pictures the slideshow or Day & Night put on the displays.
+    fn watch_wallpapers(self: &Rc<Self>) {
+        let Ok(monitor) = gio::File::for_path(&self.config_path).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE) else { return };
+        let weak = Rc::downgrade(self);
+        monitor.connect_changed(move |_, _, _, event| {
+            if let Some(page) = weak.upgrade().filter(|p| event == gio::FileMonitorEvent::ChangesDoneHint && !p.closed.get()) {
+                page.sync_paths();
+            }
+        });
+        self.wallpaper_monitor.replace(Some(monitor));
+    }
+
+    /// Take the saved file of every display nothing was chosen for here.
+    fn sync_paths(&self) {
+        let saved: Value = std::fs::read(&self.config_path).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or(Value::Null);
+        let mut changed = Vec::new();
+        for (connector, row) in self.rows.borrow().iter() {
+            let Some(path) = saved.get(connector).and_then(|e| e.get("file_path")).and_then(Value::as_str) else { continue };
+            if !row.chosen.get() && row.path.borrow().as_deref() != Some(path) {
+                row.path.replace(Some(path.to_owned()));
+                changed.push(connector.clone());
+            }
+        }
+        for connector in changed {
+            self.update_media_label(&connector);
+        }
     }
 
     fn mark_dirty(&self, connector: &str) {
@@ -1107,6 +1147,7 @@ impl ThemeWallpaperPage {
             Some(row) => {
                 row.path.replace(Some(path.to_owned()));
                 row.dirty.set(true);
+                row.chosen.set(true);
                 true
             }
             None => false,
@@ -1154,6 +1195,11 @@ impl ThemeWallpaperPage {
             return;
         }
         self.apply_done.replace(done);
+        let slideshow = self.slideshow.is_on();
+        self.slideshow_was_on.set(slideshow);
+        if slideshow {
+            self.sync_paths();
+        }
         let mut updates = Vec::new();
         for (connector, row) in self.rows.borrow().iter() {
             if !row.dirty.get() {
@@ -1167,8 +1213,13 @@ impl ThemeWallpaperPage {
                 return;
             }
             let file = if mode == "Color Only" { Value::Null } else { Value::from(path.unwrap_or_default()) };
-            updates.push(json!({"cmd": "set", "monitor": connector, "file": file, "mode": mode,
-                                "color": row.color.rgba().to_str().to_string()}));
+            let mut update = json!({"cmd": "set", "monitor": connector, "file": file, "mode": mode,
+                                    "color": row.color.rgba().to_str().to_string()});
+            if slideshow && !row.chosen.get() && mode != "Color Only" {
+                // Only the placement or colour of the slideshow's pictures.
+                update["keep_slideshow"] = true.into();
+            }
+            updates.push(update);
         }
         if updates.is_empty() {
             self.error(&tr!("No wallpaper changes to apply."));
@@ -1200,12 +1251,15 @@ impl ThemeWallpaperPage {
         for connector in &completed {
             if let Some(row) = self.rows.borrow().get(connector) {
                 row.dirty.set(false);
+                row.chosen.set(false);
             }
         }
+        self.slideshow.sync();
         let message = match &error {
             Some(error) if !completed.is_empty() =>
                 tr!("Some wallpapers were applied, but another change failed: {error}", error = error.as_str()),
             Some(error) => error.clone(),
+            None if self.slideshow_was_on.get() && !self.slideshow.is_on() => tr!("Wallpaper settings saved. The slideshow is now off."),
             None => tr!("Wallpaper settings saved."),
         };
         self.error(&message);
@@ -1247,6 +1301,7 @@ impl ThemeWallpaperPage {
     pub fn activate(self: &Rc<Self>) {
         self.flush_appearance();
         self.sync_scheme();
+        self.slideshow.sync();
         // The Accessibility page may have changed the size.
         self.cursors.sync();
         let bridge = self.bridge();
@@ -1286,6 +1341,10 @@ impl ThemeWallpaperPage {
         self.icons.close();
         self.cursors.close();
         self.fonts.close();
+        self.slideshow.close();
+        if let Some(monitor) = self.wallpaper_monitor.take() {
+            monitor.cancel();
+        }
         gtk::style_context_remove_provider_for_display(&crate::util::host_display(&self.host), &self.style_provider);
         for cancellable in self.dialogs.take() {
             cancellable.cancel();
@@ -1297,6 +1356,7 @@ impl ThemeWallpaperPage {
     /// Search spotlight targets under the attribute names settings_search.py uses.
     pub fn register_targets(&self, page: &SettingsPage) {
         page.add_target("match", &self.r#match);
+        page.add_target("slideshow", &self.slideshow.switch);
         page.add_target("icon_theme", &self.icons.dropdown);
         page.add_target("cursor_theme", &self.cursors.dropdown);
         self.fonts.register_targets(page);

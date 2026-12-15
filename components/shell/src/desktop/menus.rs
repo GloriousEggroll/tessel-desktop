@@ -22,8 +22,8 @@ pub fn has_display_settings() -> bool {
 }
 
 /// The background menu model: four sections (Configure Displays only when
-/// `tessel-displays` exists).
-pub fn background_model(configure_displays: bool) -> gio::Menu {
+/// `tessel-displays` exists, Next Wallpaper only while the slideshow is on).
+pub fn background_model(configure_displays: bool, slideshow: bool) -> gio::Menu {
     let model = gio::Menu::new();
     let launch = gio::Menu::new();
     launch.append(Some(&tr!("Open Terminal")), Some("win.open_terminal"));
@@ -51,6 +51,9 @@ pub fn background_model(configure_displays: bool) -> gio::Menu {
     system.append(Some(&tr!("System Monitor")), Some("win.open_system_monitor"));
     system.append(Some(&tr!("Settings")), Some("win.open_global_settings"));
     system.append(Some(&tr!("Change Wallpaper")), Some("win.open_wallpaper_manager"));
+    if slideshow {
+        system.append(Some(&tr!("Next Wallpaper")), Some("win.next_wallpaper"));
+    }
     if configure_displays {
         system.append(Some(&tr!("Configure Displays")), Some("win.configure_displays"));
     }
@@ -104,6 +107,7 @@ pub fn background_actions(view: &Rc<DesktopView>) -> gio::SimpleActionGroup {
         }
     }
     action(&group, view, "open_wallpaper_manager", |v| super::settings::show_wallpaper_manager(v));
+    action(&group, view, "next_wallpaper", |v| if let Some(s) = v.desktops().and_then(|d| d.slideshow()) { s.next() });
     action(&group, view, "open_system_monitor", |v| v.launch_suite_app("org.tessel.SystemMonitor.desktop"));
     action(&group, view, "open_global_settings", |v| v.launch_suite_app("org.tessel.GlobalSettings.desktop"));
     action(&group, view, "open_terminal", |v| v.open_default_terminal());
@@ -116,7 +120,8 @@ pub fn background_actions(view: &Rc<DesktopView>) -> gio::SimpleActionGroup {
 }
 
 pub fn background_menu(view: &Rc<DesktopView>) {
-    let popover = gtk::PopoverMenu::from_model(Some(&background_model(has_display_settings())));
+    let slideshow = view.desktops().is_some_and(|d| d.slideshow_on());
+    let popover = gtk::PopoverMenu::from_model(Some(&background_model(has_display_settings(), slideshow)));
     popover.set_has_arrow(false);
     popover.set_autohide(true);
     popover.insert_action_group("win", Some(&background_actions(view)));
@@ -259,7 +264,7 @@ mod tests {
 
     #[test]
     fn icon_size_is_a_radio_submenu_next_to_sort_by() {
-        let model = background_model(false);
+        let model = background_model(false, false);
         assert_eq!(labels(&model)[1], ["Hide Icons", "Show Trash", "Align to Grid", "Show Hidden", "Sort by", "Icon Size"]);
         let sizes = submenu(model.upcast_ref(), "Icon Size");
         assert_eq!(labels(&sizes), vec![vec!["Small Icons", "Medium Icons", "Large Icons"]]);
@@ -273,5 +278,7 @@ mod tests {
         let expected: Vec<(String, String)> = ["small", "medium", "large"].iter().map(|t| ("win.icon_size".to_string(), t.to_string())).collect();
         assert_eq!(targets, expected);
         assert_eq!(labels(&submenu(model.upcast_ref(), "Sort by")), vec![vec!["By Name", "By Type"]]);
+        assert_eq!(labels(&model)[3], ["System Monitor", "Settings", "Change Wallpaper"]);
+        assert_eq!(labels(&background_model(false, true))[3], ["System Monitor", "Settings", "Change Wallpaper", "Next Wallpaper"]);
     }
 }

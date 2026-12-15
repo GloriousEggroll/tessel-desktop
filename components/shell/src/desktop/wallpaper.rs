@@ -43,6 +43,13 @@ impl TextureCache {
         Ok((texture, key))
     }
 
+    /// Use a texture decoded elsewhere for `path` while something holds it.
+    pub fn insert(&mut self, path: &str, texture: &gdk::Texture) {
+        if let Ok(key) = texture_key(path) {
+            self.entries.entry(key).or_default().set(Some(texture));
+        }
+    }
+
     /// Live entries (`len(app._wallpaper_textures)`).
     pub fn len(&mut self) -> usize {
         self.entries.retain(|_, weak| weak.upgrade().is_some());

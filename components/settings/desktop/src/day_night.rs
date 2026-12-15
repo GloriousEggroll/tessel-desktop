@@ -51,6 +51,8 @@ pub struct DayNightPage {
     pub sun_times: gtk::Label,
     pub day: WallpaperRow,
     pub night: WallpaperRow,
+    /// Shown while the wallpaper slideshow is on: it decides the wallpaper.
+    pub slideshow_note: gtk::Label,
     pub switch_style: gtk::Switch,
     pub status: gtk::Label,
     save_source: RefCell<Option<glib::SourceId>>,
@@ -132,6 +134,8 @@ impl DayNightPage {
         card.append(&sun_times);
 
         let wallpapers = page.group(Some(&tr!("Wallpapers")), Some(&tr!("Shown on every display. Each display keeps its placement.")), None);
+        let slideshow_note = label(&tr!("The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them."), Some("detail"));
+        wallpapers.append(&slideshow_note);
         let day = Self::wallpaper_row(&wallpapers, &tr!("Day wallpaper"), config.day_wallpaper.as_deref());
         let night = Self::wallpaper_row(&wallpapers, &tr!("Night wallpaper"), config.night_wallpaper.as_deref());
         let switch_style = gtk::Switch::builder().active(config.switch_style).build();
@@ -143,7 +147,7 @@ impl DayNightPage {
         let this = Rc::new(DayNightPage {
             page, host, config_path, weather_path, clock, config: RefCell::new(config), loading: Cell::new(true),
             schedule, location_note, latitude, longitude, location_row, day_starts, night_starts, times_row, sun_times,
-            day, night, switch_style, status, save_source: RefCell::new(None), pickers: RefCell::new(Vec::new()),
+            day, night, slideshow_note, switch_style, status, save_source: RefCell::new(None), pickers: RefCell::new(Vec::new()),
         });
         let weak = Rc::downgrade(&this);
         this.schedule.connect_selected_notify(move |_| if let Some(t) = weak.upgrade() { t.changed(false) });
@@ -163,6 +167,7 @@ impl DayNightPage {
             row.clear.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.set_wallpaper(is_day, None) });
         }
         this.update_visibility();
+        this.sync_slideshow();
         this.loading.set(false);
         this
     }
@@ -191,6 +196,12 @@ impl DayNightPage {
         row.append(&controls);
         card.append(&row);
         WallpaperRow { name, choose, clear }
+    }
+
+    /// The slideshow's settings are next to this page's.
+    pub fn sync_slideshow(&self) {
+        let path = self.config_path.with_file_name("slideshow.json");
+        self.slideshow_note.set_visible(tessel_shell::wallpaper_slideshow::load(&path).enabled);
     }
 
     pub fn selected_schedule(&self) -> Schedule {
@@ -371,6 +382,8 @@ pub fn build_day_night_page_with(host: Option<Host>, options: DayNightOptions) -
     let controller = DayNightPage::new(host, options);
     let weak = Rc::downgrade(&controller);
     let page = SettingsPage::new(controller.page.widget.clone()).with_close(move || if let Some(c) = weak.upgrade() { c.close() });
+    let weak = Rc::downgrade(&controller);
+    page.set_activate(move || if let Some(c) = weak.upgrade() { c.sync_slideshow() });
     page.add_target("daynight-schedule", &controller.schedule);
     page.add_target("daynight-wallpapers", &controller.day.choose);
     page.add_target("daynight-style", &controller.switch_style);

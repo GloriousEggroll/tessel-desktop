@@ -712,14 +712,14 @@ fn interaction(env: &Env, app: &gtk::Application) {
     assert_eq!(item.widget.size_request(), (128, 128));
 
     // Menus: four sections; Configure Displays only with tessel-displays.
-    let model = menus::background_model(true);
+    let model = menus::background_model(true, false);
     assert_eq!(menus::labels(&model), vec![
         vec!["Open Terminal", "Open File Manager", "Open Web Browser"],
         vec!["Hide Icons", "Show Trash", "Align to Grid", "Show Hidden", "Sort by", "Icon Size"],
         vec!["Cut", "Copy", "Paste", "Move to Trash"],
         vec!["System Monitor", "Settings", "Change Wallpaper", "Configure Displays"],
     ]);
-    assert_eq!(menus::labels(&menus::background_model(false))[3], ["System Monitor", "Settings", "Change Wallpaper"]);
+    assert_eq!(menus::labels(&menus::background_model(false, false))[3], ["System Monitor", "Settings", "Change Wallpaper"]);
     // A second right-click opens at the pointer, not where the last menu opened.
     let overlay: gtk::Widget = view.overlay.clone().upcast();
     view.window.present();
@@ -947,6 +947,13 @@ fn similar_names(app: &gtk::Application) {
 }
 
 /// Pop down every popover inside `widget`.
+fn label_in(widget: &gtk::Widget, text: &str) -> Option<gtk::Widget> {
+    if widget.is_mapped() && widget.downcast_ref::<gtk::Label>().is_some_and(|l| l.text() == text) {
+        return Some(widget.clone());
+    }
+    std::iter::successors(widget.first_child(), |c| c.next_sibling()).find_map(|c| label_in(&c, text))
+}
+
 fn popdown_all(widget: &gtk::Widget) {
     let mut child = widget.first_child();
     while let Some(c) = child {
@@ -1663,6 +1670,7 @@ fn desktop_headless() {
         ("icon_sizes", Box::new(|| icon_sizes(&app))),
         ("thumbnails", Box::new(|| thumbnails(&env, &app))),
         ("overlapping_outputs", Box::new(|| overlapping_outputs(&app))),
+        ("slideshow", Box::new(|| slideshow(&env, &app))),
         ("files_dnd", Box::new(|| files_dnd(&app))),
     ];
     for (name, scenario) in &scenarios {
@@ -1673,6 +1681,112 @@ fn desktop_headless() {
     }
     println!("desktop_headless: all scenarios passed");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+// ------------------------------------------------------------- slideshow
+
+/// Issue #96: the drawn wallpaper changes by itself, Next Wallpaper works, a
+/// restarted desktop goes on where it was, and a choice by hand ends it.
+fn slideshow(env: &Env, app: &gtk::Application) {
+    use tessel_shell::wallpaper_slideshow::{self as slides, SlideshowConfig};
+    reset_desktop(&[]);
+    let folder = env.root.join("slides");
+    std::fs::create_dir_all(folder.join("more")).unwrap();
+    for (name, color) in [("a.png", 0xc80000ffu32), ("b.png", 0x00c800ff), ("more/c.png", 0x0000c8ff)] {
+        colored_png(&folder.join(name), 640, 360, color);
+    }
+    std::fs::write(folder.join("broken.png"), "not a picture").unwrap();
+    let hand = env.root.join("hand.png");
+    colored_png(&hand, 640, 360, 0xc8c800ff);
+    let monitors = monitors_sorted();
+    let names: Vec<String> = monitors.iter().map(|m| m.connector().unwrap().to_string()).collect();
+    let probes: Vec<(i32, i32)> = monitors.iter().map(|m| { let g = m.geometry(); (g.x() + g.width() - 30, g.y() + g.height() - 30) }).collect();
+    let drawn = |color: [u8; 3]| wait_until(|| probes.iter().all(|p| screen_pixel(*p) == color), 4.0);
+    let (red, green, blue, yellow) = ([200, 0, 0], [0, 200, 0], [0, 0, 200], [200, 200, 0]);
+    let saved = || serde_json::from_str::<Value>(&std::fs::read_to_string(config::config_file()).unwrap()).unwrap();
+    // One display keeps its own placement and colour.
+    std::fs::write(config::config_file(), json!({&names[1]: {"file_path": hand.to_str(), "mode": "Stretch", "color": "rgb(1,2,3)"}}).to_string()).unwrap();
+
+    let desktops = Desktops::new(app);
+    desktops.start();
+    assert!(!desktops.slideshow_on(), "off without settings");
+    settle(0.5);
+    let settings = SlideshowConfig { enabled: true, folder: Some(folder.to_str().unwrap().into()), interval: 3600, ..Default::default() };
+    slides::save(&slides::config_path(), &settings).unwrap();
+    assert!(drawn(red), "turned on in Settings: the first picture on both displays");
+    assert_eq!(saved()[&names[1]], json!({"file_path": folder.join("a.png"), "mode": "Stretch", "color": "rgb(1,2,3)"}));
+    assert_eq!(desktops.textures.borrow_mut().len(), 1, "one texture for both displays, the old ones freed");
+    // The real menu's action.
+    let view = desktops.monitor_desktop(&names[0]).unwrap();
+    assert!(menus::labels(&menus::background_model(false, desktops.slideshow_on()))[3].contains(&"Next Wallpaper".to_string()));
+    // A real right click, then a real click on Next Wallpaper.
+    // The pointer's positions count from the corner of the whole layout, which
+    // an earlier scenario may have moved off 0,0.
+    let whole = monitors[1..].iter().fold(monitors[0].geometry(), |all, m| all.union(&m.geometry()));
+    let extent = (whole.width(), whole.height());
+    let mut pointer = vptr::Pointer::new((extent.0 as u32, extent.1 as u32)).expect("virtual pointer");
+    let origin = monitors[0].geometry();
+    let mut click = |x: f64, y: f64, code: u32| {
+        pointer.move_to((origin.x() - whole.x()) as f64 + x, (origin.y() - whole.y()) as f64 + y);
+        settle(0.2);
+        pointer.press(code, true);
+        settle(0.1);
+        pointer.press(code, false);
+        settle(0.5);
+    };
+    click(500.0, 20.0, 0x111);
+    shot("slideshow-menu");
+    let entry = label_in(view.window.upcast_ref(), "Next Wallpaper").expect("in the open menu");
+    let native = entry.native().unwrap();
+    let popup = native.surface().unwrap().downcast::<gdk::Popup>().unwrap();
+    let (dx, dy) = native.surface_transform();
+    let at = entry.compute_point(&native, &gtk::graphene::Point::new(entry.width() as f32 / 2.0, entry.height() as f32 / 2.0)).unwrap();
+    click(popup.position_x() as f64 + dx + at.x() as f64, popup.position_y() as f64 + dy + at.y() as f64, 0x110);
+    assert!(drawn(green), "clicked in the menu");
+    let next = || menus::background_actions(&view).lookup_action("next_wallpaper").unwrap().activate(None);
+    next();
+    assert!(drawn(blue), "the broken picture is skipped");
+    assert!(env.notes.borrow().iter().all(|(s, _)| s != "Could not set the wallpaper"), "and says nothing");
+    assert_eq!(desktops.textures.borrow_mut().len(), 1);
+    // A short interval: the pictures change on their own.
+    slides::update(&slides::config_path(), |c| c.interval = slides::MIN_INTERVAL).unwrap();
+    assert!(wait_until(|| screen_pixel(probes[0]) == red, 8.0), "changed by the timer");
+    slides::update(&slides::config_path(), |c| c.interval = 3600).unwrap();
+    settle(0.5);
+    let place = desktops.slideshow().unwrap().shown();
+    drop(view);
+    desktops.shutdown();
+    settle(0.3);
+    // The next shell shows the same picture, and goes on after it.
+    let desktops = Desktops::new(app);
+    desktops.start();
+    settle(0.5);
+    assert_eq!(desktops.slideshow().unwrap().shown(), place);
+    assert!(drawn(red));
+    desktops.slideshow().unwrap().next();
+    assert!(drawn(green));
+    // The wallpaper window: another colour keeps it on, a picture ends it.
+    let view = desktops.monitor_desktop(&names[0]).unwrap();
+    tessel_shell::desktop::settings::show_wallpaper_manager(&view);
+    let window = desktops.wallpaper_window.borrow().clone().unwrap();
+    let first = window.controls.iter().find(|c| c.key == names[0]).unwrap();
+    first.color.set_rgba(&gdk::RGBA::parse("#445566").unwrap());
+    desktops.slideshow().unwrap().next();
+    assert!(drawn(blue));
+    window.apply.emit_clicked();
+    assert!(desktops.slideshow_on() && drawn(blue), "the window's older picture is not put back");
+    first.selected_path.replace(Some(hand.to_str().unwrap().into()));
+    window.apply.emit_clicked();
+    assert!(!desktops.slideshow_on() && !slides::load(&slides::config_path()).enabled);
+    let pixels = || (screen_pixel(probes[0]), screen_pixel(probes[1]));
+    assert!(wait_until(|| pixels() == (yellow, blue), 4.0), "{:?}, window {:?}, desktops {names:?}, saved {}", pixels(), window.controls.iter().map(|c| c.key.clone()).collect::<Vec<_>>(), saved());
+    assert!(!menus::labels(&menus::background_model(false, desktops.slideshow_on()))[3].contains(&"Next Wallpaper".to_string()));
+    window.window.close();
+    drop(view);
+    desktops.shutdown();
+    std::fs::remove_file(slides::config_path()).unwrap();
+    std::fs::remove_file(config::config_file()).unwrap();
+    settle(0.3);
 }
 
 // ------------------------------------------------------------ thumbnails
@@ -1933,9 +2047,12 @@ mod vptr {
         }
 
         /// The left button.
-        pub fn button(&mut self, pressed: bool) {
+        pub fn button(&mut self, pressed: bool) { self.press(0x110, pressed) }
+
+        /// Any button, by its evdev code (0x111 is the right one).
+        pub fn press(&mut self, code: u32, pressed: bool) {
             let t = self.tick();
-            unsafe { wl_proxy_marshal_flags(self.pointer, 2, null(), 1, 0, t, 0x110u32, pressed as u32) };
+            unsafe { wl_proxy_marshal_flags(self.pointer, 2, null(), 1, 0, t, code, pressed as u32) };
             self.frame();
         }
     }

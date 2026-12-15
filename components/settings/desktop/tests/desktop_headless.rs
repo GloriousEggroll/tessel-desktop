@@ -430,6 +430,81 @@ fn theme_tests(app: &gtk::Application) {
         assert_eq!(fx.c.video_warning.is_visible(), tessel_core::shell::which("mpvpaper").is_none());
         fx.done();
     });
+    run("slideshow_saves_at_once_and_follows_the_shell", || {
+        use tessel_shell::wallpaper_slideshow::{self as slides, Source};
+        let monitors = connectors();
+        let dir_of_page: Arc<Mutex<PathBuf>> = Arc::default();
+        let dir = dir_of_page.clone();
+        // A fake shell: a wallpaper chosen by hand ends the slideshow.
+        let fx = theme_fx(app, None, Some(Arc::new(move |payload: &Value, seen: &Arc<Mutex<Vec<Value>>>| {
+            seen.lock().unwrap().push(payload.clone());
+            if payload["cmd"] == "set" && payload["keep_slideshow"] != true {
+                slides::turn_off(&dir.lock().unwrap().join("slideshow.json")).unwrap();
+            }
+            Ok(json!({"ok": true, "monitors": monitors}))
+        })));
+        *dir_of_page.lock().unwrap() = fx.dir.clone();
+        let path = fx.dir.join("slideshow.json");
+        let pictures = fx.dir.join("pictures");
+        std::fs::create_dir_all(pictures.join("sub")).unwrap();
+        for name in ["one.png", "sub/two.png", "clip.mp4"] {
+            let pixbuf = gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, false, 8, 32, 18).unwrap();
+            pixbuf.savev(pictures.join(name), "png", &[]).unwrap();
+        }
+        let card = fx.c.slideshow.clone();
+        assert!(!card.switch.is_active() && !card.options.is_visible() && !path.exists(), "off, and nothing is written on opening");
+        card.switch.set_active(true);
+        assert!(slides::load(&path).enabled && slides::load(&path).folder.is_some() && card.options.is_visible());
+        card.set_folder(&pictures);
+        assert!(wait(|| card.found.text() == "Pictures found: 2"), "{}", card.found.text());
+        card.interval.set_selected(4);
+        card.shuffle.set_active(true);
+        let saved = slides::load(&path);
+        assert_eq!((saved.interval, saved.shuffle, saved.source), (3600, true, Source::Folder));
+        assert!(!card.day_night_note.is_visible());
+        std::fs::write(fx.dir.join("day-night.json"), r#"{"schedule": "sun", "day_wallpaper": "/w/day.png"}"#).unwrap();
+        card.sync();
+        assert!(card.day_night_note.is_visible());
+        let scroll = fx.c.content.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+        let shot = |name: &str| {
+            settle(0.3);
+            scroll.vadjustment().set_value(scroll.vadjustment().upper());
+            settle(0.3);
+            println!("     screenshot {}", screenshot(name).display());
+        };
+        shot("slideshow-folder");
+        // Chosen pictures, added and removed.
+        card.source.set_selected(1);
+        card.add_pictures(&[pictures.join("one.png"), pictures.join("sub/two.png"), pictures.join("one.png")]);
+        assert_eq!(slides::load(&path).pictures.len(), 2);
+        shot("slideshow-pictures");
+        let first = card.pictures.first_child().and_then(|row| row.last_child()).and_downcast::<gtk::Button>().unwrap();
+        first.emit_clicked();
+        assert_eq!(slides::load(&path).pictures, [pictures.join("sub/two.png").to_str().unwrap()]);
+        // The shell changes the picture: the display's row follows; another
+        // placement keeps the slideshow and its picture.
+        let connector = fx.c.rows.borrow().keys().next().unwrap().clone();
+        let row = fx.c.rows.borrow()[&connector].clone();
+        let one = pictures.join("one.png").to_str().unwrap().to_owned();
+        std::fs::write(fx.dir.join("wallpapers.json"), json!({&connector: {"file_path": one, "mode": "Fill", "color": "black"}}).to_string()).unwrap();
+        assert!(wait(|| row.path.borrow().as_deref() == Some(one.as_str())));
+        assert!(!fx.c.dirty());
+        row.mode.set_selected(1);
+        fx.c.apply(None);
+        assert!(wait(|| !fx.c.busy.get()));
+        let sent = fx.requests().last().unwrap().clone();
+        assert_eq!((&sent["file"], &sent["mode"], &sent["keep_slideshow"]), (&json!(one), &json!("Fit"), &json!(true)));
+        assert!(card.switch.is_active());
+        // A chosen picture ends it, and the page says so.
+        fx.c.choose_path(&connector, pictures.join("sub/two.png").to_str().unwrap());
+        fx.c.apply(None);
+        assert!(wait(|| !fx.c.busy.get()));
+        assert!(fx.requests().last().unwrap().get("keep_slideshow").is_none());
+        assert!(!card.switch.is_active() && !card.options.is_visible());
+        assert_eq!(fx.c.status.text(), "Wallpaper settings saved. The slideshow is now off.");
+        assert!(fx.page.search_targets.borrow().contains_key("slideshow"));
+        fx.done();
+    });
     run("global_palette_toggle_only_changes_shared_match_preference", || {
         let fx = theme_fx(app, None, None);
         fx.c.r#match.set_active(true);
@@ -2788,6 +2863,15 @@ fn day_night_tests(app: &gtk::Application) {
         c.latitude.emit_activate();
         settle(0.05);
         assert_eq!(c.status.text(), "");
+        // The slideshow decides the wallpaper while it is on, and the page says so.
+        assert!(!c.slideshow_note.is_visible());
+        std::fs::write(dir.join("slideshow.json"), r#"{"enabled": true}"#).unwrap();
+        page.activate();
+        assert!(c.slideshow_note.is_visible());
+        settle(0.2);
+        println!("     screenshot {}", screenshot("day-night-slideshow").display());
+        std::fs::remove_file(dir.join("slideshow.json")).unwrap();
+        page.activate();
         // Wallpapers and the style switch.
         c.set_wallpaper(true, Some("/usr/share/day.png".into()));
         c.set_wallpaper(false, Some("/usr/share/night.png".into()));

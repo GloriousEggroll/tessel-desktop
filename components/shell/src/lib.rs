@@ -12,3 +12,5 @@ pub mod desktop;
 pub mod fileops;
 #[cfg(feature = "fileops")]
 pub mod wallpaper_chooser;
+#[cfg(feature = "fileops")]
+pub mod wallpaper_slideshow;

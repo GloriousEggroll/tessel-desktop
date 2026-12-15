@@ -21,6 +21,8 @@ pub trait Shell {
     fn show_activities(&self, monitor: Option<&Value>) -> bool;
     fn monitor_keys(&self) -> Vec<String>;
     fn apply_wallpaper(&self, keys: &[String], file_path: Option<&str>, mode: &str, color: &gdk::RGBA);
+    /// A wallpaper was chosen: the slideshow is turned off.
+    fn end_slideshow(&self) {}
     /// Show or hide the desktop icons on every monitor and remember it.
     fn set_desktop_icons(&self, show: bool) -> Result<(), String>;
     /// The desktop's Icon Size on every monitor, remembered: one of
@@ -154,6 +156,10 @@ pub fn dispatch(shell: &dyn Shell, line: Option<&str>) -> Value {
             }
             let keys: Vec<String> = keys.iter().filter_map(|k| k.as_str().map(str::to_string)).collect();
             let file = if mode == "Color Only" { None } else { Some(fpath.as_str()) };
+            // Only another placement or colour for the slideshow's picture.
+            if file.is_none() || req.get("keep_slideshow") != Some(&Value::Bool(true)) {
+                shell.end_slideshow();
+            }
             shell.apply_wallpaper(&keys, file, &mode, &rgba);
             reply(true, "OK")
         }
@@ -191,6 +197,7 @@ pub fn dispatch(shell: &dyn Shell, line: Option<&str>) -> Value {
                     }
                 }
                 let file = if mode == "Color Only" { None } else { path.as_deref() };
+                shell.end_slideshow();
                 shell.apply_wallpaper(&[key.clone()], file, &mode, &rgba);
             }
             reply(true, "OK")
@@ -314,6 +321,7 @@ mod tests {
         icon_sizes: RefCell<Vec<String>>,
         switched: RefCell<Vec<bool>>,
         activities: RefCell<Vec<Option<Value>>>,
+        ended: std::cell::Cell<usize>,
     }
 
     impl Shell for Fake {
@@ -333,6 +341,9 @@ mod tests {
         }
         fn apply_wallpaper(&self, keys: &[String], file: Option<&str>, mode: &str, color: &gdk::RGBA) {
             self.applied.borrow_mut().push((keys.to_vec(), file.map(str::to_string), mode.to_string(), color.to_str().to_string()));
+        }
+        fn end_slideshow(&self) {
+            self.ended.set(self.ended.get() + 1);
         }
         fn set_desktop_icons(&self, show: bool) -> Result<(), String> {
             self.icons.borrow_mut().push(show);
@@ -396,6 +407,13 @@ mod tests {
         assert_eq!(run(&f, &line), r#"{"ok": true, "msg": "OK"}"#);
         // A missing file is fine for Color Only.
         assert_eq!(run(&f, r#"{"cmd": "set", "monitor": "DP-1", "file": "/nonexistent", "mode": "Color Only"}"#), r#"{"ok": true, "msg": "OK"}"#);
+        // Each choice ended the slideshow, the refused ones did not.
+        assert_eq!(f.ended.get(), 3);
+        let line = format!(r#"{{"cmd": "set", "monitor": "all", "file": "{}", "mode": "Fit", "keep_slideshow": true}}"#, image.display());
+        assert_eq!(run(&f, &line), r#"{"ok": true, "msg": "OK"}"#);
+        assert_eq!(f.ended.get(), 3, "only another placement");
+        assert_eq!(run(&f, r#"{"cmd": "set", "monitor": "DP-1", "mode": "Color Only", "keep_slideshow": true}"#), r#"{"ok": true, "msg": "OK"}"#);
+        assert_eq!(f.ended.get(), 4, "a plain colour ends it");
         let applied = f.applied.borrow();
         assert_eq!(applied[0], (vec!["DP-1".to_string()], None, "Color Only".to_string(), "rgb(1,2,3)".to_string()));
         assert_eq!(applied[1], (vec!["HDMI-A-1".to_string(), "DP-1".to_string()], Some(image.display().to_string()), "Fit".to_string(), "rgb(255,0,0)".to_string()));
@@ -440,6 +458,7 @@ mod tests {
         let f = Fake::default();
         assert_eq!(run(&f, &format!(r#"{{"cmd": "apply-json", "json_path": "{}"}}"#, cfg.display())), r#"{"ok": true, "msg": "OK"}"#);
         assert_eq!(f.applied.borrow().len(), 1);
+        assert_eq!(f.ended.get(), 1);
         assert_eq!(f.applied.borrow()[0].0, vec!["DP-1".to_string()]);
         assert_eq!(run(&f, r#"{"cmd": "apply-json", "json_path": "/nonexistent.json"}"#),
                    r#"{"ok": false, "msg": "Read error: [Errno 2] No such file or directory: '/nonexistent.json'"}"#);
