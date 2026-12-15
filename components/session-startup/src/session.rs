@@ -1162,8 +1162,22 @@ pub type KeyboardSource<'a> = &'a dyn Fn() -> Option<SystemKeyboard>;
 /// No system keyboard (what [`plan`] uses).
 pub fn no_system_keyboard() -> Option<SystemKeyboard> { None }
 
-/// Asks localed on the system bus (read only; it is D-Bus activated).
+/// The files the system keyboard is in, read when localed's answer is not enough.
+const KEYBOARD_FILES: [&str; 4] = [
+    "/etc/X11/xorg.conf.d/00-keyboard.conf",
+    "/etc/vconsole.conf",
+    "/usr/share/systemd/kbd-model-map",
+    "/usr/share/X11/xkb/rules/evdev.lst",
+];
+
+/// The system keyboard from localed and the files it keeps (read only).
 pub fn query_system_keyboard() -> Option<SystemKeyboard> {
+    let [xorg, vconsole, model_map, rules] = KEYBOARD_FILES.map(|path| std::fs::read_to_string(path).unwrap_or_default());
+    resolve_system_keyboard(query_localed(), &xorg, &vconsole, &model_map, &rules)
+}
+
+/// Asks localed on the system bus (it is D-Bus activated).
+fn query_localed() -> Option<SystemKeyboard> {
     let bus = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE).ok()?;
     let reply = bus
         .call_sync(
@@ -1181,6 +1195,78 @@ pub fn query_system_keyboard() -> Option<SystemKeyboard> {
     let properties = glib::VariantDict::new(Some(&reply.child_value(0)));
     let text = |name: &str| -> String { properties.lookup::<String>(name).ok().flatten().unwrap_or_default() };
     Some(SystemKeyboard { layout: text("X11Layout"), variant: text("X11Variant"), options: text("X11Options") })
+}
+
+impl SystemKeyboard {
+    /// No layout, or the `us` every image starts with.
+    fn is_default(&self) -> bool {
+        self.layout.is_empty() || (self.layout == "us" && self.variant.is_empty())
+    }
+}
+
+/// The layout somebody chose, from the first of:
+/// 1. localed's X11 layout.
+/// 2. The X11 file. localed prefers `XKBLAYOUT` in vconsole.conf to it, but
+///    Calamares writes only this file and `KEYMAP`: an `XKBLAYOUT=us` the image
+///    came with would hide the layout chosen in the installer.
+/// 3. The console keymap, when there is no X11 layout at all.
+///
+/// `data/login/tessel-start-greeter` does the same for the login screen.
+pub fn resolve_system_keyboard(localed: Option<SystemKeyboard>, xorg: &str, vconsole: &str, model_map: &str, rules: &str) -> Option<SystemKeyboard> {
+    let localed = localed.unwrap_or_default();
+    if !localed.is_default() {
+        return Some(localed);
+    }
+    let xorg = xorg_keyboard(xorg);
+    if !xorg.is_default() {
+        return Some(xorg);
+    }
+    if let Some(named) = [localed, xorg].into_iter().find(|keyboard| !keyboard.layout.is_empty()) {
+        return Some(named);
+    }
+    let keymap = environment_values(vconsole).into_iter().find(|(name, _)| name == "KEYMAP")?.1;
+    console_keyboard(keymap.trim_matches(['"', '\'']), model_map, rules)
+}
+
+/// `Option "XkbLayout" "fr"` and the like in an xorg.conf.d file.
+fn xorg_keyboard(text: &str) -> SystemKeyboard {
+    let option = |name: &str| -> String {
+        splitlines(text, false).into_iter().filter(|line| !py_strip(line).starts_with('#')).find_map(|line| {
+            let quoted: Vec<&str> = line.split('"').collect();
+            (quoted.len() >= 4 && py_strip(quoted[0]).eq_ignore_ascii_case("option") && quoted[1].eq_ignore_ascii_case(name))
+                .then(|| quoted[3].to_owned())
+        }).unwrap_or_default()
+    };
+    let (layout, mut variant) = (option("XkbLayout"), option("XkbVariant"));
+    // Calamares leaves out the empty variant of the `us` it puts before a
+    // layout without Latin letters: "us,ru" with "phonetic" means ",phonetic".
+    if !variant.is_empty() {
+        let missing = layout.matches(',').count().saturating_sub(variant.matches(',').count());
+        variant.insert_str(0, &",".repeat(missing));
+    }
+    SystemKeyboard { layout, variant, options: option("XkbOptions") }
+}
+
+/// The X11 layout of a console keymap: systemd's table, else the name itself
+/// (`br`, `fr-oss`), as the keymaps converted from X11 layouts are called.
+fn console_keyboard(keymap: &str, model_map: &str, rules: &str) -> Option<SystemKeyboard> {
+    let row = model_map.lines().filter(|line| !line.starts_with('#')).map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .find(|row| row.len() >= 5 && row[0] == keymap);
+    if let Some(row) = row {
+        let value = |text: &str| if text == "-" { String::new() } else { text.to_owned() };
+        // Ctrl+Alt+Backspace ends only an X server.
+        let options = value(row[4]).split(',').filter(|option| !option.starts_with("terminate:")).collect::<Vec<_>>().join(",");
+        return Some(SystemKeyboard { layout: value(row[1]), variant: value(row[3]), options });
+    }
+    let (layout, variant) = keymap.split_once('-').unwrap_or((keymap, ""));
+    let listed = |section: &str, name: &str, of: Option<&str>| {
+        rules.lines().skip_while(|line| *line != section).skip(1).take_while(|line| !line.starts_with('!')).any(|line| {
+            let mut words = line.split_whitespace();
+            words.next() == Some(name) && of.is_none_or(|layout| words.next().and_then(|word| word.strip_suffix(':')) == Some(layout))
+        })
+    };
+    (listed("! layout", layout, None) && (variant.is_empty() || listed("! variant", variant, Some(layout))))
+        .then(|| SystemKeyboard { layout: layout.to_owned(), variant: variant.to_owned(), options: String::new() })
 }
 
 /// The environment lines for the system keyboard a user's environment lacks.
@@ -1525,6 +1611,49 @@ mod new_user_tests {
             assert!(!file(&files, "environment").contains("XKB_"));
         }
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    const XORG_FR: &str = "# Read and parsed by systemd-localed. It's probably wise not to edit this file\n# manually too freely.\nSection \"InputClass\"\n        Identifier \"system-keyboard\"\n        MatchIsKeyboard \"on\"\n        Option \"XkbLayout\" \"fr\"\n        Option \"XkbVariant\" \"\"\nEndSection\n";
+    const MODEL_MAP: &str = "# consolelayout\t\txlayout\txmodel\t\txvariant\txoptions\nfr\t\t\tfr\tpc105\t\t-\t\tterminate:ctrl_alt_bksp\nus\t\t\tus\tpc105+inet\t-\t\tterminate:ctrl_alt_bksp\nus-acentos\t\tus\tpc105\t\tintl\t\tterminate:ctrl_alt_bksp\nru\t\t\tru,us\tpc105\t\t-\t\tterminate:ctrl_alt_bksp,grp:shifts_toggle,grp_led:scroll\n";
+    const RULES: &str = "! model\n  br              Not a layout\n\n! layout\n  br              Portuguese (Brazil)\n  fr              French\n\n! variant\n  oss             fr: French (alt.)\n  thinkpad        br: Portuguese (Brazil, IBM/Lenovo ThinkPad)\n\n! option\n  grp:shifts_toggle Both Shifts\n";
+
+    fn keyboard(layout: &str, variant: &str, options: &str) -> SystemKeyboard {
+        SystemKeyboard { layout: layout.into(), variant: variant.into(), options: options.into() }
+    }
+
+    #[test]
+    fn the_installers_layout_is_found_behind_the_images_us() {
+        let resolve = |localed: Option<SystemKeyboard>, xorg: &str, vconsole: &str| resolve_system_keyboard(localed, xorg, vconsole, MODEL_MAP, RULES);
+        // What Calamares leaves when the image's vconsole.conf names a layout.
+        let vconsole = "KEYMAP=fr\nFONT=\"eurlatgr\"\nXKBLAYOUT=us\n";
+        assert_eq!(resolve(Some(keyboard("us", "", "")), XORG_FR, vconsole), Some(keyboard("fr", "", "")));
+        // localed not running.
+        assert_eq!(resolve(None, XORG_FR, "KEYMAP=us\n"), Some(keyboard("fr", "", "")));
+        // A layout localed names wins, and so does us with a variant.
+        assert_eq!(resolve(Some(keyboard("de", "", "")), XORG_FR, vconsole), Some(keyboard("de", "", "")));
+        assert_eq!(resolve(Some(keyboard("us", "intl", "")), XORG_FR, vconsole), Some(keyboard("us", "intl", "")));
+        // us everywhere but on the console stays us, with its options.
+        let us = XORG_FR.replace("\"fr\"", "\"us\"");
+        assert_eq!(resolve(Some(keyboard("us", "", "compose:ralt")), &us, "KEYMAP=fr\n"), Some(keyboard("us", "", "compose:ralt")));
+        assert_eq!(resolve(Some(keyboard("us", "", "")), "", "KEYMAP=fr\n"), Some(keyboard("us", "", "")));
+        // A comment is not an option, and Calamares' short variant list is completed.
+        assert_eq!(resolve(None, "#  Option \"XkbLayout\" \"de\"\n", ""), None);
+        let russian = "\tOption \"XkbLayout\" \"us,ru\"\n\tOption \"XkbVariant\" \"phonetic\"\n\tOption \"XkbOptions\" \"grp:alt_shift_toggle\"\n";
+        assert_eq!(resolve(None, russian, ""), Some(keyboard("us,ru", ",phonetic", "grp:alt_shift_toggle")));
+    }
+
+    #[test]
+    fn a_console_keymap_gives_the_layout_when_there_is_no_x11_one() {
+        let resolve = |vconsole: &str| resolve_system_keyboard(Some(SystemKeyboard::default()), "", vconsole, MODEL_MAP, RULES);
+        assert_eq!(resolve("KEYMAP=fr\n"), Some(keyboard("fr", "", "")));
+        assert_eq!(resolve("KEYMAP=\"us-acentos\"\nFONT=\"eurlatgr\"\n"), Some(keyboard("us", "intl", "")));
+        assert_eq!(resolve("KEYMAP=ru\n"), Some(keyboard("ru,us", "", "grp:shifts_toggle,grp_led:scroll")));
+        // Not in the table: named after the X11 layout and variant.
+        assert_eq!(resolve("KEYMAP=br\n"), Some(keyboard("br", "", "")));
+        assert_eq!(resolve("KEYMAP='fr-oss'\n"), Some(keyboard("fr", "oss", "")));
+        for unknown in ["KEYMAP=oss\n", "KEYMAP=br-oss\n", "KEYMAP=defkeymap\n", "KEYMAP=\n", "FONT=eurlatgr\n", ""] {
+            assert_eq!(resolve(unknown), None, "{unknown}");
+        }
     }
 
     #[test]
