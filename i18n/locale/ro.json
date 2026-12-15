@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Rămâne vizibil până când o fereastră se suprapune peste dock, apoi se ascunde. Mutați cursorul la marginea ecranului pentru a-l afișa.",
   "Always Allow": "Permite mereu",
   "Raise volume by 1%": "Mărește volumul cu 1%",
-  "Lower volume by 1%": "Reduce volumul cu 1%"
+  "Lower volume by 1%": "Reduce volumul cu 1%",
+  "Left Super": "Super stânga",
+  "Right Super": "Super dreapta",
+  "Left Ctrl": "Ctrl stânga",
+  "Right Ctrl": "Ctrl dreapta",
+  "Left Alt": "Alt stânga",
+  "Right Alt": "Alt dreapta",
+  "Left Shift": "Shift stânga",
+  "Right Shift": "Shift dreapta",
+  "Rename Bookmark": "Redenumește semnul de carte",
+  "Rename Bookmark…": "Redenumește semnul de carte…"
 }

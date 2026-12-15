@@ -24,6 +24,7 @@ pub const FALLBACK_DEFAULTS: &[(&str, &str, &str)] = &[
     ("W-Left", "SnapToEdge", "left"), ("W-Right", "SnapToEdge", "right"),
     ("W-Up", "SnapToEdge", "up"), ("W-Down", "SnapToEdge", "down"),
     ("W-C-S-Left", "MoveToOutput", "left"), ("W-C-S-Right", "MoveToOutput", "right"),
+    ("W-C-S-Up", "MoveToOutput", "up"), ("W-C-S-Down", "MoveToOutput", "down"),
     ("XF86AudioLowerVolume", "Execute", "pactl set-sink-volume @DEFAULT_SINK@ -5%"),
     ("XF86AudioRaiseVolume", "Execute", "pactl set-sink-volume @DEFAULT_SINK@ +5%"),
     ("XF86AudioMute", "Execute", "pactl set-sink-mute @DEFAULT_SINK@ toggle"),
@@ -196,7 +197,8 @@ pub fn normalize(key: &str) -> String {
 }
 
 const PRETTY: &[(&str, &str)] = &[
-    ("Super_L", "Super"), ("Super_R", "Super"), ("Return", "Enter"), ("grave", "`"), ("minus", "−"),
+    ("Super_L", "Left Super"), ("Super_R", "Right Super"), ("Control_L", "Left Ctrl"), ("Control_R", "Right Ctrl"),
+    ("Alt_L", "Left Alt"), ("Alt_R", "Right Alt"), ("Shift_L", "Left Shift"), ("Shift_R", "Right Shift"), ("Return", "Enter"), ("grave", "`"), ("minus", "−"),
     ("equal", "="), ("slash", "/"), ("Print", "Print Screen"), ("space", "Space"), ("Space", "Space"),
     ("XF86AudioRaiseVolume", "Volume Up"), ("XF86AudioLowerVolume", "Volume Down"),
     ("XF86AudioMute", "Mute"), ("XF86MonBrightnessUp", "Brightness Up"),
@@ -945,6 +947,8 @@ pub(crate) mod tests {
         assert!(conflicts(&items, "W-l", Some(lock)).is_empty());
         assert_eq!(display_key("W-S-Return"), "Super + Shift + Enter");
         assert_eq!(display_key("XF86AudioMute"), "Mute");
+        // A modifier bound by itself is one key: its side is named (issue #87).
+        assert_eq!((display_key("Super_L"), display_key("W-Control_R")), ("Left Super".into(), "Super + Right Ctrl".into()));
         assert_eq!(display_key("W-grave"), "Super + `");
         assert_eq!(display_key("W-x"), "Super + X");
         assert_eq!(display_key_with("W-x", &|s| format!("<{s}>")), "<Super> + X");
@@ -1441,7 +1445,9 @@ pub(crate) mod tests {
         assert_eq!(fallback.iter().map(|(k, a)| (k.clone(), action_key(a))).collect::<Vec<_>>(),
                    shipped.iter().map(|(k, a)| (k.clone(), action_key(a))).collect::<Vec<_>>());
         for (key, direction, text) in [("W-C-S-Left", "left", "Move window to the monitor on the left"),
-                                       ("W-C-S-Right", "right", "Move window to the monitor on the right")] {
+                                       ("W-C-S-Right", "right", "Move window to the monitor on the right"),
+                                       ("W-C-S-Up", "up", "Move window to the monitor above"),
+                                       ("W-C-S-Down", "down", "Move window to the monitor below")] {
             let (_, actions) = shipped.iter().find(|(k, _)| k == key).unwrap_or_else(|| panic!("{key} is not shipped"));
             assert_eq!(actions, &vec![move_to_output(direction, "")]);
             let items = collect(b"<labwc_config><keyboard><default/></keyboard></labwc_config>", &tiling(), Some(&shipped)).unwrap();
@@ -1452,7 +1458,7 @@ pub(crate) mod tests {
         // The tiling keys Super+Shift+Left/Right (swap tiles) are not taken.
         assert!(!shipped.iter().any(|(k, _)| normalize(k) == normalize("W-S-Left") || normalize(k) == normalize("W-S-Right")));
         // Nor does tiling or tessel-configure-session's block use the new keys.
-        let new_keys = [normalize("W-C-S-Left"), normalize("W-C-S-Right")];
+        let new_keys = ["W-C-S-Left", "W-C-S-Right", "W-C-S-Up", "W-C-S-Down"].map(normalize);
         let others = tessel_tiling::bindings::BINDINGS.iter().map(|b| b.key.clone())
             .chain(tessel_core::session_keys::keybindings().into_iter().map(|(key, ..)| key));
         for key in others {

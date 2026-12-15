@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Залишається видимою, доки вікно не перекриє док-панель, потім ховається. Щоб показати її, перемістіть вказівник до краю екрана.",
   "Always Allow": "Завжди дозволяти",
   "Raise volume by 1%": "Збільшити гучність на 1%",
-  "Lower volume by 1%": "Зменшити гучність на 1%"
+  "Lower volume by 1%": "Зменшити гучність на 1%",
+  "Left Super": "Лівий Super",
+  "Right Super": "Правий Super",
+  "Left Ctrl": "Лівий Ctrl",
+  "Right Ctrl": "Правий Ctrl",
+  "Left Alt": "Лівий Alt",
+  "Right Alt": "Правий Alt",
+  "Left Shift": "Лівий Shift",
+  "Right Shift": "Правий Shift",
+  "Rename Bookmark": "Перейменувати закладку",
+  "Rename Bookmark…": "Перейменувати закладку…"
 }

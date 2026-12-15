@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "जब तक कोई विंडो डॉक पर न आए तब तक दिखता रहता है, फिर छिप जाता है। इसे दिखाने के लिए पॉइंटर को स्क्रीन के किनारे पर ले जाएँ।",
   "Always Allow": "हमेशा अनुमति दें",
   "Raise volume by 1%": "वॉल्यूम 1% बढ़ाएँ",
-  "Lower volume by 1%": "वॉल्यूम 1% कम करें"
+  "Lower volume by 1%": "वॉल्यूम 1% कम करें",
+  "Left Super": "बायाँ Super",
+  "Right Super": "दायाँ Super",
+  "Left Ctrl": "बायाँ Ctrl",
+  "Right Ctrl": "दायाँ Ctrl",
+  "Left Alt": "बायाँ Alt",
+  "Right Alt": "दायाँ Alt",
+  "Left Shift": "बायाँ Shift",
+  "Right Shift": "दायाँ Shift",
+  "Rename Bookmark": "बुकमार्क का नाम बदलें",
+  "Rename Bookmark…": "बुकमार्क का नाम बदलें…"
 }

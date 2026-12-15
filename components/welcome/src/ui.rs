@@ -158,7 +158,7 @@ fn display_key(key: &str) -> String {
     let mut names: Vec<String> = parts[..parts.len() - 1].iter().map(|p| translate(&modifiers(p))).collect();
     let symbol = parts.last().copied().unwrap_or(key);
     let pretty = match symbol {
-        "Super_L" | "Super_R" => Some("Super"), "Return" => Some("Enter"), "slash" => Some("/"),
+        "Super_L" => Some("Left Super"), "Super_R" => Some("Right Super"), "Return" => Some("Enter"), "slash" => Some("/"),
         "Print" => Some("Print Screen"), "Tab" => None, _ => None,
     };
     let translated = pretty.map(|p| p.chars().count() > 1).unwrap_or(false);

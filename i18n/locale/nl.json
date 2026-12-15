@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Blijft zichtbaar totdat een venster het dock overlapt en verbergt zich dan. Beweeg de aanwijzer naar de schermrand om het te tonen.",
   "Always Allow": "Altijd toestaan",
   "Raise volume by 1%": "Volume met 1% verhogen",
-  "Lower volume by 1%": "Volume met 1% verlagen"
+  "Lower volume by 1%": "Volume met 1% verlagen",
+  "Left Super": "Linker Super",
+  "Right Super": "Rechter Super",
+  "Left Ctrl": "Linker Ctrl",
+  "Right Ctrl": "Rechter Ctrl",
+  "Left Alt": "Linker Alt",
+  "Right Alt": "Rechter Alt",
+  "Left Shift": "Linker Shift",
+  "Right Shift": "Rechter Shift",
+  "Rename Bookmark": "Bladwijzer hernoemen",
+  "Rename Bookmark…": "Bladwijzer hernoemen…"
 }

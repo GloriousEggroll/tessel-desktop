@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Luôn hiển thị cho đến khi một cửa sổ chồng lên dock, rồi ẩn đi. Di chuyển con trỏ đến cạnh màn hình để hiện nó.",
   "Always Allow": "Luôn cho phép",
   "Raise volume by 1%": "Tăng âm lượng 1%",
-  "Lower volume by 1%": "Giảm âm lượng 1%"
+  "Lower volume by 1%": "Giảm âm lượng 1%",
+  "Left Super": "Super trái",
+  "Right Super": "Super phải",
+  "Left Ctrl": "Ctrl trái",
+  "Right Ctrl": "Ctrl phải",
+  "Left Alt": "Alt trái",
+  "Right Alt": "Alt phải",
+  "Left Shift": "Shift trái",
+  "Right Shift": "Shift phải",
+  "Rename Bookmark": "Đổi tên dấu trang",
+  "Rename Bookmark…": "Đổi tên dấu trang…"
 }

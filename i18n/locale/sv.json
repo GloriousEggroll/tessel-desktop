@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Förblir synlig tills ett fönster överlappar dockan och döljs sedan. Flytta pekaren till skärmkanten för att visa den.",
   "Always Allow": "Tillåt alltid",
   "Raise volume by 1%": "Höj volymen med 1 %",
-  "Lower volume by 1%": "Sänk volymen med 1 %"
+  "Lower volume by 1%": "Sänk volymen med 1 %",
+  "Left Super": "Vänster Super",
+  "Right Super": "Höger Super",
+  "Left Ctrl": "Vänster Ctrl",
+  "Right Ctrl": "Höger Ctrl",
+  "Left Alt": "Vänster Alt",
+  "Right Alt": "Höger Alt",
+  "Left Shift": "Vänster Shift",
+  "Right Shift": "Höger Shift",
+  "Rename Bookmark": "Byt namn på bokmärke",
+  "Rename Bookmark…": "Byt namn på bokmärke…"
 }

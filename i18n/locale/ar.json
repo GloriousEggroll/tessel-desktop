@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "يبقى ظاهرًا حتى تتداخل نافذة مع الشريط، ثم يختفي. حرّك المؤشر إلى حافة الشاشة لإظهاره.",
   "Always Allow": "السماح دائمًا",
   "Raise volume by 1%": "رفع مستوى الصوت بنسبة 1%",
-  "Lower volume by 1%": "خفض مستوى الصوت بنسبة 1%"
+  "Lower volume by 1%": "خفض مستوى الصوت بنسبة 1%",
+  "Left Super": "Super الأيسر",
+  "Right Super": "Super الأيمن",
+  "Left Ctrl": "Ctrl الأيسر",
+  "Right Ctrl": "Ctrl الأيمن",
+  "Left Alt": "Alt الأيسر",
+  "Right Alt": "Alt الأيمن",
+  "Left Shift": "Shift الأيسر",
+  "Right Shift": "Shift الأيمن",
+  "Rename Bookmark": "إعادة تسمية الإشارة المرجعية",
+  "Rename Bookmark…": "إعادة تسمية الإشارة المرجعية…"
 }

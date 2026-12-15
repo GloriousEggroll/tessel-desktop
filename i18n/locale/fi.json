@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Pysyy näkyvissä, kunnes ikkuna peittää telakan, ja piiloutuu sitten. Tuo se näkyviin viemällä osoitin näytön reunaan.",
   "Always Allow": "Salli aina",
   "Raise volume by 1%": "Lisää äänenvoimakkuutta 1 %",
-  "Lower volume by 1%": "Vähennä äänenvoimakkuutta 1 %"
+  "Lower volume by 1%": "Vähennä äänenvoimakkuutta 1 %",
+  "Left Super": "Vasen Super",
+  "Right Super": "Oikea Super",
+  "Left Ctrl": "Vasen Ctrl",
+  "Right Ctrl": "Oikea Ctrl",
+  "Left Alt": "Vasen Alt",
+  "Right Alt": "Oikea Alt",
+  "Left Shift": "Vasen Shift",
+  "Right Shift": "Oikea Shift",
+  "Rename Bookmark": "Nimeä kirjanmerkki uudelleen",
+  "Rename Bookmark…": "Nimeä kirjanmerkki uudelleen…"
 }

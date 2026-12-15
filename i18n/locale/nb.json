@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Forblir synlig til et vindu overlapper dokken, og skjules da. Flytt pekeren til skjermkanten for å vise den.",
   "Always Allow": "Tillat alltid",
   "Raise volume by 1%": "Øk volumet med 1 %",
-  "Lower volume by 1%": "Senk volumet med 1 %"
+  "Lower volume by 1%": "Senk volumet med 1 %",
+  "Left Super": "Venstre Super",
+  "Right Super": "Høyre Super",
+  "Left Ctrl": "Venstre Ctrl",
+  "Right Ctrl": "Høyre Ctrl",
+  "Left Alt": "Venstre Alt",
+  "Right Alt": "Høyre Alt",
+  "Left Shift": "Venstre Shift",
+  "Right Shift": "Høyre Shift",
+  "Rename Bookmark": "Gi bokmerket nytt navn",
+  "Rename Bookmark…": "Gi bokmerket nytt navn…"
 }

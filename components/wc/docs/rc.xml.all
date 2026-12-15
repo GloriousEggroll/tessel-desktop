@@ -332,6 +332,12 @@
     <keybind key="W-C-S-Right">
       <action name="MoveToOutput" direction="right" wrap="yes" />
     </keybind>
+    <keybind key="W-C-S-Up">
+      <action name="MoveToOutput" direction="up" wrap="yes" />
+    </keybind>
+    <keybind key="W-C-S-Down">
+      <action name="MoveToOutput" direction="down" wrap="yes" />
+    </keybind>
     <keybind key="XF86AudioLowerVolume">
       <action name="Execute" command="pactl set-sink-volume @DEFAULT_SINK@ -5%" />
     </keybind>

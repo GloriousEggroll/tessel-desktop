@@ -653,7 +653,8 @@ fn shortcuts_move_window_to_another_monitor(app: &gtk::Application) -> Result<()
     let page = base.show(gs_system::shortcuts_page::build_page_with(Some(store.clone())));
     let c = page.controller::<ShortcutsPage>().unwrap();
     let listed = |key: &str| c.shortcuts.borrow().iter().find(|s| s.key == key).cloned();
-    for (key, text) in [("W-C-S-Left", "Move window to the monitor on the left"), ("W-C-S-Right", "Move window to the monitor on the right")] {
+    for (key, text) in [("W-C-S-Left", "Move window to the monitor on the left"), ("W-C-S-Right", "Move window to the monitor on the right"),
+                        ("W-C-S-Up", "Move window to the monitor above"), ("W-C-S-Down", "Move window to the monitor below")] {
         let item = listed(key).ok_or(format!("{key} is not listed"))?;
         check!(item.group == "Windows" && item.source == "default" && item.translated() == text && item.editable() && item.active, "{item:?}");
     }
@@ -664,7 +665,7 @@ fn shortcuts_move_window_to_another_monitor(app: &gtk::Application) -> Result<()
     let shown = || c.list.borrow().as_ref().unwrap().visible().iter().map(|s| s.key.clone()).collect::<Vec<_>>();
     for query in ["monitor", "move window to another", "Super Ctrl Shift Right"] {
         c.search.set_text(query);
-        let expected: &[&str] = if query.contains("Right") { &["W-C-S-Right"] } else { &["W-C-S-Left", "W-C-S-Right"] };
+        let expected: &[&str] = if query.contains("Right") { &["W-C-S-Right"] } else { &["W-C-S-Down", "W-C-S-Left", "W-C-S-Right", "W-C-S-Up"] };
         check!(wait(|| { let mut keys = shown(); keys.sort(); keys == expected }, 2.0), "{query:?}: {:?}", shown());
     }
     c.search.set_text("");
@@ -692,19 +693,19 @@ fn shortcuts_move_window_to_another_monitor(app: &gtk::Application) -> Result<()
     settle(0.1);
     let capture = dialog.rebind.borrow().clone().ok_or("no key dialog")?;
     check!(texts(&capture.window).iter().any(|t| t.contains("“Move window to the monitor above”")), "{:?}", texts(&capture.window));
-    capture.set("W-C-S-Up", false);
+    capture.set("W-C-S-7", false);
     capture.apply_key();
     settle(0.05);
     check!(dialog.message.text() == "This shortcut is available.", "{}", dialog.message.text());
     check!(dialog.submit());
     settle(0.1);
-    let row = "<keybind key=\"W-C-S-Up\"><action name=\"MoveToOutput\" direction=\"up\" wrap=\"yes\"/></keybind>";
+    let row = "<keybind key=\"W-C-S-7\"><action name=\"MoveToOutput\" direction=\"up\" wrap=\"yes\"/></keybind>";
     check!(read(&rc) == RC.replace("<!-- Tessel Tiling keyboard end -->", &format!("<!-- Tessel Tiling keyboard end -->\n    \
                                    <!-- Tessel custom shortcuts begin -->\n    {row}\n    <!-- Tessel custom shortcuts end -->")), "{}", read(&rc));
     check!(c.status.text() == "Shortcut “Move window to the monitor above” added.", "{}", c.status.text());
-    let up = listed("W-C-S-Up").ok_or("W-C-S-Up is not listed")?;
+    let up = listed("W-C-S-7").ok_or("W-C-S-7 is not listed")?;
     check!(up.group == "Windows" && up.custom() && up.editable() && windows_card("Move window to the monitor above"), "{up:?}");
-    check!(c.list.borrow().as_ref().unwrap().removes.borrow().iter().any(|(_, s)| s.key == "W-C-S-Up"));
+    check!(c.list.borrow().as_ref().unwrap().removes.borrow().iter().any(|(_, s)| s.key == "W-C-S-7"));
     // A monitor by name.
     let dialog = c.open_add();
     settle(0.05);

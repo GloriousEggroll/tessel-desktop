@@ -3167,5 +3167,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "ウィンドウがドックに重なるまで表示され、重なると隠れます。ポインターを画面の端に移動すると表示されます。",
   "Always Allow": "常に許可",
   "Raise volume by 1%": "音量を 1% 上げる",
-  "Lower volume by 1%": "音量を 1% 下げる"
+  "Lower volume by 1%": "音量を 1% 下げる",
+  "Left Super": "左 Super",
+  "Right Super": "右 Super",
+  "Left Ctrl": "左 Ctrl",
+  "Right Ctrl": "右 Ctrl",
+  "Left Alt": "左 Alt",
+  "Right Alt": "右 Alt",
+  "Left Shift": "左 Shift",
+  "Right Shift": "右 Shift",
+  "Rename Bookmark": "ブックマークの名前を変更",
+  "Rename Bookmark…": "ブックマークの名前を変更…"
 }

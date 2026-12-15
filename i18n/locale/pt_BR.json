@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Fica visível até que uma janela sobreponha o dock e então se oculta. Mova o ponteiro até a borda da tela para mostrá-lo.",
   "Always Allow": "Sempre permitir",
   "Raise volume by 1%": "Aumentar volume em 1%",
-  "Lower volume by 1%": "Diminuir volume em 1%"
+  "Lower volume by 1%": "Diminuir volume em 1%",
+  "Left Super": "Super esquerdo",
+  "Right Super": "Super direito",
+  "Left Ctrl": "Ctrl esquerdo",
+  "Right Ctrl": "Ctrl direito",
+  "Left Alt": "Alt esquerdo",
+  "Right Alt": "Alt direito",
+  "Left Shift": "Shift esquerdo",
+  "Right Shift": "Shift direito",
+  "Rename Bookmark": "Renomear favorito",
+  "Rename Bookmark…": "Renomear favorito…"
 }

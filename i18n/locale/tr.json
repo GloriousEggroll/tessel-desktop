@@ -2988,5 +2988,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Bir pencere rıhtımla çakışana kadar görünür kalır, sonra gizlenir. Göstermek için işaretçiyi ekranın kenarına götürün.",
   "Always Allow": "Her zaman izin ver",
   "Raise volume by 1%": "Sesi %1 yükselt",
-  "Lower volume by 1%": "Sesi %1 azalt"
+  "Lower volume by 1%": "Sesi %1 azalt",
+  "Left Super": "Sol Super",
+  "Right Super": "Sağ Super",
+  "Left Ctrl": "Sol Ctrl",
+  "Right Ctrl": "Sağ Ctrl",
+  "Left Alt": "Sol Alt",
+  "Right Alt": "Sağ Alt",
+  "Left Shift": "Sol Shift",
+  "Right Shift": "Sağ Shift",
+  "Rename Bookmark": "Yer İmini Yeniden Adlandır",
+  "Rename Bookmark…": "Yer İmini Yeniden Adlandır…"
 }

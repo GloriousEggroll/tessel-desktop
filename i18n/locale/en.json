@@ -1138,5 +1138,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.",
   "Always Allow": "Always Allow",
   "Raise volume by 1%": "Raise volume by 1%",
-  "Lower volume by 1%": "Lower volume by 1%"
+  "Lower volume by 1%": "Lower volume by 1%",
+  "Left Super": "Left Super",
+  "Right Super": "Right Super",
+  "Left Ctrl": "Left Ctrl",
+  "Right Ctrl": "Right Ctrl",
+  "Left Alt": "Left Alt",
+  "Right Alt": "Right Alt",
+  "Left Shift": "Left Shift",
+  "Right Shift": "Right Shift",
+  "Rename Bookmark": "Rename Bookmark",
+  "Rename Bookmark…": "Rename Bookmark…"
 }

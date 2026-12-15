@@ -3167,5 +3167,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "창이 독과 겹칠 때까지 보이다가 겹치면 숨겨집니다. 포인터를 화면 가장자리로 옮기면 나타납니다.",
   "Always Allow": "항상 허용",
   "Raise volume by 1%": "음량 1% 높이기",
-  "Lower volume by 1%": "음량 1% 낮추기"
+  "Lower volume by 1%": "음량 1% 낮추기",
+  "Left Super": "왼쪽 Super",
+  "Right Super": "오른쪽 Super",
+  "Left Ctrl": "왼쪽 Ctrl",
+  "Right Ctrl": "오른쪽 Ctrl",
+  "Left Alt": "왼쪽 Alt",
+  "Right Alt": "오른쪽 Alt",
+  "Left Shift": "왼쪽 Shift",
+  "Right Shift": "오른쪽 Shift",
+  "Rename Bookmark": "책갈피 이름 바꾸기",
+  "Rename Bookmark…": "책갈피 이름 바꾸기…"
 }

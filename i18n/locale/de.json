@@ -3319,5 +3319,15 @@
   "Stay visible until a window overlaps the dock, then hide. Move the pointer to the screen edge to reveal it.": "Bleibt sichtbar, bis ein Fenster das Dock überdeckt, und blendet sich dann aus. Bewegen Sie den Zeiger an den Bildschirmrand, um es einzublenden.",
   "Always Allow": "Immer zulassen",
   "Raise volume by 1%": "Lautstärke um 1 % erhöhen",
-  "Lower volume by 1%": "Lautstärke um 1 % verringern"
+  "Lower volume by 1%": "Lautstärke um 1 % verringern",
+  "Left Super": "Super links",
+  "Right Super": "Super rechts",
+  "Left Ctrl": "Strg links",
+  "Right Ctrl": "Strg rechts",
+  "Left Alt": "Alt links",
+  "Right Alt": "Alt rechts",
+  "Left Shift": "Shift links",
+  "Right Shift": "Shift rechts",
+  "Rename Bookmark": "Lesezeichen umbenennen",
+  "Rename Bookmark…": "Lesezeichen umbenennen…"
 }
