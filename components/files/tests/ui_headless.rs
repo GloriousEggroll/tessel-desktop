@@ -848,6 +848,20 @@ fn test_bookmarks_remove_only_from_context_menu(f: &mut Fixture) -> Outcome {
     ensure_eq!(f.pane().current().uri(), before);
     f.popover().popdown();
     ensure_eq!(f.app.bookmarks().borrow().list().len(), 2);
+    // Renaming changes the label only, and every sidebar follows (issue #80).
+    f.window.bookmark_context_menu(button.upcast_ref(), &uri(&chosen), 20., 10.);
+    ensure!(f.activate("bookmark.rename"));
+    settle(0.1);
+    let dialog = gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<gtk::Window>().ok())
+        .find(|w| w.title().as_deref() == Some("Rename Bookmark")).ok_or("no rename dialog")?;
+    let entry = tile::descendants(dialog.upcast_ref()).into_iter().find_map(|w| w.downcast::<gtk::Entry>().ok()).ok_or("no entry")?;
+    ensure_eq!(entry.text().as_str(), "Saved Documents");
+    entry.set_text("  Work papers ");
+    entry.emit_activate();
+    settle(0.1);
+    ensure_eq!(f.app.bookmarks().borrow().list().iter().map(|b| b.label.clone()).collect::<Vec<_>>(), ["Work papers", "Keep this bookmark"]);
+    let button = tile::descendants(f.window.sidebar.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .find(|b| b.tooltip_text().as_deref() == Some("Work papers")).ok_or("the sidebar kept the old name")?;
     f.window.bookmark_context_menu(button.upcast_ref(), &uri(&chosen), 20., 10.);
     ensure!(f.activate("bookmark.remove"));
     settle(0.05);

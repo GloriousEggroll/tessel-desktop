@@ -2359,6 +2359,7 @@ impl FilesWindow {
         }
         if bookmark_uri.is_some() {
             let section = gio::Menu::new();
+            section.append(Some("Rename Bookmark…"), Some("bookmark.rename"));
             section.append(Some("Remove Bookmark"), Some("bookmark.remove"));
             menu.append_section(None, &section);
         }
@@ -2413,6 +2414,14 @@ impl FilesWindow {
         }
         popover.insert_action_group("location", Some(&folders));
         let actions = gio::SimpleActionGroup::new();
+        let rename = gio::SimpleAction::new("rename", None);
+        let (weak, uri) = (self.downgrade(), bookmark_uri.clone());
+        rename.connect_activate(move |_, _| {
+            let (Some(window), Some(uri)) = (weak.upgrade().map(FilesWindow), &uri) else { return };
+            window.dismiss_context_menu();
+            window.rename_bookmark(uri);
+        });
+        actions.add_action(&rename);
         let remove = gio::SimpleAction::new("remove", None);
         let weak = self.downgrade();
         remove.connect_activate(move |_, _| {
@@ -2433,6 +2442,30 @@ impl FilesWindow {
         actions.add_action(&remove);
         popover.insert_action_group("bookmark", Some(&actions));
         self.present_context_menu(popover.upcast_ref(), button, x, y);
+    }
+
+    /// Ask for the name a bookmark has in the sidebar; an empty one shows the folder's own name again.
+    pub fn rename_bookmark(&self, uri: &str) {
+        let app = self.app();
+        let Some(bookmark) = app.bookmarks().borrow().list().into_iter().find(|b| b.uri == uri) else { return };
+        let initial = if bookmark.label.is_empty() { file_label(&as_file(uri)) } else { bookmark.label };
+        let (weak, uri, shown) = (self.downgrade(), uri.to_string(), initial.clone());
+        dialogs::prompt_text(Some(self.window.upcast_ref()), "Rename Bookmark", "Name", Some(&initial), move |name| {
+            let (Some(name), Some(window)) = (name, weak.upgrade().map(FilesWindow)) else { return };
+            let name = name.trim();
+            if name == shown {
+                return;
+            }
+            let app = window.app();
+            if let Err(error) = app.bookmarks().borrow().rename(&uri, name) {
+                window.message(&error.to_string());
+            }
+            for other in app.files_windows() {
+                if other.alive.get() {
+                    other.refresh_sidebar();
+                }
+            }
+        });
     }
 
     pub fn mount_operation(&self) -> gtk::MountOperation {
