@@ -23,6 +23,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[allow(dead_code)]
+#[path = "../src/testfile.rs"]
+mod testfile;
+
 type Check = Result<(), String>;
 
 macro_rules! check {
@@ -74,31 +78,8 @@ fn item(path: &Path) -> Item {
     SimpleItem::for_path(path).expect("fixture item")
 }
 
-/// A small valid PDF with `pages` A4 pages (cairo-rs is built without PDF support).
 fn write_pdf(path: &Path, pages: usize) {
-    let mut objects: Vec<String> = Vec::new();
-    let kids: Vec<String> = (0..pages).map(|i| format!("{} 0 R", 3 + i * 2)).collect();
-    objects.push("<< /Type /Catalog /Pages 2 0 R >>".into());
-    objects.push(format!("<< /Type /Pages /Kids [{}] /Count {pages} >>", kids.join(" ")));
-    for page in 0..pages {
-        let content = format!("BT /F1 40 Tf 80 720 Td (Page {}) Tj ET", page + 1);
-        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {} 0 R \
-                              /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>", 4 + page * 2));
-        objects.push(format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()));
-    }
-    let mut out = String::from("%PDF-1.4\n");
-    let mut offsets = Vec::new();
-    for (index, object) in objects.iter().enumerate() {
-        offsets.push(out.len());
-        out += &format!("{} 0 obj\n{object}\nendobj\n", index + 1);
-    }
-    let xref = out.len();
-    out += &format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
-    for offset in offsets {
-        out += &format!("{offset:010} 00000 n \n");
-    }
-    out += &format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1);
-    std::fs::write(path, out).unwrap();
+    std::fs::write(path, testfile::pdf(pages)).unwrap();
 }
 
 /// A 2400×1600 JPEG with EXIF orientation, Make/Model and DateTimeOriginal.
@@ -854,6 +835,56 @@ fn printing_renders_pdf_text_and_images(env: &Env) -> Check {
     Ok(())
 }
 
+/// A PDF as gvfs presents one on a phone, with everything Files reads from its listing.
+fn remote_pdf(data: Vec<u8>) -> (Item, Arc<std::sync::atomic::AtomicUsize>) {
+    let (file, reads) = testfile::remote(data, None);
+    let info = gio::FileInfo::new();
+    info.set_name("Guide.pdf");
+    info.set_display_name("Guide.pdf");
+    info.set_content_type("application/pdf");
+    info.set_file_type(gio::FileType::Regular);
+    (Rc::new(SimpleItem::new(file, info)), reads)
+}
+
+/// Issue #95: selecting such a file aborted the process inside poppler.
+fn remote_pdf_is_previewed_and_printed(env: &Env) -> Check {
+    let root = fixture("remote-pdf");
+    let (target, _) = remote_pdf(testfile::pdf(3));
+    let f = PaneFixture::new(env, "browse-remote");
+    f.pane.show_selection(std::slice::from_ref(&target), &gio::File::for_path(&f.root));
+    check!(wait(10.0, || f.pane.picture.paintable().is_some()), "hint {}", f.pane.hint.text());
+    eq!(f.row("Pages"), Some("3".to_string()));
+    check!(f.pane.print_button.is_visible());
+
+    // Printing reads the file on a worker and then goes on by itself.
+    let parent = env.parent();
+    parent.present();
+    check!(wait(5.0, || parent.is_mapped()));
+    let errors: Rc<RefCell<Vec<String>>> = Rc::default();
+    let sink = errors.clone();
+    let report: Rc<dyn Fn(String)> = Rc::new(move |e| sink.borrow_mut().push(e));
+    let output = root.join("out.pdf");
+    eq!(print::print_file(Some(parent.upcast_ref()), &target, report.clone(), Some(&output)), None);
+    check!(!output.exists(), "the file is not read on the main thread");
+    check!(wait(10.0, || output.exists() || !errors.borrow().is_empty()));
+    eq!(*errors.borrow(), Vec::<String>::new());
+    eq!(poppler::Document::from_uri(&gio::File::for_path(&output).uri()).map_err(|e| e.to_string())?.n_pages(), 3);
+
+    let (damaged, _) = remote_pdf(b"not a document".to_vec());
+    eq!(print::print_file(Some(parent.upcast_ref()), &damaged, report.clone(), Some(&root.join("bad.pdf"))), None);
+    check!(wait(5.0, || !errors.borrow().is_empty()));
+    errors.borrow_mut().clear();
+
+    // The window is closed while the file is being read: nothing is printed or reported.
+    let late = root.join("late.pdf");
+    eq!(print::print_file(Some(parent.upcast_ref()), &target, report, Some(&late)), None);
+    parent.destroy();
+    pump(0.5);
+    check!(!late.exists());
+    eq!(*errors.borrow(), Vec::<String>::new());
+    Ok(())
+}
+
 // ---------------------------------------------------------------- devices (test_files_devices.py)
 
 fn disk_usage_bar_shows_free_and_total(_: &Env) -> Check {
@@ -1062,6 +1093,7 @@ fn main() {
         ("video_preview_is_drawn_without_a_full_size_copy", video_preview_is_drawn_without_a_full_size_copy),
         ("space_quick_preview_steps_opens_and_closes", space_quick_preview_steps_opens_and_closes),
         ("printing_renders_pdf_text_and_images", printing_renders_pdf_text_and_images),
+        ("remote_pdf_is_previewed_and_printed", remote_pdf_is_previewed_and_printed),
         ("disk_usage_bar_shows_free_and_total", disk_usage_bar_shows_free_and_total),
         ("slow_capacity_query_does_not_queue_and_ignores_stale_reply", slow_capacity_query_does_not_queue_and_ignores_stale_reply),
         ("disk_usage_keeps_its_size_when_the_reply_arrives", disk_usage_keeps_its_size_when_the_reply_arrives),

@@ -12,7 +12,9 @@
 #    gvfsd-trash can neither list nor change the user's real Trash on other volumes;
 #  * no system bus (DBUS_SYSTEM_BUS_ADDRESS points at a missing socket), no FUSE,
 #    the unix volume monitor only.
+# The PDF preview check of tessel-files-widgets (widgets/tests/gvfs.rs) runs the same way.
 # Usage: tests/run_gvfs.sh [scratch-dir]
+# TESSEL_FILES_GVFS_BINS="a b": prebuilt test binaries (e.g. from a build chroot).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -27,12 +29,20 @@ for tool in dbus-run-session unshare /usr/libexec/gvfsd /usr/libexec/gvfsd-trash
 done
 
 # Build first, outside the namespaces, with the caller's environment.
-build_log="$scratch/gvfs-build.log"
-(cd "$workspace" && TMPDIR="$scratch" cargo test -p tessel-files-ops --test gvfs --no-run) >"$build_log" 2>&1 \
-    || { cat "$build_log" >&2; exit 1; }
-binary=$(sed -n 's/.*Executable tests\/gvfs\.rs (\(.*\))$/\1/p' "$build_log" | tail -n 1)
-case $binary in /*) ;; *) binary="$workspace/$binary" ;; esac
-[ -x "$binary" ] || { echo "run_gvfs.sh: test binary not found" >&2; cat "$build_log" >&2; exit 1; }
+binaries=${TESSEL_FILES_GVFS_BINS:-}
+if [ -z "$binaries" ]; then
+    build_log="$scratch/gvfs-build.log"
+    (cd "$workspace" && TMPDIR="$scratch" cargo test -p tessel-files-ops -p tessel-files-widgets --test gvfs --no-run) >"$build_log" 2>&1 \
+        || { cat "$build_log" >&2; exit 1; }
+    for binary in $(sed -n 's/.*Executable tests\/gvfs\.rs (\(.*\))$/\1/p' "$build_log"); do
+        case $binary in /*) ;; *) binary="$workspace/$binary" ;; esac
+        binaries="$binaries $binary"
+    done
+fi
+[ -n "$binaries" ] || { echo "run_gvfs.sh: test binaries not found" >&2; exit 1; }
+for binary in $binaries; do
+    [ -x "$binary" ] || { echo "run_gvfs.sh: $binary is missing" >&2; exit 1; }
+done
 
 root=$(mktemp -d "$scratch/g.XXXXXX")
 trap 'rm -rf "$root"' EXIT
@@ -104,6 +114,7 @@ chmod 700 "$root/inner.sh"
 
 bus_log="$root/bus.log"
 status=0
+for binary in $binaries; do
 env -i PATH="$PATH" HOME="$root/home" XDG_CONFIG_HOME="$root/config" XDG_DATA_HOME="$root/data" \
     XDG_CACHE_HOME="$root/cache" XDG_RUNTIME_DIR="$root/runtime" LANG=C.UTF-8 \
     TESSEL_FILES_GVFS_ISOLATED=1 TESSEL_FILES_GVFS_TEST_ROOT="$root" \
@@ -111,7 +122,8 @@ env -i PATH="$PATH" HOME="$root/home" XDG_CONFIG_HOME="$root/config" XDG_DATA_HO
     GIO_USE_VFS=gvfs GIO_USE_VOLUME_MONITOR=unix GVFS_DISABLE_FUSE=1 \
     GDK_DEBUG=no-portals GTK_USE_PORTAL=0 \
     unshare --user --map-root-user --mount "$root/inner.sh" "$uid" "$gid" "$root" \
-    dbus-run-session --config-file="$root/bus.conf" -- "$binary" --test-threads=1 2>"$bus_log" || status=$?
+    dbus-run-session --config-file="$root/bus.conf" -- "$binary" --test-threads=1 2>>"$bus_log" || status=$?
+done
 cat "$bus_log" >&2
 if grep 'Activating service' "$bus_log" | grep -v -e "name=.org.gtk.vfs.Daemon." -e "name=.org.gtk.vfs.Metadata." >/dev/null; then
     echo "run_gvfs.sh: an unexpected D-Bus service was activated" >&2

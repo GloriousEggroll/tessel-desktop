@@ -2,8 +2,14 @@
 //! (Python: `gi.require_version('Poppler', '0.18')`). No build-time link, so a
 //! system without poppler-glib still runs Files; PDF previews then report
 //! "Preview unavailable" exactly like the Python `ImportError` path.
+//!
+//! Poppler never gets a remote file itself. `poppler_document_new_from_gfile`
+//! reads those through its `CachedFile`, which asks the open stream for its
+//! size and indexes an empty vector (an abort, not an error) when that fails.
+//! gvfs cannot answer it for `mtp://`, and no backend answers once the preview is
+//! cancelled (issue #95). Streams that cannot seek (`archive://`) it refuses.
 
-use glib::translate::ToGlibPtr;
+use gio::prelude::*;
 use std::ffi::{c_char, c_double, c_int, c_void, CStr, CString};
 use std::sync::OnceLock;
 
@@ -11,7 +17,7 @@ type GError = glib::ffi::GError;
 
 #[allow(clippy::type_complexity)]
 struct Api {
-    new_from_gfile: unsafe extern "C" fn(*mut gio::ffi::GFile, *const c_char, *mut gio::ffi::GCancellable, *mut *mut GError) -> *mut c_void,
+    new_from_bytes: unsafe extern "C" fn(*mut glib::ffi::GBytes, *const c_char, *mut *mut GError) -> *mut c_void,
     new_from_file: unsafe extern "C" fn(*const c_char, *const c_char, *mut *mut GError) -> *mut c_void,
     n_pages: unsafe extern "C" fn(*mut c_void) -> c_int,
     get_page: unsafe extern "C" fn(*mut c_void, c_int) -> *mut c_void,
@@ -38,7 +44,7 @@ fn api() -> Option<&'static Api> {
             (!pointer.is_null()).then_some(pointer)
         };
         Some(Api {
-            new_from_gfile: std::mem::transmute::<*mut c_void, _>(symbol("poppler_document_new_from_gfile")?),
+            new_from_bytes: std::mem::transmute::<*mut c_void, _>(symbol("poppler_document_new_from_bytes")?),
             new_from_file: std::mem::transmute::<*mut c_void, _>(symbol("poppler_document_new_from_file")?),
             n_pages: std::mem::transmute::<*mut c_void, _>(symbol("poppler_document_get_n_pages")?),
             get_page: std::mem::transmute::<*mut c_void, _>(symbol("poppler_document_get_page")?),
@@ -61,6 +67,8 @@ pub fn available() -> bool {
 pub enum OpenError {
     /// poppler-glib is not installed (Python `ImportError`).
     Missing,
+    /// A remote document above the caller's limit.
+    TooLarge,
     Glib(glib::Error),
 }
 
@@ -68,6 +76,7 @@ impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OpenError::Missing => f.write_str("Poppler is not installed"),
+            OpenError::TooLarge => f.write_str("This document is too large to open from here."),
             OpenError::Glib(error) => f.write_str(error.message()),
         }
     }
@@ -100,15 +109,49 @@ fn owned_text(pointer: *mut c_char) -> Option<String> {
     Some(text)
 }
 
+/// The whole file, read front to back in small requests (MTP serves one request
+/// at a time, so a copy running next to this gets its turn between two of them).
+fn read_all(file: &gio::File, cancellable: Option<&gio::Cancellable>, limit: u64) -> Result<glib::Bytes, OpenError> {
+    let stream = file.read(cancellable).map_err(OpenError::Glib)?;
+    let mut data: Vec<u8> = Vec::new();
+    let result = loop {
+        // GIO leaves this check to the stream, and not every stream makes it.
+        if let Some(Err(error)) = cancellable.map(|c| c.set_error_if_cancelled()) {
+            break Err(OpenError::Glib(error));
+        }
+        match stream.read_bytes(128 * 1024, cancellable) {
+            Ok(chunk) if chunk.is_empty() => break Ok(()),
+            Ok(chunk) if (data.len() + chunk.len()) as u64 > limit => break Err(OpenError::TooLarge),
+            Ok(chunk) => data.extend_from_slice(&chunk),
+            Err(error) => break Err(OpenError::Glib(error)),
+        }
+    };
+    let _ = stream.close(gio::Cancellable::NONE);
+    result.map(|()| glib::Bytes::from_owned(data))
+}
+
 impl Document {
-    /// `Poppler.Document.new_from_gfile(file, None, cancellable)`.
-    pub fn from_gfile(file: &gio::File, cancellable: Option<&gio::Cancellable>) -> Result<Self, OpenError> {
+    /// Open a local file in place, or a remote one from a copy in memory of at
+    /// most `limit` bytes. Blocking: remote files belong on a worker thread.
+    pub fn from_gfile(file: &gio::File, cancellable: Option<&gio::Cancellable>, limit: u64) -> Result<Self, OpenError> {
+        if file.is_native() {
+            return Self::from_uri(&file.uri());
+        }
+        // Without poppler there is no reason to download anything.
+        api().ok_or(OpenError::Missing)?;
+        Self::from_bytes(&read_all(file, cancellable, limit)?)
+    }
+
+    /// `Poppler.Document.new_from_bytes(bytes, None)`; the document keeps `bytes`.
+    pub fn from_bytes(bytes: &glib::Bytes) -> Result<Self, OpenError> {
+        use glib::translate::ToGlibPtr;
         let api = api().ok_or(OpenError::Missing)?;
+        if bytes.is_empty() {
+            return Err(take_error(std::ptr::null_mut()));
+        }
         let mut error = std::ptr::null_mut();
-        let document = unsafe {
-            (api.new_from_gfile)(file.to_glib_none().0, std::ptr::null(),
-                                 cancellable.map(|c| c.to_glib_none().0).unwrap_or(std::ptr::null_mut()), &mut error)
-        };
+        let pointer: *mut glib::ffi::GBytes = bytes.to_glib_none().0;
+        let document = unsafe { (api.new_from_bytes)(pointer, std::ptr::null(), &mut error) };
         if document.is_null() { Err(take_error(error)) } else { Ok(Self(document)) }
     }
 
@@ -165,5 +208,56 @@ impl Page {
 impl Drop for Page {
     fn drop(&mut self) {
         unsafe { glib::gobject_ffi::g_object_unref(self.0.cast()) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::information::{decode_pdf, Payload};
+    use crate::testfile;
+    use std::sync::atomic::Ordering;
+
+    /// Like mtp://: the open stream can seek but cannot tell its size (an abort in poppler).
+    #[test]
+    fn remote_pdf_without_a_stream_size_is_previewed() {
+        assert!(available(), "poppler-glib is not loadable");
+        let (file, reads) = testfile::remote(testfile::pdf(2), None);
+        assert!(!file.is_native());
+        let (payload, details, error) = decode_pdf(&file, &gio::Cancellable::new());
+        assert_eq!(error, "");
+        assert!(matches!(payload, Some(Payload::Texture(_))));
+        assert_eq!(details[0], ("Pages".to_string(), "2".to_string()));
+        assert!(reads.load(Ordering::SeqCst) >= 1);
+    }
+
+    #[test]
+    fn damaged_and_empty_remote_pdfs_are_errors() {
+        let whole = testfile::pdf(2);
+        for data in [Vec::new(), b"%PDF-1.7".to_vec(), whole[..whole.len() / 3].to_vec(), vec![0; 8192], vec![b'x'; 8193]] {
+            let (file, _) = testfile::remote(data, None);
+            // A truncated document may be repaired by poppler; it must only not abort.
+            let _ = decode_pdf(&file, &gio::Cancellable::new());
+        }
+        let (file, _) = testfile::remote(Vec::new(), None);
+        assert_eq!(decode_pdf(&file, &gio::Cancellable::new()).2, "Preview unavailable");
+    }
+
+    #[test]
+    fn remote_pdf_stops_at_the_limit_and_when_cancelled() {
+        let (file, reads) = testfile::remote(vec![b'x'; 4 * 1024 * 1024], None);
+        assert!(matches!(Document::from_gfile(&file, None, 1024 * 1024), Err(OpenError::TooLarge)));
+        let used = reads.load(Ordering::SeqCst);
+        assert_eq!(used, 9, "128 KiB requests up to the first byte past 1 MiB");
+        // Cancelled from inside the third read: no further request reaches the device.
+        let token = gio::Cancellable::new();
+        let (file, reads) = testfile::remote(vec![b'x'; 4 * 1024 * 1024], Some((3, token.clone())));
+        let error = Document::from_gfile(&file, Some(&token), u64::MAX).err();
+        assert!(matches!(error, Some(OpenError::Glib(ref e)) if e.matches(gio::IOErrorEnum::Cancelled)), "{error:?}");
+        assert_eq!(reads.load(Ordering::SeqCst), 3);
+        // Cancelled before it starts.
+        let (file, reads) = testfile::remote(testfile::pdf(2), None);
+        assert!(Document::from_gfile(&file, Some(&token), u64::MAX).is_err());
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
     }
 }

@@ -19,7 +19,9 @@ sed -e "s|<listen>.*</listen>|<listen>unix:tmpdir=$R</listen>|" -e "/<standard_s
 printf '[Desktop Entry]\nType=Application\nName=Private Text Viewer\nExec=/usr/bin/true %%F\nMimeType=text/plain;\n' \
   > "$R/apps/applications/fw-private-viewer.desktop"
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
-BIN=$(cd "$ROOT" && TMPDIR=$S cargo test -p tessel-files-widgets --test ui_headless --no-run --message-format=json 2>/dev/null \
+# FILES_WIDGETS_UI_BIN: a prebuilt ui_headless binary (e.g. built in a build chroot).
+BIN=${FILES_WIDGETS_UI_BIN:-}
+[ -n "$BIN" ] || BIN=$(cd "$ROOT" && TMPDIR=$S cargo test -p tessel-files-widgets --test ui_headless --no-run --message-format=json 2>/dev/null \
       | jq -r 'select(.reason == "compiler-artifact" and .target.name == "ui_headless" and .executable) | .executable')
 [ -n "$BIN" ] || { echo "could not build ui_headless"; exit 1; }
 rm -f "$R/result"

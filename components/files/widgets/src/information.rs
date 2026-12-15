@@ -16,6 +16,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub const TEXT_LIMIT: usize = 1024 * 1024;
 pub const PDF_LIMIT: u64 = 256 * 1024 * 1024;
+/// A remote PDF is read whole before it is shown: not worth the wait above this.
+pub const REMOTE_PDF_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// Renderer kinds; `None` means only details are shown.
 pub const IMAGE: &str = "image";
@@ -382,10 +384,15 @@ pub fn decode_pdf(file: &gio::File, cancellable: &gio::Cancellable) -> Decoded {
         Ok(info) => info.size(),
         Err(_) => return unavailable(),
     };
-    if size as u64 > PDF_LIMIT {
-        return failed("This document is too large to preview.");
-    }
-    let Ok(document) = poppler::Document::from_gfile(file, Some(cancellable)) else { return unavailable() };
+    let limit = if file.is_native() { PDF_LIMIT } else { REMOTE_PDF_LIMIT };
+    let document = if size as u64 > limit { Err(poppler::OpenError::TooLarge) } else {
+        poppler::Document::from_gfile(file, Some(cancellable), limit)
+    };
+    let document = match document {
+        Ok(document) => document,
+        Err(poppler::OpenError::TooLarge) => return failed("This document is too large to preview."),
+        Err(_) => return unavailable(),
+    };
     if document.n_pages() < 1 {
         return failed("This document has no pages.");
     }

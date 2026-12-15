@@ -2167,7 +2167,9 @@ impl FilesWindow {
                 place(e, &title, PlaceIcon::Gicon(icon), Visit::Uri(bookmark.uri.clone()), None, None, Some(bookmark.uri.clone()), None, false);
             }
         }
-        let mounts = self.volumes.mounts();
+        // gvfs lists a mounted phone or camera twice: the device's own mount and the
+        // one behind it, which it marks as shadowed.
+        let mounts: Vec<gio::Mount> = self.volumes.mounts().into_iter().filter(|m| !m.is_shadowed()).collect();
         let volumes: Vec<gio::Volume> = self.volumes.volumes().into_iter().filter(|v| v.get_mount().is_none()).collect();
         heading(e, "Devices");
         let mut shown_paths: Vec<String> = Vec::new();

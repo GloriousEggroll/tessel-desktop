@@ -88,6 +88,8 @@ pub mod dialogs;
 pub mod information;
 pub mod jobs;
 pub mod poppler;
+#[cfg(test)]
+mod testfile;
 pub mod print;
 mod properties;
 pub mod quicklook;

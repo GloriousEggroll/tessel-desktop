@@ -1,7 +1,7 @@
 //! Port of file_print.py: print PDFs, images and text files through GTK's print dialog.
 
 use crate::compat::Item;
-use crate::information::{preview_kind, read_text, ReadError, IMAGE, PDF, TEXT, TEXT_LIMIT};
+use crate::information::{preview_kind, read_text, ReadError, IMAGE, PDF, PDF_LIMIT, TEXT, TEXT_LIMIT};
 use crate::poppler;
 use gtk::prelude::*;
 use gtk::{gdk_pixbuf, pango};
@@ -90,8 +90,48 @@ impl TextPages {
 
 /// Open the print dialog for `item` (or render it to the PDF `export_to`, synchronously);
 /// errors go to `on_error`. Returns the operation result, `None` after an error.
+///
+/// A PDF on a phone, in an archive or on a server is first read on a worker thread:
+/// `None` comes back at once and the dialog (or `on_error`) follows, unless `parent`
+/// is closed before that.
 pub fn print_file(parent: Option<&gtk::Window>, item: &Item, on_error: Rc<dyn Fn(String)>,
                   export_to: Option<&Path>) -> Option<gtk::PrintOperationResult> {
+    let file = item.file();
+    if preview_kind(Some(item)) != Some(PDF) || file.is_native() {
+        return print_with(parent, item, None, on_error, export_to);
+    }
+    let cancellable = gio::Cancellable::new();
+    let closed = parent.map(|parent| {
+        let token = cancellable.clone();
+        // Not `destroy`: that waits for the last reference to the closed window.
+        (parent.downgrade(), parent.connect_unrealize(move |_| token.cancel()))
+    });
+    let (item, export_to) = (item.clone(), export_to.map(Path::to_path_buf));
+    let token = cancellable.clone();
+    let reader = gio::spawn_blocking(move || poppler::Document::from_gfile(&file, Some(&token), PDF_LIMIT));
+    glib::spawn_future_local(async move {
+        let document = reader.await;
+        let parent = closed.and_then(|(parent, handler)| {
+            let parent = parent.upgrade()?;
+            parent.disconnect(handler);
+            Some(parent)
+        });
+        if cancellable.is_cancelled() {
+            return;
+        }
+        match document {
+            Ok(Ok(document)) => {
+                print_with(parent.as_ref(), &item, Some(document), on_error, export_to.as_deref());
+            }
+            Ok(Err(error)) => on_error(error.to_string()),
+            Err(_) => on_error("The document could not be printed.".into()),
+        }
+    });
+    None
+}
+
+fn print_with(parent: Option<&gtk::Window>, item: &Item, document: Option<poppler::Document>, on_error: Rc<dyn Fn(String)>,
+              export_to: Option<&Path>) -> Option<gtk::PrintOperationResult> {
     let kind = preview_kind(Some(item));
     let operation = gtk::PrintOperation::new();
     operation.set_job_name(&item.display_name());
@@ -108,7 +148,11 @@ pub fn print_file(parent: Option<&gtk::Window>, item: &Item, on_error: Rc<dyn Fn
     let prepared: Result<(), String> = (|| {
         match kind {
             Some(PDF) => {
-                let document = Rc::new(poppler::Document::from_gfile(&item.file(), None).map_err(|e| e.to_string())?);
+                let document = match document {
+                    Some(document) => document,
+                    None => poppler::Document::from_gfile(&item.file(), None, PDF_LIMIT).map_err(|e| e.to_string())?,
+                };
+                let document = Rc::new(document);
                 operation.set_n_pages(document.n_pages());
                 operation.connect_draw_page(move |_, context, number| {
                     if let Some(page) = document.page(number) {
