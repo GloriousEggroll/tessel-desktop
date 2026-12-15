@@ -2998,5 +2998,9 @@
   "Left Shift": "Shift stânga",
   "Right Shift": "Shift dreapta",
   "Rename Bookmark": "Redenumește semnul de carte",
-  "Rename Bookmark…": "Redenumește semnul de carte…"
+  "Rename Bookmark…": "Redenumește semnul de carte…",
+  "Mirror another display": "Oglindește alt ecran",
+  "Show the same picture as another display, scaled to fit.": "Arată aceeași imagine ca alt ecran, adaptată la dimensiune.",
+  "Also on {displays}": "Și pe {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: imaginea de pe {source} nu a putut fi afișată."
 }

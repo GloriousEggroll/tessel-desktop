@@ -2998,5 +2998,9 @@
   "Left Shift": "बायाँ Shift",
   "Right Shift": "दायाँ Shift",
   "Rename Bookmark": "बुकमार्क का नाम बदलें",
-  "Rename Bookmark…": "बुकमार्क का नाम बदलें…"
+  "Rename Bookmark…": "बुकमार्क का नाम बदलें…",
+  "Mirror another display": "दूसरी डिस्प्ले को मिरर करें",
+  "Show the same picture as another display, scaled to fit.": "दूसरी डिस्प्ले जैसी ही तस्वीर दिखाएँ, आकार के अनुसार फ़िट करके।",
+  "Also on {displays}": "{displays} पर भी",
+  "{name}: could not show the picture of {source}.": "{name}: {source} की तस्वीर नहीं दिखाई जा सकी।"
 }

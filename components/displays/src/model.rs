@@ -74,14 +74,14 @@ fn moved_names<'a>(names: impl IntoIterator<Item = &'a String>, screen: &Head, s
 }
 
 /// The configuration as the window shows it. A monitor that no entry of
-/// MODE, SCALE, TRANSFORM, DISABLED, POSITION or ORDER matches gets the one saved for
+/// MODE, SCALE, TRANSFORM, DISABLED, POSITION, MIRROR or ORDER matches gets the one saved for
 /// it under another connector under its own description, as the daemon uses it.
 pub fn resolved_cfg(cfg: &Value, heads: &[Value]) -> Value {
     let screens = screens(heads);
     let mut out = cfg.clone();
     let Some(map) = out.as_object_mut() else { return out };
     for screen in screens.iter().filter(|screen| !screen.description.is_empty()) {
-        for key in ["MODE", "SCALE", "TRANSFORM", "DISABLED", "POSITION"] {
+        for key in ["MODE", "SCALE", "TRANSFORM", "DISABLED", "POSITION", "MIRROR"] {
             let Some(section) = map.get_mut(key).and_then(Value::as_object_mut) else { continue };
             if let Some((_, value)) = moved_entry(section, screen, &screens) {
                 section.insert(screen.description.clone(), value);
@@ -96,6 +96,22 @@ pub fn resolved_cfg(cfg: &Value, heads: &[Value]) -> Value {
         }
     }
     out
+}
+
+/// The description of the connected screen each head is saved to show the
+/// picture of (`layout::mirror_sources`), in the order of `heads`.
+pub fn mirror_choices(cfg: &Value, heads: &[Value]) -> Vec<Option<String>> {
+    let screens = screens(heads);
+    let mirrors = cfg.get("MIRROR").and_then(Value::as_object).map(|map| {
+        map.iter().filter_map(|(name, source)| Some((name.clone(), source.as_str()?.to_owned()))).collect()
+    }).unwrap_or_default();
+    layout::mirror_sources(&Cfg { mirrors, ..Default::default() }, &screens).into_iter()
+        .map(|source| source.map(|source| screens[source].description.clone())).collect()
+}
+
+/// Whether the daemon's compositor can mirror screens. Unknown is not.
+pub fn mirror_supported(data: &Value) -> bool {
+    data.get("STATE").and_then(|state| state.get("MIRROR_SUPPORTED")) == Some(&Value::Bool(true))
 }
 
 /// Whether the daemon found adaptive sync refused on this head. Unknown is capable.
@@ -671,6 +687,9 @@ pub struct DesiredState {
     pub scale: f64,
     pub scale_auto: bool,
     pub transform: Option<String>,
+    /// The description of the screen whose picture this one shows.
+    pub mirror: Option<String>,
+    pub mirror_changed: bool,
 }
 
 /// The daemon and tessel-wc changes of one Apply.
@@ -714,6 +733,8 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
     let mut vrr_off: Vec<Value> = Vec::new();
     let mut vrr_always: Vec<Value> = Vec::new();
     let mut vrr_auto: Vec<Value> = Vec::new();
+    let mut mirrors = take_object(cfg.get("MIRROR").filter(|v| truthy(v)));
+    let mut mirrors_to_delete = Map::new();
     let mut transforms_to_delete = Map::new();
     let mut disabled_to_delete = Map::new();
     let mut scales_to_delete = Map::new();
@@ -823,6 +844,22 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
         } else if let Some((_, value)) = moved_transform {
             transform_overrides.insert(desc.clone(), value);
         }
+        if state.mirror_changed {
+            // Saved by description; an entry by connector name is removed too.
+            let mut keys = moved_names(mirrors.keys(), &screen, &screens);
+            keys.extend(state.name.clone().filter(|name| !name.is_empty() && *name != desc));
+            if state.mirror.is_none() {
+                keys.push(desc.clone());
+            }
+            for key in keys {
+                if let Some(value) = mirrors.shift_remove(&key) {
+                    mirrors_to_delete.insert(key, value);
+                }
+            }
+            if let Some(source) = &state.mirror {
+                mirrors.insert(desc.clone(), Value::String(source.clone()));
+            }
+        }
         if state.enabled_changed {
             if state.enabled {
                 disabled_overrides.shift_remove(&desc);
@@ -853,6 +890,8 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
     set_or_remove(&mut cfg, "TRANSFORM", Value::Object(transform_overrides), keep);
     let keep = !disabled_overrides.is_empty();
     set_or_remove(&mut cfg, "DISABLED", Value::Object(disabled_overrides), keep);
+    let keep = !mirrors.is_empty();
+    set_or_remove(&mut cfg, "MIRROR", Value::Object(mirrors), keep);
     let keep = !vrr_off.is_empty();
     set_or_remove(&mut cfg, "VRR_OFF", Value::Array(vrr_off), keep);
     let keep = !vrr_always.is_empty();
@@ -870,6 +909,9 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
     }
     if !disabled_to_delete.is_empty() {
         del_cfg.insert("DISABLED".into(), Value::Object(disabled_to_delete));
+    }
+    if !mirrors_to_delete.is_empty() {
+        del_cfg.insert("MIRROR".into(), Value::Object(mirrors_to_delete));
     }
     if !scales_to_delete.is_empty() {
         del_cfg.insert("SCALE".into(), Value::Object(scales_to_delete));
@@ -889,6 +931,11 @@ pub fn save_plan(data_cfg: Option<&Value>, states: &[Option<DesiredState>], call
         del_cfg.insert("CALLBACK_CMD".into(), json!(""));
     }
 
+    // A screen that shows another one's picture has no place in the arrangement.
+    // What is left says nothing about rows and columns when it is one screen:
+    // the saved arrangement stays for when mirroring ends.
+    let mirroring = states.iter().flatten().any(|state| state.enabled && state.mirror.is_some());
+    let layout = layout.filter(|layout| !(mirroring && layout.entries.len() < 2));
     if let Some((arrange, align, order)) = layout.and_then(LayoutModel::arrangement) {
         if let Some(align) = align {
             cfg.insert("ALIGN".into(), Value::String(align));
@@ -930,7 +977,7 @@ pub fn revert_plan(before: &Value, after: &Value, enabled: &[(String, bool)]) ->
         }
     }
     let mut del = Map::new();
-    for key in ["SCALE", "MODE", "TRANSFORM", "DISABLED"] {
+    for key in ["SCALE", "MODE", "TRANSFORM", "DISABLED", "MIRROR"] {
         let saved = before.get(key).and_then(Value::as_object);
         let mut added = Map::new();
         if let Some(current) = after.get(key).and_then(Value::as_object) {

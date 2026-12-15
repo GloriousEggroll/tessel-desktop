@@ -4,6 +4,7 @@ pub mod brightness;
 pub mod color_config;
 pub mod color_controls;
 pub mod compat;
+pub mod compositor;
 pub mod daemon;
 pub mod ipc;
 pub mod labwc;

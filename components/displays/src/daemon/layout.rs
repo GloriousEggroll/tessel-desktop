@@ -2,6 +2,7 @@
 //! Wayland in it. Compatible with the way-displays layout rules (MIT,
 //! Copyright 2021 Alexander Courtis), so saved layouts come out the same.
 
+use crate::compositor::Mirror;
 use super::config::{Align, Arrange, Cfg, Condition, LidCondition, ModeChoice, Round, VrrMode, SCREEN_SIZE_DPI};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +56,11 @@ pub struct Head {
     pub vrr_capable: Option<bool>,
     /// The current mode the last capability answer was for.
     pub vrr_probed: Option<u32>,
+    /// The connector whose picture the compositor was told to show here.
+    pub mirror: Option<String>,
+    /// It will show it once `des` is in effect: both are on. It has no place of
+    /// its own among the screens then.
+    pub mirroring: bool,
 }
 
 /// Lid state; `None` when there is no lid.
@@ -170,10 +176,10 @@ pub fn vrr_modes(cfg: &Cfg, heads: &[Head]) -> std::collections::BTreeMap<String
     heads.iter().filter(|head| !head.name.is_empty()).map(|head| (head.name.clone(), vrr_mode(cfg, head, heads))).collect()
 }
 
-/// The next head to test adaptive sync on: enabled, with a current mode that
+/// The next head to test adaptive sync on: enabled, not a mirror, with a current mode that
 /// has no answer yet. A head with adaptive sync on right now needs no test.
 pub fn vrr_probe_candidate(heads: &[Head]) -> Option<usize> {
-    heads.iter().position(|head| head.cur.enabled && head.cur.mode.is_some() && head.vrr_probed != head.cur.mode)
+    heads.iter().position(|head| head.cur.enabled && !head.mirroring && head.cur.mode.is_some() && head.vrr_probed != head.cur.mode)
 }
 
 /// Whether DISABLED turns this head off. A closed lid is ignored when the
@@ -399,8 +405,61 @@ pub fn desire(cfg: &Cfg, heads: &mut [Head], lid: Lid) {
         heads[index].des.enabled = true;
         settings(cfg, &mut heads[index], &snapshot);
     }
+    // A screen that shows another one's picture is nowhere: the compositor
+    // reports it where the other one is.
+    let on: Vec<String> = heads.iter().filter(|head| head.des.enabled).map(|head| head.name.clone()).collect();
+    for head in heads.iter_mut() {
+        head.mirroring = head.des.enabled && head.mirror.as_ref().is_some_and(|source| on.contains(source));
+        if head.mirroring {
+            (head.des.x, head.des.y) = (head.cur.x, head.cur.y);
+        }
+    }
     let order = ordered(cfg, heads);
     positions(cfg, heads, &order);
+}
+
+/// The connected head each head is to show the picture of, as MIRROR says: a
+/// head's entry as for SCALE, its value the other screen's description or
+/// connector name, followed to another connector too. A head that another one
+/// is to show cannot show a third one's itself: the entry of the first is
+/// ignored then, and so are both entries of two heads that name each other.
+pub fn mirror_sources(cfg: &Cfg, heads: &[Head]) -> Vec<Option<usize>> {
+    let named: Vec<Option<usize>> = heads.iter().enumerate().map(|(index, head)| {
+        let (_, source) = entry_for(head, heads, &cfg.mirrors)?;
+        heads.iter().position(|other| matches_exact(other, source)).or_else(|| heads.iter().position(|other| matches_moved(other, heads, source)))
+            .filter(|&source| source != index)
+    }).collect();
+    named.iter().map(|source| source.filter(|&source| named[source].is_none())).collect()
+}
+
+/// What to ask the compositor, which keeps `mirrors` now: pairs of a connector
+/// and the one to show there (`None`: none). Those that end come first, as one
+/// of them may be in the way of another that starts. A wish for a source that is
+/// not connected is left alone while MIRROR has an entry: the compositor
+/// follows it by itself when the source is back.
+pub fn mirror_requests(cfg: &Cfg, heads: &[Head], mirrors: &[Mirror]) -> Vec<(String, Option<String>)> {
+    let (mut off, mut on) = (Vec::new(), Vec::new());
+    for (head, source) in heads.iter().zip(mirror_sources(cfg, heads)) {
+        if head.name.is_empty() {
+            continue;
+        }
+        let now = mirrors.iter().find(|mirror| mirror.output == head.name).map(|mirror| mirror.source.as_str());
+        let wanted = source.map(|source| heads[source].name.as_str());
+        if wanted == now {
+            continue;
+        }
+        match wanted {
+            Some(source) => on.push((head.name.clone(), Some(source.to_owned()))),
+            None => {
+                let waiting = entry_for(head, heads, &cfg.mirrors).is_some() && !heads.iter().any(|other| Some(other.name.as_str()) == now);
+                if !waiting {
+                    off.push((head.name.clone(), None));
+                }
+            }
+        }
+    }
+    off.extend(on);
+    off
 }
 
 /// Head indices in layout order: ORDER entries take exact matches first, then
@@ -439,7 +498,7 @@ fn turned_mode(head: &Head) -> Option<(i32, i32)> {
 /// scaled size; the others follow in a row to their right, in layout order.
 /// False when no screen shown has a POSITION: ARRANGE and ALIGN place them.
 fn saved_positions(cfg: &Cfg, heads: &mut [Head], order: &[usize]) -> bool {
-    let shown = |head: &Head| head.des.enabled && head.des.mode.is_some();
+    let shown = |head: &Head| head.des.enabled && !head.mirroring && head.des.mode.is_some();
     let snapshot: Vec<Head> = heads.to_vec();
     let mut with = Vec::new();
     let mut without = Vec::new();
@@ -470,7 +529,7 @@ fn positions(cfg: &Cfg, heads: &mut [Head], order: &[usize]) {
     if !cfg.positions.is_empty() && saved_positions(cfg, heads, order) {
         return;
     }
-    let shown = |head: &Head| head.des.enabled && head.des.mode.is_some();
+    let shown = |head: &Head| head.des.enabled && !head.mirroring && head.des.mode.is_some();
     let tallest = heads.iter().filter(|head| shown(head)).map(|head| head.scaled.1).max().unwrap_or(0);
     let widest = heads.iter().filter(|head| shown(head)).map(|head| head.scaled.0).max().unwrap_or(0);
     let (mut x, mut y) = (0, 0);
@@ -757,6 +816,45 @@ mod tests {
         heads[0].modes.clear();
         desire(&Cfg::default(), &mut heads, None);
         assert_eq!(on(&heads), [false]);
+    }
+
+    #[test]
+    fn mirror_entries_name_connected_screens_without_chains_or_loops() {
+        let mut heads = pair();
+        heads.push(head(3, "eDP-1", "BOE 0x0CBF (eDP-1)", vec![mode(30, 2560, 1600, 60000)], 30));
+        for head in &mut heads {
+            head.make = "x".into();
+        }
+        let sources = |text: &str, heads: &[Head]| mirror_sources(&Cfg::load(text).unwrap(), heads);
+        assert_eq!(sources("MIRROR:\n  HDMI-A-1: DP-2\n", &heads), [Some(1), None, None]);
+        assert_eq!(sources("MIRROR:\n  HDMI-A-1: DP-2\n  eDP-1: DP-2\n", &heads), [Some(1), None, Some(1)], "two of the same");
+        assert_eq!(sources("MIRROR:\n  HDMI-A-1: DP-2\n  DP-2: eDP-1\n", &heads), [None, Some(2), None], "a chain");
+        assert_eq!(sources("MIRROR:\n  HDMI-A-1: DP-2\n  DP-2: HDMI-A-1\n", &heads), [None, None, None], "a loop");
+        assert_eq!(sources("MIRROR:\n  HDMI-A-1: HDMI-A-1\n", &heads), [None, None, None], "itself");
+        assert_eq!(sources("MIRROR:\n  HDMI-A-1: DP-9\n", &heads), [None, None, None], "not connected");
+        // Both saved on other connectors.
+        let moved = "MIRROR:\n  UGU UGREEN-UHD 0x01000E00 (HDMI-A-4): Dell Inc. AW3225QF 2Q49YZ3 (DP-7)\n";
+        assert_eq!(sources(moved, &heads), [Some(1), None, None]);
+    }
+
+    #[test]
+    fn only_what_differs_is_asked_of_the_compositor() {
+        let mut heads = pair();
+        heads.push(head(3, "eDP-1", "BOE 0x0CBF (eDP-1)", vec![mode(30, 2560, 1600, 60000)], 30));
+        let ask = |text: &str, heads: &[Head], now: &[(&str, &str)]| {
+            let now: Vec<Mirror> = now.iter().map(|(output, source)| Mirror { output: (*output).into(), source: (*source).into(), active: true }).collect();
+            mirror_requests(&Cfg::load(text).unwrap(), heads, &now).into_iter().map(|(output, source)| format!("{output} {}", source.unwrap_or("off".into())))
+                .collect::<Vec<_>>()
+        };
+        let cfg = "MIRROR:\n  HDMI-A-1: DP-2\n";
+        assert_eq!(ask(cfg, &heads, &[]), ["HDMI-A-1 DP-2"]);
+        assert!(ask(cfg, &heads, &[("HDMI-A-1", "DP-2")]).is_empty());
+        assert_eq!(ask(cfg, &heads, &[("DP-2", "eDP-1")]), ["DP-2 off", "HDMI-A-1 DP-2"], "the source stops being a mirror first");
+        assert_eq!(ask("ARRANGE: ROW\n", &heads, &[("HDMI-A-1", "DP-2")]), ["HDMI-A-1 off"]);
+        // The source is unplugged: the compositor's wish stays, for its return.
+        let gone = &heads[..1];
+        assert!(ask(cfg, gone, &[("HDMI-A-1", "DP-2")]).is_empty());
+        assert_eq!(ask("ARRANGE: ROW\n", gone, &[("HDMI-A-1", "DP-2")]), ["HDMI-A-1 off"]);
     }
 
     #[test]

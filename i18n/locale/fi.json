@@ -2998,5 +2998,9 @@
   "Left Shift": "Vasen Shift",
   "Right Shift": "Oikea Shift",
   "Rename Bookmark": "Nimeä kirjanmerkki uudelleen",
-  "Rename Bookmark…": "Nimeä kirjanmerkki uudelleen…"
+  "Rename Bookmark…": "Nimeä kirjanmerkki uudelleen…",
+  "Mirror another display": "Peilaa toinen näyttö",
+  "Show the same picture as another display, scaled to fit.": "Näytä sama kuva kuin toisella näytöllä, sovitettuna kokoon.",
+  "Also on {displays}": "Myös: {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: näytön {source} kuvaa ei voitu näyttää."
 }

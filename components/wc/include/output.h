@@ -50,6 +50,9 @@ struct output {
 	 * disconnected and connected again.
 	 */
 	uint64_t id_bit;
+
+	/* Showing another output's picture instead of its own, output-mirror.c */
+	struct output_mirror *mirror;
 };
 
 #undef LAB_NR_LAYERS
@@ -97,5 +100,15 @@ void output_reconfigure_adaptive_sync(void);
  */
 void output_set_has_fullscreen_view(struct output *output,
 	bool has_fullscreen_view);
+
+/**
+ * Check every output against the outputs that mirroring was asked for and
+ * start, stop, blank or wake mirrors accordingly. Does nothing when no mirror
+ * is wanted or shown.
+ */
+void output_mirrors_update(void);
+
+/* The same, once the current event is handled */
+void output_schedule_mirrors_update(void);
 
 #endif // LABWC_OUTPUT_H

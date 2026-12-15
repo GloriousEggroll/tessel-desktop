@@ -2998,5 +2998,9 @@
   "Left Shift": "Bal Shift",
   "Right Shift": "Jobb Shift",
   "Rename Bookmark": "Könyvjelző átnevezése",
-  "Rename Bookmark…": "Könyvjelző átnevezése…"
+  "Rename Bookmark…": "Könyvjelző átnevezése…",
+  "Mirror another display": "Másik kijelző tükrözése",
+  "Show the same picture as another display, scaled to fit.": "Ugyanazt a képet mutatja, mint egy másik kijelző, méretre igazítva.",
+  "Also on {displays}": "Itt is: {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: nem sikerült megjeleníteni a(z) {source} képét."
 }

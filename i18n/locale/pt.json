@@ -2998,5 +2998,9 @@
   "Left Shift": "Shift esquerdo",
   "Right Shift": "Shift direito",
   "Rename Bookmark": "Mudar o nome do marcador",
-  "Rename Bookmark…": "Mudar o nome do marcador…"
+  "Rename Bookmark…": "Mudar o nome do marcador…",
+  "Mirror another display": "Duplicar outro ecrã",
+  "Show the same picture as another display, scaled to fit.": "Mostra a mesma imagem de outro ecrã, ajustada ao tamanho.",
+  "Also on {displays}": "Também em {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: não foi possível mostrar a imagem de {source}."
 }

@@ -2998,5 +2998,9 @@
   "Left Shift": "Shift שמאלי",
   "Right Shift": "Shift ימני",
   "Rename Bookmark": "שינוי שם הסימנייה",
-  "Rename Bookmark…": "שינוי שם הסימנייה…"
+  "Rename Bookmark…": "שינוי שם הסימנייה…",
+  "Mirror another display": "שיקוף מסך אחר",
+  "Show the same picture as another display, scaled to fit.": "הצגת אותה תמונה כמו במסך אחר, בהתאמה לגודל.",
+  "Also on {displays}": "גם על {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: לא ניתן להציג את התמונה של {source}."
 }

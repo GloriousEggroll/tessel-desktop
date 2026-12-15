@@ -7,6 +7,10 @@
 //! `$XDG_RUNTIME_DIR/tessel-displays.sock` in the protocol way-displays used:
 //! `OP: <OP>\n<yaml>`, answered with YAML, then the socket closes.
 //!
+//! A monitor that shows another one's picture (MIRROR) is asked for over
+//! tessel-wc's control socket (`crate::compositor`); one without that request
+//! gets an ordinary layout.
+//!
 //! Adaptive sync is not switched through the protocol. The daemon writes each
 //! screen's choice (VRR_OFF, VRR_ALWAYS or neither: only while fullscreen) into
 //! a block of tessel-wc's rc.xml, and tests each screen once per mode to tell
@@ -24,6 +28,7 @@
 pub mod config;
 pub mod layout;
 
+use crate::compositor::{Mirror, Reply};
 use config::{Cfg, Level, Partial};
 use glib::ControlFlow;
 use tessel_core::tr;
@@ -50,6 +55,8 @@ use wayland_protocols_wlr::output_management::v1::client::{
 
 const MANAGER_VERSION: u32 = 4;
 const MAX_CANCELLED_RETRIES: u32 = 5;
+/// How long the compositor gets to report the outputs after a mirror starts or ends.
+const MIRROR_SETTLE: Duration = Duration::from_millis(100);
 const LID_POLL_SECONDS: u32 = 2;
 const RC_WARN: i64 = 1;
 const RC_ERROR: i64 = 2;
@@ -103,6 +110,16 @@ struct Daemon {
     vrr_sync: bool,
     /// A capability test was cancelled with this serial: wait for a newer one.
     probe_cancelled: Option<u32>,
+    /// Heads or settings changed since the compositor's mirrors were checked.
+    mirror_sync: bool,
+    /// Whether the compositor can mirror; `None` until it answered.
+    mirror_supported: Option<bool>,
+    /// What the compositor last said it mirrors.
+    mirrors: Vec<Mirror>,
+    /// Requests the compositor refused with these heads connected: not repeated.
+    mirror_refused: (Vec<String>, Vec<(String, Option<String>)>),
+    /// A mirror just started or ended: the heads' new state is on its way.
+    mirror_wait: bool,
     /// `--login-screen`: a fixed layout; no rc.xml, callbacks or capability tests.
     login_screen: bool,
 }
@@ -112,7 +129,8 @@ impl Daemon {
         Self {
             cfg, file_text, heads: Vec::new(), head_proxies: HashMap::new(), mode_proxies: HashMap::new(), mode_owner: HashMap::new(),
             manager: None, serial: None, phase: Phase::Idle, delta: Delta::None, summary: String::new(), retries: 0, blocked: false,
-            lid: None, operation: None, vrr_sync: true, probe_cancelled: None, login_screen: false,
+            lid: None, operation: None, vrr_sync: true, probe_cancelled: None, mirror_sync: true,
+            mirror_supported: None, mirrors: Vec::new(), mirror_refused: Default::default(), mirror_wait: false, login_screen: false,
         }
     }
 
@@ -208,11 +226,15 @@ impl Daemon {
             }
             Phase::Idle => {}
         }
-        if self.serial.is_none() {
+        if self.serial.is_none() || self.mirror_wait {
             return;
         }
         if !self.login_screen {
             self.sync_adaptive_sync();
+            if self.sync_mirrors(&crate::compositor::request) {
+                self.mirror_wait = true;
+                return;
+            }
         }
         layout::desire(&self.cfg, &mut self.heads, self.lid);
         if !self.blocked {
@@ -221,6 +243,76 @@ impl Daemon {
         // Tests only while nothing else is in flight; they change nothing.
         if self.phase == Phase::Idle && !self.login_screen {
             self.probe(qh);
+        }
+    }
+
+    // ---------------------------------------------------------- mirroring
+
+    /// Make the compositor mirror what MIRROR says. True when that changed
+    /// something: the heads it reports are out of date then.
+    fn sync_mirrors(&mut self, request: &dyn Fn(&str) -> std::io::Result<Reply>) -> bool {
+        if self.heads.is_empty() || !std::mem::take(&mut self.mirror_sync) {
+            return false;
+        }
+        // Nothing to do for those who do not use it, once it is known to be there.
+        if self.cfg.mirrors.is_empty() && self.mirrors.is_empty() && self.mirror_supported.is_some() {
+            return false;
+        }
+        match request("status") {
+            Ok(reply) => self.mirrors_reported(reply),
+            Err(error) => {
+                self.note(Level::Debug, &format!("No mirroring: {error}"));
+                self.mirrors_reported(Reply { supported: self.mirror_supported == Some(true), mirrors: self.mirrors.clone(), ..Default::default() });
+                return false;
+            }
+        }
+        if self.mirror_supported != Some(true) {
+            if !self.cfg.mirrors.is_empty() {
+                self.note(Level::Info, "The compositor cannot mirror displays until the next sign-in.");
+            }
+            return false;
+        }
+        let connected: Vec<String> = self.heads.iter().map(|head| head.name.clone()).collect();
+        if self.mirror_refused.0 != connected {
+            self.mirror_refused = (connected, Vec::new());
+        }
+        let mut changed = false;
+        for (output, source) in layout::mirror_requests(&self.cfg, &self.heads, &self.mirrors) {
+            let wanted = (output.clone(), source.clone());
+            if self.mirror_refused.1.contains(&wanted) {
+                continue;
+            }
+            match request(&format!("mirror-output {output} {}", source.as_deref().unwrap_or("off"))) {
+                Ok(reply) if reply.error.is_empty() => {
+                    self.note(Level::Info, &format!("{output}: mirrors {}", source.as_deref().unwrap_or("nothing")));
+                    self.mirrors_reported(reply);
+                    changed = true;
+                }
+                result => {
+                    let error = result.map_or_else(|error| error.to_string(), |reply| reply.error);
+                    self.mirror_refused.1.push(wanted);
+                    self.note(Level::Warning, &format!("mirror-output {output}: {error}"));
+                    if let Some(source) = source {
+                        let message = tr!("{name}: could not show the picture of {source}.", name = output.as_str(), source = source.as_str());
+                        self.log(Level::Warning, &message);
+                        self.callback(Level::Warning, &message);
+                    }
+                }
+            }
+        }
+        changed
+    }
+
+    fn settings_changed_mirrors(&mut self) {
+        self.mirror_sync = true;
+        self.mirror_refused.1.clear();
+    }
+
+    fn mirrors_reported(&mut self, reply: Reply) {
+        self.mirror_supported = Some(reply.supported);
+        self.mirrors = reply.mirrors;
+        for head in &mut self.heads {
+            head.mirror = self.mirrors.iter().find(|mirror| mirror.output == head.name).map(|mirror| mirror.source.clone());
         }
     }
 
@@ -446,6 +538,9 @@ impl Daemon {
         out.insert("MODES".into(), head.modes.iter().map(mode_value).collect());
         out.insert("MODES_FAILED".into(), head.modes_failed.iter().map(mode_value).collect());
         out.insert("VRR_MODE".into(), layout::vrr_mode(&self.cfg, head, &self.heads).name().into());
+        if let Some(mirror) = self.mirrors.iter().find(|mirror| mirror.output == head.name && mirror.active) {
+            out.insert("MIRROR".into(), mirror.source.clone().into());
+        }
         if let Some(capable) = head.vrr_capable {
             out.insert("VRR_CAPABLE".into(), capable.into());
         }
@@ -460,6 +555,9 @@ impl Daemon {
             let mut state = Map::new();
             if let Some(closed) = self.lid {
                 state.insert("LID".into(), json!({"CLOSED": closed, "DEVICE_PATH": ""}));
+            }
+            if let Some(supported) = self.mirror_supported {
+                state.insert("MIRROR_SUPPORTED".into(), supported.into());
             }
             if !self.heads.is_empty() {
                 state.insert("HEADS".into(), self.heads.iter().map(|head| self.head_value(head)).collect());
@@ -476,7 +574,7 @@ impl Daemon {
     // --------------------------------------------------------------- ipc
 
     fn finish_operation(&mut self) {
-        if self.phase != Phase::Idle {
+        if self.phase != Phase::Idle || self.mirror_wait {
             return;
         }
         let Some(operation) = self.operation.take() else { return };
@@ -519,6 +617,7 @@ impl Daemon {
                 if merged != self.cfg {
                     self.cfg = merged;
                     self.vrr_sync = true;
+                    self.settings_changed_mirrors();
                 }
                 self.blocked = false;
             }
@@ -564,6 +663,7 @@ impl Daemon {
                 self.cfg = cfg;
                 self.blocked = false;
                 self.vrr_sync = true;
+                self.settings_changed_mirrors();
             }
             Err(error) => {
                 let message = tr!("Keeping the current display layout: {path} could not be read: {error}", path = path.display().to_string(), error = error);
@@ -670,6 +770,7 @@ impl Dispatch<Manager, ()> for Daemon {
                 // Monitors changed, so a refused layout may work now.
                 state.blocked = false;
                 state.vrr_sync = true;
+                state.mirror_sync = true;
             }
             zwlr_output_manager_v1::Event::Finished => state.manager = None,
             _ => {}
@@ -841,7 +942,7 @@ struct Loop {
 
 impl Loop {
     /// Dispatch what was read, take the next step, tell any waiting client.
-    fn settle(&self) {
+    fn settle(self: &Rc<Self>) {
         let mut daemon = self.daemon.borrow_mut();
         let mut queue = self.queue.borrow_mut();
         let qh = queue.handle();
@@ -852,8 +953,16 @@ impl Loop {
             eprintln!("tessel-displays: the compositor's output manager went away");
             return self.quit.quit();
         }
+        let waited = daemon.mirror_wait;
         daemon.act(&qh);
         daemon.finish_operation();
+        if daemon.mirror_wait && !waited {
+            let this = self.clone();
+            glib::timeout_add_local_once(MIRROR_SETTLE, move || {
+                this.daemon.borrow_mut().mirror_wait = false;
+                this.settle();
+            });
+        }
         let _ = self.conn.flush();
     }
 }
@@ -868,6 +977,7 @@ pub fn login_screen_cfg(text: &str) -> Result<Cfg, String> {
     cfg.vrr_off.clear();
     cfg.vrr_always.clear();
     cfg.vrr_auto.clear();
+    cfg.mirrors.clear();
     cfg.threshold = Level::Warning;
     Ok(cfg)
 }
@@ -1072,6 +1182,110 @@ mod tests {
     /// `login_displays::file_text`, pretty JSON) for a rotated side screen.
     const LOGIN_LAYOUT: &str = "{\n  \"PRIMARY\": \"DP-2\",\n  \"ARRANGE\": \"ROW\",\n  \"ALIGN\": \"MIDDLE\",\n  \"ORDER\": [\n    \"UGU UGREEN-UHD 0x01000E00 (HDMI-A-1)\",\n    \"Dell Inc. AW3225QF (DP-2)\"\n  ],\n  \"SCALE\": {\n    \"DP-2\": 1.25\n  },\n  \"MODE\": {\n    \"DP-2\": {\n      \"WIDTH\": 3840,\n      \"HEIGHT\": 2160,\n      \"HZ\": 59.94\n    }\n  },\n  \"TRANSFORM\": {\n    \"HDMI-A-1\": \"90\"\n  },\n  \"DISABLED\": null\n}\n";
 
+    fn three_heads(cfg: &str) -> Daemon {
+        let mut daemon = Daemon::new(Cfg::load(cfg).unwrap(), String::new());
+        for (id, name, description) in [(1, "DP-2", "Dell Inc. AW3225QF (DP-2)"), (2, "HDMI-A-1", "Epson PJ 7 (HDMI-A-1)"), (3, "eDP-1", "BOE 0x0CBF (eDP-1)")] {
+            daemon.heads.push(Head {
+                id, name: name.into(), description: description.into(), make: "x".into(), modes: vec![Mode { id: id * 10, width: 1920, height: 1080, mhz: 60_000 }],
+                cur: layout::State { enabled: true, mode: Some(id * 10), scale: 256, ..Default::default() }, ..Default::default()
+            });
+        }
+        daemon
+    }
+
+    /// The compositor's side: it keeps the wishes and logs the requests.
+    struct Compositor(RefCell<(Vec<Mirror>, Vec<String>)>, bool, &'static str);
+
+    impl Compositor {
+        fn request(&self, command: &str) -> std::io::Result<Reply> {
+            let mut state = self.0.borrow_mut();
+            state.1.push(command.to_owned());
+            let mut error = String::new();
+            if let [_, output, source] = command.split(' ').collect::<Vec<_>>()[..] {
+                if source != "off" && !self.2.is_empty() {
+                    error = self.2.into();
+                } else {
+                    state.0.retain(|mirror| mirror.output != output);
+                    if source != "off" {
+                        state.0.push(Mirror { output: output.into(), source: source.into(), active: true });
+                    }
+                }
+            }
+            Ok(Reply { supported: self.1, mirrors: if self.1 { state.0.clone() } else { Vec::new() }, error })
+        }
+
+        fn asked(&self) -> Vec<String> { std::mem::take(&mut self.0.borrow_mut().1) }
+    }
+
+    #[test]
+    fn mirrors_are_asked_for_once_and_reported() {
+        let wc = Compositor(Default::default(), true, "");
+        let request = |command: &str| wc.request(command);
+        let mut daemon = three_heads("MIRROR:\n  Epson PJ 7 (HDMI-A-1): Dell Inc. AW3225QF (DP-2)\n");
+        assert!(daemon.sync_mirrors(&request));
+        assert_eq!(wc.asked(), ["status", "mirror-output HDMI-A-1 DP-2"]);
+        assert!(!daemon.sync_mirrors(&request), "only after a change");
+        daemon.mirror_sync = true;
+        assert!(!daemon.sync_mirrors(&request));
+        assert_eq!(wc.asked(), ["status"], "it is as asked for");
+        let reply = daemon.reply(true, true, Vec::new(), 0);
+        assert_eq!(reply["STATE"]["MIRROR_SUPPORTED"], json!(true));
+        assert_eq!(reply["STATE"]["HEADS"][1]["MIRROR"], json!("DP-2"));
+        assert!(reply["STATE"]["HEADS"][0].get("MIRROR").is_none());
+        assert_eq!(reply["CFG"]["MIRROR"], json!({"Epson PJ 7 (HDMI-A-1)": "Dell Inc. AW3225QF (DP-2)"}));
+        // The row is the two others'; the mirror stays where the compositor says it is.
+        layout::desire(&daemon.cfg, &mut daemon.heads, None);
+        assert_eq!(daemon.heads.iter().map(|head| head.des.x).collect::<Vec<_>>(), [0, 0, 1920]);
+        assert!(daemon.heads[1].mirroring);
+        // Its source goes off: a screen of its own again.
+        daemon.cfg = daemon.cfg.merged_set(&Partial::from_value(&json!({"DISABLED": {"DP-2": null}})));
+        layout::desire(&daemon.cfg, &mut daemon.heads, None);
+        assert_eq!((daemon.heads[1].mirroring, daemon.heads[1].des.x, daemon.heads[2].des.x), (false, 0, 1920));
+        daemon.cfg = daemon.cfg.merged_del(&Partial::from_value(&json!({"MIRROR": {"Epson PJ 7 (HDMI-A-1)": ""}})));
+        daemon.settings_changed_mirrors();
+        assert!(daemon.sync_mirrors(&request));
+        assert_eq!(wc.asked(), ["status", "mirror-output HDMI-A-1 off"]);
+    }
+
+    #[test]
+    fn without_mirrors_or_support_nothing_is_asked_for() {
+        let wc = Compositor(Default::default(), true, "");
+        let mut daemon = three_heads("ARRANGE: ROW\n");
+        assert!(!daemon.sync_mirrors(&|command| wc.request(command)));
+        for _ in 0..3 {
+            daemon.mirror_sync = true;
+            assert!(!daemon.sync_mirrors(&|command| wc.request(command)));
+        }
+        assert_eq!(wc.asked(), ["status"], "once, for the window");
+        // An older tessel-wc, or none at all: an ordinary layout.
+        let old = Compositor(Default::default(), false, "");
+        let mut daemon = three_heads("MIRROR:\n  HDMI-A-1: DP-2\n");
+        assert!(!daemon.sync_mirrors(&|command| old.request(command)));
+        assert_eq!((old.asked(), daemon.mirror_supported), (vec!["status".to_owned()], Some(false)));
+        daemon.mirror_sync = true;
+        assert!(!daemon.sync_mirrors(&|_| Err(std::io::ErrorKind::NotFound.into())));
+        layout::desire(&daemon.cfg, &mut daemon.heads, None);
+        assert_eq!(daemon.heads.iter().map(|head| head.des.x).collect::<Vec<_>>(), [0, 1920, 3840]);
+    }
+
+    #[test]
+    fn a_refused_mirror_is_not_asked_for_again_until_something_changes() {
+        let wc = Compositor(Default::default(), true, "The display refused to show the picture.");
+        let mut daemon = three_heads("MIRROR:\n  HDMI-A-1: DP-2\nCALLBACK_CMD: \"\"\n");
+        for _ in 0..3 {
+            daemon.mirror_sync = true;
+            assert!(!daemon.sync_mirrors(&|command| wc.request(command)));
+        }
+        assert_eq!(wc.asked(), ["status", "mirror-output HDMI-A-1 DP-2", "status", "status"]);
+        daemon.heads.pop();
+        daemon.mirror_sync = true;
+        daemon.sync_mirrors(&|command| wc.request(command));
+        assert_eq!(wc.asked().len(), 2, "another monitor was unplugged");
+        daemon.settings_changed_mirrors();
+        daemon.sync_mirrors(&|command| wc.request(command));
+        assert_eq!(wc.asked().len(), 2, "other settings");
+    }
+
     #[test]
     fn the_login_screen_layout_file_is_read_as_cfg_yaml() {
         let cfg = login_screen_cfg(LOGIN_LAYOUT).unwrap();
@@ -1184,7 +1398,8 @@ mod tests {
     }
 
     /// Every message the daemon can show, in every language, with its placeholders intact.
-    const MESSAGES: [&str; 14] = [
+    const MESSAGES: [&str; 15] = [
+        "{name}: could not show the picture of {source}.",
         "Display settings", "Display warning", "Display error", "Display changes applied.", "{name}: reapplying settings.",
         "{name}: {width}x{height} at {hz} Hz.",
         "{name}: scale {scale} at position {x}, {y}.", "{name}: off.", "Display changes were cancelled. Retrying (attempt {attempt}).",

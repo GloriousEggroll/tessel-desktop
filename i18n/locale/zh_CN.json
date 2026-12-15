@@ -3177,5 +3177,9 @@
   "Left Shift": "左 Shift",
   "Right Shift": "右 Shift",
   "Rename Bookmark": "重命名书签",
-  "Rename Bookmark…": "重命名书签…"
+  "Rename Bookmark…": "重命名书签…",
+  "Mirror another display": "镜像另一台显示器",
+  "Show the same picture as another display, scaled to fit.": "显示与另一台显示器相同的画面，并缩放以适应屏幕。",
+  "Also on {displays}": "同时显示在 {displays}",
+  "{name}: could not show the picture of {source}.": "{name}：无法显示 {source} 的画面。"
 }

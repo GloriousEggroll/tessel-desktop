@@ -50,6 +50,12 @@ pub struct MonitorWidget {
     pub vrr_hint: gtk::Label,
     pub vrr_capable: Cell<bool>,
     pub hdr_switch: gtk::Switch,
+    /// Off, then the other monitors (`mirror_sources` order).
+    pub mirror_combo: gtk::DropDown,
+    pub mirror_row: gtk::Box,
+    /// Descriptions of the monitors whose picture this one can show.
+    mirror_sources: Vec<String>,
+    pub initial_mirror: RefCell<Option<String>>,
     pub brightness_controls: Rc<BrightnessControls>,
     pub color_controls: Rc<ColorControls>,
 }
@@ -202,6 +208,28 @@ impl MonitorWidget {
             tr!(crate::color_config::NEEDS_VULKAN)
         }));
 
+        // The other monitors, while the compositor can mirror.
+        let data = crate::ipc::config_data();
+        let heads = crate::model::state_heads(&data);
+        let desc = monitor.get("DESCRIPTION").map(py_str).unwrap_or_default();
+        let mut mirror_sources = Vec::new();
+        let mirror_names = gtk::StringList::new(&[&tr!("Off")]);
+        if crate::model::mirror_supported(&data) {
+            for head in &heads {
+                let other = head.get("DESCRIPTION").map(py_str).unwrap_or_default();
+                if other != desc && !mirror_sources.contains(&other) {
+                    mirror_names.append(&monitor_title(head));
+                    mirror_sources.push(other);
+                }
+            }
+        }
+        let mirror = heads.iter().position(|head| head.get("DESCRIPTION").map(py_str).as_deref() == Some(desc.as_str()))
+            .and_then(|index| crate::model::mirror_choices(&crate::ipc::cfg(), &heads)[index].clone())
+            .filter(|source| mirror_sources.contains(source));
+        let mirror_combo = gtk::DropDown::builder().model(&mirror_names).build();
+        mirror_combo.set_selected(mirror.as_ref().and_then(|source| mirror_sources.iter().position(|other| other == source)).map_or(0, |i| i as u32 + 1));
+        let mirror_row = gtk::Box::builder().visible(!mirror_sources.is_empty()).build();
+
         let app_for_color = app.clone();
         let color_controls = ColorControls::new(&name, color_config_path, Some(Rc::new(move || {
             if let Some(app) = app_for_color.upgrade() {
@@ -214,6 +242,7 @@ impl MonitorWidget {
             initial_hdr: Cell::new(hdr), hdr_available, hdr_renderer, initial_vrr: Cell::new(vrr_mode), initial_scale_auto: scale_auto,
             enable_switch, primary_switch, res_combo, scale_slider, scale_auto_switch, rotation_buttons,
             rotation_handlers: RefCell::new(Vec::new()), flip_switch, vrr_combo, vrr_hint, vrr_capable: Cell::new(vrr_capable), hdr_switch,
+            mirror_combo, mirror_row, mirror_sources, initial_mirror: RefCell::new(mirror),
             brightness_controls, color_controls,
         });
         let apply = |this: &Rc<Self>| {
@@ -250,6 +279,19 @@ impl MonitorWidget {
         row(&display_card, &tr!("Primary"), &this.primary_switch, None, false);
 
         let weak = Rc::downgrade(&this);
+        this.mirror_combo.connect_selected_notify(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.on_mirror_changed();
+            }
+        });
+        let a = apply(&this);
+        this.mirror_combo.connect_selected_notify(move |_| a());
+        display_card.append(&this.mirror_row);
+        let mirror_row = row(&this.mirror_row, &tr!("Mirror another display"), &this.mirror_combo,
+                             Some(&tr!("Show the same picture as another display, scaled to fit.")), false);
+        mirror_row.set_hexpand(true);
+
+        let weak = Rc::downgrade(&this);
         this.res_combo.connect_selected_notify(move |dropdown| {
             if let Some(this) = weak.upgrade() {
                 this.on_resolution_changed(dropdown.selected());
@@ -269,8 +311,12 @@ impl MonitorWidget {
         });
         let a = apply(&this);
         this.scale_slider.connect_value_changed(move |_| a());
-        let slider = this.scale_slider.clone();
-        this.scale_auto_switch.connect_active_notify(move |switch| slider.set_sensitive(!switch.is_active()));
+        let weak = Rc::downgrade(&this);
+        this.scale_auto_switch.connect_active_notify(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.update_sensitivity();
+            }
+        });
         let a = apply(&this);
         this.scale_auto_switch.connect_active_notify(move |_| a());
         this.scale_slider.set_sensitive(!scale_auto);
@@ -345,7 +391,40 @@ impl MonitorWidget {
             }
         });
         color_card.append(&this.color_controls.root);
+        this.update_sensitivity();
         this
+    }
+
+    /// The description of the monitor chosen under Mirror.
+    pub fn mirror(&self) -> Option<String> {
+        self.mirror_sources.get((self.mirror_combo.selected() as usize).checked_sub(1)?).cloned()
+    }
+
+    /// Choose a monitor under Mirror by its description, `None` for Off.
+    pub fn set_mirror(&self, source: Option<&str>) {
+        let index = source.and_then(|source| self.mirror_sources.iter().position(|other| other == source));
+        self.mirror_combo.set_selected(index.map_or(0, |index| index as u32 + 1));
+    }
+
+    fn on_mirror_changed(self: &Rc<Self>) {
+        if self.mirror().is_some() && self.primary_switch.is_active() {
+            self.primary_switch.set_active(false);
+        }
+        self.update_sensitivity();
+        if let Some(app) = self.app.upgrade() {
+            app.on_mirror_changed(self);
+        }
+    }
+
+    /// A mirror shows what its source does: what only a screen of its own has is
+    /// greyed out.
+    fn update_sensitivity(&self) {
+        let (enabled, own) = (self.enable_switch.is_active(), self.mirror().is_none());
+        self.primary_switch.set_sensitive(enabled && own);
+        self.scale_auto_switch.set_sensitive(own);
+        self.scale_slider.set_sensitive(own && !self.scale_auto_switch.is_active());
+        self.vrr_combo.set_sensitive(own && self.vrr_capable.get());
+        self.hdr_switch.set_sensitive(enabled && own && self.hdr_available && (self.hdr_renderer || self.hdr_switch.is_active()));
     }
 
     pub fn vrr_mode(&self) -> VrrMode {
@@ -364,7 +443,7 @@ impl MonitorWidget {
 
     fn update_vrr_hint(&self) {
         let capable = self.vrr_capable.get();
-        self.vrr_combo.set_sensitive(capable);
+        self.vrr_combo.set_sensitive(capable && self.mirror().is_none());
         let hint = if !capable {
             tr!("Adaptive Sync is not available on this screen.")
         } else if self.vrr_mode() == VrrMode::Auto {
@@ -426,8 +505,7 @@ impl MonitorWidget {
     }
 
     fn on_enabled_toggled(&self, enabled: bool) {
-        self.primary_switch.set_sensitive(enabled);
-        self.hdr_switch.set_sensitive(enabled && self.hdr_available && (self.hdr_renderer || self.hdr_switch.is_active()));
+        self.update_sensitivity();
         if !enabled && self.primary_switch.is_active() {
             self.primary_switch.set_active(false);
         }
@@ -491,6 +569,8 @@ impl MonitorWidget {
             scale: self.scale_slider.value(),
             scale_auto: self.scale_auto_switch.is_active(),
             transform: self.get_transform(),
+            mirror: self.mirror(),
+            mirror_changed: self.mirror() != *self.initial_mirror.borrow(),
         })
     }
 }

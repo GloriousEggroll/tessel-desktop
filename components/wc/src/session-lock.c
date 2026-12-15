@@ -253,6 +253,17 @@ session_lock_output_create(struct session_lock_manager *manager, struct output *
 	wl_list_insert(&manager->lock_outputs, &lock_output->link);
 }
 
+void
+session_lock_output_remove(struct session_lock_manager *manager, struct output *output)
+{
+	struct session_lock_output *lock_output =
+		lock_output_for_output(manager, output);
+	if (lock_output) {
+		/* Frees lock_output */
+		wlr_scene_node_destroy(&lock_output->tree->node);
+	}
+}
+
 static void
 session_lock_destroy(struct session_lock_manager *manager)
 {
@@ -328,7 +339,9 @@ handle_new_session_lock(struct wl_listener *listener, void *data)
 
 	struct output *output;
 	wl_list_for_each(output, &server.outputs, link) {
-		session_lock_output_create(manager, output);
+		if (!output->mirror) {
+			session_lock_output_create(manager, output);
+		}
 	}
 
 	manager->lock_new_surface.notify = handle_new_surface;

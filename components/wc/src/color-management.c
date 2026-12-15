@@ -449,6 +449,8 @@ output_color_reconfigure(void)
 		if (output->scene_output) {
 			lab_wlr_scene_output_damage_whole(output->scene_output);
 			wlr_output_schedule_frame(output->wlr_output);
+		} else if (output->mirror) {
+			wlr_output_schedule_frame(output->wlr_output);
 		}
 	}
 	output_color_write_status();
@@ -492,7 +494,9 @@ output_color_commit(struct output *output, bool success)
 		wlr_color_transform_unref(output->color_pending);
 		wlr_color_transform_unref(output->color_pending_description);
 		free(output->color_pending_profile);
-		lab_wlr_scene_output_damage_whole(output->scene_output);
+		if (output->scene_output) {
+			lab_wlr_scene_output_damage_whole(output->scene_output);
+		}
 		wlr_output_schedule_frame(output->wlr_output);
 	}
 	output->color_pending = NULL;

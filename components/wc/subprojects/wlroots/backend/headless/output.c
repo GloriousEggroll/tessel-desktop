@@ -3,7 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
+#include <drm_fourcc.h>
 #include <wlr/interfaces/wlr_output.h>
+#include <wlr/render/wlr_texture.h>
 #include <wlr/types/wlr_output_layer.h>
 #include <wlr/util/log.h>
 #include "backend/headless.h"
@@ -53,6 +56,73 @@ static bool headless_refuses(struct wlr_output *wlr_output,
 	const char *name = getenv("WLR_HEADLESS_REFUSE");
 	return name != NULL && strcmp(name, wlr_output->name) == 0 &&
 		output_pending_enabled(wlr_output, state);
+}
+
+/**
+ * WLR_HEADLESS_DUMP=<directory> writes what each output shows, after every
+ * commit with a buffer, to <directory>/<name>.ppm (P6, as the panel would get
+ * it: before rotation and without the hardware cursor), and removes the file
+ * when the output is turned off, for tests of outputs that no client can
+ * capture.
+ */
+static void headless_dump(struct wlr_output *wlr_output,
+		const struct wlr_output_state *state) {
+	const char *directory = getenv("WLR_HEADLESS_DUMP");
+	if (directory == NULL || directory[0] == '\0' || wlr_output->renderer == NULL) {
+		return;
+	}
+	char path[4096], temporary[4096 + 8];
+	snprintf(path, sizeof(path), "%s/%s.ppm", directory, wlr_output->name);
+	snprintf(temporary, sizeof(temporary), "%s.new", path);
+	if (!output_pending_enabled(wlr_output, state)) {
+		unlink(path);
+		return;
+	}
+	if (!(state->committed & WLR_OUTPUT_STATE_BUFFER)) {
+		return;
+	}
+
+	int width = state->buffer->width, height = state->buffer->height;
+	struct wlr_client_buffer *client_buffer = wlr_client_buffer_get(state->buffer);
+	struct wlr_texture *own_texture = client_buffer != NULL ? NULL :
+		wlr_texture_from_buffer(wlr_output->renderer, state->buffer);
+	struct wlr_texture *texture =
+		client_buffer != NULL ? client_buffer->texture : own_texture;
+	uint32_t *pixels = calloc((size_t)width * height, sizeof(*pixels));
+	uint8_t *line = calloc(width, 3);
+	if (texture == NULL || pixels == NULL || line == NULL ||
+			!wlr_texture_read_pixels(texture, &(struct wlr_texture_read_pixels_options){
+				.data = pixels,
+				.format = DRM_FORMAT_XRGB8888,
+				.stride = width * sizeof(*pixels),
+			})) {
+		wlr_log(WLR_ERROR, "Cannot read what %s shows", wlr_output->name);
+		goto out;
+	}
+
+	FILE *file = fopen(temporary, "wb");
+	if (file == NULL) {
+		wlr_log_errno(WLR_ERROR, "Cannot write %s", temporary);
+		goto out;
+	}
+	fprintf(file, "P6\n%d %d\n255\n", width, height);
+	for (int y = 0; y < height; y++) {
+		for (int x = 0; x < width; x++) {
+			uint32_t pixel = pixels[(size_t)y * width + x];
+			line[x * 3] = pixel >> 16;
+			line[x * 3 + 1] = pixel >> 8;
+			line[x * 3 + 2] = pixel;
+		}
+		fwrite(line, 3, width, file);
+	}
+	if (fclose(file) != 0 || rename(temporary, path) != 0) {
+		wlr_log_errno(WLR_ERROR, "Cannot write %s", path);
+	}
+
+out:
+	free(line);
+	free(pixels);
+	wlr_texture_destroy(own_texture);
 }
 
 static int64_t headless_now_nsec(void) {
@@ -160,6 +230,8 @@ static bool output_commit(struct wlr_output *wlr_output,
 	if (state->committed & WLR_OUTPUT_STATE_MODE) {
 		output_update_refresh(output, state->custom_mode.refresh);
 	}
+
+	headless_dump(wlr_output, state);
 
 	enum headless_vsync vsync = headless_vsync();
 	if (output_pending_enabled(wlr_output, state) && vsync != HEADLESS_VSYNC_NONE) {

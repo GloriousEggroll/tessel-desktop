@@ -2998,5 +2998,9 @@
   "Left Shift": "Shift ซ้าย",
   "Right Shift": "Shift ขวา",
   "Rename Bookmark": "เปลี่ยนชื่อที่คั่นหน้า",
-  "Rename Bookmark…": "เปลี่ยนชื่อที่คั่นหน้า…"
+  "Rename Bookmark…": "เปลี่ยนชื่อที่คั่นหน้า…",
+  "Mirror another display": "แสดงภาพเดียวกับจออื่น",
+  "Show the same picture as another display, scaled to fit.": "แสดงภาพเดียวกับจออื่น โดยปรับขนาดให้พอดี",
+  "Also on {displays}": "แสดงบน {displays} ด้วย",
+  "{name}: could not show the picture of {source}.": "{name}: ไม่สามารถแสดงภาพของ {source}"
 }

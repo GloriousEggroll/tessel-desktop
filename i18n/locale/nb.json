@@ -2998,5 +2998,9 @@
   "Left Shift": "Venstre Shift",
   "Right Shift": "Høyre Shift",
   "Rename Bookmark": "Gi bokmerket nytt navn",
-  "Rename Bookmark…": "Gi bokmerket nytt navn…"
+  "Rename Bookmark…": "Gi bokmerket nytt navn…",
+  "Mirror another display": "Speil en annen skjerm",
+  "Show the same picture as another display, scaled to fit.": "Vis det samme bildet som en annen skjerm, skalert til å passe.",
+  "Also on {displays}": "Også på {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: kunne ikke vise bildet fra {source}."
 }

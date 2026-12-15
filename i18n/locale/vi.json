@@ -2998,5 +2998,9 @@
   "Left Shift": "Shift trái",
   "Right Shift": "Shift phải",
   "Rename Bookmark": "Đổi tên dấu trang",
-  "Rename Bookmark…": "Đổi tên dấu trang…"
+  "Rename Bookmark…": "Đổi tên dấu trang…",
+  "Mirror another display": "Phản chiếu màn hình khác",
+  "Show the same picture as another display, scaled to fit.": "Hiển thị cùng hình ảnh với màn hình khác, thu phóng cho vừa.",
+  "Also on {displays}": "Cũng trên {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: không thể hiển thị hình ảnh của {source}."
 }

@@ -2998,5 +2998,9 @@
   "Left Shift": "Αριστερό Shift",
   "Right Shift": "Δεξί Shift",
   "Rename Bookmark": "Μετονομασία σελιδοδείκτη",
-  "Rename Bookmark…": "Μετονομασία σελιδοδείκτη…"
+  "Rename Bookmark…": "Μετονομασία σελιδοδείκτη…",
+  "Mirror another display": "Κατοπτρισμός άλλης οθόνης",
+  "Show the same picture as another display, scaled to fit.": "Εμφάνιση της ίδιας εικόνας με άλλη οθόνη, προσαρμοσμένης στο μέγεθος.",
+  "Also on {displays}": "Επίσης σε {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: δεν ήταν δυνατή η εμφάνιση της εικόνας της {source}."
 }

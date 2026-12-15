@@ -2998,5 +2998,9 @@
   "Left Shift": "Levý Shift",
   "Right Shift": "Pravý Shift",
   "Rename Bookmark": "Přejmenovat záložku",
-  "Rename Bookmark…": "Přejmenovat záložku…"
+  "Rename Bookmark…": "Přejmenovat záložku…",
+  "Mirror another display": "Zrcadlit jinou obrazovku",
+  "Show the same picture as another display, scaled to fit.": "Zobrazí stejný obraz jako jiná obrazovka, přizpůsobený velikosti.",
+  "Also on {displays}": "Také na {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: nelze zobrazit obraz z {source}."
 }

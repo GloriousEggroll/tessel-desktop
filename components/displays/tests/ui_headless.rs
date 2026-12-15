@@ -1142,6 +1142,74 @@ fn apply_refreshes_vrr_mode_and_capability_and_revert_restores_it(app: &gtk::App
     println!("ok apply_refreshes_vrr_mode_and_capability_and_revert_restores_it");
 }
 
+fn a_mirrored_screen_leaves_the_arrangement_and_is_saved_and_reverted(app: &gtk::Application) {
+    let f = Fx::new(app);
+    let heads = || vec![monitor("DP-1", 1920), monitor("HDMI-A-1", 1600), monitor("DP-3", 1280)];
+    // An older compositor, or a single screen: nothing to choose.
+    for state in [json!({"HEADS": heads()}), json!({"HEADS": [monitor("DP-1", 1920)], "MIRROR_SUPPORTED": true})] {
+        let window = f.window_with(json!({"CFG": {"AUTO_SCALE": false}, "STATE": state}));
+        assert!(window.monitor_widgets.borrow().iter().all(|w| !w.mirror_row.is_visible()));
+    }
+    let folder = TestDir::new();
+    let window = f.window_with(json!({"CFG": {"AUTO_SCALE": false}, "STATE": {"HEADS": heads(), "MIRROR_SUPPORTED": true}}));
+    let operations: Rc<RefCell<Vec<(String, Value)>>> = Rc::default();
+    let writes: Rc<RefCell<Vec<String>>> = Rc::default();
+    {
+        let mut hooks = window.hooks.borrow_mut();
+        recording(&mut hooks, operations.clone(), writes.clone());
+        hooks.confirm_seconds = 30;
+    }
+    window.labwc_environment_path.replace(folder.path().join("environment"));
+    window.labwc_config_path.replace(folder.path().join("rc.xml"));
+    let widgets = window.monitor_widgets.borrow().clone();
+    let placed = || window.layout_area.borrow().as_ref().unwrap().entries().iter().map(|meta| meta.name.clone()).collect::<Vec<_>>();
+    let also_on = |desc: &str| {
+        let label = window.layout_area.borrow().as_ref().unwrap().shape(desc).unwrap().mirrors;
+        label.is_visible().then(|| label.text().to_string())
+    };
+    assert!(widgets.iter().all(|w| w.mirror_row.is_visible() && w.mirror_combo.model().unwrap().n_items() == 3 && w.mirror().is_none()));
+    assert!(!window.save_btn.is_sensitive());
+
+    widgets[1].primary_switch.set_active(true);
+    widgets[1].set_mirror(Some("Same model DP-1"));
+    assert!(window.save_btn.is_sensitive());
+    assert_eq!(placed(), ["DP-1", "DP-3"], "no place of its own");
+    assert_eq!(also_on("Same model DP-1").as_deref(), Some("Also on HDMI-A-1"));
+    assert!(!widgets[1].primary_switch.is_active() && !widgets[1].primary_switch.is_sensitive() && !widgets[1].scale_slider.is_sensitive());
+    // Choosing it as a source, or its source as a mirror, ends it: no chains.
+    widgets[2].set_mirror(Some("Same model HDMI-A-1"));
+    assert_eq!((widgets[1].mirror(), placed()), (None, vec!["DP-1".to_owned(), "HDMI-A-1".to_owned()]));
+    widgets[1].set_mirror(Some("Same model DP-1"));
+    assert_eq!((widgets[2].mirror(), also_on("Same model DP-1").as_deref()), (None, Some("Also on HDMI-A-1")));
+    // The source turned off: a screen of its own.
+    widgets[0].enable_switch.set_active(false);
+    assert!(placed().contains(&"HDMI-A-1".to_owned()));
+    widgets[0].enable_switch.set_active(true);
+    assert!(!placed().contains(&"HDMI-A-1".to_owned()) && also_on("Same model DP-1").is_some());
+
+    window.save_config();
+    assert!(window.trial_dialog().is_some(), "asked to keep it, like any other change");
+    let set = operations.borrow().iter().find(|(op, _)| op == "CFG_SET").unwrap().1.clone();
+    assert_eq!(set["MIRROR"], json!({"Same model HDMI-A-1": "Same model DP-1"}));
+    assert!(!set["ORDER"].as_array().unwrap().contains(&json!("Same model HDMI-A-1")));
+    operations.borrow_mut().clear();
+    window.revert_display_changes();
+    let del = operations.borrow().iter().find(|(op, _)| op == "CFG_DEL").unwrap().1.clone();
+    assert_eq!(del["MIRROR"], json!({"Same model HDMI-A-1": "Same model DP-1"}));
+    assert!(window.monitor_widgets.borrow().iter().all(|w| w.mirror().is_none()), "back as it was");
+    assert!(writes.borrow().iter().all(|op| op != "CFG_WRITE"));
+
+    // A saved one is shown when the window opens.
+    let window = f.window_with(json!({"CFG": {"AUTO_SCALE": false, "MIRROR": {"HDMI-A-1": "DP-1"}},
+                                      "STATE": {"HEADS": heads(), "MIRROR_SUPPORTED": true}}));
+    let widget = window.monitor_widgets.borrow()[1].clone();
+    assert_eq!(widget.mirror().as_deref(), Some("Same model DP-1"));
+    assert!(!widget.get_desired_state().unwrap().mirror_changed && !window.save_btn.is_sensitive());
+    assert!(window.layout_area.borrow().as_ref().unwrap().shape("Same model HDMI-A-1").is_none());
+    settle(0.65);
+    println!("ok a_mirrored_screen_leaves_the_arrangement_and_is_saved_and_reverted");
+}
+
 fn full_window_brightness_changes_preserve_apply_and_monitor_configuration(app: &gtk::Application) {
     let f = Fx::new(app);
     let window = f.window();
@@ -1412,6 +1480,7 @@ fn main() {
     the_question_belongs_to_the_window_hosting_an_embedded_page(&app);
     vrr_mode_and_capability_come_from_the_daemon_state(&app);
     apply_refreshes_vrr_mode_and_capability_and_revert_restores_it(&app);
+    a_mirrored_screen_leaves_the_arrangement_and_is_saved_and_reverted(&app);
     full_window_brightness_changes_preserve_apply_and_monitor_configuration(&app);
     window_follows_live_dock_palette_without_changing_display_settings(&app);
     rebuilt_tabs_and_window_close_cancel_old_debounce_and_client(&app);

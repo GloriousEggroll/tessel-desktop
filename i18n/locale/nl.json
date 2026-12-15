@@ -2998,5 +2998,9 @@
   "Left Shift": "Linker Shift",
   "Right Shift": "Rechter Shift",
   "Rename Bookmark": "Bladwijzer hernoemen",
-  "Rename Bookmark…": "Bladwijzer hernoemen…"
+  "Rename Bookmark…": "Bladwijzer hernoemen…",
+  "Mirror another display": "Een ander scherm spiegelen",
+  "Show the same picture as another display, scaled to fit.": "Toon hetzelfde beeld als een ander scherm, passend geschaald.",
+  "Also on {displays}": "Ook op {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: kan het beeld van {source} niet tonen."
 }

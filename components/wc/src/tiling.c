@@ -25,6 +25,7 @@
 #include "labwc.h"
 #include "view.h"
 #include "output.h"
+#include "output-mirror.h"
 #include "ssd.h"
 #include "workspaces.h"
 #include "window-rules.h"
@@ -1144,6 +1145,9 @@ static int control(int fd, uint32_t mask, void *data) {
     bool locked = server.session_lock_manager && server.session_lock_manager->locked;
     const char *error = "";
     if (!strcmp(request, "status") || !strcmp(request, "windows")) { }
+    /* Also while locked, as output management: a projector plugged in then
+     * shows its source's lock screen. */
+    else if (!strncmp(request, "mirror-output ", 14)) error = output_mirror_request(request + 14);
     else if (locked) error = "The session is locked.";
     else if (!strncmp(request, "capture-output ", 15)) { /* Read-only lookup below. */ }
     else if (!strcmp(request, "modifiers")) { /* Read-only, below. */ }
@@ -1216,7 +1220,15 @@ static int control(int fd, uint32_t mask, void *data) {
         if (!locked && !*error && !strncmp(request, "icon ", 5) && icon_request(request + 5, &icon_size, &icon_app_id))
             put_icon(stream, icon_app_id, icon_size);
         else fputs("null", stream);
-        fputs(",\"move_supported\":true,\"positions_supported\":true,\"send_window_supported\":true,\"send_output_supported\":true}", stream); fclose(stream);
+        fputs(",\"move_supported\":true,\"positions_supported\":true,\"send_window_supported\":true,\"send_output_supported\":true,\"mirror_supported\":true,\"mirrors\":[", stream);
+        /* What "mirror-output" asked for; "active" is false while the source is missing or off. */
+        const char *mirror_output, *mirror_source; bool mirror_active;
+        for (size_t i = 0; output_mirror_list(i, &mirror_output, &mirror_source, &mirror_active); i++) {
+            fputs(i ? ",{\"output\":" : "{\"output\":", stream); put_string(stream, mirror_output, 127);
+            fputs(",\"source\":", stream); put_string(stream, mirror_source, 127);
+            fprintf(stream, ",\"active\":%s}", mirror_active ? "true" : "false");
+        }
+        fputs("]}", stream); fclose(stream);
         if (length < 60000 || strcmp(request, "windows")) break;
     }
     if (length < 60000) sendto(fd, text, length, MSG_DONTWAIT | MSG_NOSIGNAL, (struct sockaddr *)&peer, msg.msg_namelen);

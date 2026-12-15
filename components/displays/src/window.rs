@@ -511,7 +511,9 @@ impl TesselDisplaysApp {
             .filter(|m| m.get("CURRENT").and_then(|c| c.get("ENABLED")).is_none_or(truthy)).cloned().collect();
         let align = cfg.get("ALIGN").map(py_str).unwrap_or_else(|| "TOP".into());
         let arrange = cfg.get("ARRANGE").map(py_str).unwrap_or_else(|| "ROW".into());
-        let layout = MonitorLayout::new(&enabled, &self.monitors_notebook, self.monitor_tab_indices.borrow().clone(),
+        let mirroring = self.mirroring();
+        let placed: Vec<Value> = enabled.iter().filter(|m| !mirroring.contains_key(&m.get("DESCRIPTION").map(py_str).unwrap_or_default())).cloned().collect();
+        let layout = MonitorLayout::new(&placed, &self.monitors_notebook, self.monitor_tab_indices.borrow().clone(),
                                         Some(&align), Some(&arrange), None, None, Rc::downgrade(self));
         self.layout_area.replace(Some(layout));
         for monitor in &enabled {
@@ -521,6 +523,51 @@ impl TesselDisplaysApp {
                 let transform = widget.get_transform();
                 self.on_transform_change(&desc, transform.as_deref());
             }
+        }
+    }
+
+    /// The screens that show another one's picture as chosen here: description
+    /// of the screen and of the other one. Both have to be on.
+    fn mirroring(&self) -> BTreeMap<String, String> {
+        let widgets = self.monitor_widgets.borrow();
+        let on = |desc: &str| widgets.iter().any(|w| w.desc() == desc && w.enable_switch.is_active());
+        widgets.iter().filter(|w| w.enable_switch.is_active())
+            .filter_map(|w| Some((w.desc(), w.mirror().filter(|source| on(source))?))).collect()
+    }
+
+    /// No chains: the screen that is shown elsewhere shows its own picture, and
+    /// a screen that shows another one's is not shown elsewhere.
+    pub fn on_mirror_changed(self: &Rc<Self>, widget: &Rc<MonitorWidget>) {
+        if let Some(source) = widget.mirror() {
+            let others = self.monitor_widgets.borrow().clone();
+            for other in others.iter().filter(|other| !Rc::ptr_eq(other, widget)) {
+                if other.mirror().is_some() && (other.desc() == source || other.mirror() == Some(widget.desc())) {
+                    other.set_mirror(None);
+                }
+            }
+        }
+        self.arrange_mirrors();
+    }
+
+    /// Keep the arrangement to the screens that have a place of their own, each
+    /// with the names of those that show the same picture.
+    fn arrange_mirrors(self: &Rc<Self>) {
+        let Some(layout) = self.layout_area.borrow().clone() else { return };
+        let mirroring = self.mirroring();
+        let widgets = self.monitor_widgets.borrow().clone();
+        for widget in &widgets {
+            let desc = widget.desc();
+            if mirroring.contains_key(&desc) {
+                layout.remove_monitor(&desc);
+            } else if widget.enable_switch.is_active() && layout.shape(&desc).is_none() {
+                layout.add_monitor(&widget.monitor.borrow());
+                self.on_transform_change(&desc, widget.get_transform().as_deref());
+            }
+        }
+        for widget in &widgets {
+            let desc = widget.desc();
+            let names: Vec<String> = widgets.iter().filter(|other| mirroring.get(&other.desc()) == Some(&desc)).filter_map(|other| other.name()).collect();
+            layout.set_mirrors(&desc, &names);
         }
     }
 
@@ -597,6 +644,7 @@ impl TesselDisplaysApp {
             layout.add_monitor(monitor);
             layout.remove_monitor(&desc);
         }
+        self.arrange_mirrors();
     }
 
     pub fn on_primary_toggled(&self, widget: &Rc<MonitorWidget>, active: bool) {
@@ -793,6 +841,7 @@ impl TesselDisplaysApp {
         }
         for widget in &widgets {
             widget.initial_vrr.set(widget.vrr_mode());
+            widget.initial_mirror.replace(widget.mirror());
         }
         self.apply_primary_output();
         // Output changes can make XWayland rebuild its RandR topology just
@@ -1008,7 +1057,8 @@ impl TesselDisplaysApp {
         // its DESIRED transform and mode win over the configuration's.
         let heads: Vec<Value> = ipc::config_data().get("STATE").and_then(|s| s.get("HEADS")).and_then(Value::as_array)
             .cloned().unwrap_or_default();
-        let monitors: Vec<Value> = widgets.iter().map(|w| {
+        let mirroring = self.mirroring();
+        let monitors: Vec<Value> = widgets.iter().filter(|w| !mirroring.contains_key(&w.desc())).map(|w| {
             let desc = w.desc();
             heads.iter().rev().find(|h| h.get("DESCRIPTION").map(py_str).as_deref() == Some(desc.as_str())).cloned()
                 .unwrap_or_else(|| w.monitor.borrow().clone())
@@ -1020,6 +1070,7 @@ impl TesselDisplaysApp {
         for widget in &widgets {
             widget.layout_area.replace(Some(layout.clone()));
         }
+        self.arrange_mirrors();
         for overlay in self.overlays.take() {
             overlay.destroy();
         }

@@ -3329,5 +3329,9 @@
   "Left Shift": "Shift links",
   "Right Shift": "Shift rechts",
   "Rename Bookmark": "Lesezeichen umbenennen",
-  "Rename Bookmark…": "Lesezeichen umbenennen…"
+  "Rename Bookmark…": "Lesezeichen umbenennen…",
+  "Mirror another display": "Anderen Bildschirm spiegeln",
+  "Show the same picture as another display, scaled to fit.": "Dasselbe Bild wie ein anderer Bildschirm zeigen, passend skaliert.",
+  "Also on {displays}": "Auch auf {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: Das Bild von {source} konnte nicht gezeigt werden."
 }

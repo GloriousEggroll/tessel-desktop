@@ -1148,5 +1148,9 @@
   "Left Shift": "Left Shift",
   "Right Shift": "Right Shift",
   "Rename Bookmark": "Rename Bookmark",
-  "Rename Bookmark…": "Rename Bookmark…"
+  "Rename Bookmark…": "Rename Bookmark…",
+  "Mirror another display": "Mirror another display",
+  "Show the same picture as another display, scaled to fit.": "Show the same picture as another display, scaled to fit.",
+  "Also on {displays}": "Also on {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: could not show the picture of {source}."
 }

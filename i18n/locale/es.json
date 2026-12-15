@@ -3329,5 +3329,9 @@
   "Left Shift": "Shift izquierda",
   "Right Shift": "Shift derecha",
   "Rename Bookmark": "Renombrar marcador",
-  "Rename Bookmark…": "Renombrar marcador…"
+  "Rename Bookmark…": "Renombrar marcador…",
+  "Mirror another display": "Duplicar otra pantalla",
+  "Show the same picture as another display, scaled to fit.": "Muestra la misma imagen que otra pantalla, ajustada al tamaño.",
+  "Also on {displays}": "También en {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: no se pudo mostrar la imagen de {source}."
 }

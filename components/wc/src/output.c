@@ -36,6 +36,7 @@
 #include "layers.h"
 #include "node.h"
 #include "output-state.h"
+#include "output-mirror.h"
 #include "output-virtual.h"
 #include "regions.h"
 #include "session-lock.h"
@@ -161,6 +162,10 @@ output_supports_hdr(const struct wlr_output *output, const char **unsupported_re
 static bool
 output_wants_hdr(const struct output *output)
 {
+	/* The source's picture is converted to SDR, which every screen shows */
+	if (output->mirror) {
+		return false;
+	}
 	enum render_bit_depth target = get_config_render_bit_depth(output);
 	if (target != LAB_RENDER_BIT_DEPTH_DEFAULT) {
 		return target == LAB_RENDER_BIT_DEPTH_10;
@@ -239,6 +244,14 @@ output_reconfigure_hdr(void)
 		if (!output->wlr_output->enabled || output_hdr_matches_config(output)) {
 			continue;
 		}
+		if (!output->scene_output) {
+			if (output->mirror) {
+				output->pending.allow_reconfiguration = true;
+				output_state_setup_hdr(output, false);
+				wlr_output_schedule_frame(output->wlr_output);
+			}
+			continue;
+		}
 
 		/* HDR metadata and scanout bit-depth changes may require a modeset. */
 		output->pending.allow_reconfiguration = true;
@@ -301,7 +314,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	 * frame - which is typically at 60 Hz.
 	 */
 	struct output *output = wl_container_of(listener, output, frame);
-	if (!output_is_usable(output)) {
+	if (!output_is_usable(output) && !output->mirror) {
 		return;
 	}
 
@@ -313,6 +326,11 @@ handle_output_frame(struct wl_listener *listener, void *data)
 		return;
 	}
 #endif
+
+	if (output->mirror) {
+		output_mirror_frame(output);
+		return;
+	}
 
 	struct wlr_scene_output *scene_output = output->scene_output;
 	struct wlr_output_state *pending = &output->pending;
@@ -351,6 +369,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
 }
 
 static void output_schedule_rescue(void);
+static void output_reset_pending(struct output *output);
 
 static void
 handle_output_destroy(struct wl_listener *listener, void *data)
@@ -378,6 +397,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 		wlr_scene_output_destroy(output->scene_output);
 		output->scene_output = NULL;
 	}
+
+	/* Its mirrors become normal outputs again, see handle_rescue_idle() */
+	output_mirror_handle_output_destroy(output);
 
 	output_color_finish(output);
 	wl_list_remove(&output->link);
@@ -619,9 +641,12 @@ output_test_auto(struct wlr_output *wlr_output, struct wlr_output_state *state,
 	return wlr_output_test_state(wlr_output, state);
 }
 
-/* @mode is tried first when set, then the usual choice of output_test_auto() */
-static void
-configure_new_output(struct output *output, struct wlr_output_mode *mode)
+/*
+ * Put turning on the output in its pending state. @mode is tried first when
+ * set, then the usual choice of output_test_auto().
+ */
+static bool
+output_prepare_enable(struct output *output, struct wlr_output_mode *mode)
 {
 	struct wlr_output *wlr_output = output->wlr_output;
 
@@ -638,6 +663,17 @@ configure_new_output(struct output *output, struct wlr_output_mode *mode)
 		wlr_log(WLR_INFO, "mode test failed for output %s",
 			wlr_output->name);
 		wlr_output_state_set_enabled(&output->pending, false);
+		return false;
+	}
+	return true;
+}
+
+static void
+configure_new_output(struct output *output, struct wlr_output_mode *mode)
+{
+	struct wlr_output *wlr_output = output->wlr_output;
+
+	if (!output_prepare_enable(output, mode)) {
 		return;
 	}
 
@@ -711,6 +747,132 @@ output_turn_on(struct output *output)
 	return output->wlr_output->enabled;
 }
 
+/*
+ * Take the output out of the layout, or leave it out, and show the source's
+ * picture on it. False when the output refuses: it is then neither a mirror
+ * nor in the layout.
+ */
+static bool
+output_mirror_start(struct output *output, struct output *source)
+{
+	struct wlr_output *wlr_output = output->wlr_output;
+
+	wlr_log(WLR_INFO, "Output %s mirrors %s", wlr_output->name,
+		source->wlr_output->name);
+	if (output->scene_output) {
+		remove_output_from_layout(output);
+	}
+	session_lock_output_remove(server.session_lock_manager, output);
+	output_mirror_create(output, source);
+
+	if (!source->wlr_output->enabled) {
+		/* Asleep: output_mirrors_update() wakes both */
+		if (wlr_output->enabled) {
+			output_reset_pending(output);
+			wlr_output_state_set_enabled(&output->pending, false);
+			if (!output_state_commit(output)) {
+				output_reset_pending(output);
+			}
+		}
+		output->mirror->asleep = true;
+		return true;
+	}
+
+	bool ok = wlr_output->enabled
+		|| output_prepare_enable(output, wlr_output->current_mode);
+	if (ok) {
+		if (wlr_output->adaptive_sync_status
+				!= WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED) {
+			output_enable_adaptive_sync(output, false);
+		}
+		output->pending.allow_reconfiguration = true;
+		output_state_setup_hdr(output, false);
+		/* Black at once, the source's next frame follows */
+		ok = output_mirror_commit(output);
+	}
+	if (!ok) {
+		wlr_log(WLR_ERROR, "Output %s cannot mirror %s", wlr_output->name,
+			source->wlr_output->name);
+		output_mirror_destroy(output);
+		output_reset_pending(output);
+	}
+	return ok;
+}
+
+/* The mirror is a normal output in the layout again */
+static void
+output_mirror_stop(struct output *output)
+{
+	wlr_log(WLR_INFO, "Output %s is no longer a mirror",
+		output->wlr_output->name);
+	output_reset_pending(output);
+	/* May drop the source's gamma table with the next commit */
+	output_mirror_destroy(output);
+	configure_new_output(output, output->wlr_output->current_mode);
+}
+
+void
+output_mirrors_update(void)
+{
+	bool changed = false;
+	struct output *output;
+
+	server.pending_output_layout_change++;
+	wl_list_for_each(output, &server.outputs, link) {
+		if (!output->mirror) {
+			continue;
+		}
+		struct output *source = output_mirror_wanted(output);
+		if (!source) {
+			output_mirror_stop(output);
+			changed = true;
+		} else if (source != output->mirror->source) {
+			output_mirror_set_source(output, source);
+			changed = true;
+		}
+	}
+	wl_list_for_each(output, &server.outputs, link) {
+		if (output->mirror || !output->scene_output) {
+			continue;
+		}
+		struct output *source = output_mirror_wanted(output);
+		if (source) {
+			if (!output_mirror_start(output, source)) {
+				configure_new_output(output,
+					output->wlr_output->current_mode);
+			}
+			changed = true;
+		}
+	}
+	/* A mirror sleeps and wakes with its source */
+	wl_list_for_each(output, &server.outputs, link) {
+		if (!output->mirror) {
+			continue;
+		}
+		bool wake = output->mirror->source->wlr_output->enabled;
+		if (wake == output->wlr_output->enabled) {
+			output->mirror->asleep = !wake;
+			continue;
+		}
+		if (!wake) {
+			output_reset_pending(output);
+		}
+		wlr_output_state_set_enabled(&output->pending, wake);
+		bool ok = wake ? output_mirror_commit(output)
+			: output_state_commit(output);
+		if (ok) {
+			output->mirror->asleep = !wake;
+		} else {
+			output_reset_pending(output);
+		}
+	}
+	server.pending_output_layout_change--;
+
+	if (changed) {
+		do_output_layout_change();
+	}
+}
+
 /* The built-in panel of a laptop or tablet */
 static bool
 output_is_internal(const struct output *output)
@@ -742,6 +904,9 @@ handle_rescue_idle(void *data)
 	if (server.session && !server.session->active) {
 		return;
 	}
+
+	/* Mirrors of an output that went away are screens again */
+	output_mirrors_update();
 
 	struct wlr_output_layout_output *l_output;
 	wl_list_for_each(l_output, &server.output_layout->outputs, link) {
@@ -784,6 +949,12 @@ output_schedule_rescue(void)
 		rescue_source = wl_event_loop_add_idle(server.wl_event_loop,
 			handle_rescue_idle, NULL);
 	}
+}
+
+void
+output_schedule_mirrors_update(void)
+{
+	output_schedule_rescue();
 }
 
 static uint64_t
@@ -952,8 +1123,17 @@ handle_new_output(struct wl_listener *listener, void *data)
 	 */
 	output_color_load(output);
 	if (rc.auto_enable_outputs || !wlr_output_is_drm(wlr_output)) {
-		configure_new_output(output, NULL);
+		/* A mirror does not become a screen first that programs move to */
+		struct output *source = output_mirror_wanted(output);
+		if (!source || !output_mirror_start(output, source)) {
+			configure_new_output(output, NULL);
+		}
 	}
+
+	/* It may be what others are to mirror */
+	server.pending_output_layout_change++;
+	output_mirrors_update();
+	server.pending_output_layout_change--;
 
 	do_output_layout_change();
 }
@@ -1007,6 +1187,7 @@ output_finish(void)
 		wl_event_source_remove(rescue_source);
 		rescue_source = NULL;
 	}
+	output_mirror_finish();
 	wl_list_remove(&server.new_output.link);
 	output_manager_finish();
 }
@@ -1029,6 +1210,7 @@ output_update_for_layout_change(void)
 struct turned_off_output {
 	struct output *output;
 	int x, y;
+	bool mirror; /* not in the layout, it has no place */
 };
 
 static bool
@@ -1095,7 +1277,9 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 			bool committed;
 			wlr_log(WLR_DEBUG, "Applying changed output state: %s (modeset %s)",
 				o->name, os->allow_reconfiguration ? "yes" : "no");
-			if (output_enabled && os->allow_reconfiguration) {
+			if (output_enabled && output->mirror) {
+				committed = output_mirror_commit(output);
+			} else if (output_enabled && os->allow_reconfiguration) {
 				/* Commit the mode, HDR metadata, and matching scene buffer
 				 * together. A bare commit followed by an HDR frame can send
 				 * an intermediate SDR/old-format frame over the new link.
@@ -1145,8 +1329,16 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 		bool was_in_layout =
 			!!wlr_output_layout_get(server.output_layout, o);
 
+		if (output_enabled && output->mirror) {
+			/* It has no position */
+			continue;
+		}
 		if (output_enabled) {
 			if (!was_in_layout) {
+				struct output *source = output_mirror_wanted(output);
+				if (source && output_mirror_start(output, source)) {
+					continue;
+				}
 				add_output_to_layout(output);
 			}
 
@@ -1172,6 +1364,18 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 				};
 			}
 			remove_output_from_layout(output);
+		} else if (output->mirror) {
+			/* Asleep does not count as turned off: it was off already */
+			if (!output->mirror->asleep) {
+				struct turned_off_output *off =
+					wl_array_add(&turned_off, sizeof(*off));
+				if (off) {
+					*off = (struct turned_off_output){
+						.output = output, .mirror = true,
+					};
+				}
+			}
+			output_mirror_destroy(output);
 		}
 	}
 
@@ -1183,7 +1387,7 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 		 */
 		struct turned_off_output *off;
 		wl_array_for_each(off, &turned_off) {
-			if (output_turn_on(off->output)) {
+			if (output_turn_on(off->output) && !off->mirror) {
 				wlr_output_layout_add(server.output_layout,
 					off->output->wlr_output, off->x, off->y);
 			}
@@ -1191,6 +1395,9 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 		output_schedule_rescue();
 	}
 	wl_array_release(&turned_off);
+
+	/* Sources may have been turned on or off */
+	output_mirrors_update();
 
 	server.pending_output_layout_change--;
 	do_output_layout_change();
@@ -1322,6 +1529,11 @@ wlr_output_configuration_v1 *create_output_config(void)
 		if (output_is_usable(output)) {
 			head->state.x = output->scene_output->x;
 			head->state.y = output->scene_output->y;
+		} else if (output->mirror && output->mirror->source
+				&& output->mirror->source->scene_output) {
+			/* It shows that place */
+			head->state.x = output->mirror->source->scene_output->x;
+			head->state.y = output->mirror->source->scene_output->y;
 		}
 	}
 	return config;
@@ -1569,6 +1781,11 @@ handle_output_power_manager_set_mode(struct wl_listener *listener, void *data)
 	struct wlr_output_power_v1_set_mode_event *event = data;
 	struct output *output = event->output->data;
 	assert(output);
+
+	if (output->mirror) {
+		/* An object made before: it sleeps with its source only */
+		return;
+	}
 
 	switch (event->mode) {
 	case ZWLR_OUTPUT_POWER_V1_MODE_OFF:

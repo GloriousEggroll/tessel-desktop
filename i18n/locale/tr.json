@@ -2998,5 +2998,9 @@
   "Left Shift": "Sol Shift",
   "Right Shift": "Sağ Shift",
   "Rename Bookmark": "Yer İmini Yeniden Adlandır",
-  "Rename Bookmark…": "Yer İmini Yeniden Adlandır…"
+  "Rename Bookmark…": "Yer İmini Yeniden Adlandır…",
+  "Mirror another display": "Başka bir ekranı yansıt",
+  "Show the same picture as another display, scaled to fit.": "Başka bir ekranla aynı görüntüyü, boyuta sığdırarak göster.",
+  "Also on {displays}": "Şurada da: {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: {source} görüntüsü gösterilemedi."
 }

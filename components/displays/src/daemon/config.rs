@@ -126,6 +126,8 @@ pub struct Cfg {
     /// Screens with adaptive sync on while an app is fullscreen. VRR_OFF and
     /// VRR_ALWAYS win over this; a screen in no list has it off.
     pub vrr_auto: Vec<String>,
+    /// Screens that show another one's picture (MIRROR): the screen and the other one.
+    pub mirrors: Vec<(String, String)>,
     pub callback: String,
     pub lid_monitor: bool,
     pub threshold: Level,
@@ -137,7 +139,7 @@ impl Default for Cfg {
         Self {
             arrange: Arrange::Row, align: Align::Top, order: Vec::new(), positions: Vec::new(), scaling: true, round_base: 8, round: Round::Nearest,
             auto_scale: false, dpi: SCREEN_SIZE_DPI, auto_min: 1.0, auto_max: -1.0, scales: Vec::new(), modes: Vec::new(), transforms: Vec::new(),
-            vrr_off: Vec::new(), vrr_always: Vec::new(), vrr_auto: Vec::new(), callback: DEFAULT_CALLBACK.into(), lid_monitor: true, threshold: Level::Warning,
+            vrr_off: Vec::new(), vrr_always: Vec::new(), vrr_auto: Vec::new(), mirrors: Vec::new(), callback: DEFAULT_CALLBACK.into(), lid_monitor: true, threshold: Level::Warning,
             disabled: vec![(LAPTOP_PANEL.into(), vec![Condition { lid: Some(LidCondition::Closed), ..Default::default() }])],
         }
     }
@@ -260,6 +262,8 @@ pub struct Partial {
     pub vrr_off: Vec<String>,
     pub vrr_always: Vec<String>,
     pub vrr_auto: Vec<String>,
+    pub mirror_keys: Vec<String>,
+    pub mirrors: Vec<(String, String)>,
     pub disabled: Vec<(String, Vec<Condition>)>,
 }
 
@@ -314,6 +318,14 @@ impl Partial {
                 }
             }
         }
+        if let Some(mirrors) = map.get("MIRROR").and_then(Value::as_object) {
+            for (name, value) in mirrors {
+                out.mirror_keys.push(name.clone());
+                if let Some(source) = text(value).filter(|source| !source.is_empty()) {
+                    out.mirrors.push((name.clone(), source));
+                }
+            }
+        }
         if let Some(disabled) = map.get("DISABLED").and_then(Value::as_object) {
             out.disabled = disabled.iter().map(|(name, value)| (name.clone(), conditions(value))).collect();
         }
@@ -349,6 +361,7 @@ impl Cfg {
         cfg.vrr_off = partial.vrr_off;
         cfg.vrr_always = partial.vrr_always;
         cfg.vrr_auto = partial.vrr_auto;
+        cfg.mirrors = partial.mirrors;
         // A DISABLED key, even empty, replaces the default lid rule.
         if get("DISABLED").is_some() {
             cfg.disabled = partial.disabled;
@@ -410,6 +423,7 @@ impl Cfg {
         for (name, value) in &from.scales { upsert(&mut merged.scales, name.clone(), *value); }
         for (name, value) in &from.modes { upsert(&mut merged.modes, name.clone(), value.clone()); }
         for (name, value) in &from.transforms { upsert(&mut merged.transforms, name.clone(), *value); }
+        for (name, value) in &from.mirrors { upsert(&mut merged.mirrors, name.clone(), value.clone()); }
         for (name, value) in &from.disabled { upsert(&mut merged.disabled, name.clone(), value.clone()); }
         for (list, names) in [(&mut merged.vrr_off, &from.vrr_off), (&mut merged.vrr_always, &from.vrr_always), (&mut merged.vrr_auto, &from.vrr_auto)] {
             for name in names {
@@ -434,6 +448,7 @@ impl Cfg {
         merged.scales.retain(|(name, _)| !from.scale_keys.contains(name));
         merged.modes.retain(|(name, _)| !from.mode_keys.contains(name));
         merged.transforms.retain(|(name, _)| !from.transform_keys.contains(name));
+        merged.mirrors.retain(|(name, _)| !from.mirror_keys.contains(name));
         merged.vrr_off.retain(|name| !from.vrr_off.contains(name));
         merged.vrr_always.retain(|name| !from.vrr_always.contains(name));
         merged.vrr_auto.retain(|name| !from.vrr_auto.contains(name));
@@ -506,6 +521,10 @@ impl Cfg {
         out.insert("VRR_OFF".into(), json!(self.vrr_off));
         out.insert("VRR_ALWAYS".into(), json!(self.vrr_always));
         out.insert("VRR_AUTO".into(), json!(self.vrr_auto));
+        // Only when there is one, like POSITION.
+        if !self.mirrors.is_empty() {
+            out.insert("MIRROR".into(), Value::Object(self.mirrors.iter().map(|(name, source)| (name.clone(), source.clone().into())).collect()));
+        }
         out.insert("CALLBACK_CMD".into(), self.callback.clone().into());
         out.insert("LAPTOP_LID_MONITOR".into(), self.lid_monitor.into());
         out.insert("LOG_THRESHOLD".into(), self.threshold.name().into());
@@ -696,5 +715,17 @@ DISABLED:
     fn an_align_that_does_not_suit_the_arrangement_is_replaced() {
         assert_eq!(Cfg::load("ARRANGE: COLUMN\nALIGN: TOP\n").unwrap().align, Align::Left);
         assert_eq!(Cfg::load("ARRANGE: ROW\nALIGN: RIGHT\n").unwrap().align, Align::Top);
+    }
+
+    #[test]
+    fn mirror_entries_load_merge_and_save() {
+        let cfg = Cfg::load("MIRROR:\n  Epson (HDMI-A-1): Dell (DP-2)\n  broken:\n").unwrap();
+        assert_eq!(cfg.mirrors, [("Epson (HDMI-A-1)".to_owned(), "Dell (DP-2)".to_owned())]);
+        assert_eq!(Cfg::load(&cfg.file_text()).unwrap(), cfg);
+        assert!(!Cfg::default().file_text().contains("MIRROR"), "files without one stay as they were");
+        let cfg = cfg.merged_set(&Partial::from_value(&json!({"MIRROR": {"Epson (HDMI-A-1)": "eDP-1", "x": "DP-2"}})));
+        assert_eq!(cfg.mirrors, [("Epson (HDMI-A-1)".to_owned(), "eDP-1".to_owned()), ("x".to_owned(), "DP-2".to_owned())]);
+        let cfg = cfg.merged_del(&Partial::from_value(&json!({"MIRROR": {"Epson (HDMI-A-1)": null, "other": ""}})));
+        assert_eq!(cfg.mirrors, [("x".to_owned(), "DP-2".to_owned())]);
     }
 }

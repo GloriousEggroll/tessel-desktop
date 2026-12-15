@@ -57,6 +57,10 @@ Status must import no GTK (watch is long-running inside tessel-dock).
   into the new usable area and fully inside it (made smaller if needed); the restore geometry moves along; minimized windows are
   restored. Its own output: `error:""`, nothing changes. Errors: `No such window.`, `No such output.` (unknown, disabled or
   unusable), `The session is locked.`. The `MoveToOutput` action uses the same code (`view_send_to_output()`).
+- Mirroring (tessel-wc, components/wc/TESSEL.md): `mirror-output <output> <source>|off` (`"mirror_supported":true`) shows the
+  picture of `<source>` on `<output>`, both connector names; it is also accepted while the session is locked. Every reply lists
+  what was asked for as `"mirrors":[{"output":…,"source":…,"active":…}]`; `active` is false while the source is missing or off.
+  The display daemon (tessel-displays) sends it, from `MIRROR` in cfg.yaml.
 - `icon <size> <app id>` (tessel-wc, components/wc/TESSEL.md "Window icons"; `<size>` 16-256 px, `<app id>` the rest of the line,
   exact and case-sensitive as in the `windows` entries): every reply has `"icon_supported":true` and `"icon"`, `null` except
   for this request. The active window of that app id if it has an icon, else the topmost one that has: `{"name":…,"window":<id>,

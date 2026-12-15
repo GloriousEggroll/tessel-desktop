@@ -15,6 +15,7 @@ labwc_sources = files(
   'main.c',
   'node.c',
   'output.c',
+  'output-mirror.c',
   'output-state.c',
   'output-virtual.c',
   'overlay.c',

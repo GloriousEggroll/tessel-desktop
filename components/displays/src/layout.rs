@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
+use tessel_core::tr;
 
 pub const LAYOUT_CSS: &str = r#"
         .monitor-frame {
@@ -47,6 +48,8 @@ pub struct Shape {
     pub flip_icon_b: gtk::Image,
     pub panel_bar_top: gtk::Box,
     pub panel_bar_bottom: gtk::Box,
+    /// The screens that show this one's picture.
+    pub mirrors: gtk::Label,
 }
 
 fn flip_icons_visible(angle: i64, flipped: bool) -> (bool, bool) {
@@ -157,7 +160,13 @@ impl MonitorLayout {
         overlay.set_hexpand(true);
         overlay.set_vexpand(true);
         overlay.set_child(Some(&content));
-        overlay.add_overlay(&label);
+        let mirrors = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).halign(gtk::Align::Center)
+            .margin_start(4).margin_end(4).visible(false).build();
+        mirrors.add_css_class("overlay-label");
+        let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).valign(gtk::Align::Center).build();
+        text.append(&label);
+        text.append(&mirrors);
+        overlay.add_overlay(&text);
         overlay.add_overlay(&flip_icon_t);
         overlay.add_overlay(&flip_icon_b);
         let rotatable = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -200,7 +209,7 @@ impl MonitorLayout {
             }
         });
         rotatable.add_controller(drag);
-        Shape { rotatable, label, flip_icon_t, flip_icon_b, panel_bar_top, panel_bar_bottom }
+        Shape { rotatable, label, flip_icon_t, flip_icon_b, panel_bar_top, panel_bar_bottom, mirrors }
     }
 
     fn index(&self, widget: &gtk::Box) -> Option<usize> {
@@ -228,6 +237,15 @@ impl MonitorLayout {
     pub fn shape(&self, desc: &str) -> Option<Shape> {
         let index = self.model.borrow().index_of(desc)?;
         self.shapes.borrow().get(index).cloned()
+    }
+
+    /// The line in a shape that names the screens showing the same picture.
+    pub fn set_mirrors(&self, desc: &str, names: &[String]) {
+        let Some(shape) = self.shape(desc) else { return };
+        let text = if names.is_empty() { String::new() } else { tr!("Also on {displays}", displays = names.join(", ")) };
+        shape.mirrors.set_visible(!text.is_empty());
+        shape.mirrors.set_tooltip_text((!text.is_empty()).then_some(text.as_str()));
+        shape.mirrors.set_text(&text);
     }
 
     pub fn with_meta(&self, desc: &str, f: impl FnOnce(&mut Meta)) {

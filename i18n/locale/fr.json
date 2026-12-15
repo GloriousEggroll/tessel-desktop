@@ -3329,5 +3329,9 @@
   "Left Shift": "Shift gauche",
   "Right Shift": "Shift droite",
   "Rename Bookmark": "Renommer le signet",
-  "Rename Bookmark…": "Renommer le signet…"
+  "Rename Bookmark…": "Renommer le signet…",
+  "Mirror another display": "Dupliquer un autre écran",
+  "Show the same picture as another display, scaled to fit.": "Afficher la même image qu’un autre écran, adaptée à la taille.",
+  "Also on {displays}": "Aussi sur {displays}",
+  "{name}: could not show the picture of {source}.": "{name} : impossible d’afficher l’image de {source}."
 }

@@ -2998,5 +2998,9 @@
   "Left Shift": "Shift Kiri",
   "Right Shift": "Shift Kanan",
   "Rename Bookmark": "Ganti Nama Markah",
-  "Rename Bookmark…": "Ganti Nama Markah…"
+  "Rename Bookmark…": "Ganti Nama Markah…",
+  "Mirror another display": "Cerminkan layar lain",
+  "Show the same picture as another display, scaled to fit.": "Tampilkan gambar yang sama dengan layar lain, disesuaikan ukurannya.",
+  "Also on {displays}": "Juga di {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: tidak dapat menampilkan gambar {source}."
 }

@@ -522,7 +522,7 @@ fn hdr_report_distinguishes_metadata_white_target_and_measurement() {
 fn state(desc: &str, name: &str) -> DesiredState {
     DesiredState { desc: desc.into(), name: Some(name.into()), width: json!(1920), height: json!(1080), refresh: json!(60000),
                    enabled: true, enabled_changed: false, primary: false, vrr: VrrMode::Auto, vrr_changed: false, hdr: false,
-                   hdr_changed: false, scale: 1.0, scale_auto: false, transform: Some("STANDARD".into()) }
+                   hdr_changed: false, scale: 1.0, scale_auto: false, transform: Some("STANDARD".into()), mirror: None, mirror_changed: false }
 }
 
 /// A fake daemon: CFG_SET adds VRR_OFF, VRR_ALWAYS and VRR_AUTO members, CFG_DEL removes them.
@@ -1271,4 +1271,42 @@ fn apply_saves_a_mode_only_when_it_is_not_the_best_one() {
     assert_eq!(plan.cfg["MODE"]["A"], json!({"WIDTH": 2560, "HEIGHT": 1440, "HZ": 59.951}));
     let plan = model::save_plan(None, &[Some(at(1920, 1080, 60000))], "", None, &BTreeMap::new(), &heads);
     assert_eq!(plan.cfg["MODE"]["A"], json!({"WIDTH": 1920, "HEIGHT": 1080, "HZ": 60.0}));
+}
+
+// ------------------------------------------------------------- mirroring
+
+#[test]
+fn choosing_a_mirror_saves_it_and_keeps_the_arrangement() {
+    let saved = json!({"ARRANGE": "COLUMN", "ALIGN": "LEFT", "ORDER": ["A (DP-1)", "B (DP-2)"]});
+    let monitors = [json!({"NAME": "DP-1", "DESCRIPTION": "A (DP-1)"})];
+    let layout = LayoutModel::new(&monitors, &saved, None, None, None, &serde_json::Map::new());
+    let states = vec![Some(state("A (DP-1)", "DP-1")), Some(DesiredState { mirror: Some("A (DP-1)".into()), mirror_changed: true, ..state("B (DP-2)", "DP-2") })];
+    let plan = model::save_plan(Some(&saved), &states, "", Some(&layout), &BTreeMap::new(), &[]);
+    assert_eq!(plan.cfg["MIRROR"], json!({"B (DP-2)": "A (DP-1)"}));
+    assert!(plan.del_cfg.get("MIRROR").is_none());
+    assert_eq!((&plan.cfg["ARRANGE"], &plan.cfg["ORDER"]), (&saved["ARRANGE"], &saved["ORDER"]), "one screen is no arrangement");
+    // Revert: the entry goes again.
+    let (_, del) = model::revert_plan(&saved, &plan.cfg, &[]);
+    assert_eq!(del["MIRROR"], json!({"B (DP-2)": "A (DP-1)"}));
+    // Off again, also an entry by connector name; Revert sets them again.
+    let saved = json!({"MIRROR": {"DP-2": "DP-1", "Other (DP-7)": "A (DP-1)"}});
+    let off = vec![Some(DesiredState { mirror_changed: true, ..state("B (DP-2)", "DP-2") })];
+    let plan = model::save_plan(Some(&saved), &off, "", None, &BTreeMap::new(), &[]);
+    assert_eq!(plan.del_cfg["MIRROR"], json!({"DP-2": "DP-1"}));
+    assert_eq!(plan.cfg["MIRROR"], json!({"Other (DP-7)": "A (DP-1)"}), "a screen that is not connected keeps its own");
+    let (set, _) = model::revert_plan(&saved, &plan.cfg, &[]);
+    assert_eq!(set["MIRROR"], saved["MIRROR"]);
+    // Nothing chosen here: nothing changes.
+    let plan = model::save_plan(Some(&saved), &[Some(state("B (DP-2)", "DP-2"))], "", None, &BTreeMap::new(), &[]);
+    assert_eq!((&plan.cfg["MIRROR"], plan.del_cfg.get("MIRROR")), (&saved["MIRROR"], None));
+}
+
+#[test]
+fn the_saved_mirror_is_read_by_name_or_description() {
+    let heads = [json!({"NAME": "DP-1", "DESCRIPTION": "A (DP-1)"}), json!({"NAME": "DP-2", "DESCRIPTION": "B (DP-2)"})];
+    assert_eq!(model::mirror_choices(&json!({"MIRROR": {"DP-2": "DP-1"}}), &heads), [None, Some("A (DP-1)".to_owned())]);
+    assert_eq!(model::mirror_choices(&json!({"MIRROR": {"B (DP-2)": "Gone (DP-9)"}}), &heads), [None, None]);
+    assert_eq!(model::mirror_choices(&json!({}), &heads), [None, None]);
+    assert!(model::mirror_supported(&json!({"STATE": {"MIRROR_SUPPORTED": true}})));
+    assert!(!model::mirror_supported(&json!({"STATE": {"HEADS": []}})), "an older daemon");
 }

@@ -263,6 +263,13 @@ if dep_cmocka.found()
     is_parallel: false, timeout: 120)
 endif
 
+# An output mirrors another (wtype, wlr-randr, wlopm). See t/mirror/run.sh.
+if dep_cmocka.found() and have_mirror_test
+  test('mirror-output', mirror_run,
+    args: [labwc_exe, mirror_client],
+    is_parallel: false, timeout: 180)
+endif
+
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry
 # and xdg-desktop-portal-tessel provide them.
 

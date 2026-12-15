@@ -3177,5 +3177,9 @@
   "Left Shift": "左 Shift",
   "Right Shift": "右 Shift",
   "Rename Bookmark": "ブックマークの名前を変更",
-  "Rename Bookmark…": "ブックマークの名前を変更…"
+  "Rename Bookmark…": "ブックマークの名前を変更…",
+  "Mirror another display": "別のディスプレイをミラーリング",
+  "Show the same picture as another display, scaled to fit.": "別のディスプレイと同じ画面を、サイズに合わせて表示します。",
+  "Also on {displays}": "{displays} にも表示",
+  "{name}: could not show the picture of {source}.": "{name}: {source} の画面を表示できませんでした。"
 }

@@ -149,3 +149,32 @@ if have_icon_test
   )
   icon_run = find_program('icon/run.sh')
 endif
+
+# An output that shows another one's picture: the control socket request
+# mirror-output. See mirror/run.sh.
+mirror_wayland_client = dependency('wayland-client', required: false)
+have_mirror_test = mirror_wayland_client.found()
+if have_mirror_test
+  mirror_protocols = []
+  foreach pair : [
+    ['xdg-shell', wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml'],
+    ['session-lock', wl_protocol_dir / 'staging/ext-session-lock/ext-session-lock-v1.xml'],
+    ['layer-shell', meson.project_source_root() / 'protocols/wlr-layer-shell-unstable-v1.xml'],
+    ['virtual-pointer', meson.current_source_dir() / 'mirror/wlr-virtual-pointer-unstable-v1.xml'],
+  ]
+    name = pair[0]
+    xml = pair[1]
+    mirror_protocols += custom_target('mirror_@0@_c'.format(name), input: xml,
+      output: 'mirror-@BASENAME@-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    mirror_protocols += custom_target('mirror_@0@_h'.format(name), input: xml,
+      output: 'mirror-@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  mirror_client = executable(
+    'mirror-client',
+    sources: ['mirror/mirror-client.c'] + mirror_protocols,
+    dependencies: [mirror_wayland_client],
+  )
+  mirror_run = find_program('mirror/run.sh')
+endif

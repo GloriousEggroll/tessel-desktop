@@ -2998,5 +2998,9 @@
   "Left Shift": "Лівий Shift",
   "Right Shift": "Правий Shift",
   "Rename Bookmark": "Перейменувати закладку",
-  "Rename Bookmark…": "Перейменувати закладку…"
+  "Rename Bookmark…": "Перейменувати закладку…",
+  "Mirror another display": "Дублювати інший екран",
+  "Show the same picture as another display, scaled to fit.": "Показувати те саме зображення, що й на іншому екрані, за розміром екрана.",
+  "Also on {displays}": "Також на {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: не вдалося показати зображення {source}."
 }

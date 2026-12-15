@@ -3177,5 +3177,9 @@
   "Left Shift": "左 Shift",
   "Right Shift": "右 Shift",
   "Rename Bookmark": "重新命名書籤",
-  "Rename Bookmark…": "重新命名書籤…"
+  "Rename Bookmark…": "重新命名書籤…",
+  "Mirror another display": "鏡像另一台顯示器",
+  "Show the same picture as another display, scaled to fit.": "顯示與另一台顯示器相同的畫面，並縮放以符合螢幕。",
+  "Also on {displays}": "同時顯示於 {displays}",
+  "{name}: could not show the picture of {source}.": "{name}：無法顯示 {source} 的畫面。"
 }

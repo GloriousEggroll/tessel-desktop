@@ -224,6 +224,33 @@ Keyboard: Super+Ctrl+Shift+Left/Right (built-in defaults, `MoveToOutput` with `d
 (meson test `send-window-output`): a private headless session with two outputs and a normal, a
 maximized and a fullscreen Wayland window.
 
+## Mirroring a display (issue #85)
+
+`src/output-mirror.c`: one output shows the same picture as another, scaled to fit and centred on black.
+Control socket request: `mirror-output <output> <source>` or `mirror-output <output> off` (connector names).
+Every reply carries `"mirror_supported":true` and `"mirrors":[{"output","source","active"}…]`. A mirror cannot
+be a source, an output cannot mirror itself, and loops are refused, also through unplugged outputs. The request is
+accepted while the session is locked, as output management is: the mirror then shows the source's lock screen.
+
+- A mirror is not in the output layout and has no `wl_output`, workspace, panels, windows or lock surface. It
+  stays a head in wlr-output-management, at its source's position; mode, scale and rotation can still be set.
+- The wish is kept by connector name for as long as the compositor runs. While the source is unplugged, turned off
+  or a mirror itself, the output is an ordinary one; it mirrors again when the source is back. So one screen always
+  stays on (issue #89). Turning the source off for sleep (output power management) turns the mirror off too.
+- The mirror draws the last buffer its source committed, not the scene a second time. Windows are not told about a
+  second output, the source keeps its frame timing and direct scan-out, and whatever the source shows (lock screen,
+  magnifier, a fullscreen game's own buffer) is what the mirror shows. A hardware cursor is drawn on top of it.
+  The mirror draws at its own refresh rate and only after the source showed something new. With no mirror
+  configured nothing listens and nothing is drawn.
+- Colour: mirrors are always SDR without adaptive sync. An HDR source is converted; highlights above its SDR white
+  clip. A source's ICC profile is undone (Vulkan renderer). Its gamma table (night light) is applied by the
+  mirror's hardware if it has a table of the same size, else by the Vulkan renderer, else not at all.
+- Screen capture cannot record a mirror, only its source: capture needs a `wl_output`.
+- wlroots headless backend: `WLR_HEADLESS_DUMP=<directory>` writes what each output shows to `<name>.ppm`
+  (as the panel gets it: not turned, without the hardware cursor) and removes the file when the output is turned off.
+
+Test: `t/mirror`. `MIRROR_RENDERER=gles2|vulkan t/mirror/run.sh <tessel-wc> <mirror-client>` runs it on a GPU.
+
 ## Held keyboard modifiers
 
 The tiling socket request `modifiers` answers the keyboard modifiers held now, as

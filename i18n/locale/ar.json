@@ -2998,5 +2998,9 @@
   "Left Shift": "Shift الأيسر",
   "Right Shift": "Shift الأيمن",
   "Rename Bookmark": "إعادة تسمية الإشارة المرجعية",
-  "Rename Bookmark…": "إعادة تسمية الإشارة المرجعية…"
+  "Rename Bookmark…": "إعادة تسمية الإشارة المرجعية…",
+  "Mirror another display": "نسخ صورة شاشة أخرى",
+  "Show the same picture as another display, scaled to fit.": "عرض الصورة نفسها المعروضة على شاشة أخرى، مع ملاءمة الحجم.",
+  "Also on {displays}": "أيضًا على {displays}",
+  "{name}: could not show the picture of {source}.": "{name}: تعذّر عرض صورة {source}."
 }

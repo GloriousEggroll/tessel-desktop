@@ -3177,5 +3177,9 @@
   "Left Shift": "왼쪽 Shift",
   "Right Shift": "오른쪽 Shift",
   "Rename Bookmark": "책갈피 이름 바꾸기",
-  "Rename Bookmark…": "책갈피 이름 바꾸기…"
+  "Rename Bookmark…": "책갈피 이름 바꾸기…",
+  "Mirror another display": "다른 디스플레이 미러링",
+  "Show the same picture as another display, scaled to fit.": "다른 디스플레이와 같은 화면을 크기에 맞춰 표시합니다.",
+  "Also on {displays}": "{displays}에도 표시",
+  "{name}: could not show the picture of {source}.": "{name}: {source}의 화면을 표시할 수 없습니다."
 }
