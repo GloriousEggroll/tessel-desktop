@@ -261,6 +261,8 @@ pub struct Inner {
     pub quick_capture: Cell<bool>,
     dock_popup_held: Cell<bool>,
     pub saved_audio: RefCell<Map<String, Value>>,
+    /// The device the recording being started takes system audio from ("" without any).
+    pub system_device: RefCell<String>,
     pub mode_preferences: RefCell<Map<String, Value>>,
     last_mode: RefCell<Option<String>>,
     pub config_path: RefCell<PathBuf>,
@@ -419,7 +421,7 @@ impl CaptureWindow {
             recorder: RefCell::default(), capture_recording: Cell::new(false), countdown_timer: RefCell::default(),
             elapsed_timer: RefCell::default(), last_file: RefCell::default(), last_kind: RefCell::default(), png: RefCell::default(),
             area: Cell::new(None), area_logical: Cell::new(None), selector: RefCell::default(), quick_capture: Cell::new(false),
-            dock_popup_held: Cell::new(false), saved_audio: RefCell::default(), mode_preferences: RefCell::default(),
+            dock_popup_held: Cell::new(false), saved_audio: RefCell::default(), system_device: RefCell::default(), mode_preferences: RefCell::default(),
             last_mode: RefCell::default(), config_path: RefCell::new(config_path), arming: Cell::new(false),
             save_directory: RefCell::default(), capture_options: RefCell::default(), image_extension: RefCell::new("png".into()),
             kind: RefCell::default(), output_queue: RefCell::default(), notification_output: RefCell::default(),
@@ -637,25 +639,45 @@ impl CaptureWindow {
     pub fn audio_ready(&self, sources: Sources) {
         *self.0.system_sources.borrow_mut() = sources.iter().filter(|(n, _)| n.ends_with(".monitor")).cloned().collect();
         *self.0.mic_sources.borrow_mut() = sources.iter().filter(|(n, _)| !n.ends_with(".monitor")).cloned().collect();
-        for (widget, entries, empty, key) in [(&self.0.w.system_audio, self.0.system_sources.borrow().clone(), "No system audio", "system"),
-                                              (&self.0.w.mic_audio, self.0.mic_sources.borrow().clone(), "No microphone", "microphone")] {
-            let mut values = vec![tr!(empty)];
-            values.extend(entries.iter().map(|(_, d)| d.clone()));
-            set_strings(widget, &values);
-            let saved = self.0.saved_audio.borrow().get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            widget.set_selected(entries.iter().position(|(name, _)| *name == saved).map(|i| i as u32 + 1).unwrap_or(0));
+        let saved = |key: &str| self.0.saved_audio.borrow().get(key).and_then(|v| v.as_str()).map(str::to_string);
+        // System audio: none, the default output (whichever it is when a recording starts), then each output.
+        let system = self.0.system_sources.borrow().clone();
+        let mut values = vec![tr!("No system audio")];
+        if !system.is_empty() {
+            values.push(tr!("Default output device"));
         }
+        values.extend(system.iter().map(|(_, d)| d.clone()));
+        set_strings(&self.0.w.system_audio, &values);
+        let choice = media::system_choice(saved("system").as_deref(), saved("microphone").as_deref());
+        let index = if system.is_empty() || choice == media::NO_SYSTEM_AUDIO { 0 } else {
+            // An output that is gone: the default one rather than a silent video.
+            system.iter().position(|(name, _)| *name == choice).map_or(1, |i| i as u32 + 2)
+        };
+        self.0.w.system_audio.set_selected(index);
+        let microphones = self.0.mic_sources.borrow().clone();
+        let mut values = vec![tr!("No microphone")];
+        values.extend(microphones.iter().map(|(_, d)| d.clone()));
+        set_strings(&self.0.w.mic_audio, &values);
+        let microphone = saved("microphone").unwrap_or_default();
+        self.0.w.mic_audio.set_selected(microphones.iter().position(|(name, _)| *name == microphone).map_or(0, |i| i as u32 + 1));
     }
 
     fn selected_audio(&self) -> Map<String, Value> {
         let mut selected = self.0.saved_audio.borrow().clone();
-        for (key, widget, sources) in [("system", &self.0.w.system_audio, self.0.system_sources.borrow().clone()),
-                                       ("microphone", &self.0.w.mic_audio, self.0.mic_sources.borrow().clone())] {
-            if !sources.is_empty() {
-                let index = widget.selected() as usize;
-                let value = if index > 0 && index <= sources.len() { sources[index - 1].0.clone() } else { String::new() };
-                selected.insert(key.into(), Value::String(value));
+        let text = |key: &str, map: &Map<String, Value>| map.get(key).and_then(|v| v.as_str()).map(str::to_string);
+        let system = self.0.system_sources.borrow();
+        let choice = if system.is_empty() { media::system_choice(text("system", &selected).as_deref(), text("microphone", &selected).as_deref()) } else {
+            match self.0.w.system_audio.selected() as usize {
+                1 => media::DEFAULT_OUTPUT.to_string(),
+                index => index.checked_sub(2).and_then(|i| system.get(i)).map_or(media::NO_SYSTEM_AUDIO.to_string(), |(name, _)| name.clone()),
             }
+        };
+        selected.insert("system".into(), Value::String(choice));
+        let microphones = self.0.mic_sources.borrow();
+        if !microphones.is_empty() {
+            let index = self.0.w.mic_audio.selected() as usize;
+            let name = index.checked_sub(1).and_then(|i| microphones.get(i)).map(|(name, _)| name.clone()).unwrap_or_default();
+            selected.insert("microphone".into(), Value::String(name));
         }
         selected
     }
@@ -674,8 +696,14 @@ impl CaptureWindow {
         self.set_busy(true);
         let system = selected.get("system").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let microphone = selected.get("microphone").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let choice = match preset.as_deref() {
+            Some("none") => media::NO_SYSTEM_AUDIO.to_string(),
+            Some(_) => media::DEFAULT_OUTPUT.to_string(),
+            None => system.clone(),
+        };
         self.worker(move || media::recording_audio(preset.as_deref(), &system, &microphone), move |window, (sources, system, microphone)| {
-            *window.0.saved_audio.borrow_mut() = Map::from_iter([("system".to_string(), Value::String(system)),
+            window.0.system_device.replace(system);
+            *window.0.saved_audio.borrow_mut() = Map::from_iter([("system".to_string(), Value::String(choice)),
                                                                  ("microphone".to_string(), Value::String(microphone))]);
             window.audio_ready(sources);
             window.set_busy(false);
@@ -797,12 +825,14 @@ impl CaptureWindow {
 
     pub fn options_snapshot(&self) -> Result<RecordingOptions, String> {
         let mut audio = Vec::new();
-        for (widget, sources) in [(&self.0.w.system_audio, self.0.system_sources.borrow().clone()), (&self.0.w.mic_audio, self.0.mic_sources.borrow().clone())] {
-            let index = widget.selected() as usize;
-            if index > 0 && index <= sources.len() {
-                audio.push(sources[index - 1].0.clone());
-            }
-        }
+        let system = match self.0.w.system_audio.selected() as usize {
+            0 => None,
+            1 => Some(self.0.system_device.borrow().clone()).filter(|name| !name.is_empty()),
+            index => self.0.system_sources.borrow().get(index - 2).map(|(name, _)| name.clone()),
+        };
+        audio.extend(system);
+        let index = self.0.w.mic_audio.selected() as usize;
+        audio.extend(index.checked_sub(1).and_then(|i| self.0.mic_sources.borrow().get(i).map(|(name, _)| name.clone())));
         let w = &self.0.w;
         let options = RecordingOptions {
             codec: ["h264", "h265", "av1"][(w.codec.selected() as usize).min(2)].into(), hdr: w.color.selected() == 1,

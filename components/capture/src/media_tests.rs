@@ -57,6 +57,15 @@ fn test_presets_use_default_devices_and_never_silently_omit_audio() {
     assert_eq!((system.as_str(), mic.as_str()), ("", ""));
     let (_, system, mic) = recording_audio_with(None, "other.monitor", "mic", sources.clone(), &never).unwrap();
     assert_eq!((system.as_str(), mic.as_str()), ("other.monitor", "mic"));
+    // The default output is looked up when a recording starts; without any output the video is silent.
+    let speaker = |args: &[&str]| -> Result<String, ()> { assert_eq!(args, ["pactl", "get-default-sink"]); Ok("speaker\n".into()) };
+    let (_, system, mic) = recording_audio_with(None, DEFAULT_OUTPUT, "", sources.clone(), &speaker).unwrap();
+    assert_eq!((system.as_str(), mic.as_str()), ("speaker.monitor", ""));
+    assert_eq!(recording_audio_with(None, DEFAULT_OUTPUT, "", vec![("mic".into(), "Mic".into())], &never).unwrap().1, "");
+    assert_eq!(recording_audio_with(None, NO_SYSTEM_AUDIO, "mic", sources.clone(), &never).unwrap().1, "");
+    assert_eq!([system_choice(None, None), system_choice(Some(""), Some("")), system_choice(Some(""), Some("mic")),
+                system_choice(Some("none"), None), system_choice(Some("other.monitor"), None)],
+               ["default", "default", "none", "none", "other.monitor"]);
     assert!(recording_audio_with(None, "missing.monitor", "", sources.clone(), &never).unwrap_err().contains("unavailable"));
     let answers = std::cell::RefCell::new(vec!["speaker\n".to_string(), "speaker.monitor\n".to_string()]);
     let command = |_: &[&str]| -> Result<String, ()> { Ok(answers.borrow_mut().remove(0)) };

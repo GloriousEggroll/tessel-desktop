@@ -673,6 +673,21 @@ pub fn parse_sources(output: &[u8]) -> Vec<(String, String)> {
 
 pub type Sources = Vec<(String, String)>;
 
+/// Saved system-audio choices beside a device's name: whatever the default output plays, or nothing.
+pub const DEFAULT_OUTPUT: &str = "default";
+pub const NO_SYSTEM_AUDIO: &str = "none";
+
+/// The system-audio choice of the saved `audio` values. Recordings have the sound of the default output until
+/// the user chooses otherwise. Earlier versions saved "" both for "never chosen" and for "No system audio": with
+/// a microphone chosen beside it, it was a choice.
+pub fn system_choice(system: Option<&str>, microphone: Option<&str>) -> String {
+    match system {
+        None => DEFAULT_OUTPUT,
+        Some("") => if microphone.is_some_and(|m| !m.is_empty()) { NO_SYSTEM_AUDIO } else { DEFAULT_OUTPUT },
+        Some(choice) => choice,
+    }.to_string()
+}
+
 /// Resolve quick presets against current defaults; never silently drop audio.
 pub fn recording_audio(preset: Option<&str>, system: &str, microphone: &str) -> Result<(Sources, String, String), String> {
     recording_audio_with(preset, system, microphone, audio_sources(), &|args| {
@@ -684,10 +699,18 @@ pub fn recording_audio_with(preset: Option<&str>, system: &str, microphone: &str
                             command: &dyn Fn(&[&str]) -> Result<String, ()>) -> Result<(Sources, String, String), String> {
     let names: std::collections::HashSet<&str> = sources.iter().map(|(n, _)| n.as_str()).collect();
     let (mut system, mut microphone) = (system.to_string(), microphone.to_string());
+    let unavailable = || tr!("The default audio device is unavailable. Check Audio Settings.");
+    if preset.is_none() && system == DEFAULT_OUTPUT {
+        // Without any output there is nothing to record, and the video is still wanted.
+        system = if sources.iter().any(|(name, _)| name.ends_with(".monitor")) {
+            format!("{}.monitor", command(&["pactl", "get-default-sink"]).map_err(|_| unavailable())?.trim())
+        } else { String::new() };
+    } else if system == NO_SYSTEM_AUDIO {
+        system.clear();
+    }
     if let Some(preset) = preset {
         system.clear();
         microphone.clear();
-        let unavailable = || tr!("The default audio device is unavailable. Check Audio Settings.");
         if matches!(preset, "desktop" | "desktop-mic") {
             let sink = command(&["pactl", "get-default-sink"]).map_err(|_| unavailable())?;
             system = format!("{}.monitor", sink.trim());

@@ -707,6 +707,20 @@ fn test_preferences_round_trip_and_legacy_encoder_migration(c: &Context) -> Resu
     // pactl fake: one monitor and one microphone source.
     ensure!(wait(3.0, || window.0.system_sources.borrow().len() == 1), "audio sources");
     ensure!(window.0.w.mic_audio.model().unwrap().n_items() == 2, "microphones");
+    // System audio: none, the default output, then the one output; the default until another choice is saved.
+    let system = &window.0.w.system_audio;
+    ensure!(system.model().unwrap().n_items() == 3 && system.selected() == 1, "system audio {}", system.selected());
+    ensure!(window.preferences()["audio"]["system"] == "default" && window.preferences()["audio"]["microphone"] == "", "default choice");
+    let device = window.0.system_sources.borrow()[0].0.clone();
+    for (choice, index) in [("none", 0), ("gone.monitor", 1), (device.as_str(), 2)] {
+        window.0.saved_audio.borrow_mut().insert("system".into(), choice.into());
+        let mut sources = window.0.system_sources.borrow().clone();
+        sources.extend(window.0.mic_sources.borrow().clone());
+        window.audio_ready(sources);
+        ensure!(system.selected() == index, "{choice}: {}", system.selected());
+    }
+    system.set_selected(0);
+    ensure!(window.preferences()["audio"]["system"] == "none", "no system audio is saved as a choice");
     Ok(())
 }
 
