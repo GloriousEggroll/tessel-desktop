@@ -68,6 +68,10 @@ Every string goes through `suite_core::tr!` with the Python English key, includi
 4. JSON-decode error text inside "Cannot read the saved component language: …" is serde_json's;
    Python json accepts `NaN`/`Infinity` literals, serde does not. Signal deaths of `locale -a`
    read `died with signal N.` instead of `<Signals.SIGKILL: 9>`.
+5. **`LC_CTYPE`** (issue #98): the Python version left it to `LANG`. It is now written to localed, the three
+   user files and the session: the display language's locale, or the region's (`LC_MONETARY`) when only
+   that has an X11 compose table of its own (pt_BR, pt_PT, el_GR, cs_CZ, fi_FI, sr_RS, am_ET). A value the
+   user set is kept. `~/.XCompose` and `~/.config/gtk-4.0/Compose` are never written.
 
 ## Gaps ❌
 - Global Settings embeds the **Python** `LanguageWizard` (language_page.py) and calls private

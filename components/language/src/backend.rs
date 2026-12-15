@@ -54,6 +54,10 @@ pub const LOCALE_KEYS: [&str; 14] = [
     "LC_MEASUREMENT", "LC_MESSAGES", "LC_MONETARY", "LC_NAME", "LC_NUMERIC", "LC_PAPER",
     "LC_TELEPHONE", "LC_TIME",
 ];
+/// Locales whose X11 compose table (`/usr/share/X11/locale/<locale>.UTF-8/Compose`)
+/// has sequences of its own: `'` then `c` is `ç` in pt_BR and `ć` in en_US.
+/// Every other locale uses the en_US table.
+const OWN_COMPOSE_TABLE: [&str; 7] = ["am_ET", "cs_CZ", "el_GR", "fi_FI", "pt_BR", "pt_PT", "sr_RS"];
 pub const LANGUAGE_KEYS: [&str; 4] = ["LANG", "LANGUAGE", "LC_MESSAGES", "LC_ALL"];
 pub const MARKER_BEGIN: &str = "# Tessel language — managed by Language Settings";
 pub const MARKER_END: &str = "# End Tessel language";
@@ -209,12 +213,41 @@ pub fn system_locale_assignments<S: AsRef<str>>(values: &[S]) -> Vec<String> {
     LOCALE_KEYS.iter().map(|key| format!("{key}={}", mapping.get(key).unwrap_or(&fallback))).collect()
 }
 
+/// `value` as `xx_YY.UTF-8` when it is a UTF-8 locale with a compose table of
+/// its own. GTK looks for the table under exactly that name, not `xx_YY.utf8`.
+fn own_compose_locale(value: &str) -> Option<String> {
+    let (name, charset) = value.split_once('.')?;
+    (normalized_locale(charset) == "utf8" && OWN_COMPOSE_TABLE.contains(&name)).then(|| format!("{name}.UTF-8"))
+}
+
+/// `LC_CTYPE` for a display language and the region of the formats
+/// (`LC_MONETARY`). The toolkits choose the dead key and compose table by it.
+/// It is the display language's, unless only the region has a table of its own:
+/// English with Brazilian formats types `ç` as a Brazilian keyboard user expects.
+/// A region without one changes nothing (tr_TR would change upper and lower case).
+pub fn character_locale(language: &str, region: &str) -> String {
+    own_compose_locale(language).or_else(|| own_compose_locale(region)).unwrap_or_else(|| language.to_owned())
+}
+
+/// The new `LC_CTYPE`. A `current` one that [`character_locale`] would not have
+/// given for the `old` language was set by the user and is kept.
+fn next_character_locale(current: Option<&str>, old: &str, new: &str, region: &str) -> String {
+    match current.filter(|current| normalized_locale(current) != normalized_locale(&character_locale(old, region))
+        && normalized_locale(current) != normalized_locale(old)) {
+        Some(current) => current.to_owned(),
+        None => character_locale(new, region),
+    }
+}
+
 pub fn system_language_values<S: AsRef<str>>(old: &[S], language: &Language) -> Vec<String> {
     let mut values = locale_mapping(old);
     let fallback = values.get("LANG").unwrap_or("C.UTF-8").to_owned();
     for key in FORMAT_KEYS {
         values.setdefault(key, &fallback);
     }
+    let region = values.get("LC_MONETARY").unwrap_or(&fallback).to_owned();
+    let character = next_character_locale(values.get("LC_CTYPE"), &fallback, language.locale, &region);
+    values.set("LC_CTYPE", &character);
     // localed validates LANGUAGE as one installed locale too, not as a gettext
     // code/list; short-code fallbacks stay in language_environment().
     values.set("LANG", language.locale);
@@ -615,6 +648,11 @@ impl LanguageBackend {
         for (key, value) in language_environment(language).0 {
             values.set(&key, &value);
         }
+        let region = values.get("LC_MONETARY").unwrap_or_default().to_owned();
+        // LC_ALL hides LC_CTYPE and is removed here: then nothing was chosen.
+        let current = if get("LC_ALL").is_some() { None } else { get("LC_CTYPE") };
+        let character = next_character_locale(current, get("LANG").unwrap_or("C.UTF-8"), language.locale, &region);
+        values.set("LC_CTYPE", &character);
         values
     }
 
@@ -631,7 +669,7 @@ impl LanguageBackend {
             let text = decode_utf8(old.contents.as_deref().unwrap_or(b""))?.to_owned();
             // Regional values already explicitly present in a user file win.
             let explicit: HashSet<&str> = without_language_block(&text)?.into_iter()
-                .filter_map(assigned_name).filter(|name| FORMAT_KEYS.contains(name)).collect();
+                .filter_map(assigned_name).filter(|name| FORMAT_KEYS.contains(name) || *name == "LC_CTYPE").collect();
             let effective = Env(values.0.iter().filter(|(k, _)| !explicit.contains(k.as_str())).cloned().collect());
             let systemd = path.parent().and_then(Path::file_name).is_some_and(|n| n == "environment.d");
             let new = update_environment(&text, &effective, shell, systemd)?.into_bytes();

@@ -204,7 +204,7 @@ fn real_transport_against_fake_services_on_a_private_bus() {
     let environment = calls.iter().find(|c| c.starts_with("UnsetAndSetEnvironment")).unwrap();
     assert!(environment.starts_with("UnsetAndSetEnvironment(['LC_ALL'], ['LC_NUMERIC=en_GB.UTF-8'") == false);
     assert!(environment.starts_with("UnsetAndSetEnvironment(['LC_ALL'], ['LC_NUMERIC=en_US.UTF-8', 'LC_TIME=en_GB.UTF-8'"), "{environment}");
-    assert!(environment.ends_with("'LANG=de_DE.UTF-8', 'LANGUAGE=de:en', 'LC_MESSAGES=de_DE.UTF-8'])"), "{environment}");
+    assert!(environment.ends_with("'LANG=de_DE.UTF-8', 'LANGUAGE=de:en', 'LC_MESSAGES=de_DE.UTF-8', 'LC_CTYPE=de_DE.UTF-8'])"), "{environment}");
     assert!(calls.iter().filter(|c| c.starts_with("FindUserById")).all(|c| !c.contains("+i")));
     assert_eq!(state.borrow().language, "de_DE.UTF-8");
     assert!(home.join(".config/tessel/language.json").exists());

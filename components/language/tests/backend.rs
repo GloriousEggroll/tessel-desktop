@@ -262,13 +262,69 @@ fn written_files_match_python_bytes() {
     assert!(c.backend.apply("fr", None).ok);
     let formats = "LC_NUMERIC=en_US.utf8\nLC_TIME=en_GB.UTF-8\nLC_COLLATE=en_US.utf8\nLC_MONETARY=en_US.utf8\nLC_PAPER=en_US.utf8\n\
         LC_NAME=en_US.utf8\nLC_ADDRESS=en_US.utf8\nLC_TELEPHONE=en_US.utf8\nLC_MEASUREMENT=en_US.utf8\nLC_IDENTIFICATION=en_US.utf8\n\
-        LANG=fr_FR.UTF-8\nLANGUAGE=fr:en\nLC_MESSAGES=fr_FR.UTF-8\n";
+        LANG=fr_FR.UTF-8\nLANGUAGE=fr:en\nLC_MESSAGES=fr_FR.UTF-8\nLC_CTYPE=fr_FR.UTF-8\n";
     assert_eq!(read(&c.home.join(".config/environment.d/90-tessel-language.conf")),
                format!("{MARKER_BEGIN}\n{formats}{MARKER_END}\n"));
     assert_eq!(read(&c.home.join(".config/tessel-wc/environment")), format!("{MARKER_BEGIN}\n{formats}LC_ALL=\n{MARKER_END}\n"));
     assert_eq!(read(&c.home.join(".i18n")), format!("{MARKER_BEGIN}\n{formats}unset LC_ALL\n{MARKER_END}\n"));
     let mode = fs::metadata(c.home.join(".i18n")).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
+}
+
+fn environment(values: &[(&str, &str)]) -> std::collections::HashMap<String, String> {
+    values.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+/// Issue #98: `'` then `c` is `ç` only where LC_CTYPE names the Brazilian compose table.
+#[test]
+fn compose_follows_the_region_when_the_display_language_has_no_table_of_its_own() {
+    for (language, region, expected) in [
+        ("en_US.UTF-8", "pt_BR.UTF-8", "pt_BR.UTF-8"),
+        ("en_US.UTF-8", "pt_BR.utf8", "pt_BR.UTF-8"), // the name GTK finds the table by
+        ("pt_BR.UTF-8", "en_US.UTF-8", "pt_BR.UTF-8"),
+        ("el_GR.UTF-8", "pt_BR.UTF-8", "el_GR.UTF-8"),
+        ("en_US.UTF-8", "tr_TR.UTF-8", "en_US.UTF-8"),
+        ("fr_FR.UTF-8", "C.UTF-8", "fr_FR.UTF-8"),
+        ("en_US.UTF-8", "pt_BR", "en_US.UTF-8"),
+        ("en_US.UTF-8", "pt_BR.ISO-8859-1", "en_US.UTF-8"),
+    ] {
+        assert_eq!(character_locale(language, region), expected, "{language} {region}");
+    }
+}
+
+#[test]
+fn english_with_brazilian_formats_keeps_the_brazilian_compose_table() {
+    let mut c = setup();
+    c.services.set_locale_list(&["LANG=pt_BR.UTF-8"]);
+    c.backend.environment = environment(&[("LANG", "pt_BR.UTF-8")]);
+    assert!(c.backend.apply("en", None).ok);
+    let system = locale_mapping(&c.services.locale());
+    assert_eq!((system.get("LANG"), system.get("LC_CTYPE")), (Some("en_US.UTF-8"), Some("pt_BR.UTF-8")));
+    for file in [".config/environment.d/90-tessel-language.conf", ".config/tessel-wc/environment", ".i18n"] {
+        assert_eq!(read(&c.home.join(file)).matches("LC_CTYPE=pt_BR.UTF-8\n").count(), 1, "{file}");
+    }
+    assert_eq!(c.services.s().session.last().unwrap().get("LC_CTYPE"), Some("pt_BR.UTF-8"));
+    // The value this wrote follows the next language, also after signing in again.
+    c.backend.environment = environment(&[("LANG", "en_US.UTF-8"), ("LC_MONETARY", "pt_BR.UTF-8"), ("LC_CTYPE", "pt_BR.UTF-8")]);
+    assert!(c.backend.apply("el", None).ok);
+    assert_eq!(locale_mapping(&c.services.locale()).get("LC_CTYPE"), None, "the same as LANG");
+    assert!(read(&c.home.join(".i18n")).contains("LC_CTYPE=el_GR.UTF-8\n"));
+    assert!(!c.home.join(".XCompose").exists() && !c.home.join(".config/gtk-4.0").exists());
+}
+
+#[test]
+fn a_character_locale_the_user_set_is_kept() {
+    let mut c = setup();
+    c.services.set_locale_list(&["LANG=en_US.utf8", "LC_CTYPE=ja_JP.UTF-8"]);
+    c.backend.environment = environment(&[("LANG", "en_US.UTF-8"), ("LC_CTYPE", "ja_JP.UTF-8")]);
+    let env = c.home.join(".config/tessel-wc/environment");
+    fs::create_dir_all(env.parent().unwrap()).unwrap();
+    fs::write(&env, "LC_CTYPE=de_DE.UTF-8\n").unwrap();
+    assert!(c.backend.apply("fr", None).ok);
+    assert_eq!(locale_mapping(&c.services.locale()).get("LC_CTYPE"), Some("ja_JP.UTF-8"));
+    assert!(read(&c.home.join(".i18n")).contains("LC_CTYPE=ja_JP.UTF-8\n"));
+    let text = read(&env);
+    assert!(text.starts_with("LC_CTYPE=de_DE.UTF-8\n") && text.matches("LC_CTYPE=").count() == 1, "{text}");
 }
 
 #[test]
