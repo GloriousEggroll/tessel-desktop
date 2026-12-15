@@ -758,7 +758,12 @@ handle_key(struct wl_listener *listener, void *data)
 				&& event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 			start_keybind_repeat(keyboard, event);
 		}
-	} else if (!input_method_keyboard_grab_forward_key(keyboard, event)) {
+	} else if (input_method_keyboard_grab_forward_key(keyboard, event)) {
+		return;
+	} else if (input_method_compose_key(keyboard, event)) {
+		/* The release must not reach the client either */
+		key_state_store_pressed_key_as_bound(event->keycode);
+	} else {
 		wlr_seat_set_keyboard(wlr_seat, keyboard->wlr_keyboard);
 		wlr_seat_keyboard_notify_key(wlr_seat, event->time_msec,
 			event->keycode, event->state);

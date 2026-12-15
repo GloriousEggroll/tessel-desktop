@@ -3,6 +3,8 @@
 
 #include "input/ime.h"
 #include <assert.h>
+#include <stdlib.h>
+#include <string.h>
 #include <wlr/types/wlr_input_method_v2.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_output_layout.h>
@@ -11,8 +13,12 @@
 #include <wlr/types/wlr_text_input_v3.h>
 #include <wlr/types/wlr_virtual_keyboard_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
+#include <xkbcommon/xkbcommon-compose.h>
+#include <xkbcommon/xkbcommon.h>
+#include "common/macros.h"
 #include "common/mem.h"
 #include "common/scene-helpers.h"
+#include "common/string-helpers.h"
 #include "input/keyboard.h"
 #include "labwc.h"
 #include "node.h"
@@ -21,6 +27,10 @@
 #define SAME_CLIENT(wlr_obj1, wlr_obj2) \
 	(wl_resource_get_client((wlr_obj1)->resource) \
 	== wl_resource_get_client((wlr_obj2)->resource))
+
+/* content_purpose in text-input-unstable-v3 */
+#define TEXT_INPUT_PURPOSE_PASSWORD 8
+#define TEXT_INPUT_PURPOSE_PIN 9
 
 static bool
 is_keyboard_emulated_by_input_method(struct wlr_keyboard *keyboard,
@@ -105,16 +115,10 @@ input_method_keyboard_grab_forward_key(struct keyboard *keyboard,
 	}
 }
 
-/*
- * update_text_inputs_focused_surface() should be called beforehand to set
- * right text-inputs to choose from.
- */
+/* The text-input of the focused surface which its client has enabled */
 static struct text_input *
-get_active_text_input(struct input_method_relay *relay)
+get_enabled_text_input(struct input_method_relay *relay)
 {
-	if (!relay->input_method) {
-		return NULL;
-	}
 	struct text_input *text_input;
 	wl_list_for_each(text_input, &relay->text_inputs, link) {
 		if (text_input->input->focused_surface
@@ -123,6 +127,222 @@ get_active_text_input(struct input_method_relay *relay)
 		}
 	}
 	return NULL;
+}
+
+/*
+ * update_text_inputs_focused_surface() should be called beforehand to set
+ * right text-inputs to choose from.
+ */
+static struct text_input *
+get_active_text_input(struct input_method_relay *relay)
+{
+	return relay->input_method ? get_enabled_text_input(relay) : NULL;
+}
+
+static struct xkb_compose_state *
+create_compose_state(void)
+{
+	/* The variables which set the character type, as in setlocale(3) */
+	static const char * const names[] = { "LC_ALL", "LC_CTYPE", "LANG" };
+	const char *locale = NULL;
+	for (size_t i = 0; i < ARRAY_SIZE(names) && string_null_or_empty(locale); i++) {
+		locale = getenv(names[i]);
+	}
+	if (string_null_or_empty(locale)) {
+		locale = "C";
+	}
+
+	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	if (!context) {
+		return NULL;
+	}
+	/* The user's own ~/.XCompose comes before the locale's table */
+	struct xkb_compose_table *table = xkb_compose_table_new_from_locale(
+		context, locale, XKB_COMPOSE_COMPILE_NO_FLAGS);
+	struct xkb_compose_state *state = NULL;
+	if (table) {
+		state = xkb_compose_state_new(table, XKB_COMPOSE_STATE_NO_FLAGS);
+	} else {
+		wlr_log(WLR_ERROR, "No compose table for locale %s", locale);
+	}
+	xkb_compose_table_unref(table);
+	xkb_context_unref(context);
+	return state;
+}
+
+static void
+compose_reset(struct input_method_relay *relay)
+{
+	if (relay->compose.state) {
+		xkb_compose_state_reset(relay->compose.state);
+	}
+	relay->compose.text_input = NULL;
+	relay->compose.text[0] = '\0';
+	relay->compose.dead = false;
+}
+
+/* Ends the sequence. A NULL text only removes what is shown of it. */
+static void
+compose_finish(struct input_method_relay *relay, const char *text)
+{
+	struct wlr_text_input_v3 *input = relay->compose.text_input->input;
+
+	if (!string_null_or_empty(text)) {
+		wlr_text_input_v3_send_commit_string(input, text);
+	}
+	/* "done" without a preedit string clears the previous one */
+	wlr_text_input_v3_send_done(input);
+	compose_reset(relay);
+}
+
+/* The character which stands for a dead key while the next one is awaited */
+static uint32_t
+dead_key_to_utf32(xkb_keysym_t sym)
+{
+	static const struct {
+		xkb_keysym_t sym;
+		uint32_t codepoint;
+	} dead_keys[] = {
+		{ XKB_KEY_dead_grave, 0x60 },
+		{ XKB_KEY_dead_acute, 0xb4 },
+		{ XKB_KEY_dead_circumflex, 0x5e },
+		{ XKB_KEY_dead_tilde, 0x7e },
+		{ XKB_KEY_dead_macron, 0xaf },
+		{ XKB_KEY_dead_breve, 0x2d8 },
+		{ XKB_KEY_dead_abovedot, 0x2d9 },
+		{ XKB_KEY_dead_diaeresis, 0xa8 },
+		{ XKB_KEY_dead_abovering, 0x2da },
+		{ XKB_KEY_dead_doubleacute, 0x2dd },
+		{ XKB_KEY_dead_caron, 0x2c7 },
+		{ XKB_KEY_dead_cedilla, 0xb8 },
+		{ XKB_KEY_dead_ogonek, 0x2db },
+		{ XKB_KEY_dead_iota, 0x37a },
+		{ XKB_KEY_dead_stroke, 0x2f },
+		{ XKB_KEY_dead_belowdot, 0x2e },
+		{ XKB_KEY_dead_hook, 0x2c0 },
+		{ XKB_KEY_dead_horn, 0x31b },
+		{ XKB_KEY_dead_greek, 0xb5 },
+		{ XKB_KEY_dead_currency, 0xa4 },
+	};
+	for (size_t i = 0; i < ARRAY_SIZE(dead_keys); i++) {
+		if (dead_keys[i].sym == sym) {
+			return dead_keys[i].codepoint;
+		}
+	}
+	return 0;
+}
+
+static bool
+is_dead_key(xkb_keysym_t sym)
+{
+	return sym >= XKB_KEY_dead_grave && sym <= XKB_KEY_dead_greek;
+}
+
+static void
+compose_show(struct input_method_relay *relay, xkb_keysym_t sym)
+{
+	char utf8[8] = { 0 };
+	uint32_t codepoint = dead_key_to_utf32(sym);
+	xkb_keysym_to_utf8(codepoint ? xkb_utf32_to_keysym(codepoint) : sym,
+		utf8, sizeof(utf8));
+
+	size_t len = strlen(relay->compose.text);
+	if (len + strlen(utf8) < sizeof(relay->compose.text)) {
+		strcpy(relay->compose.text + len, utf8);
+		len += strlen(utf8);
+	}
+
+	struct wlr_text_input_v3 *input = relay->compose.text_input->input;
+	uint32_t purpose = input->current.content_type.purpose;
+	if (purpose != TEXT_INPUT_PURPOSE_PASSWORD
+			&& purpose != TEXT_INPUT_PURPOSE_PIN) {
+		wlr_text_input_v3_send_preedit_string(input,
+			relay->compose.text, len, len);
+	}
+	wlr_text_input_v3_send_done(input);
+}
+
+bool
+input_method_compose_key(struct keyboard *keyboard,
+		struct wlr_keyboard_key_event *event)
+{
+	struct input_method_relay *relay = keyboard->base.seat->input_method_relay;
+	struct wlr_keyboard *wlr_keyboard = keyboard->wlr_keyboard;
+
+	if (!relay->compose.state
+			|| event->state != WL_KEYBOARD_KEY_STATE_PRESSED) {
+		return false;
+	}
+
+	/*
+	 * An input-method which grabs the keyboard composes by itself, and the
+	 * keys it sends back are final. One without a grab (an on-screen
+	 * keyboard) does not see the keys.
+	 */
+	struct text_input *text_input = get_enabled_text_input(relay);
+	if (!text_input || (relay->input_method
+			&& (relay->input_method->keyboard_grab
+				|| is_keyboard_emulated_by_input_method(
+					wlr_keyboard, relay->input_method)))) {
+		compose_reset(relay);
+		return false;
+	}
+	if (relay->compose.text_input != text_input) {
+		compose_reset(relay);
+	}
+
+	if (wlr_keyboard_get_modifiers(wlr_keyboard)
+			& (WLR_MODIFIER_CTRL | WLR_MODIFIER_ALT | WLR_MODIFIER_LOGO)) {
+		return false;
+	}
+
+	xkb_keysym_t sym = xkb_state_key_get_one_sym(
+		wlr_keyboard->xkb_state, event->keycode + 8);
+	bool composing = relay->compose.text_input;
+
+	if (composing && (sym == XKB_KEY_BackSpace || sym == XKB_KEY_Escape)) {
+		compose_finish(relay, NULL);
+		return true;
+	}
+
+	if (xkb_compose_state_feed(relay->compose.state, sym)
+			== XKB_COMPOSE_FEED_IGNORED) {
+		/* Modifiers */
+		return false;
+	}
+
+	char utf8[sizeof(relay->compose.text)];
+	switch (xkb_compose_state_get_status(relay->compose.state)) {
+	case XKB_COMPOSE_COMPOSING:
+		if (!composing) {
+			relay->compose.text_input = text_input;
+			relay->compose.dead = is_dead_key(sym);
+		}
+		compose_show(relay, sym);
+		return true;
+	case XKB_COMPOSE_COMPOSED:
+		if (!composing) {
+			/* One key is no sequence */
+			compose_reset(relay);
+			return false;
+		}
+		xkb_compose_state_get_utf8(relay->compose.state, utf8, sizeof(utf8));
+		compose_finish(relay, utf8);
+		return true;
+	case XKB_COMPOSE_CANCELLED:
+		if (!relay->compose.dead) {
+			/* An unknown sequence of the Compose key types nothing */
+			compose_finish(relay, NULL);
+			return true;
+		}
+		/* An accent with a letter that takes none: type both */
+		memcpy(utf8, relay->compose.text, sizeof(utf8));
+		compose_finish(relay, utf8);
+		return false;
+	case XKB_COMPOSE_NOTHING:
+		break;
+	}
+	return false;
 }
 
 /*
@@ -150,10 +370,11 @@ update_active_text_input(struct input_method_relay *relay)
 /*
  * Updates focused surface of text-inputs and sends enter/leave events to
  * the text-inputs whose focused surface is changed.
- * When input-method is present, text-inputs whose client is the same as the
- * relay's focused surface also have that focused surface. Clients can then
- * send enable request on a text-input which has the focused surface to make
- * the text-input active and start communicating with input-method.
+ * Text-inputs whose client is the same as the relay's focused surface also
+ * have that focused surface. Clients can then send enable request on a
+ * text-input which has the focused surface to make the text-input active and
+ * start communicating with input-method or, without one, with the compositor's
+ * own compose sequences.
  */
 static void
 update_text_inputs_focused_surface(struct input_method_relay *relay)
@@ -163,7 +384,8 @@ update_text_inputs_focused_surface(struct input_method_relay *relay)
 		struct wlr_text_input_v3 *input = text_input->input;
 
 		struct wlr_surface *new_focused_surface;
-		if (relay->input_method && relay->focused_surface
+		if ((relay->input_method || relay->compose.state)
+				&& relay->focused_surface
 				&& SAME_CLIENT(input, relay->focused_surface)) {
 			new_focused_surface = relay->focused_surface;
 		} else {
@@ -416,6 +638,33 @@ handle_input_method_new_popup_surface(struct wl_listener *listener, void *data)
 	update_popup_position(popup);
 }
 
+/* Conveys state from active text-input to input-method */
+static void
+send_state_to_input_method(struct input_method_relay *relay)
+{
+	assert(relay->active_text_input && relay->input_method);
+
+	struct wlr_input_method_v2 *input_method = relay->input_method;
+	struct wlr_text_input_v3 *input = relay->active_text_input->input;
+
+	/* TODO: only send each of those if they were modified */
+	if (input->active_features
+			& WLR_TEXT_INPUT_V3_FEATURE_SURROUNDING_TEXT) {
+		wlr_input_method_v2_send_surrounding_text(input_method,
+			input->current.surrounding.text,
+			input->current.surrounding.cursor,
+			input->current.surrounding.anchor);
+	}
+	wlr_input_method_v2_send_text_change_cause(input_method,
+		input->current.text_change_cause);
+	if (input->active_features & WLR_TEXT_INPUT_V3_FEATURE_CONTENT_TYPE) {
+		wlr_input_method_v2_send_content_type(input_method,
+			input->current.content_type.hint,
+			input->current.content_type.purpose);
+	}
+	wlr_input_method_v2_send_done(input_method);
+}
+
 static void
 handle_new_input_method(struct wl_listener *listener, void *data)
 {
@@ -453,35 +702,15 @@ handle_new_input_method(struct wl_listener *listener, void *data)
 	wl_signal_add(&relay->input_method->events.new_popup_surface,
 		&relay->input_method_new_popup_surface);
 
+	if (relay->compose.text_input) {
+		compose_finish(relay, NULL);
+	}
 	update_text_inputs_focused_surface(relay);
 	update_active_text_input(relay);
-}
-
-/* Conveys state from active text-input to input-method */
-static void
-send_state_to_input_method(struct input_method_relay *relay)
-{
-	assert(relay->active_text_input && relay->input_method);
-
-	struct wlr_input_method_v2 *input_method = relay->input_method;
-	struct wlr_text_input_v3 *input = relay->active_text_input->input;
-
-	/* TODO: only send each of those if they were modified */
-	if (input->active_features
-			& WLR_TEXT_INPUT_V3_FEATURE_SURROUNDING_TEXT) {
-		wlr_input_method_v2_send_surrounding_text(input_method,
-			input->current.surrounding.text,
-			input->current.surrounding.cursor,
-			input->current.surrounding.anchor);
+	if (relay->active_text_input) {
+		/* It was enabled before there was an input-method */
+		send_state_to_input_method(relay);
 	}
-	wlr_input_method_v2_send_text_change_cause(input_method,
-		input->current.text_change_cause);
-	if (input->active_features & WLR_TEXT_INPUT_V3_FEATURE_CONTENT_TYPE) {
-		wlr_input_method_v2_send_content_type(input_method,
-			input->current.content_type.hint,
-			input->current.content_type.purpose);
-	}
-	wlr_input_method_v2_send_done(input_method);
 }
 
 static void
@@ -508,6 +737,9 @@ handle_text_input_disable(struct wl_listener *listener, void *data)
 	 * then the old client sends "disable" event, the relay ignores it and
 	 * doesn't deactivate the input-method.
 	 */
+	if (text_input->relay->compose.text_input == text_input) {
+		compose_reset(text_input->relay);
+	}
 	update_active_text_input(text_input->relay);
 }
 
@@ -534,6 +766,9 @@ handle_text_input_destroy(struct wl_listener *listener, void *data)
 	wl_list_remove(&text_input->commit.link);
 	wl_list_remove(&text_input->destroy.link);
 	wl_list_remove(&text_input->link);
+	if (text_input->relay->compose.text_input == text_input) {
+		compose_reset(text_input->relay);
+	}
 	update_active_text_input(text_input->relay);
 	free(text_input);
 }
@@ -591,6 +826,7 @@ input_method_relay_create(struct seat *seat)
 	wl_list_init(&relay->text_inputs);
 	wl_list_init(&relay->popups);
 	relay->popup_tree = lab_wlr_scene_tree_create(&server.scene->tree);
+	relay->compose.state = create_compose_state();
 
 	relay->new_text_input.notify = handle_new_text_input;
 	wl_signal_add(&server.text_input_manager->events.new_text_input,
@@ -610,6 +846,7 @@ input_method_relay_finish(struct input_method_relay *relay)
 {
 	wl_list_remove(&relay->new_text_input.link);
 	wl_list_remove(&relay->new_input_method.link);
+	xkb_compose_state_unref(relay->compose.state);
 	free(relay);
 }
 
@@ -626,6 +863,7 @@ input_method_relay_set_focus(struct input_method_relay *relay,
 		wl_list_remove(&relay->focused_surface_destroy.link);
 	}
 	relay->focused_surface = surface;
+	compose_reset(relay);
 	if (surface) {
 		wl_signal_add(&surface->events.destroy,
 			&relay->focused_surface_destroy);

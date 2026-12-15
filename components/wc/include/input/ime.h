@@ -6,6 +6,7 @@
 #include <wayland-server-core.h>
 
 struct keyboard;
+struct xkb_compose_state;
 struct wlr_keyboard_key_event;
 
 /*
@@ -28,6 +29,19 @@ struct input_method_relay {
 	 * Its client must be the same as that of focused_surface.
 	 */
 	struct text_input *active_text_input;
+
+	/*
+	 * Dead keys and compose sequences for the enabled text-input while no
+	 * input-method has grabbed the keyboard. GTK >= 4.20 and Chromium
+	 * leave them to the compositor. The state is NULL without a compose
+	 * table; text_input is NULL unless a sequence has been started.
+	 */
+	struct {
+		struct xkb_compose_state *state;
+		struct text_input *text_input;
+		char text[64]; /* what has been typed of the sequence */
+		bool dead; /* the sequence started with a dead key */
+	} compose;
 
 	struct wl_list popups; /* input_method_popup.link */
 	struct wlr_scene_tree *popup_tree;
@@ -82,6 +96,13 @@ bool input_method_keyboard_grab_forward_key(struct keyboard *keyboard,
  * Returns true if the modifier state was forwarded.
  */
 bool input_method_keyboard_grab_forward_modifiers(struct keyboard *keyboard);
+
+/*
+ * Feed a key press to the compose sequence of the focused text-input.
+ * Returns true if the key is part of one and must not reach the client.
+ */
+bool input_method_compose_key(struct keyboard *keyboard,
+	struct wlr_keyboard_key_event *event);
 
 struct input_method_relay *input_method_relay_create(struct seat *seat);
 
