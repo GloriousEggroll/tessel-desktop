@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
+%{!?commit:%global commit b8149d1165a10ad070147cf211d85a7c9d1ec470}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-shell
 Version:        0.1.0
-Release:        22%{?dist}
+Release:        23%{?dist}
 Summary:        Tessel Shell: desktop, window switcher, overview and prompts
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -91,6 +91,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-shell.service
 %{_userunitdir}/tessel-shell.service
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-23
+- Wallpaper slideshow, with Next Wallpaper in the desktop menu (#96)
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-22
 - Images and videos on the desktop show thumbnails (#93)
 - Folder icons on the desktop change colour after a wallpaper change (#92)

@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
+%{!?commit:%global commit b8149d1165a10ad070147cf211d85a7c9d1ec470}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-capture
 Version:        0.1.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Tessel screenshots and screen recording
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -96,6 +96,9 @@ sh components/capture/tests/run_upright.sh
 %{_datadir}/applications/org.tessel.ScreenRecorder.desktop
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
+- Recordings have system audio by default, from the default output (#94)
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
 - Require pulseaudio-utils, which lists the audio sources for recordings (#94)
 

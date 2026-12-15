@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit b8149d1165a10ad070147cf211d85a7c9d1ec470}
+%{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-welcome
 Version:        0.1.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        Tessel welcome screen
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -90,6 +90,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Welcome.desktop
 %{_datadir}/applications/org.tessel.Welcome.desktop
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
+- Shortcut names say which Super key opens the application menu (#87)
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - Runs on tessel-wc, Tessel's own compositor (was labwc)
 - Build with cups-devel: the Printers page it embeds needs it (the build failed in a clean chroot)

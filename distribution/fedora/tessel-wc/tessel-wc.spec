@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
+%{!?commit:%global commit b8149d1165a10ad070147cf211d85a7c9d1ec470}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        16%{?dist}
+Release:        17%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,10 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-17
+- A display can show the same picture as another one (mirror-output, #85)
+- Super+Ctrl+Shift+Up/Down move the window to the monitor above or below (#82)
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-16
 - Ctrl+Tab switchers stay open with Fcitx 5: a virtual keyboard that goes away no longer releases held keys (#78)
 - Dead keys and the Compose key work in GTK 4 applications without an input method (#98)
