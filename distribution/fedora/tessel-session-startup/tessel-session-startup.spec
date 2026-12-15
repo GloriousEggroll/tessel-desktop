@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
+%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        25%{?dist}
+Release:        26%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -133,6 +133,11 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-26
+- graphical-session.target ends at logout, so services it wants start at the next sign-in (#79)
+- User folders are made at every sign-in in the session's language (#91)
+- The installer's keyboard layout is found behind a default us (#90)
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-25
 - Shift+Volume Up/Down keybindings for 1% steps (#72)
 

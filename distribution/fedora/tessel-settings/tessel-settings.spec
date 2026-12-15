@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 4890adae9ce3ecd5b6ae3424c00945643bf89707}
+%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        62%{?dist}
+Release:        63%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -120,6 +120,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-63
+- Default Apps shows the terminal that opens when none was chosen (#87)
+- Network: disconnect errors no longer outlive the interface (#77)
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-62
 - Network page: its dialogs close again after reopening (#74)
 

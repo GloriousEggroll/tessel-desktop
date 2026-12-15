@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit d4cdf11a7f4655cfc20fb8cc4f4138b25750f366}
+%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        23%{?dist}
+Release:        24%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -97,6 +97,11 @@ install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-owne
 %{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-24
+- PDF files on a phone no longer crash Files; Android phones and cameras are supported by default (#95)
+- Folder icons change colour in open windows after a wallpaper change (#92)
+- Require ffmpegthumbnailer for video thumbnails (#93)
+
 * Fri Dec 11 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-23
 - Accept files dragged from the desktop; move like internal drags (#67)
 

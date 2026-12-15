@@ -1,7 +1,7 @@
 # Installs the complete Tessel desktop. It ships no files of its own.
 Name:           tessel-meta
 Version:        0.1.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        The complete Tessel desktop
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -61,7 +61,7 @@ Requires:       tessel-welcome >= %{version}
 
 Requires:       tessel-wc >= 0.20.2-1
 Requires:       ptyxis
-Requires:       xdg-desktop-portal-tessel >= 0.8.4-1
+Requires:       xdg-desktop-portal-tessel >= 0.8.4-4
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-gtk
 Requires:       greetd
@@ -78,6 +78,10 @@ compositor, the Ptyxis terminal and the xdg-desktop-portal-tessel screen-share p
 %files
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
+- Require pdf4qt, the default PDF viewer (#87)
+- Require xdg-desktop-portal-tessel 0.8.4-4
+
 * Sun Dec 13 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - Requires fuse-libs, so AppImages run
 

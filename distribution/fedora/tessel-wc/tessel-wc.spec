@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit b35c7c8b715ee01bf15622fd1ec9841909cfa18a}
+%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        15%{?dist}
+Release:        16%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,14 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-16
+- Ctrl+Tab switchers stay open with Fcitx 5: a virtual keyboard that goes away no longer releases held keys (#78)
+- Dead keys and the Compose key work in GTK 4 applications without an input method (#98)
+- The display stays open until the logout script is done, for at most 5 seconds (#79)
+- Monitors behind a replaced dock connector get their own names after resume (#88)
+- A connected screen turns on when the last one is unplugged (#89)
+- tessel-wc-terminal finds Ptyxis (#87)
+
 * Mon Dec 14 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-15
 - New control request `icon`: a window's own icon for the dock
 
