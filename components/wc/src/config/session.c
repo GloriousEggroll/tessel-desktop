@@ -3,16 +3,23 @@
 #include "config/session.h"
 #include <assert.h>
 #include <dirent.h>
+#include <errno.h>
+#include <glib.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
 #include <wlr/backend/multi.h>
 #include <wlr/config.h>
 #include <wlr/util/log.h>
 #include "common/buf.h"
 #include "common/dir.h"
+#include "common/fd-util.h"
 #include "common/file-helpers.h"
 #include "common/parse-bool.h"
 #include "common/spawn.h"
@@ -213,18 +220,126 @@ should_update_activation(void)
 	return have_drm;
 }
 
+/*
+ * Logout waits this long for the shutdown scripts, and then this long for the
+ * commands which clear the activation environment, before the display closes.
+ */
+#define SHUTDOWN_SCRIPT_TIMEOUT_MS 5000
+#define SHUTDOWN_ENV_TIMEOUT_MS 2000
+
+static int64_t
+now_ms(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/*
+ * Start a program in a session of its own, as spawn_async_no_shell() does, but
+ * as a direct child so that its end can be waited for. Returns -1 on failure.
+ */
+static pid_t
+spawn_child(char *const argv[])
+{
+	pid_t pid = fork();
+	if (pid < 0) {
+		wlr_log_errno(WLR_ERROR, "unable to fork()");
+	} else if (pid == 0) {
+		restore_nofile_limit();
+		sigset_t set;
+		sigemptyset(&set);
+		sigprocmask(SIG_SETMASK, &set, NULL);
+		signal(SIGPIPE, SIG_DFL);
+		setsid();
+		execvp(argv[0], argv);
+		_exit(127);
+	}
+	return pid;
+}
+
+/*
+ * Whether a child has not ended yet. An ended one has either been reaped by
+ * the SIGCHLD handler in src/server.c already (ECHILD) or is left to it.
+ */
+static bool
+child_is_running(pid_t pid)
+{
+	siginfo_t info = { 0 };
+	int ret;
+	do {
+		ret = waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT);
+	} while (ret < 0 && errno == EINTR);
+	return ret == 0 && info.si_pid == 0;
+}
+
+/*
+ * Keep serving clients until the child ends or the deadline passes. SIGCHLD is
+ * a source of the event loop, so the end of the child interrupts the dispatch.
+ * Returns false if the child is still running.
+ */
+static bool
+dispatch_until_child_exits(pid_t pid, int64_t deadline)
+{
+	while (child_is_running(pid)) {
+		int64_t remaining = deadline - now_ms();
+		if (remaining <= 0) {
+			return false;
+		}
+		wl_display_flush_clients(server.wl_display);
+		if (wl_event_loop_dispatch(server.wl_event_loop, (int)remaining) < 0
+				&& errno != EINTR) {
+			/* Do not spin if the event loop is unusable */
+			struct timespec pause = { .tv_nsec = 10 * 1000 * 1000 };
+			nanosleep(&pause, NULL);
+		}
+	}
+	return true;
+}
+
+/* Run a command on exit, when a stuck one must not keep the session open */
 static void
-execute_update(const char *env_keys, const char *env_unset_keys, bool initialize)
+run_until_deadline(const char *command, int64_t deadline)
+{
+	if (now_ms() >= deadline) {
+		wlr_log(WLR_ERROR, "no time left on exit for: %s", command);
+		return;
+	}
+	gchar **argv = NULL;
+	if (!g_shell_parse_argv(command, NULL, &argv, NULL)) {
+		return;
+	}
+	pid_t pid = spawn_child(argv);
+	if (pid > 0 && !dispatch_until_child_exits(pid, deadline)) {
+		/* If it went on later, it could undo the next session's update */
+		wlr_log(WLR_ERROR, "stuck on exit, killed: %s", command);
+		kill(pid, SIGKILL);
+	}
+	g_strfreev(argv);
+}
+
+/* A deadline of 0 waits for as long as it takes (on startup) */
+static void
+execute_update(const char *env_keys, const char *env_unset_keys, bool initialize,
+		int64_t deadline)
 {
 	char *cmd =
 		strdup_printf("dbus-update-activation-environment %s",
 			initialize ? env_keys : env_unset_keys);
-	spawn_sync_no_shell(cmd);
+	if (deadline) {
+		run_until_deadline(cmd, deadline);
+	} else {
+		spawn_sync_no_shell(cmd);
+	}
 	free(cmd);
 
 	cmd = strdup_printf("systemctl --user %s %s",
 		initialize ? "import-environment" : "unset-environment", env_keys);
-	spawn_sync_no_shell(cmd);
+	if (deadline) {
+		run_until_deadline(cmd, deadline);
+	} else {
+		spawn_sync_no_shell(cmd);
+	}
 	free(cmd);
 }
 
@@ -246,8 +361,9 @@ update_activation_env(bool initialize)
 
 	char *env_keys = str_join(env_vars, "%s", " ");
 	char *env_unset_keys = initialize ? NULL : str_join(env_vars, "%s=", " ");
+	int64_t deadline = initialize ? 0 : now_ms() + SHUTDOWN_ENV_TIMEOUT_MS;
 
-	execute_update(env_keys, env_unset_keys, initialize);
+	execute_update(env_keys, env_unset_keys, initialize, deadline);
 
 	free(env_keys);
 	free(env_unset_keys);
@@ -258,9 +374,9 @@ update_activation_env(bool initialize)
 		// so we only update the env in that case
 		if (!initialize || getenv("XAUTHORITY")) {
 			execute_update("DISPLAY XAUTHORITY",
-				"DISPLAY= XAUTHORITY=", initialize);
+				"DISPLAY= XAUTHORITY=", initialize, deadline);
 		} else {
-			execute_update("DISPLAY", "DISPLAY=", initialize);
+			execute_update("DISPLAY", "DISPLAY=", initialize, deadline);
 		}
 	}
 #endif
@@ -308,8 +424,13 @@ session_environment_init(void)
 	paths_destroy(&paths);
 }
 
-void
-session_run_script(const char *script)
+/*
+ * Run the session script(s) of that name. With children, they are direct
+ * children whose pids are added to that array of pid_t; otherwise they are
+ * detached.
+ */
+static void
+run_session_scripts(const char *script, GArray *children)
 {
 	struct wl_list paths;
 	paths_config_create(&paths, script);
@@ -324,15 +445,29 @@ session_run_script(const char *script)
 			continue;
 		}
 		wlr_log(WLR_INFO, "run session script %s", path->string);
-		char *cmd = strdup_printf("sh %s", path->string);
-		spawn_async_no_shell(cmd);
-		free(cmd);
+		if (children) {
+			char *argv[] = { "sh", path->string, NULL };
+			pid_t pid = spawn_child(argv);
+			if (pid > 0) {
+				g_array_append_val(children, pid);
+			}
+		} else {
+			char *cmd = strdup_printf("sh %s", path->string);
+			spawn_async_no_shell(cmd);
+			free(cmd);
+		}
 
 		if (!should_merge_config) {
 			break;
 		}
 	}
 	paths_destroy(&paths);
+}
+
+void
+session_run_script(const char *script)
+{
+	run_session_scripts(script, NULL);
 }
 
 void
@@ -346,7 +481,28 @@ session_autostart_init(void)
 void
 session_shutdown(void)
 {
-	session_run_script("shutdown");
+	/*
+	 * The shutdown script stops the session's services, which are clients
+	 * of this compositor. Serve them until it is done: if the display
+	 * closed first, they would fail with a broken pipe instead of
+	 * stopping. A script that takes too long goes on by itself.
+	 */
+	GArray *children = g_array_new(FALSE, FALSE, sizeof(pid_t));
+	int64_t start = now_ms();
+	run_session_scripts("shutdown", children);
+	for (guint i = 0; i < children->len; i++) {
+		pid_t pid = g_array_index(children, pid_t, i);
+		if (!dispatch_until_child_exits(pid, start + SHUTDOWN_SCRIPT_TIMEOUT_MS)) {
+			wlr_log(WLR_ERROR, "shutdown script (pid %ld) still running "
+				"after %d ms, exiting without it", (long)pid,
+				SHUTDOWN_SCRIPT_TIMEOUT_MS);
+		}
+	}
+	if (children->len) {
+		wlr_log(WLR_INFO, "waited %ld ms for the shutdown script",
+			(long)(now_ms() - start));
+	}
+	g_array_free(children, TRUE);
 
 	/* Clear the dbus and systemd user environment, each may fail gracefully */
 	update_activation_env(/* initialize */ false);

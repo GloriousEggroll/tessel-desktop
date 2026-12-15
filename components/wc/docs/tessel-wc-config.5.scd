@@ -71,9 +71,9 @@ when tessel-wc launches.
 
 The *shutdown* file is executed as a shell script when tessel-wc is preparing to
 terminate itself. All environment variables, including WAYLAND_DISPLAY and
-DISPLAY, will be available to the script. However, because the script runs
-asynchronously with other termination tasks, the shutdown file should not assume
-that the display will be usable. This file is useful to perform any custom
+DISPLAY, will be available to the script. The display stays usable
+until the script ends, for at most five seconds; a script that takes longer goes
+on without it. This file is useful to perform any custom
 operations necessary to finalize a tessel-wc session.
 
 The *menu.xml* file defines the context/root-menus and is described in

@@ -26,6 +26,9 @@ void session_autostart_init(void);
 /**
  * session_shutdown - run session shutdown file as shell script
  * Note: Same as `sh ~/.config/labwc/shutdown` (or equivalent XDG config dir)
+ *
+ * Clients are served until the script ends, for at most a few seconds. To be
+ * called after wl_display_run() returned and before anything is torn down.
  */
 void session_shutdown(void);
 
