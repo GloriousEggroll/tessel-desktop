@@ -270,17 +270,17 @@ pub fn find_mode(cfg: &Cfg, head: &Head, heads: &[Head]) -> Option<u32> {
     chosen.or_else(|| best_mode(head)).map(|mode| mode.id)
 }
 
-/// A screen with no saved mode runs at its largest resolution and the highest
-/// refresh rate there, not at the mode it calls preferred (usually 60 Hz on a
-/// 144 Hz or 240 Hz monitor). Sizes that cannot reach the preferred mode's
-/// refresh rate are passed over: a TV's 4096x2160 at 24 Hz beside its
-/// 3840x2160 at 60 Hz is a cinema format, not its best picture.
+/// A screen with no saved mode runs at the size it prefers, its own panel's, at
+/// the highest refresh rate there: the preferred mode itself is usually 60 Hz on
+/// a 144 Hz or 240 Hz monitor. Larger sizes are passed over, as many 1440p
+/// monitors also accept a 4K signal and scale it down. A screen that names no
+/// preferred mode runs at its largest size.
 pub fn best_mode(head: &Head) -> Option<Mode> {
-    let preferred = head.preferred.and_then(|id| head.modes.iter().find(|mode| mode.id == id));
-    let floor = preferred.map_or(0, |mode| mode.hz());
     let area = |mode: &Mode| i64::from(mode.width) * i64::from(mode.height);
-    let fast_enough = head.modes.iter().copied().filter(|mode| mode.hz() >= floor).max_by_key(|mode| (area(mode), mode.mhz));
-    fast_enough.or_else(|| head.modes.iter().copied().max_by_key(|mode| (area(mode), mode.mhz)))
+    match head.preferred.and_then(|id| head.modes.iter().find(|mode| mode.id == id)) {
+        Some(own) => head.modes.iter().copied().filter(|mode| (mode.width, mode.height) == (own.width, own.height)).max_by_key(|mode| mode.mhz),
+        None => head.modes.iter().copied().max_by_key(|mode| (area(mode), mode.mhz)),
+    }
 }
 
 fn scaled_length(cfg: &Cfg, scale: i32, length: i32) -> i32 {
@@ -964,7 +964,7 @@ mod tests {
     }
 
     #[test]
-    fn without_a_saved_mode_the_largest_size_at_its_highest_refresh_is_used() {
+    fn without_a_saved_mode_the_preferred_size_at_its_highest_refresh_is_used() {
         // A 240 Hz monitor that calls 60 Hz its preferred mode.
         let monitor = head(1, "DP-1", "Monitor", vec![mode(10, 2560, 1440, 59951), mode(11, 2560, 1440, 143912), mode(12, 2560, 1440, 239970),
                                                       mode(13, 1920, 1080, 280000)], 10);
@@ -973,14 +973,14 @@ mod tests {
         let tv = head(2, "HDMI-A-1", "TV", vec![mode(20, 3840, 2160, 60000), mode(21, 3840, 2160, 120000), mode(22, 4096, 2160, 24000),
                                                 mode(23, 1920, 1080, 120000)], 20);
         assert_eq!(find_mode(&Cfg::default(), &tv, &[]), Some(21));
-        // A preferred mode that is not the largest still loses to a larger one at that refresh.
-        let small_preferred = head(3, "DP-2", "Monitor", vec![mode(30, 1920, 1080, 60000), mode(31, 2560, 1440, 60000)], 30);
-        assert_eq!(find_mode(&Cfg::default(), &small_preferred, &[]), Some(31));
-        // Nothing reaches the preferred refresh (it is missing): the largest mode.
+        // A 1440p monitor that also accepts 4K, as fast as its own size, keeps its own (issue #87).
+        let scaler = head(3, "DP-2", "Monitor", vec![mode(30, 2560, 1440, 60000), mode(31, 3840, 2160, 60000), mode(32, 2560, 1440, 164_900)], 30);
+        assert_eq!(find_mode(&Cfg::default(), &scaler, &[]), Some(32));
+        // The preferred mode is missing: the largest one.
         let mut odd = head(4, "DP-3", "Monitor", vec![mode(40, 1280, 720, 30000), mode(41, 1920, 1080, 30000)], 99);
         assert_eq!(find_mode(&Cfg::default(), &odd, &[]), Some(41));
         odd.preferred = Some(40);
-        assert_eq!(find_mode(&Cfg::default(), &odd, &[]), Some(41));
+        assert_eq!(find_mode(&Cfg::default(), &odd, &[]), Some(40));
     }
 
     #[test]
