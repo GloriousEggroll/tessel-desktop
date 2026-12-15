@@ -255,6 +255,14 @@ if dep_cmocka.found()
     is_parallel: false, timeout: 90)
 endif
 
+# A screen stays on when the last one is unplugged (wtype, wlr-randr). See
+# t/last-output/run.sh.
+if dep_cmocka.found()
+  test('last-output', find_program('t/last-output/run.sh'),
+    args: [labwc_exe],
+    is_parallel: false, timeout: 120)
+endif
+
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry
 # and xdg-desktop-portal-tessel provide them.
 

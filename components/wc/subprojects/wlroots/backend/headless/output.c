@@ -44,6 +44,17 @@ static enum headless_vsync headless_vsync(void) {
 	return HEADLESS_VSYNC_NONE;
 }
 
+/**
+ * WLR_HEADLESS_REFUSE=<name> makes turning on the output of that name fail,
+ * although a test of it succeeds, as a display link or a secondary GPU can.
+ */
+static bool headless_refuses(struct wlr_output *wlr_output,
+		const struct wlr_output_state *state) {
+	const char *name = getenv("WLR_HEADLESS_REFUSE");
+	return name != NULL && strcmp(name, wlr_output->name) == 0 &&
+		output_pending_enabled(wlr_output, state);
+}
+
 static int64_t headless_now_nsec(void) {
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
@@ -142,7 +153,7 @@ static bool output_commit(struct wlr_output *wlr_output,
 	struct wlr_headless_output *output =
 		headless_output_from_output(wlr_output);
 
-	if (!output_test(wlr_output, state)) {
+	if (!output_test(wlr_output, state) || headless_refuses(wlr_output, state)) {
 		return false;
 	}
 

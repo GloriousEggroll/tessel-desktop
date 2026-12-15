@@ -11,6 +11,12 @@
 
 static struct wlr_output *fallback_output = NULL;
 
+bool
+output_virtual_is_fallback(const struct wlr_output *wlr_output)
+{
+	return fallback_output && wlr_output == fallback_output;
+}
+
 void
 output_virtual_add(const char *output_name,
 		struct wlr_output **store_wlr_output)

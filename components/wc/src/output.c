@@ -350,6 +350,8 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	wlr_scene_output_send_frame_done(output->scene_output, &now);
 }
 
+static void output_schedule_rescue(void);
+
 static void
 handle_output_destroy(struct wl_listener *listener, void *data)
 {
@@ -371,6 +373,8 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 	 * See https://gitlab.freedesktop.org/wlroots/wlroots/-/issues/4096
 	 */
 	if (output->scene_output) {
+		/* It was in the layout, and may have been the last one there */
+		output_schedule_rescue();
 		wlr_scene_output_destroy(output->scene_output);
 		output->scene_output = NULL;
 	}
@@ -505,6 +509,32 @@ add_output_to_layout(struct output *output)
 	}
 }
 
+/* Drop what is left of a change that the output refused */
+static void
+output_reset_pending(struct output *output)
+{
+	wlr_output_state_finish(&output->pending);
+	wlr_output_state_init(&output->pending);
+}
+
+static void
+remove_output_from_layout(struct output *output)
+{
+	regions_evacuate_output(output);
+
+	wlr_ext_workspace_group_handle_v1_output_leave(
+		server.workspaces.ext_group, output->wlr_output);
+
+	/*
+	 * wlr_output_layout_remove() only unbinds the
+	 * wlr_scene_output from the layout; it does not
+	 * destroy it. Destroy explicitly to avoid a leak.
+	 */
+	wlr_scene_output_destroy(output->scene_output);
+	wlr_output_layout_remove(server.output_layout, output->wlr_output);
+	output->scene_output = NULL;
+}
+
 static bool
 output_test_auto(struct wlr_output *wlr_output, struct wlr_output_state *state,
 		bool is_client_request)
@@ -589,15 +619,21 @@ output_test_auto(struct wlr_output *wlr_output, struct wlr_output_state *state,
 	return wlr_output_test_state(wlr_output, state);
 }
 
+/* @mode is tried first when set, then the usual choice of output_test_auto() */
 static void
-configure_new_output(struct output *output)
+configure_new_output(struct output *output, struct wlr_output_mode *mode)
 {
 	struct wlr_output *wlr_output = output->wlr_output;
 
 	wlr_log(WLR_DEBUG, "enable output %s", wlr_output->name);
 	wlr_output_state_set_enabled(&output->pending, true);
 
-	if (!output_test_auto(wlr_output, &output->pending,
+	bool mode_ok = false;
+	if (mode) {
+		wlr_output_state_set_mode(&output->pending, mode);
+		mode_ok = wlr_output_test_state(wlr_output, &output->pending);
+	}
+	if (!mode_ok && !output_test_auto(wlr_output, &output->pending,
 			/* is_client_request */ false)) {
 		wlr_log(WLR_INFO, "mode test failed for output %s",
 			wlr_output->name);
@@ -651,12 +687,103 @@ configure_new_output(struct output *output)
 	 * layout above.
 	 */
 	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
+	if (!wlr_output->enabled) {
+		/* No place for windows that nobody can see */
+		wlr_log(WLR_ERROR, "Could not turn on output %s", wlr_output->name);
+		output_reset_pending(output);
+		remove_output_from_layout(output);
+		return;
+	}
 
 	/*
 	 * Collect the effective resolution after the final commit.
 	 */
 	wlr_output_effective_resolution(wlr_output,
 		&output->usable_area.width, &output->usable_area.height);
+}
+
+/* Turn a connected output that is off, and not in the layout, on again */
+static bool
+output_turn_on(struct output *output)
+{
+	output_reset_pending(output);
+	configure_new_output(output, output->wlr_output->current_mode);
+	return output->wlr_output->enabled;
+}
+
+/* The built-in panel of a laptop or tablet */
+static bool
+output_is_internal(const struct output *output)
+{
+	const char *name = output->wlr_output->name;
+	return !strncasecmp(name, "eDP-", 4) || !strncasecmp(name, "LVDS-", 5)
+		|| !strncasecmp(name, "DSI-", 4);
+}
+
+static struct wl_event_source *rescue_source;
+static bool finishing;
+
+/*
+ * Nobody can do anything without a screen. When the last one in the layout
+ * was unplugged and others are connected but off (the laptop panel next to a
+ * dock), turn one on, the built-in panel first. This is no change to anybody's
+ * saved layout: the output management client applies that again when the
+ * monitors change.
+ *
+ * Outputs that are only asleep (output power management, for instance when
+ * idle) are still in the layout, so they are left alone.
+ */
+static void
+handle_rescue_idle(void *data)
+{
+	rescue_source = NULL;
+
+	/* All outputs are announced again when the session becomes active */
+	if (server.session && !server.session->active) {
+		return;
+	}
+
+	struct wlr_output_layout_output *l_output;
+	wl_list_for_each(l_output, &server.output_layout->outputs, link) {
+		if (!output_virtual_is_fallback(l_output->output)) {
+			return;
+		}
+	}
+
+	server.pending_output_layout_change++;
+	bool done = false;
+	for (int internal = 1; internal >= 0 && !done; internal--) {
+		struct output *output;
+		wl_list_for_each(output, &server.outputs, link) {
+			if (output_is_internal(output) != (bool)internal
+					|| output_virtual_is_fallback(output->wlr_output)) {
+				continue;
+			}
+			wlr_log(WLR_INFO, "No screen is left, turning on %s",
+				output->wlr_output->name);
+			if (output_turn_on(output)) {
+				done = true;
+				break;
+			}
+		}
+	}
+	server.pending_output_layout_change--;
+	if (done) {
+		do_output_layout_change();
+	}
+}
+
+/*
+ * Wait until the current event is handled: a dock can replace all its outputs
+ * at once, and a paused session loses all of them one by one.
+ */
+static void
+output_schedule_rescue(void)
+{
+	if (!rescue_source && !finishing) {
+		rescue_source = wl_event_loop_add_idle(server.wl_event_loop,
+			handle_rescue_idle, NULL);
+	}
 }
 
 static uint64_t
@@ -825,7 +952,7 @@ handle_new_output(struct wl_listener *listener, void *data)
 	 */
 	output_color_load(output);
 	if (rc.auto_enable_outputs || !wlr_output_is_drm(wlr_output)) {
-		configure_new_output(output);
+		configure_new_output(output, NULL);
 	}
 
 	do_output_layout_change();
@@ -875,6 +1002,11 @@ static void output_manager_finish(void);
 void
 output_finish(void)
 {
+	finishing = true;
+	if (rescue_source) {
+		wl_event_source_remove(rescue_source);
+		rescue_source = NULL;
+	}
 	wl_list_remove(&server.new_output.link);
 	output_manager_finish();
 }
@@ -894,10 +1026,17 @@ output_update_for_layout_change(void)
 	cursor_update_image(&server.seat);
 }
 
+struct turned_off_output {
+	struct output *output;
+	int x, y;
+};
+
 static bool
 output_config_apply(struct wlr_output_configuration_v1 *config)
 {
 	bool success = true;
+	struct wl_array turned_off; /* struct turned_off_output */
+	wl_array_init(&turned_off);
 	server.pending_output_layout_change++;
 
 	struct wlr_output_configuration_head_v1 *head;
@@ -979,8 +1118,20 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 				committed = output_state_commit(output);
 			}
 			if (!committed) {
-				/* FIXME: Previously committed heads also need rollback. */
+				/*
+				 * FIXME: Other changes to previously committed
+				 * heads also need rollback.
+				 */
 				wlr_log(WLR_INFO, "Output config commit failed: %s", o->name);
+				/*
+				 * Do not try the refused change again with
+				 * every frame, the output keeps what it had.
+				 */
+				output_reset_pending(output);
+				if (output_is_usable(output)) {
+					lab_wlr_scene_output_damage_whole(output->scene_output);
+					wlr_output_schedule_frame(o);
+				}
 				success = false;
 				break;
 			}
@@ -1011,21 +1162,35 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 					head->state.x, head->state.y);
 			}
 		} else if (was_in_layout) {
-			regions_evacuate_output(output);
-
-			wlr_ext_workspace_group_handle_v1_output_leave(
-				server.workspaces.ext_group, output->wlr_output);
-
-			/*
-			 * wlr_output_layout_remove() only unbinds the
-			 * wlr_scene_output from the layout; it does not
-			 * destroy it. Destroy explicitly to avoid a leak.
-			 */
-			wlr_scene_output_destroy(output->scene_output);
-			wlr_output_layout_remove(server.output_layout, o);
-			output->scene_output = NULL;
+			struct turned_off_output *off =
+				wl_array_add(&turned_off, sizeof(*off));
+			if (off) {
+				struct wlr_box box;
+				wlr_output_layout_get_box(server.output_layout, o, &box);
+				*off = (struct turned_off_output){
+					.output = output, .x = box.x, .y = box.y,
+				};
+			}
+			remove_output_from_layout(output);
 		}
 	}
+
+	if (!success) {
+		/*
+		 * A refused layout must not leave fewer screens than before:
+		 * "panel off, monitor on" may have turned the panel off before
+		 * the monitor turned out not to work.
+		 */
+		struct turned_off_output *off;
+		wl_array_for_each(off, &turned_off) {
+			if (output_turn_on(off->output)) {
+				wlr_output_layout_add(server.output_layout,
+					off->output->wlr_output, off->x, off->y);
+			}
+		}
+		output_schedule_rescue();
+	}
+	wl_array_release(&turned_off);
 
 	server.pending_output_layout_change--;
 	do_output_layout_change();

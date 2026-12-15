@@ -333,7 +333,54 @@ pub fn apply_disabled_overrides(cfg: &Cfg, heads: &mut [Head], command: &str, re
     requested.retain(|(name, _)| !handled.contains(name));
 }
 
-/// Fill in `des` and `scaled` for every head.
+/// The mode, scale and rotation of a head that should be on. One without a
+/// usable mode goes off.
+fn settings(cfg: &Cfg, head: &mut Head, heads: &[Head]) {
+    if head.des.enabled {
+        match find_mode(cfg, head, heads) {
+            Some(mode) => head.des.mode = Some(mode),
+            None => head.des.enabled = false,
+        }
+    }
+    if head.des.enabled {
+        let mode = head.des.mode.and_then(|id| head.modes.iter().find(|mode| mode.id == id)).copied();
+        head.des.scale = if !cfg.scaling {
+            fixed_scale(cfg, 1.0)
+        } else if let Some((_, scale)) = entry_for(head, heads, &cfg.scales) {
+            fixed_scale(cfg, *scale)
+        } else if let (true, Some(mode)) = (cfg.auto_scale, mode) {
+            auto_scale(cfg, head, &mode)
+        } else {
+            fixed_scale(cfg, 1.0)
+        };
+        head.des.transform = entry_for(head, heads, &cfg.transforms).map_or(0, |(_, transform)| *transform);
+        if let (Some(mode), true) = (mode, head.des.scale != 0) {
+            let (width, height) = if head.des.transform % 2 == 0 { (mode.width, mode.height) } else { (mode.height, mode.width) };
+            head.scaled = (scaled_length(cfg, head.des.scale, width), scaled_length(cfg, head.des.scale, height));
+        }
+    }
+}
+
+/// The built-in panel of a laptop or tablet.
+fn is_internal(head: &Head) -> bool {
+    let name = head.name.to_lowercase();
+    ["edp-", "lvds-", "dsi-"].iter().any(|kind| name.starts_with(kind))
+}
+
+/// The head to keep on when the settings would leave no screen at all: a panel
+/// saved as off for the dock, with the dock unplugged (issue #89). The saved
+/// settings stay as they are and decide again as soon as another screen works.
+/// The laptop panel is first, but after the others while the lid is reported
+/// closed; that report can be wrong, so the panel still counts then.
+fn rescue(heads: &[Head], lid: Lid) -> Option<usize> {
+    if heads.iter().any(|head| head.des.enabled || head.reapply) {
+        return None;
+    }
+    let panel_last = lid == Some(true);
+    (0..heads.len()).filter(|&index| !heads[index].modes.is_empty()).min_by_key(|&index| is_internal(&heads[index]) == panel_last)
+}
+
+/// Fill in `des` and `scaled` for every head. At least one that works is on.
 pub fn desire(cfg: &Cfg, heads: &mut [Head], lid: Lid) {
     let snapshot: Vec<Head> = heads.to_vec();
     for head in heads.iter_mut() {
@@ -343,32 +390,14 @@ pub fn desire(cfg: &Cfg, heads: &mut [Head], lid: Lid) {
             head.override_enabled = None;
         }
         head.des.enabled = head.override_enabled.unwrap_or(enabled);
-        if head.des.enabled {
-            match find_mode(cfg, head, &snapshot) {
-                Some(mode) => head.des.mode = Some(mode),
-                None => head.des.enabled = false,
-            }
-        }
-        if head.des.enabled {
-            let mode = head.des.mode.and_then(|id| head.modes.iter().find(|mode| mode.id == id)).copied();
-            head.des.scale = if !cfg.scaling {
-                fixed_scale(cfg, 1.0)
-            } else if let Some((_, scale)) = entry_for(head, &snapshot, &cfg.scales) {
-                fixed_scale(cfg, *scale)
-            } else if let (true, Some(mode)) = (cfg.auto_scale, mode) {
-                auto_scale(cfg, head, &mode)
-            } else {
-                fixed_scale(cfg, 1.0)
-            };
-            head.des.transform = entry_for(head, &snapshot, &cfg.transforms).map_or(0, |(_, transform)| *transform);
-            if let (Some(mode), true) = (mode, head.des.scale != 0) {
-                let (width, height) = if head.des.transform % 2 == 0 { (mode.width, mode.height) } else { (mode.height, mode.width) };
-                head.scaled = (scaled_length(cfg, head.des.scale, width), scaled_length(cfg, head.des.scale, height));
-            }
-        }
+        settings(cfg, head, &snapshot);
         if head.reapply {
             head.des.enabled = false;
         }
+    }
+    if let Some(index) = rescue(heads, lid) {
+        heads[index].des.enabled = true;
+        settings(cfg, &mut heads[index], &snapshot);
     }
     let order = ordered(cfg, heads);
     positions(cfg, heads, &order);
@@ -677,6 +706,60 @@ mod tests {
     }
 
     #[test]
+    fn a_panel_saved_as_off_comes_on_while_no_other_screen_is_there() {
+        // Issue #89: the panel turned off at the dock, then the dock unplugged.
+        let panel = || head(1, "eDP-1", "BOE 0x0CBF (eDP-1)", vec![mode(10, 2560, 1600, 240000)], 10);
+        let dock = || head(2, "DP-5", "HP Inc. HP 24mh 3CM5101129 (DP-5)", vec![mode(20, 1920, 1080, 60000)], 20);
+        let cfg = Cfg::load("DISABLED:\n  BOE 0x0CBF (eDP-1):\nSCALE:\n  eDP-1: 1.5\n").unwrap();
+        let saved = cfg.clone();
+        for lid in [None, Some(false), Some(true)] {
+            let mut heads = vec![panel(), dock()];
+            desire(&cfg, &mut heads, lid);
+            assert_eq!((heads[0].des.enabled, heads[1].des.enabled), (false, true), "docked: as saved");
+            // Unplugged, with the panel off; the same at login, where it is on.
+            for on in [false, true] {
+                let mut alone = vec![panel()];
+                alone[0].cur.enabled = on;
+                desire(&cfg, &mut alone, lid);
+                assert!(alone[0].des.enabled, "lid {lid:?}");
+                assert_eq!((alone[0].des.mode, alone[0].des.scale, alone[0].des.x), (Some(10), 384, 0), "with its own settings");
+            }
+            desire(&cfg, &mut heads, lid);
+            assert!(!heads[0].des.enabled, "docked again");
+        }
+        assert_eq!(cfg, saved);
+    }
+
+    #[test]
+    fn the_rescued_screen_is_one_that_works() {
+        let panel = || head(1, "eDP-1", "BOE 0x0CBF (eDP-1)", vec![mode(10, 2560, 1600, 240000)], 10);
+        let dock = || head(2, "DP-5", "HP Inc. HP 24mh 3CM5101129 (DP-5)", vec![mode(20, 1920, 1080, 60000)], 20);
+        let on = |heads: &[Head]| heads.iter().map(|head| head.des.enabled).collect::<Vec<_>>();
+        // Everything saved as off: the panel, but not under a closed lid.
+        let all = Cfg::load("DISABLED:\n  eDP-1:\n  DP-5:\n").unwrap();
+        for (lid, expected) in [(None, [true, false]), (Some(false), [true, false]), (Some(true), [false, true])] {
+            let mut heads = vec![panel(), dock()];
+            desire(&all, &mut heads, lid);
+            assert_eq!(on(&heads), expected, "lid {lid:?}");
+        }
+        // The compositor refused every mode of the monitor: the panel, also with the lid said to be closed.
+        let mut heads = vec![panel(), dock()];
+        heads[1].modes_failed = std::mem::take(&mut heads[1].modes);
+        desire(&Cfg::load("DISABLED:\n  eDP-1:\n").unwrap(), &mut heads, Some(true));
+        assert_eq!(on(&heads), [true, false]);
+        // Reapplying turns a screen off for a moment on purpose.
+        let mut heads = vec![panel()];
+        heads[0].reapply = true;
+        desire(&Cfg::default(), &mut heads, None);
+        assert_eq!(on(&heads), [false]);
+        // Nothing that works: nothing to turn on.
+        let mut heads = vec![panel()];
+        heads[0].modes.clear();
+        desire(&Cfg::default(), &mut heads, None);
+        assert_eq!(on(&heads), [false]);
+    }
+
+    #[test]
     fn name_matching_is_exact_then_regex_then_partial() {
         let heads = pair();
         assert!(matches(&heads[1], "DP-2") && matches(&heads[1], "Dell Inc. AW3225QF 2Q49YZ3 (DP-2)"));
@@ -926,7 +1009,13 @@ mod tests {
     fn turning_off_a_panel_under_the_lid_rule_is_saved() {
         // Issue #33: Displays turned the panel off only in the daemon's memory.
         let cfg = Cfg::default();
-        let mut heads = vec![head(3, "eDP-1", "Internal panel", vec![mode(30, 1920, 1200, 60000)], 30)];
+        let laptop = || {
+            vec![
+                head(3, "eDP-1", "Internal panel", vec![mode(30, 1920, 1200, 60000)], 30),
+                head(4, "HDMI-A-1", "Ultrawide", vec![mode(40, 3440, 1440, 60000)], 40),
+            ]
+        };
+        let mut heads = laptop();
         desire(&cfg, &mut heads, Some(false));
         heads[0].cur = heads[0].des;
         let mut requested = vec![("Internal panel".to_owned(), Vec::new())];
@@ -942,7 +1031,7 @@ mod tests {
         let text = saved.file_text();
         assert!(text.contains("Internal panel"), "written to cfg.yaml: {text}");
         let reread = Cfg::load(&text).unwrap();
-        let mut fresh = vec![head(3, "eDP-1", "Internal panel", vec![mode(30, 1920, 1200, 60000)], 30)];
+        let mut fresh = laptop();
         desire(&reread, &mut fresh, Some(false));
         assert!(!fresh[0].des.enabled, "still off after a restart");
 
