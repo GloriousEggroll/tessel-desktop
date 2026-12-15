@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/timerfd.h>
 #include <getopt.h>
 #include <poll.h>
@@ -8,6 +9,7 @@
 #include <spa/utils/result.h>
 #include <unistd.h>
 
+#include "background.h"
 #include "xdpw.h"
 #include "logger.h"
 
@@ -141,6 +143,12 @@ int main(int argc, char *argv[]) {
 	ret = xdpw_remotedesktop_init(&state);
 	if (ret < 0) {
 		logprint(ERROR, "xdpw: failed to initialize remote desktop");
+		goto error;
+	}
+
+	ret = xdpw_background_init(&state);
+	if (ret < 0) {
+		logprint(ERROR, "xdpw: failed to initialize background: %s", strerror(-ret));
 		goto error;
 	}
 
@@ -299,6 +307,7 @@ int main(int argc, char *argv[]) {
 			wl_display_flush(state.wl_display);
 		} while (ret > 0);
 
+		xdpw_background_update(&state);
 		sd_bus_flush(state.bus);
 	}
 

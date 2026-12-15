@@ -8,7 +8,8 @@ xdg-desktop-portal-tessel - an xdg-desktop-portal backend for wlroots
 
 xdg-desktop-portal-tessel (or xdpw for short) allows applications to request
 screenshots and screencasts via xdg-desktop-portal in wlroots-based Wayland
-compositors.
+compositors. It also implements the Background portal's backend, which has no
+options.
 
 xdpw will try to load the configuration file from these locations:
 

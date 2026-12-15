@@ -70,6 +70,9 @@ xdpw_files = files(
 	'src/screencast/fps_limit.c',
 	'src/screencast/shm_convert.c',
 	'src/remotedesktop/remotedesktop.c',
+	'src/background/background.c',
+	'src/background/autostart.c',
+	'src/background/app_match.c',
 )
 
 executable(
@@ -97,6 +100,17 @@ test('shm-convert', executable(
 	'shm-convert-test',
 	['tests/shm_convert_test.c', 'src/screencast/shm_convert.c'],
 	dependencies: [drm, m, threads],
+	include_directories: [inc],
+))
+
+test('background', executable(
+	'background-test',
+	[
+		'tests/background_test.c',
+		'src/background/autostart.c',
+		'src/background/app_match.c',
+		'src/core/string_util.c',
+	],
 	include_directories: [inc],
 ))
 

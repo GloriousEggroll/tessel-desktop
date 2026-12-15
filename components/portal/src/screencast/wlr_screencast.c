@@ -722,6 +722,21 @@ static const struct zwp_linux_dmabuf_feedback_v1_listener linux_dmabuf_listener_
 	.tranche_done = linux_dmabuf_feedback_tranche_done,
 };
 
+// Notes an app ID that only this toplevel has, when it gets or loses it
+static void foreign_toplevel_note_app(struct xdpw_toplevel *toplevel) {
+	if (toplevel->app_id == NULL) {
+		return;
+	}
+	struct xdpw_toplevel *other;
+	wl_list_for_each(other, &toplevel->ctx->toplevels, link) {
+		if (other != toplevel && other->app_id != NULL
+				&& strcmp(other->app_id, toplevel->app_id) == 0) {
+			return;
+		}
+	}
+	toplevel->ctx->toplevel_apps_changed = true;
+}
+
 static void foreign_toplevel_destroy(struct xdpw_toplevel *toplevel) {
 	wl_list_remove(&toplevel->link);
 	ext_foreign_toplevel_handle_v1_destroy(toplevel->handle);
@@ -734,6 +749,7 @@ static void foreign_toplevel_destroy(struct xdpw_toplevel *toplevel) {
 static void foreign_toplevel_handle_closed(void *data,
 		struct ext_foreign_toplevel_handle_v1 *handle) {
 	struct xdpw_toplevel *toplevel = data;
+	foreign_toplevel_note_app(toplevel);
 	foreign_toplevel_destroy(toplevel);
 }
 
@@ -751,8 +767,13 @@ static void foreign_toplevel_handle_title(void *data,
 static void foreign_toplevel_handle_app_id(void *data,
 		struct ext_foreign_toplevel_handle_v1 *handle, const char *app_id) {
 	struct xdpw_toplevel *toplevel = data;
+	if (toplevel->app_id != NULL && strcmp(toplevel->app_id, app_id) == 0) {
+		return;
+	}
+	foreign_toplevel_note_app(toplevel);
 	free(toplevel->app_id);
 	toplevel->app_id = strdup(app_id);
+	foreign_toplevel_note_app(toplevel);
 }
 
 static void foreign_toplevel_handle_identifier(void *data,
@@ -780,6 +801,7 @@ static void foreign_toplevel_list_handle_toplevel(void *data,
 		return;
 	}
 
+	toplevel->ctx = ctx;
 	toplevel->handle = handle;
 	wl_list_insert(&ctx->toplevels, &toplevel->link);
 	ext_foreign_toplevel_handle_v1_add_listener(handle, &foreign_toplevel_handle_listener, toplevel);

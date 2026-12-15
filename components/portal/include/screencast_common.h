@@ -125,6 +125,7 @@ struct xdpw_output_colorimetry {
 
 struct xdpw_toplevel {
 	struct wl_list link;
+	struct xdpw_screencast_context *ctx;
 	struct ext_foreign_toplevel_handle_v1 *handle;
 	char *app_id;
 	char *title;
@@ -163,6 +164,8 @@ struct xdpw_screencast_context {
 
 	// toplevels
 	struct wl_list toplevels;
+	// whether an app ID came or went since the last xdpw_background_update()
+	bool toplevel_apps_changed;
 };
 
 struct xdpw_screencast_target {
