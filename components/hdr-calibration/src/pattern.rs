@@ -83,19 +83,20 @@ impl Field {
     /// What to look for, then the keys.
     pub fn instructions(self) -> [&'static str; 2] {
         match self {
-            Field::Black => ["Lower the value until the square in the middle just disappears into the black around it.",
-                             "Arrows or wheel: adjust · Page Up/Down: faster · Enter: accept · Escape: cancel · H: hide"],
-            Field::Peak => ["Raise the value until the square in the middle just disappears into the bright frame around it.",
-                            "Arrows or wheel: adjust · Page Up/Down: faster · Enter: accept · Escape: cancel · H: hide"],
-            Field::FullFrame => ["Raise the value until the square in the middle just disappears into the bright screen around it.",
-                                 "Arrows or wheel: adjust · Page Up/Down: faster · Enter: accept · Escape: cancel · H: hide"],
-            Field::White => ["Set the square to the brightness that white paper or a white web page should have.",
-                             "Arrows or wheel: adjust · Page Up/Down: faster · Enter: accept · Escape: cancel · H: hide"],
-            Field::SdrSrgb | Field::Sdr709 => ["SDR colours at the applied SDR white: white, red, green, blue and a grey ramp.",
-                                               "Enter: close · Escape: cancel · H: hide"],
+            Field::Black => ["Lower the value until the gray square just disappears. No square? Raise the value until you see it, then go back.",
+                             ADJUST_KEYS],
+            Field::Peak => ["Raise the value until the square just disappears into the bright frame. No square? Lower the value until you see it, then go back.",
+                            ADJUST_KEYS],
+            Field::FullFrame => ["Raise the value until the square just disappears. No square? Lower the value until you see it, then go back.",
+                                 ADJUST_KEYS],
+            Field::White => ["Make the square as bright as you want white paper or a white web page to look.", ADJUST_KEYS],
+            Field::SdrSrgb | Field::Sdr709 => ["Ordinary (SDR) colors: white, red, green, blue, and steps of gray from black to white.",
+                                               "Enter or Escape: close · H: hide or show this text"],
         }
     }
 }
+
+const ADJUST_KEYS: &str = "Arrow keys or mouse wheel: change · Page Up/Down: change faster · Enter: keep · Escape: cancel · H: hide or show this text";
 
 /// Space between the help panel and the screen's bottom edge.
 pub const HELP_MARGIN: u32 = 20;

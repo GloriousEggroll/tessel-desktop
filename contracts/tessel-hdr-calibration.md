@@ -62,12 +62,14 @@ re-raise; timeout → "The compositor did not apply the HDR setup. The previous 
   `.settings-card .page-title .primary`), `install_app_menu(name='HDR Calibration', icon='preferences-desktop-display',
   comments='Set HDR brightness limits and SDR white for each monitor')`.
 - Stack `empty` (icon `monitor-symbolic|video-display-symbolic|preferences-desktop-display-symbolic` 64 px, "HDR calibration is
-  unavailable", reason) / `main` (scrolled: title, intro, sections Monitor (DropDown + capability), Monitor picture mode
-  (Entry "Current HDR mode", saved DropDown "New setup" + `mode — preset`), usage preset DropDown, HDR output correction
-  (label, Import HDR correction… [FileChooserNative, filter `*.cube`], Clear correction), Reference patterns (sRGB / Rec.709),
-  Brightness limits (method DropDown Visual estimates / Measured luminance — manual readings, instrument Entry, 4 spin rows
-  with ranges black 0–19 step .001 4 digits, peak 40–10000 step 10, fullFrame 20–10000 step 10, white 20–500 step 5; "nits";
-  "Show pattern"), actions Save a calibration summary / Restore display defaults (confirm AlertDialog) / Save and apply
+  unavailable", reason) / `main` (scrolled: title, "What to do" (three numbered steps), sections Monitor (DropDown + capability), Monitor picture mode
+  (Entry "Current HDR mode", saved DropDown "New setup" + `mode — preset`), Brightness limits (4 spin rows named as their
+  patterns: Black level 0–19 step .001 4 digits, Peak brightness 40–10000 step 10, Full-screen brightness 20–10000 step 10,
+  SDR white 20–500 step 5; "nits"; "Show pattern"), expander "Advanced (you can skip this)", folded unless `--sdr-editing`, a loaded
+  setup with an editing preset, a correction or meter readings, or an unresolved active correction opens it: usage preset
+  DropDown, HDR output correction (label, Import HDR correction… [FileChooserNative, filter `*.cube`], Clear correction),
+  Reference patterns (sRGB / Rec.709), Measured readings (method DropDown Visual estimates / Measured luminance — manual
+  readings, instrument Entry); then actions Save a calibration summary / Restore display defaults (confirm AlertDialog) / Save and apply
   (`.primary`), selectable outcome label.
 - `refresh()` now and every 2 s: enabled outputs sorted; selection kept / `--output` preferred; identity change reloads;
   sensitivity off while a worker or pattern runs; correction import needs `hdr_correction_supported`; capability text

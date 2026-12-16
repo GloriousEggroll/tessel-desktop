@@ -66,6 +66,13 @@ impl Backend for Fake {
     }
 }
 
+/// A screenshot of the private compositor into $HDR_TEST_SHOTS.
+fn shot(name: &str) {
+    if let Some(folder) = std::env::var_os("HDR_TEST_SHOTS") {
+        let _ = std::process::Command::new("grim").arg(PathBuf::from(folder).join(name)).status();
+    }
+}
+
 fn worker(app: &gtk::Application) {
     let fake = Arc::new(Fake::default());
     *fake.status.lock().unwrap() = base_status();
@@ -78,6 +85,24 @@ fn worker(app: &gtk::Application) {
     let capability = window.capability.text();
     assert!(capability.contains("HDR is on") && !capability.contains("Meter"), "{capability}");
     assert_eq!(capability, "Example HDR display (DP-1)\nHDR is on · SDR white is 203 nits · Using the monitor’s default HDR settings");
+    assert!(!window.advanced.is_expanded(), "the skippable part is folded");
+    if std::env::var_os("HDR_TEST_SHOTS").is_some() {
+        shot("hdr-1-top.png");
+        let adjustment = window.controls.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap().vadjustment();
+        adjustment.set_value(640.0);
+        settle();
+        shot("hdr-2-limits.png");
+        window.advanced.set_expanded(true);
+        for name in ["hdr-3-advanced.png", "hdr-4-end.png"] {
+            settle();
+            adjustment.set_value(adjustment.value() + 640.0);
+            settle();
+            shot(name);
+        }
+        window.advanced.set_expanded(false);
+        adjustment.set_value(0.0);
+        settle();
+    }
     window.confirm_reset();
     settle();
     assert!(fake.applied.lock().unwrap().is_empty(), "waits for the confirmation dialog");
@@ -131,6 +156,7 @@ fn worker(app: &gtk::Application) {
     }
     *fake.profiles.lock().unwrap() = vec![corrected];
     let window = Window::new(app, Some("DP-1".into()), fake.clone());
+    assert!(window.advanced.is_expanded(), "the loaded setup uses a correction");
     window.preset.set_selected(1);
     assert_eq!(window.profile().unwrap()["correction"], correction);
     assert_eq!(window.profile().unwrap()["mode"], json!("HDR True Black"));
@@ -140,6 +166,7 @@ fn worker(app: &gtk::Application) {
     fake.profiles.lock().unwrap().clear();
     let window = Window::new(app, Some("DP-1".into()), fake.clone());
     assert!(window.profile().is_err(), "An unknown active correction must not be silently removed");
+    assert!(window.advanced.is_expanded(), "Clear correction is in reach");
     window.set_correction(None);
     assert_eq!(window.profile().unwrap()["correction"], Value::Null);
     window.close();
@@ -182,6 +209,9 @@ fn window_contract(app: &gtk::Application) {
     assert_eq!(window.mode.text(), "Current HDR mode");
     // Defaults from the status: peak 1000, full 300, white 203.
     let values: BTreeMap<&str, f64> = window.values.iter().map(|(k, s)| (*k, s.value())).collect();
+    for (key, name, ..) in tessel_hdr_calibration::ui::FIELD_SPECS {
+        assert_eq!(tessel_hdr_calibration::pattern::Field::parse(key).unwrap().title(), name, "the pattern has the name of its value");
+    }
     assert_eq!(values, BTreeMap::from([("black", 0.0), ("fullFrame", 300.0), ("peak", 1000.0), ("white", 203.0)]));
     // Closing is refused while an apply is running.
     window.worker.set(true);

@@ -24,15 +24,23 @@ pub const STYLE: &str = r#"
 "#;
 
 /// `(key, label, lower, upper, step, digits, help)`.
+/// The names are the titles of the patterns (`pattern::Field::title`).
 pub const FIELD_SPECS: [(&str, &str, f64, f64, f64, u32, &str); 4] = [
-    ("black", "Shadow clipping", 0.0, 19.0, 0.001, 4,
-     "Reduce the bright patch until it just disappears into black. This estimates a signal threshold; it does not measure emitted black luminance."),
-    ("peak", "Small-highlight limit", 40.0, 10000.0, 10.0, 1,
-     "Increase the value until the square in the middle of the 10% patch just disappears into the bright frame around it. If it never disappears, the monitor is tone mapping; use measured limits or its documented HDR-mode limits."),
-    ("fullFrame", "Full-screen limit", 20.0, 10000.0, 10.0, 1,
-     "Increase the value until the square in the middle just disappears into the bright screen around it. Allow brightness to settle. Hide the instructions with H to view the full field."),
-    ("white", "SDR reference white", 20.0, 500.0, 5.0, 1,
-     "Choose a comfortable white level for SDR windows in your current room lighting. This changes SDR brightness while preserving absolute PQ HDR signal levels."),
+    ("black", "Black level", 0.0, 19.0, 0.001, 4,
+     "The darkest gray you can still tell from black. In the pattern, lower the value until the square just disappears. If you are not sure, use 0."),
+    ("peak", "Peak brightness", 40.0, 10000.0, 10.0, 1,
+     "The brightest a small spot can get, such as the sun in a film. In the pattern, raise the value until the square just disappears. If it never does, use the peak brightness from the monitor’s specifications."),
+    ("fullFrame", "Full-screen brightness", 20.0, 10000.0, 10.0, 1,
+     "The brightest the whole screen can get at once, often lower than the peak. In the pattern, raise the value until the square just disappears. Wait a moment after each change for the screen to settle."),
+    ("white", "SDR white", 20.0, 500.0, 5.0, 1,
+     "How bright white looks in ordinary (SDR) windows, such as web pages. In the pattern, choose what is comfortable in your room. HDR films and games keep their own brightness."),
+];
+
+/// The numbered steps at the top of the window.
+const STEPS: [&str; 3] = [
+    "Choose the monitor, switch it to the HDR picture mode you normally use, and light the room as usual.",
+    "Next to each value under Brightness limits, press Show pattern and follow the text at the bottom of the screen. Press Enter to keep the value.",
+    "Press Save and apply.",
 ];
 
 /// What the window calls (Python tests patch `calibration.session`, `color_config.read_status`,
@@ -89,6 +97,8 @@ pub struct Inner {
     pub correction_unavailable: gtk::Label,
     pub method: gtk::DropDown,
     pub instrument: gtk::Entry,
+    /// What a newcomer can skip: editing presets, correction file, reference patterns, measured readings.
+    pub advanced: gtk::Expander,
     pub values: HashMap<&'static str, gtk::SpinButton>,
     pub pattern_buttons: Vec<gtk::Button>,
     pub report_button: gtk::Button,
@@ -186,7 +196,16 @@ impl Window {
         let heading = gtk::Label::builder().label(tr!("HDR Calibration")).xalign(0.0).build();
         heading.add_css_class("page-title");
         content.append(&heading);
-        content.append(&detail("Set up one monitor and picture mode at a time. Keep the monitor’s HDR picture mode and your room lighting the same as when you normally use it."));
+        let steps = section(&content, "What to do");
+        for (index, step) in STEPS.iter().enumerate() {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            row.append(&gtk::Label::builder().label(format!("{}.", index + 1)).valign(gtk::Align::Start).build());
+            let text = label(step);
+            text.set_hexpand(true);
+            row.append(&text);
+            steps.append(&row);
+        }
+        steps.append(&detail("You can skip the Advanced part. Restore display defaults undoes the setup at any time."));
         let monitor = section(&content, "Monitor");
         let outputs = gtk::DropDown::from_strings(&[]);
         monitor.append(&outputs);
@@ -199,40 +218,9 @@ impl Window {
         mode_section.append(&mode);
         let saved = gtk::DropDown::from_strings(&[&tr!("New setup")]);
         mode_section.append(&saved);
-        let usage = section(&controls, "What you use this monitor for (HDR stays on)");
-        let preset_keys: Vec<&'static str> = PRESETS.iter().map(|(k, _, _)| *k).collect();
-        let preset_labels: Vec<String> = PRESETS.iter().map(|(_, l, _)| tr!(*l)).collect();
-        let preset = gtk::DropDown::new(Some(string_list(&preset_labels)), None::<gtk::Expression>);
-        usage.append(&preset);
-        usage.append(&detail("Video: use an SDR Rec.709 preview in your editor. Photo: use its color-managed SDR preview. These presets set white brightness; the editor still controls its project and export color space."));
-        let correction_section = section(&controls, "HDR output correction");
-        let correction_label = label("HDR output correction: none");
-        correction_section.append(&correction_label);
-        let correction_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let choose_correction = gtk::Button::with_label(&tr!("Import HDR correction…"));
-        correction_row.append(&choose_correction);
-        let clear = gtk::Button::with_label(&tr!("Clear correction"));
-        correction_row.append(&clear);
-        correction_section.append(&correction_row);
-        let correction_unavailable = detail("Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.");
-        correction_unavailable.set_visible(false);
-        correction_section.append(&correction_unavailable);
-        correction_section.append(&detail("A correction must have been prepared for this monitor in its selected HDR picture mode. Importing it does not verify physical accuracy."));
-        let reference = section(&controls, "Reference patterns");
-        let reference_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let mut reference_buttons = Vec::new();
-        for (field, text) in [("sdr-srgb", "sRGB reference pattern"), ("sdr-709", "Rec.709 reference pattern")] {
-            let button = gtk::Button::with_label(&tr!(text));
-            reference_row.append(&button);
-            reference_buttons.push((field, button));
-        }
-        reference.append(&reference_row);
-        reference.append(&detail("Reference patterns show gray ramps and color patches so you can check ordinary (SDR) content by eye. They are not a measurement."));
+        mode_section.append(&detail("A name for this setup, such as the HDR mode chosen in the monitor’s own menu. Typing here does not switch the monitor. The list holds the setups you saved before."));
         let limits = section(&controls, "Brightness limits");
-        let method = gtk::DropDown::new(Some(string_list(&[tr!("Visual estimates"), tr!("Measured luminance — manual readings")])), None::<gtk::Expression>);
-        limits.append(&method);
-        let instrument = gtk::Entry::builder().placeholder_text(tr!("Instrument model and measurement notes")).visible(false).build();
-        limits.append(&instrument);
+        limits.append(&detail("Brightness is given in nits: a higher number is brighter. SDR white cannot be higher than full-screen brightness, and full-screen brightness cannot be higher than peak brightness."));
         let mut values = HashMap::new();
         let mut pattern_buttons = Vec::new();
         for (key, text, lower, upper, step, digits, help) in FIELD_SPECS {
@@ -256,7 +244,47 @@ impl Window {
             values.insert(key, spin);
         }
         limits.append(&gtk::Separator::builder().margin_top(6).build());
-        limits.append(&detail("The limits are shared with HDR applications; SDR white changes desktop brightness. Visual setup does not correct color gamut, white balance, or the monitor’s HDR response. Color-accurate editing still requires measurements."));
+        limits.append(&detail("HDR apps and games can use these limits. They do not correct the monitor’s colors: accurate color work still needs a measuring device."));
+        let advanced = gtk::Expander::new(Some(&tr!("Advanced (you can skip this)")));
+        let advanced_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(16).margin_top(12).build();
+        advanced.set_child(Some(&advanced_box));
+        controls.append(&advanced);
+        advanced_box.append(&detail("Only for video and photo editing, and for monitors checked with a measuring device."));
+        let usage = section(&advanced_box, "What you use this monitor for (HDR stays on)");
+        let preset_keys: Vec<&'static str> = PRESETS.iter().map(|(k, _, _)| *k).collect();
+        let preset_labels: Vec<String> = PRESETS.iter().map(|(_, l, _)| tr!(*l)).collect();
+        let preset = gtk::DropDown::new(Some(string_list(&preset_labels)), None::<gtk::Expression>);
+        usage.append(&preset);
+        usage.append(&detail("Video: use an SDR Rec.709 preview in your editor. Photo: use its color-managed SDR preview. These presets set white brightness; the editor still controls its project and export color space."));
+        let correction_section = section(&advanced_box, "HDR output correction");
+        let correction_label = label("HDR output correction: none");
+        correction_section.append(&correction_label);
+        let correction_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let choose_correction = gtk::Button::with_label(&tr!("Import HDR correction…"));
+        correction_row.append(&choose_correction);
+        let clear = gtk::Button::with_label(&tr!("Clear correction"));
+        correction_row.append(&clear);
+        correction_section.append(&correction_row);
+        let correction_unavailable = detail("Importing a correction needs tessel-wc's Vulkan renderer, and this session uses another one (for example on a GPU without Vulkan support). The brightness limits above still work.");
+        correction_unavailable.set_visible(false);
+        correction_section.append(&correction_unavailable);
+        correction_section.append(&detail("A correction file (.cube) is made for one monitor and picture mode, usually with a measuring device. If you have none, skip this. Importing a file does not check that it is accurate."));
+        let reference = section(&advanced_box, "Reference patterns");
+        let reference_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let mut reference_buttons = Vec::new();
+        for (field, text) in [("sdr-srgb", "sRGB reference pattern"), ("sdr-709", "Rec.709 reference pattern")] {
+            let button = gtk::Button::with_label(&tr!(text));
+            reference_row.append(&button);
+            reference_buttons.push((field, button));
+        }
+        reference.append(&reference_row);
+        reference.append(&detail("Reference patterns show gray ramps and color patches so you can check ordinary (SDR) content by eye. They are not a measurement."));
+        let measured = section(&advanced_box, "Measured readings");
+        let method = gtk::DropDown::new(Some(string_list(&[tr!("Visual estimates"), tr!("Measured luminance — manual readings")])), None::<gtk::Expression>);
+        measured.append(&method);
+        let instrument = gtk::Entry::builder().placeholder_text(tr!("Instrument model and measurement notes")).visible(false).build();
+        measured.append(&instrument);
+        measured.append(&detail("If you measured the brightness, choose manual readings, name the measuring device and type the values above. The patterns are turned off meanwhile."));
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let report_button = gtk::Button::builder().label(tr!("Save a calibration summary")).hexpand(true).halign(gtk::Align::Start).build();
         actions.append(&report_button);
@@ -275,7 +303,7 @@ impl Window {
             child: RefCell::new(None), alive: Cell::new(true), loading: Cell::new(false), correction: RefCell::new(None),
             correction_unresolved: Cell::new(false), chooser: RefCell::new(None), menu_button, pages, outputs, capability,
             empty_detail, controls, mode, saved, saved_profiles: RefCell::new(Vec::new()), preset_keys, preset,
-            correction_label, choose_correction, correction_unavailable, method, instrument, values, pattern_buttons, report_button, reset_button,
+            correction_label, choose_correction, correction_unavailable, method, instrument, advanced, values, pattern_buttons, report_button, reset_button,
             apply_button, outcome, reset_dialog: RefCell::new(None), timer: RefCell::new(None), backend: RefCell::new(backend),
             _theme: theme,
         });
@@ -461,6 +489,7 @@ impl Window {
             self.saved.set_selected(active_index as u32);
         } else if monitor.get("hdr_correction_path").is_some_and(|p| !p.is_empty()) {
             self.correction_unresolved.set(true);
+            self.advanced.set_expanded(true);
             self.correction_label.set_text(&tr!("Existing HDR correction: load its saved profile, import a replacement, or explicitly clear it before applying."));
         }
         Ok(())
@@ -485,6 +514,10 @@ impl Window {
             self.values[key].set_value(profile.get(key).and_then(Value::as_f64).unwrap_or(0.0));
         }
         self.loading.set(false);
+        // Never hide that a loaded setup uses something from the folded part.
+        if preset != "custom" || self.method.selected() == 1 || self.correction.borrow().is_some() {
+            self.advanced.set_expanded(true);
+        }
         self.outcome.set_text(&tr!("Loaded {mode}. Select that picture mode in the monitor’s own menu before applying.", mode = mode));
     }
 

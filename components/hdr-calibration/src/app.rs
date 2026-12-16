@@ -29,6 +29,7 @@ pub fn run() -> glib::ExitCode {
         let window = Window::new(application, parsed.output.clone(), Arc::new(LiveBackend(RealHost)));
         window.window.present();
         if parsed.sdr_editing {
+            window.advanced.set_expanded(true);
             window.preset.set_selected(1);
             window.preset.grab_focus();
         }
