@@ -3075,5 +3075,16 @@
   "Close all windows": "Fechar todas as janelas",
   "Middle-click an application icon": "Clique do meio no ícone de uma aplicação",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "O que faz um clique do meio numa aplicação da doca ou da barra. A Pasta pessoal, as Definições e o Lixo ignoram-no.",
-  "Pinned": "Afixadas"
+  "Pinned": "Afixadas",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Uma janela que pede o foco só o recebe se tiver acabado de usar a aplicação dela ou a que a abriu. As janelas novas recebem o foco como habitualmente.",
+  "All workspaces button": "Botão Todas as áreas de trabalho",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "As aplicações que desenham a sua própria barra de título, como a maioria das aplicações GNOME, não seguem esta opção.",
+  "Could not change the window options: {error}": "Não foi possível alterar as opções das janelas: {error}",
+  "Keep above button": "Botão Manter por cima",
+  "Middle click on a title bar": "Clique do meio numa barra de título",
+  "Nothing": "Nada",
+  "Prevent focus stealing": "Impedir o roubo do foco",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Mostrar nas barras de título um botão que mantém a janela por cima das outras. As aplicações que desenham a sua própria barra de título, como a maioria das aplicações GNOME, não o podem mostrar.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Mostrar nas barras de título um botão que fixa a janela em todas as áreas de trabalho. As aplicações que desenham a sua própria barra de título, como a maioria das aplicações GNOME, não o podem mostrar.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "O seu rc.xml tem uma ação própria de clique do meio para barras de título. Altere-a lá."
 }

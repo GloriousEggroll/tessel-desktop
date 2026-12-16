@@ -3075,5 +3075,16 @@
   "Close all windows": "Κλείσιμο όλων των παραθύρων",
   "Middle-click an application icon": "Μεσαίο κλικ σε εικονίδιο εφαρμογής",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Τι κάνει το μεσαίο κλικ σε μια εφαρμογή στο dock ή στη γραμμή. Ο Προσωπικός φάκελος, οι Ρυθμίσεις και τα Απορρίμματα το αγνοούν.",
-  "Pinned": "Καρφιτσωμένες"
+  "Pinned": "Καρφιτσωμένες",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Ένα παράθυρο που ζητά την εστίαση την παίρνει μόνο αν μόλις χρησιμοποιήσατε την εφαρμογή του ή την εφαρμογή που το άνοιξε. Τα νέα παράθυρα εστιάζονται όπως συνήθως.",
+  "All workspaces button": "Κουμπί «Όλοι οι χώροι εργασίας»",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Οι εφαρμογές που σχεδιάζουν τη δική τους γραμμή τίτλου, όπως οι περισσότερες εφαρμογές GNOME, δεν ακολουθούν αυτήν τη ρύθμιση.",
+  "Could not change the window options: {error}": "Δεν ήταν δυνατή η αλλαγή των επιλογών παραθύρων: {error}",
+  "Keep above button": "Κουμπί «Πάντα σε πρώτο πλάνο»",
+  "Middle click on a title bar": "Μεσαίο κλικ σε γραμμή τίτλου",
+  "Nothing": "Τίποτα",
+  "Prevent focus stealing": "Αποτροπή κλοπής εστίασης",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Εμφάνιση κουμπιού στις γραμμές τίτλου που κρατά το παράθυρο πάνω από τα άλλα. Οι εφαρμογές που σχεδιάζουν τη δική τους γραμμή τίτλου, όπως οι περισσότερες εφαρμογές GNOME, δεν μπορούν να το εμφανίσουν.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Εμφάνιση κουμπιού στις γραμμές τίτλου που καρφιτσώνει το παράθυρο σε όλους τους χώρους εργασίας. Οι εφαρμογές που σχεδιάζουν τη δική τους γραμμή τίτλου, όπως οι περισσότερες εφαρμογές GNOME, δεν μπορούν να το εμφανίσουν.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Το rc.xml σας έχει δική του αντιστοίχιση μεσαίου κλικ για τις γραμμές τίτλου. Αλλάξτε την εκεί."
 }

@@ -3075,5 +3075,16 @@
   "Close all windows": "סגירת כל החלונות",
   "Middle-click an application icon": "לחיצה אמצעית על סמל יישום",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "מה עושה לחיצה אמצעית על יישום במעגן או בסרגל. בית, הגדרות ואשפה מתעלמים ממנה.",
-  "Pinned": "מוצמדים"
+  "Pinned": "מוצמדים",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "חלון שמבקש מיקוד מקבל אותו רק אם השתמשת זה עתה ביישום שלו או ביישום שפתח אותו. חלונות חדשים מקבלים מיקוד כרגיל.",
+  "All workspaces button": "לחצן כל סביבות העבודה",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "יישומים שמציירים שורת כותרת משלהם, כמו רוב יישומי GNOME, לא פועלים לפי הגדרה זו.",
+  "Could not change the window options: {error}": "לא ניתן לשנות את אפשרויות החלונות: {error}",
+  "Keep above button": "לחצן השארה למעלה",
+  "Middle click on a title bar": "לחיצה אמצעית על שורת כותרת",
+  "Nothing": "כלום",
+  "Prevent focus stealing": "מניעת גניבת מיקוד",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "הצגת לחצן בשורות הכותרת שמשאיר את החלון מעל האחרים. יישומים שמציירים שורת כותרת משלהם, כמו רוב יישומי GNOME, לא יכולים להציג אותו.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "הצגת לחצן בשורות הכותרת שמצמיד את החלון לכל סביבות העבודה. יישומים שמציירים שורת כותרת משלהם, כמו רוב יישומי GNOME, לא יכולים להציג אותו.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "בקובץ rc.xml שלך מוגדרת פעולה משלו ללחיצה אמצעית על שורות כותרת. יש לשנות אותה שם."
 }

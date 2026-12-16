@@ -26,8 +26,39 @@ pub const LABWC_LAYOUTS: [&str; 2] = ["icon:iconify,max,close", "close,iconify,m
 pub const WM_SCHEMA: &str = "org.gnome.desktop.wm.preferences";
 pub const PALETTE_DELAY_MS: u32 = 600;
 
+/// Title bar buttons tessel-wc can show besides the window icon, minimize,
+/// maximize and close: pin to all workspaces, keep above, roll up. There is no
+/// setting of the dock's for them: rc.xml says which ones are on (Global
+/// Settings > Desktop Behavior > Windows), and `apply` keeps them.
+pub const EXTRA_BUTTONS: [&str; 3] = ["desk", "above", "shade"];
+
 fn layout(table: [&'static str; 2], left: bool) -> &'static str {
     table[left as usize]
+}
+
+/// The [`EXTRA_BUTTONS`] a `<titlebar><layout>` has, in their fixed order.
+pub fn extra_buttons(layout: &str) -> Vec<&'static str> {
+    EXTRA_BUTTONS.into_iter().filter(|name| layout.split([',', ':']).any(|item| item == *name)).collect()
+}
+
+/// Whether a `<titlebar><layout>` has its close button on the left.
+pub fn buttons_on_left(layout: &str) -> bool {
+    layout.split(':').next().is_some_and(|left| left.split(',').any(|item| item == "close"))
+}
+
+/// The `<titlebar><layout>` with the buttons on one side: the extra ones are on
+/// the inside, next to minimize or maximize.
+pub fn labwc_layout_with(left: bool, extra: &[&str]) -> String {
+    let wanted = EXTRA_BUTTONS.iter().copied().filter(|name| extra.contains(name));
+    if left {
+        let mut items = vec![layout(LABWC_LAYOUTS, true).trim_end_matches(':')];
+        items.extend(wanted.rev());
+        format!("{}:", items.join(","))
+    } else {
+        let (icon, buttons) = layout(LABWC_LAYOUTS, false).split_once(':').expect("one colon");
+        let items: Vec<&str> = wanted.chain([buttons]).collect();
+        format!("{icon}:{}", items.join(","))
+    }
 }
 
 /// `_atomic_write`: keep the existing mode (else 0644), temporary + replace.
@@ -391,12 +422,12 @@ impl WindowButtons {
 
     fn labwc_layout(&self, left: bool) -> Result<bool, String> {
         let Some(data) = self.read_rc()? else { return Ok(false) };
-        let wanted = layout(LABWC_LAYOUTS, left);
         let current = rc_xml::title_layout(&data)?.filter(|l| !l.is_empty()).unwrap_or_else(|| LABWC_LAYOUTS[0].into());
+        let wanted = labwc_layout_with(left, &extra_buttons(&current));
         if current == wanted {
             return Ok(false);
         }
-        atomic_write(&self.0.labwc_rc, &rc_xml::with_title_layout(&data, wanted)?).map_err(|e| fsx::error_text(&e))?;
+        atomic_write(&self.0.labwc_rc, &rc_xml::with_title_layout(&data, &wanted)?).map_err(|e| fsx::error_text(&e))?;
         Ok(true)
     }
 
@@ -434,10 +465,13 @@ impl WindowButtons {
         let name = labwc_theme::theme_name(&self.0.labwc_rc).map_err(|e| fsx::error_text(&e))?;
         let target = labwc_theme::theme_dir(&name, self.0.data_home.as_deref());
         let themerc = target.join("themerc");
-        if !themerc.is_file() {
-            return Ok(false); // Only restyle a theme the suite already manages.
-        }
-        let text = fsx::read_text(&themerc).map_err(|e| fsx::error_text(&e))?;
+        // Only restyle a theme the suite manages: one that is there already, or
+        // the one tessel-wc uses when rc.xml names none, made here.
+        let text = if themerc.is_file() {
+            fsx::read_text(&themerc).map_err(|e| fsx::error_text(&e))?
+        } else {
+            return Ok(false);
+        };
         let colors = self.titlebar_colors();
         let mut files = labwc_theme::button_files(colored, &colors);
         files.push(("themerc".into(), labwc_theme::updated_themerc(&text, &colors)));
@@ -534,6 +568,35 @@ mod tests {
         assert!(!buttons.apply(true, false, false, false), "already matching on disk");
         assert_eq!(reloads.get(), 1);
         assert!(buttons.error().is_none());
+    }
+
+    #[test]
+    fn extra_title_bar_buttons_follow_the_side_and_survive() {
+        assert_eq!(labwc_layout_with(false, &[]), LABWC_LAYOUTS[0]);
+        assert_eq!(labwc_layout_with(true, &[]), LABWC_LAYOUTS[1]);
+        assert_eq!(labwc_layout_with(false, &["above", "desk"]), "icon:desk,above,iconify,max,close");
+        assert_eq!(labwc_layout_with(true, &["above", "desk"]), "close,iconify,max,above,desk:");
+        assert_eq!(extra_buttons("menu,above:shade,iconify,max,close"), ["above", "shade"]);
+        assert!(buttons_on_left(LABWC_LAYOUTS[1]) && !buttons_on_left(LABWC_LAYOUTS[0]));
+        let config = root("extra");
+        std::fs::create_dir_all(config.join("tessel-wc")).unwrap();
+        let rc = config.join("tessel-wc/rc.xml");
+        std::fs::write(&rc, rc_xml::with_title_layout(RC, &labwc_layout_with(false, &["above", "desk"])).unwrap()).unwrap();
+        let reloads = Rc::new(Cell::new(0));
+        let counter = reloads.clone();
+        let buttons = WindowButtons::new(WindowButtonsOptions {
+            config_home: Some(config.clone()), data_home: Some(config.join("data")),
+            reconfigure: Some(Box::new(move || counter.set(counter.get() + 1))),
+            scheduler: Some(Rc::new(FakeScheduler::default())), button_layout: Some(Box::new(NoGsettings)), ..Default::default()
+        });
+        let value = || rc_xml::title_layout(&std::fs::read(&rc).unwrap()).unwrap().unwrap();
+        buttons.apply(false, false, false, false);
+        assert_eq!((value().as_str(), reloads.get()), ("icon:desk,above,iconify,max,close", 0));
+        buttons.apply(true, false, false, false);
+        assert_eq!((value().as_str(), reloads.get()), ("close,iconify,max,above,desk:", 1));
+        buttons.apply(false, false, false, false);
+        assert_eq!((value().as_str(), reloads.get()), ("icon:desk,above,iconify,max,close", 2));
+        assert!(std::fs::read_to_string(&rc).unwrap().contains("<!-- keep me -->"));
     }
 
     #[test]

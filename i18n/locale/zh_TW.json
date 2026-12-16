@@ -3254,5 +3254,16 @@
   "Close all windows": "關閉所有視窗",
   "Middle-click an application icon": "以中鍵點按應用程式圖示",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "以中鍵點按 Dock 或面板中的應用程式時執行的動作。家目錄、設定和垃圾桶不受影響。",
-  "Pinned": "已釘選"
+  "Pinned": "已釘選",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "要求焦點的視窗只有在您剛使用過其應用程式或開啟它的應用程式時才會取得焦點。新視窗會照常取得焦點。",
+  "All workspaces button": "「所有工作區」按鈕",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "自行繪製標題列的應用程式（如大多數 GNOME 應用程式）不會套用此設定。",
+  "Could not change the window options: {error}": "無法變更視窗選項：{error}",
+  "Keep above button": "「保持在最上層」按鈕",
+  "Middle click on a title bar": "在標題列按中鍵",
+  "Nothing": "無動作",
+  "Prevent focus stealing": "防止搶走焦點",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "在標題列中顯示一個按鈕，讓視窗保持在其他視窗之上。自行繪製標題列的應用程式（如大多數 GNOME 應用程式）無法顯示此按鈕。",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "在標題列中顯示一個按鈕，將視窗釘選到所有工作區。自行繪製標題列的應用程式（如大多數 GNOME 應用程式）無法顯示此按鈕。",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "您的 rc.xml 已有標題列的中鍵設定。請在該檔案中變更。"
 }

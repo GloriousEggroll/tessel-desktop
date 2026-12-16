@@ -3075,5 +3075,16 @@
   "Close all windows": "Закрыть все окна",
   "Middle-click an application icon": "Щелчок средней кнопкой по значку приложения",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Что делает щелчок средней кнопкой по приложению на док-панели или панели. Домашняя папка, Настройки и Корзина его игнорируют.",
-  "Pinned": "Закреплённые"
+  "Pinned": "Закреплённые",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Окно, запросившее фокус, получает его, только если вы только что пользовались его приложением или приложением, которое его открыло. Новые окна получают фокус как обычно.",
+  "All workspaces button": "Кнопка «Все рабочие столы»",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Приложения с собственным заголовком, например большинство приложений GNOME, не учитывают эту настройку.",
+  "Could not change the window options: {error}": "Не удалось изменить параметры окон: {error}",
+  "Keep above button": "Кнопка «Поверх других окон»",
+  "Middle click on a title bar": "Щелчок средней кнопкой по заголовку окна",
+  "Nothing": "Ничего",
+  "Prevent focus stealing": "Запретить перехват фокуса",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Показывать в заголовках окон кнопку, которая удерживает окно поверх остальных. Приложения с собственным заголовком, например большинство приложений GNOME, не могут её показать.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Показывать в заголовках окон кнопку, которая закрепляет окно на всех рабочих столах. Приложения с собственным заголовком, например большинство приложений GNOME, не могут её показать.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "В вашем файле rc.xml задано своё действие средней кнопки для заголовков окон. Измените его там."
 }

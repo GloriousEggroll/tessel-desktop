@@ -3075,5 +3075,16 @@
   "Close all windows": "Fechar todas as janelas",
   "Middle-click an application icon": "Clique do meio no ícone de um aplicativo",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "O que um clique do meio em um aplicativo da dock ou da barra faz. Pasta pessoal, Configurações e Lixeira o ignoram.",
-  "Pinned": "Fixados"
+  "Pinned": "Fixados",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Uma janela que pede o foco só o recebe se você acabou de usar o aplicativo dela ou o que a abriu. Novas janelas recebem o foco normalmente.",
+  "All workspaces button": "Botão Todos os espaços de trabalho",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Aplicativos que desenham a própria barra de título, como a maioria dos aplicativos GNOME, não seguem esta opção.",
+  "Could not change the window options: {error}": "Não foi possível alterar as opções das janelas: {error}",
+  "Keep above button": "Botão Manter acima",
+  "Middle click on a title bar": "Clique do meio em uma barra de título",
+  "Nothing": "Nada",
+  "Prevent focus stealing": "Impedir roubo de foco",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Mostrar nas barras de título um botão que mantém a janela acima das outras. Aplicativos que desenham a própria barra de título, como a maioria dos aplicativos GNOME, não podem mostrá-lo.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Mostrar nas barras de título um botão que fixa a janela em todos os espaços de trabalho. Aplicativos que desenham a própria barra de título, como a maioria dos aplicativos GNOME, não podem mostrá-lo.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Seu rc.xml tem uma ação própria de clique do meio para barras de título. Altere-a lá."
 }

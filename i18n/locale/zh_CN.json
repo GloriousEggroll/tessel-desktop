@@ -3254,5 +3254,16 @@
   "Close all windows": "关闭所有窗口",
   "Middle-click an application icon": "中键点击应用程序图标",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "中键点击程序坞或面板中的应用程序时执行的操作。主目录、设置和回收站不受影响。",
-  "Pinned": "已固定"
+  "Pinned": "已固定",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "请求焦点的窗口只有在您刚刚使用过其应用或打开它的应用时才会获得焦点。新窗口照常获得焦点。",
+  "All workspaces button": "“所有工作区”按钮",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "自行绘制标题栏的应用（如大多数 GNOME 应用）不遵循此设置。",
+  "Could not change the window options: {error}": "无法更改窗口选项：{error}",
+  "Keep above button": "“保持在最前”按钮",
+  "Middle click on a title bar": "中键点击标题栏",
+  "Nothing": "无操作",
+  "Prevent focus stealing": "防止抢占焦点",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "在标题栏中显示一个按钮，使窗口保持在其他窗口之上。自行绘制标题栏的应用（如大多数 GNOME 应用）无法显示此按钮。",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "在标题栏中显示一个按钮，将窗口固定到所有工作区。自行绘制标题栏的应用（如大多数 GNOME 应用）无法显示此按钮。",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "您的 rc.xml 中已有标题栏的中键点击设置。请在该文件中更改。"
 }

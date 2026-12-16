@@ -329,6 +329,157 @@ pub fn with_title_layout(data: &[u8], layout: &str) -> Result<Vec<u8>, String> {
     with_theme_value(data, &["titlebar", "layout"], layout)
 }
 
+// ------------------------------------------------- title bar middle click
+
+/// What a middle click on a window's title bar does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum MiddleClick {
+    #[default]
+    Nothing,
+    Close,
+    Minimize,
+}
+
+impl MiddleClick {
+    /// tessel-wc's action.
+    fn action(self) -> Option<&'static str> {
+        match self {
+            MiddleClick::Nothing => None,
+            MiddleClick::Close => Some("Close"),
+            MiddleClick::Minimize => Some("Iconify"),
+        }
+    }
+}
+
+pub const MIDDLE_CLICK_BEGIN: &str = "<!-- tessel title bar middle click begin -->";
+pub const MIDDLE_CLICK_END: &str = "<!-- tessel title bar middle click end -->";
+
+/// [`middle_click`] of a configuration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct MiddleClickState {
+    /// What the managed block says.
+    pub choice: MiddleClick,
+    /// rc.xml has a middle-click binding for title bars that is not ours.
+    pub own_binding: bool,
+}
+
+fn is_named(node: &roxmltree::Node, name: &str) -> bool {
+    node.is_element() && node.tag_name().name().eq_ignore_ascii_case(name)
+}
+
+/// A value tessel-wc takes from an attribute or from a child element.
+fn field<'a>(node: &roxmltree::Node<'a, '_>, name: &str) -> Option<&'a str> {
+    node.attributes().find(|a| a.name().eq_ignore_ascii_case(name)).map(|a| a.value())
+        .or_else(|| node.children().find(|c| is_named(c, name)).and_then(|c| c.text())).map(str::trim)
+}
+
+fn marked(source: &str) -> Result<Option<Range<usize>>, String> {
+    match (source.find(MIDDLE_CLICK_BEGIN), source.find(MIDDLE_CLICK_END)) {
+        (None, None) => Ok(None),
+        (Some(start), Some(end)) if start < end => Ok(Some(start..end + MIDDLE_CLICK_END.len())),
+        _ => Err("The title bar middle click block in rc.xml was edited; repair its markers first.".into()),
+    }
+}
+
+fn mousebinds<'a, 'input>(document: &'a roxmltree::Document<'input>) -> impl Iterator<Item = (roxmltree::Node<'a, 'input>, roxmltree::Node<'a, 'input>)> {
+    document.root_element().children().filter(|n| is_named(n, "mouse"))
+        .flat_map(|mouse| mouse.children().filter(|n| is_named(n, "context")))
+        .flat_map(|context| context.children().filter(|n| is_named(n, "mousebind")).map(move |bind| (context, bind)))
+}
+
+/// The middle click on title bars as rc.xml has it.
+pub fn middle_click(data: &[u8]) -> Result<MiddleClickState, String> {
+    let (source, document) = parse(data)?;
+    let block = marked(source)?;
+    let mut state = MiddleClickState::default();
+    for (context, bind) in mousebinds(&document) {
+        let of_title = field(&context, "name").is_some_and(|n| ["title", "titlebar", "frame", "all"].iter().any(|c| n.eq_ignore_ascii_case(c)));
+        // Dragging with the middle button does not get in the way of a click.
+        let clicks = field(&bind, "action").is_none_or(|a| !a.eq_ignore_ascii_case("drag") && !a.eq_ignore_ascii_case("scroll"));
+        if !of_title || !clicks || !field(&bind, "button").is_some_and(|b| b.eq_ignore_ascii_case("middle")) {
+            continue;
+        }
+        if block.as_ref().is_some_and(|b| b.contains(&bind.range().start)) {
+            let action = bind.children().find(|c| is_named(c, "action")).and_then(|a| a.attribute("name")).unwrap_or("");
+            state.choice = [MiddleClick::Close, MiddleClick::Minimize].into_iter()
+                .find(|c| c.action().is_some_and(|name| name.eq_ignore_ascii_case(action))).unwrap_or_default();
+        } else {
+            state.own_binding = true;
+        }
+    }
+    Ok(state)
+}
+
+/// rc.xml with the managed middle-click binding saying `choice` (no block for
+/// Nothing). It goes inside the last `<mouse>`, never into one of its own:
+/// tessel-tiling refuses a file with two. Everything else is kept byte for byte.
+pub fn with_middle_click(data: &[u8], choice: MiddleClick) -> Result<Vec<u8>, String> {
+    let (source, _) = parse(data)?;
+    let mut text = source.to_owned();
+    if let Some(block) = marked(source)? {
+        let start = text[..block.start].trim_end().len();
+        text.replace_range(start..block.end, "");
+    }
+    let Some(action) = choice.action() else { return Ok(text.into_bytes()) };
+    let block = format!("\n    {MIDDLE_CLICK_BEGIN}\n    <context name=\"Title\">\n      <mousebind button=\"Middle\" action=\"Click\">\n        \
+                         <action name=\"{action}\"/>\n      </mousebind>\n    </context>\n    {MIDDLE_CLICK_END}");
+    let (_, document) = parse(text.as_bytes())?;
+    let root = document.root_element();
+    let mouse = root.children().filter(|n| is_named(n, "mouse")).last();
+    // tessel-wc loads its own bindings only while rc.xml has none at all.
+    let defaults = if mousebinds(&document).next().is_some()
+        || root.children().filter(|n| is_named(n, "mouse")).any(|m| m.children().any(|c| is_named(&c, "default"))) { "" } else { "\n    <default/>" };
+    let open = |range: &Range<usize>| -> Result<(usize, bool), String> {
+        let end = tag_end(text.as_bytes(), range.start)?;
+        Ok((end, text[range.start..end].trim_end_matches('>').ends_with('/')))
+    };
+    let (range, replacement) = match mouse.map(|m| m.range()) {
+        Some(range) => match open(&range)? {
+            (end, true) => {
+                let slash = text[..end - 1].rfind('/').unwrap_or(end - 1);
+                (slash..end, format!(">{defaults}{block}\n  </mouse>"))
+            }
+            (end, false) => {
+                let close = text[..range.end].rfind("</").ok_or("subsection not found")?;
+                let at = end + text[end..close].trim_end().len();
+                (at..at, format!("{defaults}{block}{}", if at == close { "\n  " } else { "" }))
+            }
+        },
+        None => {
+            let section = format!("  <mouse>{defaults}{block}\n  </mouse>\n");
+            match open(&root.range())? {
+                (end, true) => {
+                    let slash = text[..end - 1].rfind('/').unwrap_or(end - 1);
+                    (slash..end, format!(">\n{section}</{}>", root.tag_name().name()))
+                }
+                (end, false) => {
+                    let close = text[..root.range().end].rfind("</").ok_or("subsection not found")?;
+                    let newline = if text[end..close].ends_with('\n') { "" } else { "\n" };
+                    (close..close, format!("{newline}{section}"))
+                }
+            }
+        }
+    };
+    text.replace_range(range, &replacement);
+    Ok(text.into_bytes())
+}
+
+/// The last value of `<section><name>` directly below the root, as an
+/// attribute or an element: the one tessel-wc uses.
+pub fn section_value(data: &[u8], section: &str, name: &str) -> Result<Option<String>, String> {
+    let (_, document) = parse(data)?;
+    let mut value = None;
+    for node in document.root_element().children().filter(|n| is_named(n, section)) {
+        for attribute in node.attributes().filter(|a| a.name().eq_ignore_ascii_case(name)) {
+            value = Some(attribute.value().trim().to_owned());
+        }
+        for child in node.children().filter(|c| is_named(c, name)) {
+            value = Some(child.text().unwrap_or("").trim().to_owned());
+        }
+    }
+    Ok(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,5 +553,66 @@ mod tests {
         assert!(theme_span(b"<labwc_config><theme></labwc_config>").is_err());
         assert_eq!(theme_span(b"<labwc_config><THEME/></labwc_config>").unwrap(), Some(14..22));
         assert_eq!(theme_span(b"<labwc_config><a><theme/></a></labwc_config>").unwrap(), None);
+    }
+
+    fn text(data: &[u8]) -> &str {
+        std::str::from_utf8(data).unwrap()
+    }
+
+    const MOUSE: &str = "<?xml version=\"1.0\"?>\n<labwc_config>\n  <mouse>\n    <default />\n    <!-- mine -->\n    <context name=\"Root\">\n      \
+        <mousebind button=\"Right\" action=\"Press\"><action name=\"ShowMenu\" menu=\"m\"/></mousebind>\n    </context>\n  </mouse>\n  <theme/>\n</labwc_config>\n";
+
+    #[test]
+    fn middle_click_block_lives_in_the_mouse_section_and_leaves_no_trace() {
+        let close = with_middle_click(MOUSE.as_bytes(), MiddleClick::Close).unwrap();
+        assert_eq!(middle_click(&close).unwrap(), MiddleClickState { choice: MiddleClick::Close, own_binding: false });
+        assert_eq!(count(&close, b"<mouse>"), 1);
+        assert_eq!(count(&close, b"<default"), 1);
+        assert!(contains(&close, b"<mousebind button=\"Middle\" action=\"Click\">\n        <action name=\"Close\"/>"));
+        let minimize = with_middle_click(&close, MiddleClick::Minimize).unwrap();
+        assert_eq!(middle_click(&minimize).unwrap().choice, MiddleClick::Minimize);
+        assert_eq!(text(&fsx::replace_bytes(&minimize, b"\"Iconify\"", b"\"Close\"")), text(&close));
+        assert_eq!(text(&with_middle_click(&minimize, MiddleClick::Nothing).unwrap()), MOUSE);
+        assert_eq!(text(&with_middle_click(MOUSE.as_bytes(), MiddleClick::Nothing).unwrap()), MOUSE);
+    }
+
+    #[test]
+    fn middle_click_keeps_the_built_in_bindings_where_rc_xml_has_none() {
+        for source in ["<labwc_config/>", "<labwc_config></labwc_config>", "<labwc_config>\n</labwc_config>\n", "<labwc_config>\n  <mouse/>\n</labwc_config>",
+                       "<labwc_config>\n  <mouse><!-- none --></mouse>\n</labwc_config>", "<labwc_config><mouse>\n  </mouse></labwc_config>"] {
+            let updated = with_middle_click(source.as_bytes(), MiddleClick::Close).unwrap();
+            assert_eq!(middle_click(&updated).unwrap().choice, MiddleClick::Close, "{source}");
+            assert_eq!((count(&updated, b"<default/>"), count(&updated, b"<mouse>")), (1, 1), "{}", text(&updated));
+            assert_eq!(contains(&updated, b"<!-- none -->"), source.contains("none"));
+            // What stays behind means the same: the built-in bindings.
+            let removed = with_middle_click(&updated, MiddleClick::Nothing).unwrap();
+            assert!(contains(&removed, b"<mouse>") && !contains(&removed, b"Middle"), "{}", text(&removed));
+            assert_eq!(with_middle_click(&removed, MiddleClick::Close).unwrap(), updated);
+        }
+    }
+
+    #[test]
+    fn own_middle_click_bindings_are_seen_and_kept() {
+        let own = |bind: &str| MOUSE.replace("    <context name=\"Root\">", &format!("    <context name=\"TitleBar\">{bind}</context>\n    <context name=\"Root\">"));
+        for bind in ["<mousebind button=\"Middle\" action=\"Press\"><action name=\"Lower\"/></mousebind>",
+                     "<mousebind><button>middle</button><action>Click</action><action name=\"Lower\"/></mousebind>"] {
+            let source = own(bind);
+            assert_eq!(middle_click(source.as_bytes()).unwrap(), MiddleClickState { choice: MiddleClick::Nothing, own_binding: true });
+            let both = with_middle_click(source.as_bytes(), MiddleClick::Close).unwrap();
+            assert!(contains(&both, bind.as_bytes()) && middle_click(&both).unwrap().own_binding);
+            assert_eq!(text(&with_middle_click(&both, MiddleClick::Nothing).unwrap()), source);
+        }
+        for bind in ["<mousebind button=\"W-Middle\" action=\"Press\"/>", "<mousebind button=\"Middle\" action=\"Drag\"/>", "<!-- <mousebind button=\"Middle\"/> -->"] {
+            assert!(!middle_click(own(bind).as_bytes()).unwrap().own_binding, "{bind}");
+        }
+        assert!(with_middle_click(format!("{MOUSE}{MIDDLE_CLICK_BEGIN}").as_bytes(), MiddleClick::Close).is_err());
+        assert!(with_middle_click(b"<labwc_config><mouse></labwc_config>", MiddleClick::Close).is_err());
+    }
+
+    #[test]
+    fn the_last_section_value_counts() {
+        let value = |source: &str| section_value(source.as_bytes(), "focus", "focusStealingPrevention").unwrap();
+        assert_eq!(value("<labwc_config><focus><followMouse>yes</followMouse></focus></labwc_config>"), None);
+        assert_eq!(value("<labwc_config><focus focusstealingprevention='no'/><Focus><focusStealingPrevention> yes </focusStealingPrevention></Focus></labwc_config>").as_deref(), Some("yes"));
     }
 }

@@ -3405,5 +3405,16 @@
   "Close all windows": "Alle Fenster schließen",
   "Middle-click an application icon": "Mittelklick auf ein Anwendungssymbol",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Was ein Mittelklick auf eine Anwendung im Dock oder in der Leiste bewirkt. Persönlicher Ordner, Einstellungen und Papierkorb ignorieren ihn.",
-  "Pinned": "Angeheftet"
+  "Pinned": "Angeheftet",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Ein Fenster, das den Fokus anfordert, erhält ihn nur, wenn Sie gerade seine App oder die App verwendet haben, die es geöffnet hat. Neue Fenster erhalten den Fokus wie gewohnt.",
+  "All workspaces button": "Schaltfläche „Alle Arbeitsflächen“",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Apps mit eigener Titelleiste, etwa die meisten GNOME-Apps, richten sich nicht danach.",
+  "Could not change the window options: {error}": "Die Fensteroptionen konnten nicht geändert werden: {error}",
+  "Keep above button": "Schaltfläche „Im Vordergrund halten“",
+  "Middle click on a title bar": "Mittelklick auf eine Titelleiste",
+  "Nothing": "Nichts",
+  "Prevent focus stealing": "Fokusdiebstahl verhindern",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "In Titelleisten eine Schaltfläche anzeigen, die das Fenster über den anderen hält. Apps mit eigener Titelleiste, etwa die meisten GNOME-Apps, können sie nicht anzeigen.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "In Titelleisten eine Schaltfläche anzeigen, die das Fenster an alle Arbeitsflächen anheftet. Apps mit eigener Titelleiste, etwa die meisten GNOME-Apps, können sie nicht anzeigen.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Ihre rc.xml enthält eine eigene Mittelklick-Belegung für Titelleisten. Ändern Sie sie dort."
 }

@@ -205,7 +205,8 @@ here for comparison only.
 	state. This element is for non-focused windows. Default is #000000.
 
 Note: Button elements (i.e. window.[in]active.button.\*) may be defined uniquely
-for each type of button ("menu", "iconify", "max", "shade", "desk" or "close")
+for each type of button ("menu", "iconify", "max", "shade", "desk", "above"
+or "close")
 by appending the type after the "button" node. For example:
 
 - window.active.button.iconify.unpressed.image.color indicates the color of the
@@ -494,6 +495,8 @@ file within a particular theme. The following xbm buttons are supported:
 - max_toggled.xbm
 - desk.xbm
 - desk_toggled.xbm
+- above.xbm
+- above_toggled.xbm
 - shade.xbm
 - shade_toggled.xbm
 
@@ -507,6 +510,8 @@ over the button in question:
 - max_toggled_hover.xbm
 - desk_hover.xbm
 - desk_toggle_hover.xbm
+- above_hover.xbm
+- above_toggled_hover.xbm
 - shade_hover.xbm
 - shade_toggle_hover.xbm
 
@@ -558,6 +563,14 @@ following icons should be added:
 - desk_toggled-inactive.[png|svg]
 - desk_toggled_hover-active.[png|svg]
 - desk_toggled_hover-inactive.[png|svg]
+- above-active.[png|svg]
+- above-inactive.[png|svg]
+- above_hover-active.[png|svg]
+- above_hover-inactive.[png|svg]
+- above_toggled-active.[png|svg]
+- above_toggled-inactive.[png|svg]
+- above_toggled_hover-active.[png|svg]
+- above_toggled_hover-inactive.[png|svg]
 
 # DEFINITIONS
 

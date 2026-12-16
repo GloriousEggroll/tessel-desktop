@@ -3405,5 +3405,16 @@
   "Close all windows": "Fermer toutes les fenêtres",
   "Middle-click an application icon": "Clic du milieu sur l’icône d’une application",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Effet d’un clic du milieu sur une application du dock ou de la barre. Dossier personnel, Paramètres et Corbeille l’ignorent.",
-  "Pinned": "Épinglées"
+  "Pinned": "Épinglées",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Une fenêtre qui demande le focus ne l’obtient que si vous venez d’utiliser son application ou celle qui l’a ouverte. Les nouvelles fenêtres reçoivent le focus comme d’habitude.",
+  "All workspaces button": "Bouton Tous les espaces de travail",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Les applications qui dessinent leur propre barre de titre, comme la plupart des applications GNOME, n’en tiennent pas compte.",
+  "Could not change the window options: {error}": "Impossible de modifier les options des fenêtres : {error}",
+  "Keep above button": "Bouton Garder au-dessus",
+  "Middle click on a title bar": "Clic du milieu sur une barre de titre",
+  "Nothing": "Rien",
+  "Prevent focus stealing": "Empêcher le vol du focus",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Afficher dans les barres de titre un bouton qui garde la fenêtre au-dessus des autres. Les applications qui dessinent leur propre barre de titre, comme la plupart des applications GNOME, ne peuvent pas l’afficher.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Afficher dans les barres de titre un bouton qui épingle la fenêtre sur tous les espaces de travail. Les applications qui dessinent leur propre barre de titre, comme la plupart des applications GNOME, ne peuvent pas l’afficher.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Votre fichier rc.xml définit sa propre action de clic du milieu pour les barres de titre. Modifiez-la dans ce fichier."
 }

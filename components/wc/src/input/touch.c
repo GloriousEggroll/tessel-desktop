@@ -13,6 +13,7 @@
 #include "config/mousebind.h"
 #include "config/rcxml.h"
 #include "config/touch.h"
+#include "focus-stealing.h"
 #include "idle.h"
 #include "labwc.h"
 #include "ssd.h"
@@ -150,6 +151,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
 	cursor_set_visible(seat, /* visible */ false);
 
 	if (touch_point->surface) {
+		focus_stealing_note_input(touch_point->surface);
 		seat_pointer_end_grab(seat, touch_point->surface);
 		/* Clear focus to not interfere with touch input */
 		wlr_seat_pointer_notify_clear_focus(seat->wlr_seat);

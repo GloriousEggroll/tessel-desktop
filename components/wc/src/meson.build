@@ -8,6 +8,7 @@ labwc_sources = files(
   'desktop.c',
   'dnd.c',
   'edges.c',
+  'focus-stealing.c',
   'idle.c',
   'interactive.c',
   'layers.c',

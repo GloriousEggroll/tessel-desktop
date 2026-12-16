@@ -140,6 +140,11 @@ ssd_titlebar_create(struct ssd *ssd)
 	if (view->visible_on_all_workspaces) {
 		set_alt_button_icon(ssd, LAB_NODE_BUTTON_OMNIPRESENT, true);
 	}
+
+	if (view->layer == VIEW_LAYER_ALWAYS_ON_TOP) {
+		set_alt_button_icon(ssd, LAB_NODE_BUTTON_ABOVE, true);
+		ssd->state.was_above = true;
+	}
 }
 
 static void
@@ -308,6 +313,12 @@ ssd_titlebar_update(struct ssd *ssd)
 		set_alt_button_icon(ssd, LAB_NODE_BUTTON_OMNIPRESENT,
 			view->visible_on_all_workspaces);
 		ssd->state.was_omnipresent = view->visible_on_all_workspaces;
+	}
+
+	bool above = view->layer == VIEW_LAYER_ALWAYS_ON_TOP;
+	if (ssd->state.was_above != above) {
+		set_alt_button_icon(ssd, LAB_NODE_BUTTON_ABOVE, above);
+		ssd->state.was_above = above;
 	}
 
 	if (width == ssd->state.geometry.width) {

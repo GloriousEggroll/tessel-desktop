@@ -16,6 +16,7 @@
 #include "common/scene-helpers.h"
 #include "config/rcxml.h"
 #include "decorations.h"
+#include "focus-stealing.h"
 #include "foreign-toplevel/foreign.h"
 #include "labwc.h"
 #include "menu/menu.h"
@@ -946,6 +947,7 @@ static const struct view_impl xdg_toplevel_view_impl = {
 struct token_data {
 	bool had_valid_surface;
 	bool had_valid_seat;
+	bool backed_by_input; /* see focus-stealing.h */
 	struct wl_listener destroy;
 };
 
@@ -964,6 +966,7 @@ handle_xdg_activation_new_token(struct wl_listener *listener, void *data)
 	struct token_data *token_data = znew(*token_data);
 	token_data->had_valid_surface = !!token->surface;
 	token_data->had_valid_seat = !!token->seat;
+	token_data->backed_by_input = focus_stealing_token_is_backed(token);
 	token->data = token_data;
 
 	token_data->destroy.notify = handle_xdg_activation_token_destroy;
@@ -1008,6 +1011,10 @@ handle_xdg_activation_request(struct wl_listener *listener, void *data)
 
 	if (window_rules_get_property(view, "ignoreFocusRequest") == LAB_PROP_TRUE) {
 		wlr_log(WLR_INFO, "Ignoring focus request due to window rule configuration");
+		return;
+	}
+
+	if (!focus_stealing_allows(view, token_data->backed_by_input)) {
 		return;
 	}
 

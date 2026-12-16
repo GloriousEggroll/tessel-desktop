@@ -24,6 +24,7 @@
 #include "debug.h"
 #include "input/keyboard.h"
 #include "input/key-state.h"
+#include "focus-stealing.h"
 #include "labwc.h"
 #include "magnifier.h"
 #include "menu/menu.h"
@@ -1110,6 +1111,7 @@ run_action(struct view *view, struct action *action,
 		struct buf cmd = BUF_INIT;
 		buf_add(&cmd, action_get_str(action, "command", NULL));
 		buf_expand_tilde(&cmd);
+		focus_stealing_note_launch();
 		spawn_async_no_shell(cmd.data);
 		buf_reset(&cmd);
 		break;

@@ -3075,5 +3075,16 @@
   "Close all windows": "Zamknij wszystkie okna",
   "Middle-click an application icon": "Kliknięcie środkowym przyciskiem ikony programu",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Co robi kliknięcie środkowym przyciskiem programu w doku lub na pasku. Katalog domowy, Ustawienia i Kosz je ignorują.",
-  "Pinned": "Przypięte"
+  "Pinned": "Przypięte",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Okno, które prosi o fokus, dostaje go tylko wtedy, gdy przed chwilą używano jego aplikacji lub aplikacji, która je otworzyła. Nowe okna dostają fokus jak zwykle.",
+  "All workspaces button": "Przycisk Wszystkie obszary robocze",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Aplikacje rysujące własny pasek tytułu, jak większość aplikacji GNOME, nie stosują się do tego.",
+  "Could not change the window options: {error}": "Nie udało się zmienić opcji okien: {error}",
+  "Keep above button": "Przycisk Zawsze na wierzchu",
+  "Middle click on a title bar": "Środkowe kliknięcie paska tytułu",
+  "Nothing": "Nic",
+  "Prevent focus stealing": "Zapobiegaj przejmowaniu fokusu",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Pokaż na paskach tytułu przycisk, który utrzymuje okno nad innymi. Aplikacje rysujące własny pasek tytułu, jak większość aplikacji GNOME, nie mogą go pokazać.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Pokaż na paskach tytułu przycisk, który przypina okno do wszystkich obszarów roboczych. Aplikacje rysujące własny pasek tytułu, jak większość aplikacji GNOME, nie mogą go pokazać.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Plik rc.xml ma własne działanie środkowego kliknięcia dla pasków tytułu. Zmień je tam."
 }

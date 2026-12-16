@@ -3075,5 +3075,16 @@
   "Close all windows": "Sulje kaikki ikkunat",
   "Middle-click an application icon": "Sovelluskuvakkeen napsautus hiiren keskipainikkeella",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Mitä keskipainikkeen napsautus telakan tai palkin sovelluksen päällä tekee. Koti, Asetukset ja Roskakori ohittavat sen.",
-  "Pinned": "Kiinnitetyt"
+  "Pinned": "Kiinnitetyt",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Kohdistusta pyytävä ikkuna saa sen vain, jos olet juuri käyttänyt sen sovellusta tai sovellusta, joka avasi sen. Uudet ikkunat saavat kohdistuksen tavalliseen tapaan.",
+  "All workspaces button": "Kaikki työtilat -painike",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Sovellukset, jotka piirtävät oman otsikkopalkkinsa, kuten useimmat GNOME-sovellukset, eivät noudata tätä.",
+  "Could not change the window options: {error}": "Ikkuna-asetuksia ei voitu muuttaa: {error}",
+  "Keep above button": "Pidä päällimmäisenä -painike",
+  "Middle click on a title bar": "Keskipainikkeen napsautus otsikkopalkissa",
+  "Nothing": "Ei mitään",
+  "Prevent focus stealing": "Estä kohdistuksen kaappaaminen",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Näytä otsikkopalkeissa painike, joka pitää ikkunan muiden päällä. Sovellukset, jotka piirtävät oman otsikkopalkkinsa, kuten useimmat GNOME-sovellukset, eivät voi näyttää sitä.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Näytä otsikkopalkeissa painike, joka kiinnittää ikkunan kaikkiin työtiloihin. Sovellukset, jotka piirtävät oman otsikkopalkkinsa, kuten useimmat GNOME-sovellukset, eivät voi näyttää sitä.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml-tiedostossasi on oma keskipainikkeen toiminto otsikkopalkeille. Muuta sitä siellä."
 }

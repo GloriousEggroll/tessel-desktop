@@ -1225,5 +1225,16 @@
   "Close all windows": "Close all windows",
   "Middle-click an application icon": "Middle-click an application icon",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.",
-  "Pinned": "Pinned"
+  "Pinned": "Pinned",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.",
+  "All workspaces button": "All workspaces button",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Apps that draw their own title bar, such as most GNOME apps, do not follow this.",
+  "Could not change the window options: {error}": "Could not change the window options: {error}",
+  "Keep above button": "Keep above button",
+  "Middle click on a title bar": "Middle click on a title bar",
+  "Nothing": "Nothing",
+  "Prevent focus stealing": "Prevent focus stealing",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Your rc.xml has its own middle-click binding for title bars. Change it there."
 }

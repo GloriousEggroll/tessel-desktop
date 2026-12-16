@@ -944,7 +944,7 @@ static void put_windows(FILE *stream, bool titles) {
         fprintf(stream, ",\"maximized\":%s,\"place\":{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d},\"workspace\":",
             v->maximized == VIEW_AXIS_BOTH ? "true" : "false", place.x, place.y, place.width, place.height);
         put_string(stream, workspace_of(v), 128);
-        fputc('}', stream);
+        fprintf(stream, ",\"wants_attention\":%s}", v->wants_attention ? "true" : "false");
     }
 }
 /* A window moves to another output (view_send_to_output): the boxes it gets

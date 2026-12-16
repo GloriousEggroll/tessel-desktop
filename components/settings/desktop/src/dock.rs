@@ -128,6 +128,7 @@ pub struct DesktopControls {
     pub tiling_card: gtk::Box,
     pub snap_layouts: Rc<crate::snap_layouts::SnapLayoutsGroup>,
     pub window_positions: Rc<crate::window_positions::WindowPositionsGroup>,
+    pub window_options: Rc<crate::window_options::WindowOptionsGroup>,
     pub workspace_rules: Rc<crate::workspace_rules::WorkspaceRulesGroup>,
 }
 
@@ -136,7 +137,8 @@ impl DesktopControls {
                authentication_factory: Option<&AuthenticationFactory>,
                snap_options: Option<&crate::snap_layouts::SnapOptions>,
                position_options: Option<&crate::window_positions::PositionOptions>,
-               rule_options: Option<&crate::workspace_rules::RuleOptions>) -> Result<Rc<Self>, String> {
+               rule_options: Option<&crate::workspace_rules::RuleOptions>,
+               window_options: Option<&crate::window_options::WindowOptionsOptions>) -> Result<Rc<Self>, String> {
         let workspace = match workspace_factory {
             Some(factory) => factory()?,
             None => crate::workspaces::default_workspace_controls()?,
@@ -155,6 +157,8 @@ impl DesktopControls {
         card.append(&heading);
         card.append(&tiling.widget());
         widget.append(&card);
+        let window_options = crate::window_options::WindowOptionsGroup::new(window_options.cloned().unwrap_or_default());
+        widget.append(&window_options.widget);
         let snap_layouts = crate::snap_layouts::SnapLayoutsGroup::new(snap_options.cloned().unwrap_or_default());
         if tiling.enabled_switch() != tiling.switch() {
             snap_layouts.watch_tiling(&tiling.enabled_switch());
@@ -164,7 +168,7 @@ impl DesktopControls {
         widget.append(&window_positions.widget);
         widget.append(&authentication.widget);
         Ok(Rc::new(Self { workspace, tiling, authentication, count, widget, tiling_card: card, snap_layouts, window_positions,
-                     workspace_rules }))
+                     window_options, workspace_rules }))
     }
 
     pub fn refresh(&self) {
@@ -172,6 +176,7 @@ impl DesktopControls {
         self.tiling.refresh();
         self.snap_layouts.refresh();
         self.window_positions.refresh();
+        self.window_options.refresh();
         self.workspace_rules.refresh();
         self.authentication.refresh();
     }
@@ -220,6 +225,7 @@ pub struct DockPageOptions {
     pub snap_layouts: Option<crate::snap_layouts::SnapOptions>,
     pub window_positions: Option<crate::window_positions::PositionOptions>,
     pub workspace_rules: Option<crate::workspace_rules::RuleOptions>,
+    pub window_options: Option<crate::window_options::WindowOptionsOptions>,
 }
 
 /// One embedded page; `page.controller::<DockPage>()` gives the live
@@ -273,7 +279,8 @@ impl DockPage {
         let extra = if self.section == "desktop" {
             Some(DesktopControls::new(self.options.workspace_factory.as_ref(), self.options.tiling_factory.as_ref(),
                                       self.options.authentication_factory.as_ref(), self.options.snap_layouts.as_ref(),
-                                      self.options.window_positions.as_ref(), self.options.workspace_rules.as_ref())?)
+                                      self.options.window_positions.as_ref(), self.options.workspace_rules.as_ref(),
+                                      self.options.window_options.as_ref())?)
         } else {
             None
         };
@@ -406,6 +413,8 @@ impl DockPage {
             page.add_target("tray_icon_size", &c.tray_icon_size);
             page.add_target("workspace_indicator", &c.workspace_indicator);
             page.add_target("app_menu_session", &c.app_menu_session);
+            page.add_target("app_menu_style", &c.app_menu_style);
+            page.add_target("middle_click", &c.middle_click);
             if let Some(notifications) = c.group_switches.get("notifications") {
                 page.add_target("group_notifications", notifications);
             }
@@ -428,6 +437,10 @@ impl DockPage {
                 page.add_target("snap_layouts", &extra.snap_layouts.layout);
                 page.add_target("window_positions", &extra.window_positions.add);
                 page.add_target("workspace_rules", &extra.workspace_rules.add);
+                page.add_target("title_button_above", &extra.window_options.above);
+                page.add_target("title_button_desk", &extra.window_options.desk);
+                page.add_target("title_middle_click", &extra.window_options.middle);
+                page.add_target("focus_stealing", &extra.window_options.stealing);
             }
         }
     }

@@ -3075,5 +3075,16 @@
   "Close all windows": "Закрити всі вікна",
   "Middle-click an application icon": "Клацання середньою кнопкою на значку програми",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Що робить клацання середньою кнопкою на програмі в доку чи на панелі. Домівка, Налаштування та Смітник його ігнорують.",
-  "Pinned": "Закріплені"
+  "Pinned": "Закріплені",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Вікно, яке просить фокус, отримує його, лише якщо ви щойно користувалися його програмою або програмою, що його відкрила. Нові вікна отримують фокус як зазвичай.",
+  "All workspaces button": "Кнопка «Усі робочі простори»",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Програми з власним заголовком, як-от більшість програм GNOME, не враховують це налаштування.",
+  "Could not change the window options: {error}": "Не вдалося змінити параметри вікон: {error}",
+  "Keep above button": "Кнопка «Поверх інших вікон»",
+  "Middle click on a title bar": "Клацання середньою кнопкою по заголовку вікна",
+  "Nothing": "Нічого",
+  "Prevent focus stealing": "Запобігати перехопленню фокуса",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Показувати в заголовках вікон кнопку, яка тримає вікно поверх інших. Програми з власним заголовком, як-от більшість програм GNOME, не можуть її показати.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Показувати в заголовках вікон кнопку, яка закріплює вікно на всіх робочих просторах. Програми з власним заголовком, як-от більшість програм GNOME, не можуть її показати.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "У вашому файлі rc.xml задано власну дію середньої кнопки для заголовків вікон. Змініть її там."
 }

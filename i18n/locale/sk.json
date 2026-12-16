@@ -3075,5 +3075,16 @@
   "Close all windows": "Zavrieť všetky okná",
   "Middle-click an application icon": "Kliknutie stredným tlačidlom na ikonu aplikácie",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Čo urobí kliknutie stredným tlačidlom na aplikáciu v doku alebo na lište. Domov, Nastavenia a Kôš ho ignorujú.",
-  "Pinned": "Pripnuté"
+  "Pinned": "Pripnuté",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Okno, ktoré žiada o fokus, ho dostane, len ak ste práve použili jeho aplikáciu alebo aplikáciu, ktorá ho otvorila. Nové okná dostávajú fokus ako zvyčajne.",
+  "All workspaces button": "Tlačidlo Všetky pracovné plochy",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Aplikácie, ktoré si záhlavie kreslia samy, napríklad väčšina aplikácií GNOME, sa týmto neriadia.",
+  "Could not change the window options: {error}": "Možnosti okien sa nepodarilo zmeniť: {error}",
+  "Keep above button": "Tlačidlo Vždy navrchu",
+  "Middle click on a title bar": "Stredné kliknutie na záhlavie okna",
+  "Nothing": "Nič",
+  "Prevent focus stealing": "Zabrániť preberaniu fokusu",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Zobraziť v záhlaví okien tlačidlo, ktoré drží okno nad ostatnými. Aplikácie, ktoré si záhlavie kreslia samy, napríklad väčšina aplikácií GNOME, ho nemôžu zobraziť.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Zobraziť v záhlaví okien tlačidlo, ktoré pripne okno na všetky pracovné plochy. Aplikácie, ktoré si záhlavie kreslia samy, napríklad väčšina aplikácií GNOME, ho nemôžu zobraziť.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Váš súbor rc.xml má pre záhlavia okien vlastnú akciu stredného kliknutia. Zmeňte ju tam."
 }

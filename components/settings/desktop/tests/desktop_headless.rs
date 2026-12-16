@@ -1420,10 +1420,12 @@ fn dock_fx_positions(app: &gtk::Application, section: &str, tiling: Option<dock:
         })),
         installed: Some(fake_installed()), apps: Some(fake_apps()), workspaces: None, runner: Some(Runner::Inline),
     };
+    let window_options = gs_desktop::window_options::WindowOptionsOptions {
+        rc: Some(rc.clone()), reconfigure: Some(Arc::new(|| (true, None))), runner: Some(Runner::Inline) };
     let options = DockPageOptions { bridge_factory: Some(offline_factory(store.clone())), workspace_factory: Some(workspace),
                                     tiling_factory: Some(tiling), authentication_factory: Some(authentication),
                                     snap_layouts: Some(snap_layouts), window_positions: Some(window_positions),
-                                    workspace_rules: Some(workspace_rules) };
+                                    workspace_rules: Some(workspace_rules), window_options: Some(window_options) };
     let page = dock::create_page(Some(app.clone()), section, options).unwrap();
     show(&test_host, &page);
     let dock = page.controller::<DockPage>().unwrap();
@@ -1705,7 +1707,8 @@ fn dock_tests(app: &gtk::Application) {
         assert_eq!(saved.hot_corners.get(&output).cloned(), Some(vec!["top_left".to_owned()]));
         assert_eq!(saved.transparency, 5);
         for name in ["workspace_count", "gapless_switch", "tiling_switch", "focus_outline_switch", "authentication_status",
-                     "hot_corner_delay", "menu_hotkey_fullscreen", "snap_layouts", "window_positions"] {
+                     "hot_corner_delay", "menu_hotkey_fullscreen", "snap_layouts", "window_positions",
+                     "title_button_above", "title_button_desk", "title_middle_click", "focus_stealing"] {
             assert!(fx.page.search_targets.borrow().contains_key(name), "{name}");
         }
         fx.done();
@@ -3122,13 +3125,17 @@ fn choose(group: &positions::WindowPositionsGroup, app_id: &str) {
 
 /// The page scrolled so the Window positions card is in view; grim of the session.
 fn positions_screenshot(fx: &DockFx, name: &str) -> PathBuf {
-    let group = fx.dock.extra_controls().unwrap().window_positions.clone();
-    let scrolled = group.widget.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+    positions_screenshot_of(fx, &fx.dock.extra_controls().unwrap().window_positions.widget.clone(), name)
+}
+
+/// The page scrolled to `card`.
+fn positions_screenshot_of(fx: &DockFx, card: &gtk::Box, name: &str) -> PathBuf {
+    let scrolled = card.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
     GtkWindowExt::set_focus(&fx.host.window, None::<&gtk::Widget>);
     for _ in 0..3 {
         settle(0.3);
         let child = scrolled.child().unwrap();
-        let point = group.widget.compute_point(&child, &gtk::graphene::Point::new(0.0, 0.0)).unwrap();
+        let point = card.compute_point(&child, &gtk::graphene::Point::new(0.0, 0.0)).unwrap();
         let adjustment = scrolled.vadjustment();
         adjustment.set_value(adjustment.value() + point.y() as f64 - 12.0);
     }
@@ -3375,6 +3382,39 @@ fn position_tests(app: &gtk::Application) {
         choose(&group, "discord");
         assert_eq!(saved_positions(&fx.positions_config)[0]["x"], json!(1620));
         assert!(socket.answered() >= 1);
+        fx.done();
+    });
+    run("window_options_are_read_from_rc_xml_and_written_there", || {
+        let fx = dock_fx(app, "desktop", None);
+        let group = fx.dock.extra_controls().unwrap().window_options.clone();
+        let read = || std::fs::read_to_string(&fx.rc).unwrap_or_default();
+        std::fs::write(&fx.rc, "<labwc_config>\n  <!-- mine -->\n  <mouse>\n    <default/>\n  </mouse>\n</labwc_config>\n").unwrap();
+        fx.page.activate();
+        assert_eq!(group.shown(), Default::default());
+        assert!(group.above.is_sensitive() && group.middle.is_sensitive() && !group.own_binding.is_visible());
+        group.above.set_active(true);
+        group.desk.set_active(true);
+        group.middle.set_selected(1);
+        group.stealing.set_active(true);
+        let text = read();
+        assert!(text.contains("<!-- mine -->") && text.contains("<layout>icon:desk,above,iconify,max,close</layout>")
+            && text.contains("<focusStealingPrevention>yes") && text.contains("button=\"Middle\""), "{text}");
+        assert!(!group.error.is_visible() && !group.is_busy(), "{}", group.error.text());
+        let path = positions_screenshot_of(&fx, &group.widget, "window-options");
+        assert!(path.is_file());
+        for switch in [&group.above, &group.desk, &group.stealing] {
+            switch.set_active(false);
+        }
+        group.middle.set_selected(0);
+        assert!(!read().contains("Middle") && !read().contains("focusStealingPrevention"), "{}", read());
+        // A binding of the user's own is shown, not replaced.
+        std::fs::write(&fx.rc, "<labwc_config><mouse><default/><context name=\"Title\"><mousebind button=\"Middle\" action=\"Click\"><action name=\"Lower\"/></mousebind></context></mouse></labwc_config>").unwrap();
+        fx.page.activate();
+        assert!(group.own_binding.is_visible() && !group.middle.is_sensitive() && group.above.is_sensitive());
+        // A file that cannot be read is not written either.
+        std::fs::write(&fx.rc, "<labwc_config><mouse>").unwrap();
+        fx.page.activate();
+        assert!(group.error.is_visible() && !group.above.is_sensitive());
         fx.done();
     });
     run("window_positions_screenshots", || {

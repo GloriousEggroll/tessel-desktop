@@ -160,6 +160,14 @@ Every page that Python built from another component's module is built from that 
   newer tessel-wc (0.20.2-29) and signing out and back in are needed. A failed JSON or rc.xml write keeps the previous state
   (the JSON is restored); a failed reload keeps the written change and shows the error. Search target `window_positions`
   (the Add button). `window_positions::sync_rc()` regenerates the block from the JSON.
+- Desktop Behavior "Windows" (Rust-only, `gs_desktop::window_options`, before Snap layouts): rc.xml is the only store, read on
+  activation, written at once under `rc.xml.tessel-lock` (comments and the rest kept), then `tessel-wc --reconfigure` if it
+  changed. "Keep above button" / "All workspaces button": `above` / `desk` in `<theme><titlebar><layout>`. "Middle click on a
+  title bar" (Nothing, Close window, Minimize): a `Title` `Middle` `Click` mousebind between `<!-- tessel title bar middle
+  click begin/end -->` inside `<mouse>`; a binding of the user's own is never changed: the choice is then disabled, with a
+  note. "Prevent focus stealing": `<focus><focusStealingPrevention>` between `<!-- tessel focus stealing begin/end -->` before
+  `</labwc_config>`; no block when off, unless an entry of the user's own says yes. Search targets `title_button_above`,
+  `title_button_desk`, `title_middle_click`, `focus_stealing`.
 - Theme & Wallpaper "Pointer" card (Rust-only, `gs_desktop::cursor_themes` over `tessel_core::cursor_theme`): lists
   every dir of the icon search path whose `cursors/` has `left_ptr` or `default` (never `default` itself; first dir
   wins an id; sorted by `Name=`), previews six cursors read from the theme's Xcursor files (aliases + `Inherits=`), and

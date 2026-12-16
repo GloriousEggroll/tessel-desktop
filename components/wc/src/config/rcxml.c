@@ -155,6 +155,7 @@ parse_privileged_interface(const char *name)
  * close        C           Close
  * shade        S           Shade toggle
  * desk         D           All-desktops toggle (aka omnipresent)
+ * above        -           Always-on-top toggle (Tessel)
  */
 static void
 fill_section(const char *content, enum lab_node_type *buttons, int *count,
@@ -187,6 +188,8 @@ fill_section(const char *content, enum lab_node_type *buttons, int *count,
 			type = LAB_NODE_BUTTON_SHADE;
 		} else if (!strcmp(identifier, "desk")) {
 			type = LAB_NODE_BUTTON_OMNIPRESENT;
+		} else if (!strcmp(identifier, "above")) {
+			type = LAB_NODE_BUTTON_ABOVE;
 		} else {
 			wlr_log(WLR_ERROR, "invalid titleLayout identifier '%s'",
 				identifier);
@@ -1365,6 +1368,8 @@ entry(xmlNode *node, char *nodename, char *content)
 		set_bool(content, &rc.focus_follow_mouse);
 	} else if (!strcasecmp(nodename, "followMouseRequiresMovement.focus")) {
 		set_bool(content, &rc.focus_follow_mouse_requires_movement);
+	} else if (!strcasecmp(nodename, "focusStealingPrevention.focus")) {
+		set_bool(content, &rc.focus_stealing_prevention);
 	} else if (!strcasecmp(nodename, "raiseOnFocus.focus")) {
 		set_bool(content, &rc.raise_on_focus);
 	} else if (!strcasecmp(nodename, "raiseOnFocusDelay.focus")) {
@@ -1713,6 +1718,7 @@ rcxml_init(void)
 
 	rc.focus_follow_mouse = false;
 	rc.focus_follow_mouse_requires_movement = true;
+	rc.focus_stealing_prevention = false;
 	rc.raise_on_focus = false;
 	rc.raise_on_focus_delay_ms = 0;
 
@@ -1987,7 +1993,6 @@ post_processing(void)
 	if (!rc.icon_theme_name && rc.theme_name) {
 		rc.icon_theme_name = xstrdup(rc.theme_name);
 	}
-
 	if (!rc.title_layout_loaded) {
 #if HAVE_LIBSFDO
 		fill_title_layout("icon:iconify,max,close");

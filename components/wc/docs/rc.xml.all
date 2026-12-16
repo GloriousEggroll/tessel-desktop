@@ -179,6 +179,7 @@
   <focus>
     <followMouse>no</followMouse>
     <followMouseRequiresMovement>yes</followMouseRequiresMovement>
+    <focusStealingPrevention>no</focusStealingPrevention>
     <raiseOnFocus>no</raiseOnFocus>
     <!-- Delay (ms) before applying raise-on-focus. 0 = immediate. -->
     <raiseOnFocusDelay>0</raiseOnFocusDelay>
@@ -508,6 +509,12 @@
     <context name="AllDesktops">
       <mousebind button="Left" action="Click">
         <action name="ToggleOmnipresent" />
+      </mousebind>
+    </context>
+
+    <context name="Above">
+      <mousebind button="Left" action="Click">
+        <action name="ToggleAlwaysOnTop" />
       </mousebind>
     </context>
 

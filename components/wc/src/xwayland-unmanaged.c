@@ -7,6 +7,7 @@
 #include "common/list.h"
 #include "common/macros.h"
 #include "common/mem.h"
+#include "focus-stealing.h"
 #include "labwc.h"
 #include "xwayland.h"
 
@@ -235,6 +236,10 @@ handle_request_activate(struct wl_listener *listener, void *data)
 		if (surf && surf->pid != xsurface->pid) {
 			return;
 		}
+	}
+
+	if (!focus_stealing_allows_unmanaged(xsurface->pid)) {
+		return;
 	}
 
 	seat_focus_surface(seat, xsurface->surface);

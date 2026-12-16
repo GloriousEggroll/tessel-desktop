@@ -61,9 +61,13 @@ struct ssd {
 	 * don't update things we don't have to.
 	 */
 	struct {
-		/* Button icons need to be swapped on shade or omnipresent toggles */
+		/*
+		 * Button icons need to be swapped on shade, omnipresent or
+		 * always-on-top toggles
+		 */
 		bool was_shaded;
 		bool was_omnipresent;
+		bool was_above;
 
 		/*
 		 * Corners need to be (un)rounded and borders need be shown/hidden

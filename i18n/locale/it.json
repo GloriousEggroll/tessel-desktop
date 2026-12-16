@@ -3075,5 +3075,16 @@
   "Close all windows": "Chiudi tutte le finestre",
   "Middle-click an application icon": "Clic centrale sull’icona di un’applicazione",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Cosa fa un clic centrale su un’applicazione nel dock o nella barra. Home, Impostazioni e Cestino lo ignorano.",
-  "Pinned": "Fissate"
+  "Pinned": "Fissate",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Una finestra che chiede il focus lo ottiene solo se hai appena usato la sua app o quella che l’ha aperta. Le nuove finestre ricevono il focus come al solito.",
+  "All workspaces button": "Pulsante Tutti gli spazi di lavoro",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Le app che disegnano la propria barra del titolo, come la maggior parte delle app GNOME, non seguono questa impostazione.",
+  "Could not change the window options: {error}": "Impossibile modificare le opzioni delle finestre: {error}",
+  "Keep above button": "Pulsante Mantieni in primo piano",
+  "Middle click on a title bar": "Clic centrale su una barra del titolo",
+  "Nothing": "Niente",
+  "Prevent focus stealing": "Impedisci il furto del focus",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Mostra nelle barre del titolo un pulsante che mantiene la finestra sopra le altre. Le app che disegnano la propria barra del titolo, come la maggior parte delle app GNOME, non possono mostrarlo.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Mostra nelle barre del titolo un pulsante che fissa la finestra su tutti gli spazi di lavoro. Le app che disegnano la propria barra del titolo, come la maggior parte delle app GNOME, non possono mostrarlo.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Il file rc.xml ha una propria azione di clic centrale per le barre del titolo. Modificala lì."
 }

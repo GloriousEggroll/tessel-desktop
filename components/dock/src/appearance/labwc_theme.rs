@@ -6,9 +6,9 @@
 //! keys. Colours follow GTK's header bar (`titlebar_colors`). The Python
 //! `--apply` CLI stays installed for tessel-session-startup (not ported here).
 
-use super::fsx;
+use super::{fsx, rc_xml};
 use std::path::{Path, PathBuf};
-use tessel_gtk::palette::{color_palette, mix, Palette, Rgb};
+use tessel_gtk::palette::{color_palette, contrast, mix, Palette, Rgb};
 use tessel_gtk::theme::{on_accent, validate_palette, vivid_accent, window_glyph_svg, window_light_svg, CLOSE_HOVER, LIGHTS};
 
 /// Rest, hover and unfocused glyph colours (dark-mode defaults).
@@ -16,6 +16,19 @@ pub const ACTIVE: Rgb = [190, 191, 194];
 pub const HOVER: Rgb = [238, 238, 238];
 pub const INACTIVE: Rgb = [112, 114, 118];
 pub const BUTTONS: [(&str, &str); 4] = [("iconify", "minimize"), ("max", "maximize"), ("max_toggled", "restore"), ("close", "close")];
+/// Buttons off by default (`window_buttons::EXTRA_BUTTONS`) that have a glyph
+/// here: name, glyph, dot color of the colored style, color of its glyph.
+/// `<name>_toggled` is drawn while keep above or pin is on.
+pub const EXTRA_GLYPHS: [(&str, &str, Rgb, Rgb); 2] = [
+    ("above", concat!(r#"<rect x="4" y="3.25" width="8" height="1.5" rx=".75"/>"#,
+                      r#"<path d="M8 6.2l4 4-1.06 1.06L8 8.32l-2.94 2.94L4 10.2z"/>"#), [64, 156, 255], [0, 40, 92]),
+    ("desk", concat!(r#"<path d="M5.5 2.75h5a.75.75 0 0 1 0 1.5H10V7l1.8 1.7a.75.75 0 0 1-.5 1.3H4.7a.75.75 0 0 1-.5-1.3L6 7V4.25h-.5a.75.75 0 0 1 0-1.5z"/>"#,
+                     r#"<rect x="7.25" y="9.5" width="1.5" height="4" rx=".75"/>"#), [191, 120, 242], [66, 12, 100]),
+];
+/// The theme tessel-wc uses when rc.xml names none (components/wc/src/config/rcxml.c).
+pub const DEFAULT_THEME: &str = "Tessel";
+/// Contrast a button needs with its title bar (WCAG 2.1, 1.4.11 non-text contrast).
+pub const BUTTON_CONTRAST: f64 = 3.0;
 pub const THEMERC: [(&str, &str); 13] = [
     // The buttons sit as far from the side of the window as from its top:
     // tessel-wc centers them in a title bar of button height + twice the padding
@@ -35,6 +48,13 @@ pub const THEMERC: [(&str, &str); 13] = [
     ("window.active.shadow.offset.y", "14"),
     ("window.inactive.shadow.offset.y", "8"),
 ];
+
+/// `color` moved toward `target` only as far as `BUTTON_CONTRAST` on every one
+/// of `backgrounds` needs.
+fn visible_on(color: Rgb, target: Rgb, backgrounds: &[Rgb]) -> Rgb {
+    (0..=20).map(|step| mix(color, target, step as f64 / 20.0))
+        .find(|c| backgrounds.iter().all(|b| contrast(*c, *b) >= BUTTON_CONTRAST)).unwrap_or(target)
+}
 
 /// `titlebar_colors()` result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,11 +96,12 @@ pub fn titlebar_colors(is_dark: bool, palette: Option<&Palette>) -> TitlebarColo
     let popup = mix(background, foreground, 0.07);
     let line = mix(background, foreground, 0.16);
     let on = tessel_gtk::palette::parse_hex(on_accent(accent)).unwrap();
+    let inactive_title = mix(title, [0, 0, 0], if is_dark { 0.30 } else { 0.035 });
     TitlebarColors {
-        title, inactive_title: mix(title, [0, 0, 0], if is_dark { 0.30 } else { 0.035 }),
+        title, inactive_title,
         label: foreground, inactive_label: mix(background, foreground, 0.55),
         button: mix(title, foreground, 0.75), button_hover: foreground,
-        inactive_button: mix(title, foreground, 0.45),
+        inactive_button: visible_on(mix(title, foreground, 0.45), foreground, &[inactive_title]),
         border: mix(background, foreground, 0.12), inactive_border: mix(background, foreground, 0.08),
         highlight: [255, 255, 255, if is_dark { 0x1f } else { 0x80 }],
         inactive_highlight: [255, 255, 255, if is_dark { 0x10 } else { 0x40 }],
@@ -150,11 +171,11 @@ pub fn themerc_value<'a>(values: &'a [(String, String)], key: &str) -> Option<&'
     values.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
-/// `theme_name(rc.xml)`: `<theme>…<name>` (regex, like Python), else "Default".
-pub fn theme_name(rc_xml: &Path) -> std::io::Result<String> {
-    let text = fsx::read_text(rc_xml)?;
-    let pattern = regex::Regex::new(r"(?s)<theme>.*?<name>([^<]+)</name>").unwrap();
-    Ok(pattern.captures(&text).map(|c| tessel_core::pyjson::py_strip(&c[1]).to_owned()).unwrap_or_else(|| "Default".into()))
+/// `<theme><name>` of rc.xml (not the `<name>` of a font in it), else [`DEFAULT_THEME`].
+pub fn theme_name(rc: &Path) -> std::io::Result<String> {
+    let data = fsx::read_bytes(rc)?;
+    let name = rc_xml::theme_value(&data, &["name"]).map_err(std::io::Error::other)?;
+    Ok(name.filter(|n| !n.is_empty()).unwrap_or_else(|| DEFAULT_THEME.into()))
 }
 
 /// `$XDG_DATA_HOME/themes/<name>/openbox-3` (`data_home` overrides the env).
@@ -167,6 +188,31 @@ fn light(name: &str) -> (Rgb, Rgb) {
     LIGHTS.iter().find(|(key, ..)| *key == name).map(|e| (e.1, e.2)).unwrap()
 }
 
+/// `window_glyph_svg` of any glyph; `on` draws it in that color on a filled square.
+fn extra_glyph_svg(glyph: &str, color: Rgb, on: Option<Rgb>) -> String {
+    let drawing = match on {
+        None => format!(r#"<g fill="{}">{glyph}</g>"#, hex(color)),
+        Some(title) => format!(r#"<rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="{}"/><g fill="{}" transform="translate(8 8) scale(.85) translate(-8 -8)">{glyph}</g>"#,
+                               hex(color), hex(title)),
+    };
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="-5 -5 26 26">{drawing}</svg>"#)
+}
+
+/// `window_light_svg` of any glyph.
+fn extra_light_svg(glyph: &str, fill: Rgb, mark: Option<Rgb>) -> String {
+    let inner = mark.map(|m| format!(r#"<g fill="{}" transform="translate(8 8) scale(.6) translate(-8 -8)">{glyph}</g>"#, hex(m))).unwrap_or_default();
+    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="-5 -5 26 26"><circle cx="8" cy="8" r="6" fill="{}"/>{inner}</svg>"#, hex(fill))
+}
+
+/// A dot that stands out too little from its title bar (yellow on a light one) gets a darker rim.
+fn rimmed(svg: String, fill: Rgb, colors: &TitlebarColors) -> String {
+    let rim = visible_on(fill, colors.button_hover, &[colors.title, colors.inactive_title]);
+    if rim == fill {
+        return svg;
+    }
+    svg.replacen(r#"r="6" "#, &format!(r#"r="5.5" stroke="{}" "#, hex(rim)), 1)
+}
+
 /// Plain glyphs, or coloured dots that show their glyph on hover.
 pub fn button_files(colored: bool, colors: &TitlebarColors) -> Vec<(String, String)> {
     let mut files = Vec::new();
@@ -174,17 +220,34 @@ pub fn button_files(colored: bool, colors: &TitlebarColors) -> Vec<(String, Stri
     for (button, glyph) in BUTTONS {
         if colored {
             let (fill, mark) = light(glyph);
-            files.push((format!("{button}-active.svg"), window_light_svg(glyph, fill, None, 5)));
+            files.push((format!("{button}-active.svg"), rimmed(window_light_svg(glyph, fill, None, 5), fill, colors)));
             files.push((format!("{button}-inactive.svg"), window_light_svg(glyph, inactive, None, 5)));
-            let hover_svg = window_light_svg(glyph, fill, Some(mark), 5);
+            let hover_svg = rimmed(window_light_svg(glyph, fill, Some(mark), 5), fill, colors);
             files.push((format!("{button}_hover-active.svg"), hover_svg.clone()));
             files.push((format!("{button}_hover-inactive.svg"), hover_svg));
             continue;
         }
-        let hover_svg = window_glyph_svg(glyph, if button == "close" { CLOSE_HOVER } else { hover }, 5, 1.0);
+        let close_hover = visible_on(CLOSE_HOVER, hover, &[colors.title, colors.inactive_title]);
+        let hover_svg = window_glyph_svg(glyph, if button == "close" { close_hover } else { hover }, 5, 1.0);
         for (state, color) in [("active", active), ("inactive", inactive)] {
             files.push((format!("{button}-{state}.svg"), window_glyph_svg(glyph, color, 5, 1.0)));
             files.push((format!("{button}_hover-{state}.svg"), hover_svg.clone()));
+        }
+    }
+    for (button, glyph, fill, mark) in EXTRA_GLYPHS {
+        for (state, color, title) in [("active", active, colors.title), ("inactive", inactive, colors.inactive_title)] {
+            for (name, on) in [(button.to_owned(), false), (format!("{button}_toggled"), true)] {
+                let (rest, over) = if colored {
+                    let dot = if state == "active" { fill } else { color };
+                    let shown = if state == "active" { mark } else { title };
+                    // While it is on, the glyph shows without the pointer too.
+                    (rimmed(extra_light_svg(glyph, dot, on.then_some(shown)), dot, colors), rimmed(extra_light_svg(glyph, fill, Some(mark)), fill, colors))
+                } else {
+                    (extra_glyph_svg(glyph, color, on.then_some(title)), extra_glyph_svg(glyph, hover, on.then_some(title)))
+                };
+                files.push((format!("{name}-{state}.svg"), rest));
+                files.push((format!("{name}_hover-{state}.svg"), over));
+            }
         }
     }
     files
@@ -254,6 +317,38 @@ mod tests {
         let light = themerc_values(&titlebar_colors(false, None));
         assert!(luminance(rgb(themerc_value(&light, "window.active.title.bg.color").unwrap()))
             > luminance(rgb(themerc_value(&dark, "window.active.title.bg.color").unwrap())));
+    }
+
+    #[test]
+    fn buttons_stand_out_from_title_bars_of_any_wallpaper() {
+        let steps = [0u8, 60, 128, 200, 255];
+        let wallpapers = steps.into_iter().flat_map(move |r| steps.into_iter().flat_map(move |g| steps.into_iter().map(move |b| Some([r, g, b])))).chain([None]);
+        // The fill or stroke of a button's shape that contrasts most with the title bar.
+        let best = |svg: &str, title: Rgb| regex::Regex::new("(?:fill|stroke)=\"(#[0-9a-f]{6})\"").unwrap()
+            .captures_iter(svg.find("<circle").map_or(svg, |dot| svg[dot..].split_once("/>").unwrap().0))
+            .map(|c| contrast(rgb(&c[1]), title)).fold(0.0, f64::max);
+        for (dark, wallpaper) in wallpapers.flat_map(|w| [(true, w), (false, w)]) {
+            let colors = titlebar_colors(dark, Some(&color_palette(dark, wallpaper)));
+            for colored in [false, true] {
+                for (name, svg) in button_files(colored, &colors) {
+                    let title = if name.contains("-inactive") { colors.inactive_title } else { colors.title };
+                    assert!(best(&svg, title) >= BUTTON_CONTRAST, "{name} colored={colored} dark={dark} {wallpaper:?}: {}", best(&svg, title));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn keep_above_and_pin_look_different_while_on() {
+        for colored in [false, true] {
+            let files = button_files(colored, &titlebar_colors(false, None));
+            let get = |name: &str| files.iter().find(|f| f.0 == name).unwrap().1.clone();
+            for (button, ..) in EXTRA_GLYPHS {
+                for state in ["active", "inactive"] {
+                    assert_ne!(get(&format!("{button}-{state}.svg")), get(&format!("{button}_toggled-{state}.svg")));
+                }
+            }
+        }
     }
 
     #[test]

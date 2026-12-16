@@ -332,6 +332,11 @@ static struct mouse_combos {
 		.event = "Click",
 		.action = "ToggleOmnipresent",
 	}, {
+		.context = "Above",
+		.button = "Left",
+		.event = "Click",
+		.action = "ToggleAlwaysOnTop",
+	}, {
 		.context = "Maximize",
 		.button = "Right",
 		.event = "Click",

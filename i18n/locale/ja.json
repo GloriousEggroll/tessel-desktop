@@ -3254,5 +3254,16 @@
   "Close all windows": "すべてのウィンドウを閉じる",
   "Middle-click an application icon": "アプリケーションアイコンの中クリック",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "ドックまたはバーのアプリケーションを中クリックしたときの動作です。ホーム、設定、ゴミ箱では何も起こりません。",
-  "Pinned": "ピン留め済み"
+  "Pinned": "ピン留め済み",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "フォーカスを要求したウィンドウは、そのアプリまたはそれを開いたアプリを直前に使っていた場合にのみフォーカスされます。新しいウィンドウは通常どおりフォーカスされます。",
+  "All workspaces button": "「すべてのワークスペース」ボタン",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "多くの GNOME アプリのように独自のタイトルバーを描画するアプリには適用されません。",
+  "Could not change the window options: {error}": "ウィンドウのオプションを変更できませんでした: {error}",
+  "Keep above button": "「最前面に保持」ボタン",
+  "Middle click on a title bar": "タイトルバーの中クリック",
+  "Nothing": "何もしない",
+  "Prevent focus stealing": "フォーカスの横取りを防ぐ",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "ウィンドウを他のウィンドウより手前に保つボタンをタイトルバーに表示します。多くの GNOME アプリのように独自のタイトルバーを描画するアプリでは表示できません。",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "ウィンドウをすべてのワークスペースに固定するボタンをタイトルバーに表示します。多くの GNOME アプリのように独自のタイトルバーを描画するアプリでは表示できません。",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml にタイトルバーの中クリックの独自の設定があります。そちらで変更してください。"
 }

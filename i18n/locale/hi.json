@@ -3075,5 +3075,16 @@
   "Close all windows": "सभी विंडो बंद करें",
   "Middle-click an application icon": "एप्लिकेशन आइकन पर मध्य-क्लिक",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "डॉक या बार में किसी एप्लिकेशन पर मध्य-क्लिक क्या करता है। होम, सेटिंग्स और रद्दी इसे अनदेखा करते हैं।",
-  "Pinned": "पिन किए गए"
+  "Pinned": "पिन किए गए",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "फ़ोकस माँगने वाली विंडो को वह तभी मिलता है जब आपने अभी-अभी उसका ऐप या उसे खोलने वाला ऐप इस्तेमाल किया हो। नई विंडो को हमेशा की तरह फ़ोकस मिलता है।",
+  "All workspaces button": "सभी कार्यस्थान बटन",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "जो ऐप अपनी शीर्षक पट्टी खुद बनाते हैं, जैसे अधिकांश GNOME ऐप, वे इसका पालन नहीं करते।",
+  "Could not change the window options: {error}": "विंडो विकल्प बदले नहीं जा सके: {error}",
+  "Keep above button": "सबसे ऊपर रखें बटन",
+  "Middle click on a title bar": "शीर्षक पट्टी पर मध्य क्लिक",
+  "Nothing": "कुछ नहीं",
+  "Prevent focus stealing": "फ़ोकस छीनने से रोकें",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "शीर्षक पट्टियों में एक बटन दिखाएँ जो विंडो को दूसरी विंडो के ऊपर रखता है। जो ऐप अपनी शीर्षक पट्टी खुद बनाते हैं, जैसे अधिकांश GNOME ऐप, वे इसे नहीं दिखा सकते।",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "शीर्षक पट्टियों में एक बटन दिखाएँ जो विंडो को सभी कार्यस्थानों पर पिन करता है। जो ऐप अपनी शीर्षक पट्टी खुद बनाते हैं, जैसे अधिकांश GNOME ऐप, वे इसे नहीं दिखा सकते।",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "आपकी rc.xml में शीर्षक पट्टियों के लिए मध्य क्लिक की अपनी सेटिंग है। उसे वहीं बदलें।"
 }

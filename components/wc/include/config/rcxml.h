@@ -111,6 +111,7 @@ struct rcxml {
 	/* focus */
 	bool focus_follow_mouse;
 	bool focus_follow_mouse_requires_movement;
+	bool focus_stealing_prevention;
 	bool raise_on_focus;
 	uint32_t raise_on_focus_delay_ms;
 

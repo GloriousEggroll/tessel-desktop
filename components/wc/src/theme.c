@@ -245,7 +245,8 @@ load_button(struct theme *theme, struct button *b, enum ssd_active_state active)
 /*
  * We use the following button filename schema: "BUTTON [TOGGLED] [STATE]"
  * with the words separated by underscore, and the following meaning:
- *   - BUTTON can be one of 'max', 'iconify', 'close', 'menu'
+ *   - BUTTON can be one of 'max', 'iconify', 'close', 'menu', 'shade', 'desk',
+ *     'above'
  *   - TOGGLED is either 'toggled' or nothing
  *   - STATE is 'hover' or nothing. In future, 'pressed' may be supported too.
  *
@@ -316,6 +317,16 @@ load_buttons(struct theme *theme)
 		.type = LAB_NODE_BUTTON_OMNIPRESENT,
 		.state_set = LAB_BS_TOGGLED,
 	}, {
+		.name = "above",
+		.fallback_button = (const char[]){ 0x0c, 0x1e, 0x3f, 0x0c, 0x0c, 0x0c },
+		.type = LAB_NODE_BUTTON_ABOVE,
+		.state_set = 0,
+	}, {
+		.name = "above_toggled",
+		.fallback_button = (const char[]){ 0x3f, 0x0c, 0x1e, 0x3f, 0x0c, 0x0c },
+		.type = LAB_NODE_BUTTON_ABOVE,
+		.state_set = LAB_BS_TOGGLED,
+	}, {
 		.name = "close",
 		.fallback_button = (const char[]){ 0x33, 0x3f, 0x1e, 0x1e, 0x3f, 0x33 },
 		.type = LAB_NODE_BUTTON_CLOSE,
@@ -361,6 +372,17 @@ load_buttons(struct theme *theme)
 		.name = "desk_toggled_hover",
 		.alt_name = "desk_hover_toggled",
 		.type = LAB_NODE_BUTTON_OMNIPRESENT,
+		.state_set = LAB_BS_TOGGLED | LAB_BS_HOVERED,
+		/* no fallback (non-hover variant is used instead) */
+	}, {
+		.name = "above_hover",
+		.type = LAB_NODE_BUTTON_ABOVE,
+		.state_set = LAB_BS_HOVERED,
+		/* no fallback (non-hover variant is used instead) */
+	}, {
+		.name = "above_toggled_hover",
+		.alt_name = "above_hover_toggled",
+		.type = LAB_NODE_BUTTON_ABOVE,
 		.state_set = LAB_BS_TOGGLED | LAB_BS_HOVERED,
 		/* no fallback (non-hover variant is used instead) */
 	}, {
@@ -840,6 +862,10 @@ entry(struct theme *theme, const char *key, const char *value)
 		parse_color(value, theme->window[SSD_ACTIVE]
 			.button_colors[LAB_NODE_BUTTON_OMNIPRESENT]);
 	}
+	if (match_glob(key, "window.active.button.above.unpressed.image.color")) {
+		parse_color(value, theme->window[SSD_ACTIVE]
+			.button_colors[LAB_NODE_BUTTON_ABOVE]);
+	}
 	if (match_glob(key, "window.active.button.close.unpressed.image.color")) {
 		parse_color(value, theme->window[SSD_ACTIVE]
 			.button_colors[LAB_NODE_BUTTON_CLOSE]);
@@ -865,6 +891,10 @@ entry(struct theme *theme, const char *key, const char *value)
 	if (match_glob(key, "window.inactive.button.desk.unpressed.image.color")) {
 		parse_color(value, theme->window[SSD_INACTIVE]
 			.button_colors[LAB_NODE_BUTTON_OMNIPRESENT]);
+	}
+	if (match_glob(key, "window.inactive.button.above.unpressed.image.color")) {
+		parse_color(value, theme->window[SSD_INACTIVE]
+			.button_colors[LAB_NODE_BUTTON_ABOVE]);
 	}
 	if (match_glob(key, "window.inactive.button.close.unpressed.image.color")) {
 		parse_color(value, theme->window[SSD_INACTIVE]

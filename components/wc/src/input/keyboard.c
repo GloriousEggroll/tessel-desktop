@@ -13,6 +13,7 @@
 #include "config/keybind.h"
 #include "config/rcxml.h"
 #include "cycle.h"
+#include "focus-stealing.h"
 #include "idle.h"
 #include "input/ime.h"
 #include "input/key-state.h"
@@ -758,7 +759,15 @@ handle_key(struct wl_listener *listener, void *data)
 				&& event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 			start_keybind_repeat(keyboard, event);
 		}
-	} else if (input_method_keyboard_grab_forward_key(keyboard, event)) {
+		return;
+	}
+
+	if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+		focus_stealing_note_input(
+			wlr_seat->keyboard_state.focused_surface);
+	}
+
+	if (input_method_keyboard_grab_forward_key(keyboard, event)) {
 		return;
 	} else if (input_method_compose_key(keyboard, event)) {
 		/* The release must not reach the client either */

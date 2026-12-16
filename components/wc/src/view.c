@@ -465,6 +465,9 @@ view_set_activated(struct view *view, bool activated)
 {
 	tiling_schedule();
 	assert(view);
+	if (activated) {
+		view->wants_attention = false;
+	}
 	ssd_set_active(view->ssd, activated);
 	csd_shadow_set_active(view, activated);
 	if (view->impl->set_activated) {
@@ -1619,6 +1622,8 @@ view_set_layer(struct view *view, enum view_layer layer)
 	view->layer = layer;
 	wlr_scene_node_reparent(&view->scene_tree->node,
 		view->workspace->view_trees[layer]);
+	/* The titlebar's "above" button shows the new state */
+	ssd_update_geometry(view->ssd);
 
 	wl_signal_emit_mutable(&view->events.always_on_top, NULL);
 }

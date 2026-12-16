@@ -3075,5 +3075,16 @@
   "Close all windows": "Lukk alle vinduer",
   "Middle-click an application icon": "Midtklikk på et programikon",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Hva et midtklikk på et program i dokken eller linjen gjør. Hjem, Innstillinger og Papirkurv ignorerer det.",
-  "Pinned": "Festet"
+  "Pinned": "Festet",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Et vindu som ber om fokus, får det bare hvis du nettopp har brukt programmet det tilhører eller programmet som åpnet det. Nye vinduer får fokus som vanlig.",
+  "All workspaces button": "Knappen Alle arbeidsområder",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Programmer som tegner sin egen tittellinje, som de fleste GNOME-programmer, følger ikke dette.",
+  "Could not change the window options: {error}": "Kunne ikke endre vindusvalgene: {error}",
+  "Keep above button": "Knappen Hold øverst",
+  "Middle click on a title bar": "Midtklikk på en tittellinje",
+  "Nothing": "Ingenting",
+  "Prevent focus stealing": "Hindre at fokus stjeles",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Vis en knapp i tittellinjer som holder vinduet over de andre. Programmer som tegner sin egen tittellinje, som de fleste GNOME-programmer, kan ikke vise den.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Vis en knapp i tittellinjer som fester vinduet til alle arbeidsområder. Programmer som tegner sin egen tittellinje, som de fleste GNOME-programmer, kan ikke vise den.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml-filen din har sin egen handling for midtklikk på tittellinjer. Endre den der."
 }

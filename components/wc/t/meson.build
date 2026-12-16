@@ -178,3 +178,37 @@ if have_mirror_test
   )
   mirror_run = find_program('mirror/run.sh')
 endif
+
+# Title bar buttons, a middle click on a title bar, snapping and
+# <focusStealingPrevention>. See windows/run.sh.
+windows_wayland_client = dependency('wayland-client', required: false)
+windows_x11 = dependency('x11', required: false)
+have_windows_test = windows_wayland_client.found()
+if have_windows_test
+  windows_protocols = []
+  foreach name, xml : {
+    'xdg-shell': wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
+    'xdg-activation': wl_protocol_dir / 'staging/xdg-activation/xdg-activation-v1.xml',
+    'layer-shell': meson.project_source_root() / 'protocols/wlr-layer-shell-unstable-v1.xml',
+    'virtual-pointer': meson.current_source_dir() / 'mirror/wlr-virtual-pointer-unstable-v1.xml',
+  }
+    windows_protocols += custom_target('windows_@0@_c'.format(name), input: xml,
+      output: 'windows-@BASENAME@-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    windows_protocols += custom_target('windows_@0@_h'.format(name), input: xml,
+      output: 'windows-@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  windows_test_args = [executable(
+    'windows-client',
+    sources: ['windows/client.c'] + windows_protocols,
+    dependencies: [windows_wayland_client],
+  )]
+  if have_xwayland and windows_x11.found()
+    windows_test_args += executable(
+      'x11-window',
+      sources: 'windows/x11-window.c',
+      dependencies: [windows_x11],
+    )
+  endif
+endif

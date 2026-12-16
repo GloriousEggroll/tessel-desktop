@@ -3075,5 +3075,16 @@
   "Close all windows": "ปิดหน้าต่างทั้งหมด",
   "Middle-click an application icon": "คลิกกลางที่ไอคอนแอปพลิเคชัน",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "สิ่งที่การคลิกกลางที่แอปพลิเคชันในด็อกหรือแถบจะทำ โฮม การตั้งค่า และถังขยะจะไม่ตอบสนอง",
-  "Pinned": "ปักหมุดไว้"
+  "Pinned": "ปักหมุดไว้",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "หน้าต่างที่ขอโฟกัสจะได้รับก็ต่อเมื่อคุณเพิ่งใช้แอปของหน้าต่างนั้นหรือแอปที่เปิดหน้าต่างนั้น หน้าต่างใหม่จะได้รับโฟกัสตามปกติ",
+  "All workspaces button": "ปุ่มพื้นที่ทำงานทั้งหมด",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "แอปที่วาดแถบชื่อเรื่องเอง เช่น แอป GNOME ส่วนใหญ่ จะไม่ทำตามการตั้งค่านี้",
+  "Could not change the window options: {error}": "ไม่สามารถเปลี่ยนตัวเลือกหน้าต่างได้: {error}",
+  "Keep above button": "ปุ่มให้อยู่ด้านบน",
+  "Middle click on a title bar": "คลิกปุ่มกลางบนแถบชื่อเรื่อง",
+  "Nothing": "ไม่ทำอะไร",
+  "Prevent focus stealing": "ป้องกันการแย่งโฟกัส",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "แสดงปุ่มบนแถบชื่อเรื่องที่ทำให้หน้าต่างอยู่เหนือหน้าต่างอื่น แอปที่วาดแถบชื่อเรื่องเอง เช่น แอป GNOME ส่วนใหญ่ ไม่สามารถแสดงปุ่มนี้ได้",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "แสดงปุ่มบนแถบชื่อเรื่องที่ปักหมุดหน้าต่างไว้ในทุกพื้นที่ทำงาน แอปที่วาดแถบชื่อเรื่องเอง เช่น แอป GNOME ส่วนใหญ่ ไม่สามารถแสดงปุ่มนี้ได้",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "ไฟล์ rc.xml ของคุณกำหนดการคลิกปุ่มกลางบนแถบชื่อเรื่องไว้เอง ให้เปลี่ยนในไฟล์นั้น"
 }

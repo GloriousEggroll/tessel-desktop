@@ -193,6 +193,7 @@ struct view {
 	enum ssd_preference ssd_preference;
 	bool shaded;
 	bool minimized;
+	bool wants_attention; /* asked for the focus in vain (focus-stealing.h) */
 	bool was_minimized_by_show_desktop_action;
 	enum view_axis maximized;
 	bool fullscreen;

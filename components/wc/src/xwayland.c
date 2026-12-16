@@ -21,6 +21,7 @@
 #include "common/scene-helpers.h"
 #include "config/rcxml.h"
 #include "config/session.h"
+#include "focus-stealing.h"
 #include "foreign-toplevel/foreign.h"
 #include "input/cursor.h"
 #include "labwc.h"
@@ -642,6 +643,11 @@ handle_request_activate(struct wl_listener *listener, void *data)
 
 	if (window_rules_get_property(view, "ignoreFocusRequest") == LAB_PROP_TRUE) {
 		wlr_log(WLR_INFO, "Ignoring focus request due to window rule configuration");
+		return;
+	}
+
+	/* X11 requests carry no activation token */
+	if (!focus_stealing_allows(view, /*token_is_backed*/ false)) {
 		return;
 	}
 

@@ -3075,5 +3075,16 @@
   "Close all windows": "Tüm pencereleri kapat",
   "Middle-click an application icon": "Uygulama simgesine orta tıklama",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Dock veya çubuktaki bir uygulamaya orta tıklamanın ne yapacağı. Ev, Ayarlar ve Çöp Kutusu bunu yok sayar.",
-  "Pinned": "Sabitlenmiş"
+  "Pinned": "Sabitlenmiş",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Odak isteyen bir pencere, yalnızca onun uygulamasını veya onu açan uygulamayı az önce kullandıysanız odağı alır. Yeni pencereler her zamanki gibi odaklanır.",
+  "All workspaces button": "Tüm çalışma alanları düğmesi",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Çoğu GNOME uygulaması gibi kendi başlık çubuğunu çizen uygulamalar buna uymaz.",
+  "Could not change the window options: {error}": "Pencere seçenekleri değiştirilemedi: {error}",
+  "Keep above button": "Üstte tut düğmesi",
+  "Middle click on a title bar": "Başlık çubuğuna orta tıklama",
+  "Nothing": "Hiçbir şey",
+  "Prevent focus stealing": "Odak çalmayı önle",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Başlık çubuklarında pencereyi diğerlerinin üstünde tutan bir düğme göster. Çoğu GNOME uygulaması gibi kendi başlık çubuğunu çizen uygulamalar bunu gösteremez.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Başlık çubuklarında pencereyi tüm çalışma alanlarına sabitleyen bir düğme göster. Çoğu GNOME uygulaması gibi kendi başlık çubuğunu çizen uygulamalar bunu gösteremez.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml dosyanızda başlık çubukları için ayrı bir orta tıklama eylemi var. Onu orada değiştirin."
 }

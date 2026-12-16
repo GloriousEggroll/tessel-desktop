@@ -617,6 +617,15 @@ this is for compatibility with Openbox.
 	opening/closing windows). Focusing a different window via A-Tab is
 	still possible, even with this setting set to "no". Default is yes.
 
+*<focus><focusStealingPrevention>* [yes|no]
+	With "yes", a program that asks for the focus for one of its windows
+	(xdg-activation, \_NET_ACTIVE_WINDOW) gets it only if the user pressed
+	a key or button in that program, in the program that activated it, or
+	on the desktop itself (panels, launchers, notifications, key bindings
+	and menus that start programs) within the last 5 seconds. A program may
+	always move the focus between its own windows. New windows are focused
+	as usual. Default is no. (Tessel)
+
 *<focus><raiseOnFocus>* [yes|no]
 	Raise window to top when focused. Default is no.
 
@@ -772,6 +781,7 @@ extending outward from the snapped edge.
 	- 'close': close
 	- 'shade': shade toggle
 	- 'desk': all-desktops toggle
+	- 'above': always-on-top toggle (Tessel)
 
 	A colon deliminator is used to separate buttons on the left and right,
 	whereas commas are used to separate items within a section. It is
@@ -1058,6 +1068,7 @@ input-devices by the Wayland protocol.
 	- Shade: A button that, by default, toggles window shading.
 	- AllDesktops: A button that, by default, toggles omnipresence of a
 	  window.
+	- Above: A button that, by default, toggles always-on-top. (Tessel)
 	- Close: A button that, by default, closes a window.
 	- Border: The window's border including Top...BRCorner below.
 	- Top: The top edge of the window's border.

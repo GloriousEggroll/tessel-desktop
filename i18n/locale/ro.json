@@ -3075,5 +3075,16 @@
   "Close all windows": "Închide toate ferestrele",
   "Middle-click an application icon": "Clic din mijloc pe pictograma unei aplicații",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Ce face un clic din mijloc pe o aplicație din doc sau din bară. Acasă, Setări și Coș de gunoi îl ignoră.",
-  "Pinned": "Fixate"
+  "Pinned": "Fixate",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "O fereastră care cere focalizarea o primește doar dacă tocmai ați folosit aplicația ei sau aplicația care a deschis-o. Ferestrele noi primesc focalizarea ca de obicei.",
+  "All workspaces button": "Butonul Toate spațiile de lucru",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Aplicațiile care își desenează propria bară de titlu, precum majoritatea aplicațiilor GNOME, nu urmează această setare.",
+  "Could not change the window options: {error}": "Opțiunile ferestrelor nu au putut fi modificate: {error}",
+  "Keep above button": "Butonul Păstrează deasupra",
+  "Middle click on a title bar": "Clic din mijloc pe o bară de titlu",
+  "Nothing": "Nimic",
+  "Prevent focus stealing": "Împiedică furtul focalizării",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Afișează în barele de titlu un buton care păstrează fereastra deasupra celorlalte. Aplicațiile care își desenează propria bară de titlu, precum majoritatea aplicațiilor GNOME, nu îl pot afișa.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Afișează în barele de titlu un buton care fixează fereastra pe toate spațiile de lucru. Aplicațiile care își desenează propria bară de titlu, precum majoritatea aplicațiilor GNOME, nu îl pot afișa.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Fișierul rc.xml are propria acțiune pentru clic din mijloc pe barele de titlu. Modificați-o acolo."
 }

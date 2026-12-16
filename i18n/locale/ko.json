@@ -3254,5 +3254,16 @@
   "Close all windows": "모든 창 닫기",
   "Middle-click an application icon": "프로그램 아이콘 가운데 클릭",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "독이나 막대의 프로그램을 가운데 클릭할 때의 동작입니다. 홈, 설정, 휴지통에는 적용되지 않습니다.",
-  "Pinned": "고정됨"
+  "Pinned": "고정됨",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "포커스를 요청하는 창은 방금 그 앱이나 그 창을 연 앱을 사용한 경우에만 포커스를 받습니다. 새 창은 평소처럼 포커스를 받습니다.",
+  "All workspaces button": "모든 작업 공간 버튼",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "대부분의 GNOME 앱처럼 제목 표시줄을 직접 그리는 앱에는 적용되지 않습니다.",
+  "Could not change the window options: {error}": "창 옵션을 변경할 수 없습니다: {error}",
+  "Keep above button": "항상 위 버튼",
+  "Middle click on a title bar": "제목 표시줄 가운데 클릭",
+  "Nothing": "동작 없음",
+  "Prevent focus stealing": "포커스 가로채기 방지",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "창을 다른 창 위에 유지하는 버튼을 제목 표시줄에 표시합니다. 대부분의 GNOME 앱처럼 제목 표시줄을 직접 그리는 앱에는 표시할 수 없습니다.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "창을 모든 작업 공간에 고정하는 버튼을 제목 표시줄에 표시합니다. 대부분의 GNOME 앱처럼 제목 표시줄을 직접 그리는 앱에는 표시할 수 없습니다.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml에 제목 표시줄의 가운데 클릭 설정이 따로 있습니다. 해당 파일에서 변경하세요."
 }

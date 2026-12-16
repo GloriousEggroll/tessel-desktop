@@ -24,6 +24,7 @@
 #include "config/rcxml.h"
 #include "cycle.h"
 #include "dnd.h"
+#include "focus-stealing.h"
 #include "idle.h"
 #include "input/gestures.h"
 #include "input/keyboard.h"
@@ -1212,6 +1213,9 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
 		lab_set_add(&seat->bound_buttons, button);
 		return false;
 	}
+
+	focus_stealing_note_input(ctx.surface ? ctx.surface
+		: ctx.view ? ctx.view->surface : NULL);
 
 	if (ctx.view || ctx.surface) {
 		/* Store cursor context for later action processing */

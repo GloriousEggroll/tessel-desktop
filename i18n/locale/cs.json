@@ -3075,5 +3075,16 @@
   "Close all windows": "Zavřít všechna okna",
   "Middle-click an application icon": "Kliknutí prostředním tlačítkem na ikonu aplikace",
   "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Co udělá kliknutí prostředním tlačítkem na aplikaci v doku nebo liště. Domů, Nastavení a Koš je ignorují.",
-  "Pinned": "Připnuté"
+  "Pinned": "Připnuté",
+  "A window that asks for the focus gets it only if you have just used its app or the app that opened it. New windows are focused as usual.": "Okno, které žádá o fokus, ho dostane, jen pokud jste právě použili jeho aplikaci nebo aplikaci, která ho otevřela. Nová okna dostávají fokus jako obvykle.",
+  "All workspaces button": "Tlačítko Všechny plochy",
+  "Apps that draw their own title bar, such as most GNOME apps, do not follow this.": "Aplikace, které si záhlaví kreslí samy, například většina aplikací GNOME, se tímto neřídí.",
+  "Could not change the window options: {error}": "Možnosti oken se nepodařilo změnit: {error}",
+  "Keep above button": "Tlačítko Vždy navrchu",
+  "Middle click on a title bar": "Prostřední kliknutí na záhlaví okna",
+  "Nothing": "Nic",
+  "Prevent focus stealing": "Zabránit přebírání fokusu",
+  "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Zobrazit v záhlaví oken tlačítko, které drží okno nad ostatními. Aplikace, které si záhlaví kreslí samy, například většina aplikací GNOME, ho zobrazit nemohou.",
+  "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Zobrazit v záhlaví oken tlačítko, které připne okno na všechny plochy. Aplikace, které si záhlaví kreslí samy, například většina aplikací GNOME, ho zobrazit nemohou.",
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Váš soubor rc.xml má pro záhlaví oken vlastní akci prostředního kliknutí. Změňte ji tam."
 }

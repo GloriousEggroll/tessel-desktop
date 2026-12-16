@@ -270,6 +270,13 @@ if dep_cmocka.found() and have_mirror_test
     is_parallel: false, timeout: 180)
 endif
 
+# Title bar buttons, middle click, snapping, focus stealing. See t/windows/run.sh.
+if dep_cmocka.found() and have_windows_test
+  test('windows', find_program('t/windows/run.sh'),
+    args: [labwc_exe, windows_test_args],
+    is_parallel: false, timeout: 120)
+endif
+
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry
 # and xdg-desktop-portal-tessel provide them.
 

@@ -323,6 +323,45 @@ contracts/tessel-tiling.md. Test: `t/icon/run.sh` (meson test `window-icon`, ski
 Xwayland): an X11 window with WM_CLASS `battle.net.exe` sets 128 and 16 px icons, changes them and
 removes them; the replies' PNGs are decoded and checked.
 
+## Title bars (issue #75; not in upstream labwc)
+
+- `<titlebar><layout>` takes `above`: keep the window above the others (`ToggleAlwaysOnTop`), with
+  normal, `toggled`, `hover` and `toggled_hover` images like `desk` (theme files `above*`, bitmap
+  fallbacks in src/theme.c). `view_set_layer()` updates the title bar, so the button also follows
+  the window menu and key bindings. Mouse bindings of its own: context `Above`.
+- An rc.xml that names no theme uses the theme `Tessel`, which the dock writes to
+  `$XDG_DATA_HOME/themes/Tessel/openbox-3`; while that does not exist, the built-in look as before.
+- Global Settings > Desktop Behavior > Windows sets the buttons and the middle click.
+
+## Focus stealing prevention (issue #75; not in upstream labwc)
+
+`<focus><focusStealingPrevention>` (default `no`: every valid activation request is granted, as in
+labwc). With `yes`, an xdg-activation request or X11 `_NET_ACTIVE_WINDOW` (and the focus of an
+override-redirect X11 window) is granted only if one of these holds (`src/focus-stealing.c`):
+
+- the user pressed a key, button or touched the screen in that program, or in the one that made the
+  activation token, in the last 5 s; the token's input is judged when it is made, so a slow program
+  can still use it;
+- the same for the desktop itself: a layer-shell surface (dock, launcher, notification) or an
+  `Execute` action;
+- the active window is of the same program, or no window has the focus.
+
+A refused window keeps its place and is marked `"wants_attention":true` in the `windows` reply of
+the control socket until it is focused; nothing shows that mark yet. Not affected: new windows
+(focused as before), and the dock, window switcher and other taskbars, which use
+wlr-foreign-toplevel-management or the control socket. Programs are told apart by process and app
+id, so two processes with one app id count as one program.
+
+Tests: `t/windows/run.sh` (meson test `windows`): the buttons, a middle click, snapping at the
+edges and corners, the policy with Wayland and (with Xwayland) X11 windows, and the next section.
+
+## Menus and overlays that take the keyboard
+
+A layer surface with exclusive keyboard interactivity that gets the focus closes an open menu
+(`xdg_popup` with a grab) of another client (`end_popup_grabs_of_others()` in src/seat.c). The menu
+kept all input before, so the first click on e.g. the screenshot overlay only closed it. A client's
+own menus stay open.
+
 ## Snapping at an edge between two displays
 
 While a floating window is moved, relative pointer motion stops at an edge shared with another
