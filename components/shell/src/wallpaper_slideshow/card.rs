@@ -1,20 +1,30 @@
-//! The wallpaper slideshow in Theme & Wallpaper. Changes are saved at once in
-//! `slideshow.json`; the shell daemon follows it
-//! (`tessel_shell::wallpaper_slideshow`) and turns it off there when a
-//! wallpaper is chosen by hand.
+//! The slideshow's settings, shared by Wallpaper Settings and Global Settings'
+//! Theme & Wallpaper. Changes are saved at once in `slideshow.json`; the shell
+//! daemon follows it and turns it off there when a wallpaper is chosen by hand.
+//! The window using it styles `.subtitle` and `.warning` and the card itself.
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gs_base::Host;
 use gtk::prelude::*;
 use tessel_core::tr;
-use tessel_shell::wallpaper_chooser::{media, media_chooser};
-use tessel_shell::wallpaper_schedule::{self as schedule, Schedule};
-use tessel_shell::wallpaper_slideshow::{self as slideshow, SlideshowConfig, Source, INTERVALS};
 
-use crate::util::{accessible_label, clear_box, label, Runner};
+use super::{self as slideshow, SlideshowConfig, Source, INTERVALS};
+use crate::wallpaper_chooser::{media, media_chooser};
+use crate::wallpaper_schedule::{self as schedule, Schedule};
+
+fn label(text: &str, css: Option<&str>) -> gtk::Label {
+    let widget = gtk::Label::builder().label(text).xalign(0.0).wrap(true).build();
+    if let Some(css) = css {
+        widget.add_css_class(css);
+    }
+    widget
+}
+
+fn accessible_label(widget: &impl IsA<gtk::Accessible>, text: &str) {
+    widget.update_property(&[gtk::accessible::Property::Label(text)]);
+}
 
 fn interval_name(seconds: i64) -> String {
     match seconds {
@@ -54,7 +64,8 @@ fn dropdown(title: &str, items: &[String]) -> gtk::DropDown {
 }
 
 pub struct SlideshowCard {
-    host: Host,
+    /// The window the choosers open over.
+    parent: Box<dyn Fn() -> Option<gtk::Window>>,
     path: PathBuf,
     day_night_path: PathBuf,
     pub card: gtk::Box,
@@ -84,9 +95,8 @@ pub struct SlideshowCard {
 }
 
 impl SlideshowCard {
-    pub fn new(host: &Host, path: PathBuf, day_night_path: PathBuf) -> Rc<Self> {
+    pub fn new(parent: impl Fn() -> Option<gtk::Window> + 'static, path: PathBuf, day_night_path: PathBuf) -> Rc<Self> {
         let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        card.add_css_class("gs-card");
         let switch = gtk::Switch::new();
         accessible_label(&switch, &tr!("Slideshow"));
         let top = row(&tr!("Slideshow"), Some(&tr!("Show a different picture at regular intervals. Pictures only, no videos.")), &switch);
@@ -130,7 +140,7 @@ impl SlideshowCard {
         card.append(&status);
 
         let this = Rc::new(Self {
-            host: host.clone(), path, day_night_path, card, switch, options, source, folder_row, folder, browse, pictures, add, interval,
+            parent: Box::new(parent), path, day_night_path, card, switch, options, source, folder_row, folder, browse, pictures, add, interval,
             shuffle, found, day_night_note, status, config: RefCell::default(), updating: Cell::new(false), closed: Cell::new(false),
             count: Cell::new(0), monitor: RefCell::new(None), picker: RefCell::new(None), folder_dialog: gio::Cancellable::new(),
         });
@@ -212,7 +222,9 @@ impl SlideshowCard {
     }
 
     fn show_pictures(self: &Rc<Self>, pictures: &[String]) {
-        clear_box(&self.pictures);
+        while let Some(line) = self.pictures.first_child() {
+            self.pictures.remove(&line);
+        }
         for path in pictures {
             let remove = gtk::Button::builder().icon_name("list-remove-symbolic").tooltip_text(tr!("Remove from slideshow")).build();
             accessible_label(&remove, &tr!("Remove from slideshow"));
@@ -232,7 +244,8 @@ impl SlideshowCard {
         let serial = self.count.get() + 1;
         self.count.set(serial);
         let (config, weak) = (self.config.borrow().clone(), Rc::downgrade(self));
-        Runner::Thread.run(move || slideshow::list(&config, None).len(), move |count| {
+        glib::MainContext::default().spawn_local(async move {
+            let count = gio::spawn_blocking(move || slideshow::list(&config, None).len()).await.ok();
             let (Some(this), Some(count)) = (weak.upgrade().filter(|t| t.count.get() == serial && !t.closed.get()), count) else { return };
             this.found.set_text(&if count == 0 { tr!("No pictures were found. The current wallpaper stays.") } else { tr!("Pictures found: {count}", count = count) });
             this.found.set_visible(true);
@@ -285,7 +298,7 @@ impl SlideshowCard {
             dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
         }
         let weak = Rc::downgrade(self);
-        dialog.select_folder(Some(&self.host.window()), Some(&self.folder_dialog), move |result| {
+        dialog.select_folder((self.parent)().as_ref(), Some(&self.folder_dialog), move |result| {
             if let (Some(this), Some(path)) = (weak.upgrade(), result.ok().and_then(|f| f.path())) {
                 this.set_folder(&path);
             }
@@ -306,8 +319,9 @@ impl SlideshowCard {
             multiple: true,
             accept_label: None,
         };
+        let Some(parent) = (self.parent)() else { return };
         let weak = Rc::downgrade(self);
-        let picker = media_chooser::MediaChooser::new(&self.host.window(), move |files| {
+        let picker = media_chooser::MediaChooser::new(&parent, move |files| {
             let Some(this) = weak.upgrade() else { return };
             this.picker.take();
             let paths: Vec<PathBuf> = files.unwrap_or_default().iter().filter_map(|f| f.path()).collect();

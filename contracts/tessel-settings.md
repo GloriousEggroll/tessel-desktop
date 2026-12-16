@@ -205,7 +205,7 @@ Every page that Python built from another component's module is built from that 
   applies it when it starts. Read again on page activation; a failed save puts the drop-down back and shows
   `tr("The desktop icon size could not be saved: {error}")`. Backend injectable for tests
   (`set_icon_size_backend`, trait `layout_presets::DesktopIconSizeBackend`). Layout presets do not carry it.
-- Theme & Wallpaper slideshow (Rust-only, `gs_desktop::slideshow`, under the wallpaper rows, search target `slideshow`):
+- Theme & Wallpaper slideshow (Rust-only, `tessel_shell::wallpaper_slideshow::card`, shared with the wallpaper window, under the wallpaper rows, search target `slideshow`):
   switch, pictures from a folder or chosen ones, interval (1, 5, 15, 30 minutes, 1, 3, 6 hours, 1 day) and Shuffle.
   Saved at once in `~/.config/tessel/shell/slideshow.json` (contracts/tessel-shell.md); the shell follows the file.
   The rows follow `wallpapers.json` while the slideshow changes it. Apply wallpaper sends `"keep_slideshow": true`

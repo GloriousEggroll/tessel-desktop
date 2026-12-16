@@ -1771,6 +1771,29 @@ fn slideshow(env: &Env, app: &gtk::Application) {
     let window = desktops.wallpaper_window.borrow().clone().unwrap();
     let first = window.controls.iter().find(|c| c.key == names[0]).unwrap();
     first.color.set_rgba(&gdk::RGBA::parse("#445566").unwrap());
+    let card = window.slideshow.clone();
+    assert!(card.switch.is_active() && card.options.is_visible());
+    desktops.slideshow().unwrap().next();
+    assert!(drawn(blue));
+    assert!(wait_until(|| first.chooser.label().unwrap() == "c.png", 4.0), "the window follows the slideshow");
+    // Its own slideshow settings, as in Global Settings.
+    card.interval.set_selected(5);
+    assert_eq!(slides::load(&slides::config_path()).interval, 10_800);
+    shot("wallpaper-window-slideshow-top");
+    let scroll = card.card.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().unwrap();
+    scroll.vadjustment().set_value(scroll.vadjustment().upper());
+    settle(0.3);
+    shot("wallpaper-window-slideshow");
+    card.switch.set_active(false);
+    assert!(wait_until(|| !desktops.slideshow_on(), 4.0), "turned off in the window");
+    assert!(!card.options.is_visible());
+    settle(0.3);
+    shot("wallpaper-window-slideshow-off");
+    card.switch.set_active(true);
+    // Turned on, it goes on with the next picture.
+    assert!(wait_until(|| desktops.slideshow_on(), 4.0) && drawn(red));
+    desktops.slideshow().unwrap().next();
+    assert!(drawn(green));
     desktops.slideshow().unwrap().next();
     assert!(drawn(blue));
     window.apply.emit_clicked();
@@ -1778,6 +1801,7 @@ fn slideshow(env: &Env, app: &gtk::Application) {
     first.selected_path.replace(Some(hand.to_str().unwrap().into()));
     window.apply.emit_clicked();
     assert!(!desktops.slideshow_on() && !slides::load(&slides::config_path()).enabled);
+    assert!(wait_until(|| !card.switch.is_active(), 4.0), "the window shows that it is off");
     let pixels = || (screen_pixel(probes[0]), screen_pixel(probes[1]));
     assert!(wait_until(|| pixels() == (yellow, blue), 4.0), "{:?}, window {:?}, desktops {names:?}, saved {}", pixels(), window.controls.iter().map(|c| c.key.clone()).collect::<Vec<_>>(), saved());
     assert!(!menus::labels(&menus::background_model(false, desktops.slideshow_on()))[3].contains(&"Next Wallpaper".to_string()));

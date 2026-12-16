@@ -16,6 +16,7 @@ use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 use tessel_core::pyfmt::{json_dumps, JsonStyle};
 use tessel_core::tr;
+use tessel_shell::wallpaper_slideshow::card::SlideshowCard;
 use tessel_dock::core::config::DockConfig;
 
 use crate::bridge::{appearance_fields, BridgeOptions, DockSettingsBridge};
@@ -295,7 +296,7 @@ pub struct ThemeWallpaperPage {
     pub video_warning: gtk::Label,
     pub discard_button: gtk::Button,
     pub apply_button: gtk::Button,
-    pub slideshow: Rc<crate::slideshow::SlideshowCard>,
+    pub slideshow: Rc<SlideshowCard>,
     /// Wallpapers changed by the slideshow or Day & Night while the page is open.
     wallpaper_monitor: RefCell<Option<gio::FileMonitor>>,
     /// The slideshow was on when Apply wallpaper was pressed.
@@ -488,7 +489,9 @@ impl ThemeWallpaperPage {
         apply_button.add_css_class("suggested-action");
 
         let config_path = options.config_path.unwrap_or_else(|| tessel_core::paths::component_config_dir("shell").join("wallpapers.json"));
-        let slideshow = crate::slideshow::SlideshowCard::new(host, config_path.with_file_name("slideshow.json"), config_path.with_file_name("day-night.json"));
+        let parent = host.clone();
+        let slideshow = SlideshowCard::new(move || Some(parent.window()), config_path.with_file_name("slideshow.json"), config_path.with_file_name("day-night.json"));
+        slideshow.card.add_css_class("gs-card");
         let page = Rc::new(Self {
             slideshow, wallpaper_monitor: RefCell::new(None), slideshow_was_on: Cell::new(false),
             host: host.clone(), widget, content: content.clone(),

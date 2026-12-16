@@ -1,9 +1,11 @@
 //! Wallpaper Settings window (tessel-shell:1149-1482): per monitor an image/video
 //! chooser button, a placement dropdown and a colour button; Apply merges
-//! into wallpapers.json (indent=2), Close/Escape closes.
+//! into wallpapers.json (indent=2), Close/Escape closes. The slideshow below
+//! them is Global Settings' own card and saves at once.
 
 use super::config::{self, MODES};
 use super::view::{notify, DesktopView};
+use crate::wallpaper_slideshow::{self, card::SlideshowCard};
 use gtk::gdk;
 use gtk::prelude::*;
 use std::cell::RefCell;
@@ -31,6 +33,8 @@ window.tessel-shell-wallpaper-settings { background-color: @theme_bg_color; colo
 }
 .tessel-shell-wallpaper-settings .wallpaper-section-title { font-size: 11pt; font-weight: 600; }
 .tessel-shell-wallpaper-settings .wallpaper-detail { color: @wallpaper_muted; font-size: 9pt; }
+.tessel-shell-wallpaper-settings .wallpaper-card .subtitle { color: @wallpaper_muted; font-size: 9pt; }
+.tessel-shell-wallpaper-settings .wallpaper-card .warning { color: @warning_color; }
 .tessel-shell-wallpaper-settings .wallpaper-display-icon { color: @theme_selected_bg_color; }
 .tessel-shell-wallpaper-settings .wallpaper-body button {
     background-image: none; background-color: @wallpaper_surface;
@@ -87,6 +91,32 @@ pub struct WallpaperWindow {
     pub window: gtk::Window,
     pub controls: Vec<Rc<MonitorControls>>,
     pub apply: gtk::Button,
+    pub slideshow: Rc<SlideshowCard>,
+    /// wallpapers.json, which the slideshow and Day & Night change too.
+    saved: Option<gio::FileMonitor>,
+}
+
+impl WallpaperWindow {
+    /// Show the saved file of every display nothing was chosen for here.
+    fn sync_files(&self) {
+        let saved = config::read_cfg();
+        for entry in &self.controls {
+            let Some(path) = saved.get(&entry.key).and_then(|e| e.get("file_path")).and_then(|v| v.as_str()) else { continue };
+            if entry.selected_path.borrow().is_none() && entry.file_path.borrow().as_deref() != Some(path) {
+                entry.file_path.replace(Some(path.to_owned()));
+                update_media_button(&entry.chooser, Some(path));
+            }
+        }
+    }
+}
+
+impl Drop for WallpaperWindow {
+    fn drop(&mut self) {
+        self.slideshow.close();
+        if let Some(monitor) = &self.saved {
+            monitor.cancel();
+        }
+    }
 }
 
 pub fn update_media_button(button: &gtk::Button, path: Option<&str>) {
@@ -217,6 +247,11 @@ pub fn show_wallpaper_manager(view: &Rc<DesktopView>) {
         controls.push(entry);
     }
 
+    let parent = window.downgrade();
+    let slideshow = SlideshowCard::new(move || parent.upgrade(), wallpaper_slideshow::config_path(), crate::wallpaper_schedule::config_path());
+    slideshow.card.add_css_class("wallpaper-card");
+    content.append(&slideshow.card);
+
     let scroll = gtk::ScrolledWindow::new();
     scroll.set_vexpand(true);
     scroll.set_hexpand(true);
@@ -268,7 +303,17 @@ pub fn show_wallpaper_manager(view: &Rc<DesktopView>) {
     });
     window.add_controller(keys);
     window.set_child(Some(&body));
-    desktops.wallpaper_window.replace(Some(Rc::new(WallpaperWindow { window: window.clone(), controls, apply })));
+    let saved = gio::File::for_path(config::config_file()).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE).ok();
+    let this = Rc::new(WallpaperWindow { window: window.clone(), controls, apply, slideshow, saved });
+    if let Some(monitor) = &this.saved {
+        let weak = Rc::downgrade(&this);
+        monitor.connect_changed(move |_, _, _, event| {
+            if let Some(this) = weak.upgrade().filter(|_| matches!(event, gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Renamed)) {
+                this.sync_files();
+            }
+        });
+    }
+    desktops.wallpaper_window.replace(Some(this));
     window.present();
 }
 
