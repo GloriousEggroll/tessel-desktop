@@ -975,6 +975,28 @@ seat_focus_lock_surface(struct seat *seat, struct wlr_surface *surface)
 		/*is_lock_surface*/ true);
 }
 
+/*
+ * An open menu (xdg_popup with a grab) gets all input until it is closed. When
+ * a layer surface of another client takes the keyboard for itself, close the
+ * menu, or the first click on that surface would only do that. A client's own
+ * menus stay open.
+ */
+static void
+end_popup_grabs_of_others(struct seat *seat, struct wlr_layer_surface_v1 *layer)
+{
+	struct wl_client *client = wl_resource_get_client(layer->resource);
+	struct wlr_xdg_popup_grab *grab;
+	wl_list_for_each(grab, &server.xdg_shell->popup_grabs, link) {
+		if (grab->client != client && grab->seat == seat->wlr_seat
+				&& seat->wlr_seat->pointer_state.grab
+					== &grab->pointer_grab) {
+			/* Also ends its keyboard and touch grabs */
+			wlr_seat_pointer_end_grab(seat->wlr_seat);
+			return;
+		}
+	}
+}
+
 void
 seat_set_focus_layer(struct seat *seat, struct wlr_layer_surface_v1 *layer)
 {
@@ -982,6 +1004,11 @@ seat_set_focus_layer(struct seat *seat, struct wlr_layer_surface_v1 *layer)
 		seat->focused_layer = NULL;
 		desktop_focus_topmost_view();
 		return;
+	}
+	if (layer->current.keyboard_interactive
+			== ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
+			&& !server.session_lock_manager->locked) {
+		end_popup_grabs_of_others(seat, layer);
 	}
 	seat_focus(seat, layer->surface, /*replace_exclusive_layer*/ true,
 		/*is_lock_surface*/ false);
