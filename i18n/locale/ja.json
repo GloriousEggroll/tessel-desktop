@@ -3244,5 +3244,15 @@
   "Restore display defaults": "ディスプレイを既定値に戻す",
   "Visual estimates": "目視による推定",
   "Measured luminance — manual readings": "測定した輝度 — 手動の測定値",
-  "Default": "デフォルト"
+  "Default": "デフォルト",
+  "Application menu style": "アプリケーションメニューのスタイル",
+  "Categories": "カテゴリ",
+  "Start menu": "スタートメニュー",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "「カテゴリ」はアプリケーションをカテゴリ別に表示します。「スタートメニュー」はピン留めしたアプリケーションを五十音・アルファベット順の一覧の上に表示し、下部にセッションボタンを並べます。",
+  "Open a new window": "新しいウィンドウを開く",
+  "Close the window used last": "最後に使ったウィンドウを閉じる",
+  "Close all windows": "すべてのウィンドウを閉じる",
+  "Middle-click an application icon": "アプリケーションアイコンの中クリック",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "ドックまたはバーのアプリケーションを中クリックしたときの動作です。ホーム、設定、ゴミ箱では何も起こりません。",
+  "Pinned": "ピン留め済み"
 }

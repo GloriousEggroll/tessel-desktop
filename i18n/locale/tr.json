@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Ekran varsayılanlarını geri yükle",
   "Visual estimates": "Görsel tahminler",
   "Measured luminance — manual readings": "Ölçülen parlaklık — elle girilen ölçümler",
-  "Default": "Varsayılan"
+  "Default": "Varsayılan",
+  "Application menu style": "Uygulama menüsü stili",
+  "Categories": "Kategoriler",
+  "Start menu": "Başlat menüsü",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Kategoriler, uygulamaları kategoriye göre listeler. Başlat menüsü, sabitlenmiş uygulamaları alfabetik bir listenin üzerinde, oturum düğmelerini ise altta gösterir.",
+  "Open a new window": "Yeni pencere aç",
+  "Close the window used last": "Son kullanılan pencereyi kapat",
+  "Close all windows": "Tüm pencereleri kapat",
+  "Middle-click an application icon": "Uygulama simgesine orta tıklama",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Dock veya çubuktaki bir uygulamaya orta tıklamanın ne yapacağı. Ev, Ayarlar ve Çöp Kutusu bunu yok sayar.",
+  "Pinned": "Sabitlenmiş"
 }

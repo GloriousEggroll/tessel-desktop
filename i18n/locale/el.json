@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Επαναφορά προεπιλογών οθόνης",
   "Visual estimates": "Οπτικές εκτιμήσεις",
   "Measured luminance — manual readings": "Μετρημένη φωτεινότητα — χειροκίνητες μετρήσεις",
-  "Default": "Προεπιλογή"
+  "Default": "Προεπιλογή",
+  "Application menu style": "Στυλ μενού εφαρμογών",
+  "Categories": "Κατηγορίες",
+  "Start menu": "Μενού Έναρξης",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Οι Κατηγορίες εμφανίζουν τις εφαρμογές ανά κατηγορία. Το Μενού Έναρξης εμφανίζει τις καρφιτσωμένες εφαρμογές πάνω από μια αλφαβητική λίστα, με τα κουμπιά συνεδρίας κάτω.",
+  "Open a new window": "Άνοιγμα νέου παραθύρου",
+  "Close the window used last": "Κλείσιμο του τελευταίου χρησιμοποιημένου παραθύρου",
+  "Close all windows": "Κλείσιμο όλων των παραθύρων",
+  "Middle-click an application icon": "Μεσαίο κλικ σε εικονίδιο εφαρμογής",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Τι κάνει το μεσαίο κλικ σε μια εφαρμογή στο dock ή στη γραμμή. Ο Προσωπικός φάκελος, οι Ρυθμίσεις και τα Απορρίμματα το αγνοούν.",
+  "Pinned": "Καρφιτσωμένες"
 }

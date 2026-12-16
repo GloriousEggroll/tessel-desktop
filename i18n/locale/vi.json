@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Khôi phục mặc định màn hình",
   "Visual estimates": "Ước lượng bằng mắt",
   "Measured luminance — manual readings": "Độ chói đã đo — số đo thủ công",
-  "Default": "Mặc định"
+  "Default": "Mặc định",
+  "Application menu style": "Kiểu trình đơn ứng dụng",
+  "Categories": "Danh mục",
+  "Start menu": "Trình đơn Bắt đầu",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Danh mục liệt kê ứng dụng theo danh mục. Trình đơn Bắt đầu hiển thị các ứng dụng đã ghim phía trên danh sách theo bảng chữ cái, với các nút phiên ở dưới cùng.",
+  "Open a new window": "Mở cửa sổ mới",
+  "Close the window used last": "Đóng cửa sổ dùng gần nhất",
+  "Close all windows": "Đóng tất cả cửa sổ",
+  "Middle-click an application icon": "Nhấp chuột giữa vào biểu tượng ứng dụng",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Tác dụng của việc nhấp chuột giữa vào một ứng dụng trên dock hoặc thanh. Thư mục nhà, Cài đặt và Thùng rác bỏ qua thao tác này.",
+  "Pinned": "Đã ghim"
 }

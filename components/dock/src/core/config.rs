@@ -124,6 +124,16 @@ pub const DEFAULT_HOVER_STYLE: &str = "subtle";
 pub const MAGNIFICATION_SPREADS: &[(&str, &str)] = &[("wide", "Wide"), ("narrow", "Narrow"), ("single", "Hovered icon only")];
 /// New users, and configs saved before the setting existed, keep the wide spread.
 pub const DEFAULT_MAGNIFICATION_SPREAD: &str = "wide";
+/// What the application menu button and the Super key open
+/// (`app_menu_style`): the menu with categories, or a Start menu (pinned
+/// applications above an alphabetical list, see `ui::app_menu::start`).
+pub const APP_MENU_STYLES: [(&str, &str); 2] = [("categories", "Categories"), ("start", "Start menu")];
+/// New users, and configs saved before the setting existed, get the categories.
+pub const DEFAULT_APP_MENU_STYLE: &str = "categories";
+/// What a middle click on an application icon does (`middle_click`).
+pub const MIDDLE_CLICKS: [(&str, &str); 4] = [("none", "Do nothing"), ("new_window", "Open a new window"),
+    ("close_window", "Close the window used last"), ("close_all", "Close all windows")];
+pub const DEFAULT_MIDDLE_CLICK: &str = "none";
 const EDGES: &[&str] = &["top", "bottom", "left", "right"];
 const ALIGNMENTS: &[&str] = &["start", "center", "end"];
 
@@ -226,6 +236,10 @@ pub struct DockConfig {
     /// The session buttons (lock, log out, sleep, restart, power off) in the
     /// application menu's bottom corner.
     pub app_menu_session: bool,
+    /// One of [`APP_MENU_STYLES`].
+    pub app_menu_style: String,
+    /// What a middle click on an application icon does, one of [`MIDDLE_CLICKS`].
+    pub middle_click: String,
     pub group_visibility: OrderedMap<bool>,
     pub hot_corners: OrderedMap<Vec<String>>,
     pub hot_corner_delay_ms: i64,
@@ -262,7 +276,7 @@ const FIELD_NAMES: &[&str] = &[
     "apps_transparency", "apps_transparency_enabled", "apps_frosted", "apps_frost_strength", "apps_rounded_corners",
     "window_buttons_left", "colored_window_buttons", "window_shadows", "match_wallpaper", "background_color",
     "accent_color", "apps_background_color", "rounded_corners", "float_mode", "bar_rounded_corners", "bar_float_mode", "bar_border_enabled", "bar_border_sides",
-    "bar_border_color", "hide_on_fullscreen", "menu_hotkey_fullscreen", "app_menu_session", "group_visibility", "hot_corners",
+    "bar_border_color", "hide_on_fullscreen", "menu_hotkey_fullscreen", "app_menu_session", "app_menu_style", "middle_click", "group_visibility", "hot_corners",
     "hot_corner_delay_ms", "auto_hide", "reveal_delay_ms", "hide_delay_ms", "reveal_at_edge", "dodge_windows", "reserve_space", "hover_style",
     "magnification_spread", "layout_preset",
 ];
@@ -345,6 +359,8 @@ impl Default for DockConfig {
             hide_on_fullscreen: true,
             menu_hotkey_fullscreen: false,
             app_menu_session: true,
+            app_menu_style: DEFAULT_APP_MENU_STYLE.into(),
+            middle_click: DEFAULT_MIDDLE_CLICK.into(),
             group_visibility: GROUPS.iter().map(|(name, _)| (*name, group_default_visible(name))).collect(),
             hot_corners: OrderedMap::new(),
             hot_corner_delay_ms: 150,
@@ -641,6 +657,8 @@ impl DockConfig {
         put("hide_on_fullscreen", Value::from(self.hide_on_fullscreen));
         put("menu_hotkey_fullscreen", Value::from(self.menu_hotkey_fullscreen));
         put("app_menu_session", Value::from(self.app_menu_session));
+        put("app_menu_style", Value::from(self.app_menu_style.clone()));
+        put("middle_click", Value::from(self.middle_click.clone()));
         put(
             "group_visibility",
             Value::Object(self.group_visibility.iter().map(|(k, v)| (k.to_owned(), Value::from(*v))).collect()),
@@ -828,6 +846,12 @@ impl DockConfig {
         if !c["app_menu_session"].is_boolean() {
             return Err("Invalid application menu session buttons setting.".into());
         }
+        if !str_in(&c["app_menu_style"], &APP_MENU_STYLES.map(|(name, _)| name)) {
+            return Err("Invalid application menu style.".into());
+        }
+        if !str_in(&c["middle_click"], &MIDDLE_CLICKS.map(|(name, _)| name)) {
+            return Err("Invalid middle-click setting.".into());
+        }
         let Some(visibility) = c["group_visibility"].as_object() else {
             return Err("Dock group visibility must be an object.".into());
         };
@@ -1011,6 +1035,8 @@ impl DockConfig {
             hide_on_fullscreen: flag("hide_on_fullscreen"),
             menu_hotkey_fullscreen: flag("menu_hotkey_fullscreen"),
             app_menu_session: flag("app_menu_session"),
+            app_menu_style: text(&c["app_menu_style"]),
+            middle_click: text(&c["middle_click"]),
             group_visibility,
             hot_corners,
             hot_corner_delay_ms: int("hot_corner_delay_ms"),

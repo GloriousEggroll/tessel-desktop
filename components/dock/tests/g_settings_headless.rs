@@ -676,6 +676,22 @@ fn apply_persists_each_group_and_hotkey_and_reopens_consistently(app: &Rc<FakeAp
     Ok(())
 }
 
+fn menu_style_and_middle_click_default_to_todays_and_apply(app: &Rc<FakeApp>) -> R {
+    let window = appearance_settings(app);
+    let c = window.controls();
+    ensure_eq!((active_id(&c.app_menu_style), active_id(&c.middle_click)), ("categories".to_string(), "none".to_string()));
+    c.app_menu_style.set_active_id(Some("start"));
+    c.middle_click.set_active_id(Some("close_window"));
+    click(&window, "Apply");
+    let stored = app.load();
+    ensure_eq!((stored.app_menu_style.as_str(), stored.middle_click.as_str()), ("start", "close_window"));
+    ensure!(window.window().is_visible(), "Apply closed the window");
+    let reopened = reopen(app);
+    ensure_eq!((active_id(&reopened.controls().app_menu_style), active_id(&reopened.controls().middle_click)), ("start".to_string(), "close_window".to_string()));
+    reopened.destroy();
+    Ok(())
+}
+
 fn failed_save_keeps_edits_available_and_does_not_change_configuration(app: &Rc<FakeApp>) -> R {
     let window = appearance_settings(app);
     let saved = app.bytes();
@@ -1258,6 +1274,7 @@ fn main() {
         ("hot_corner_settings_keep_corner_names_readable_with_long_monitor_labels", hot_corner_settings_keep_corner_names_readable_with_long_monitor_labels),
         ("cancel_keeps_visibility_and_hotkey_unchanged", cancel_keeps_visibility_and_hotkey_unchanged),
         ("apply_persists_each_group_and_hotkey_and_reopens_consistently", apply_persists_each_group_and_hotkey_and_reopens_consistently),
+        ("menu_style_and_middle_click_default_to_todays_and_apply", menu_style_and_middle_click_default_to_todays_and_apply),
         ("failed_save_keeps_edits_available_and_does_not_change_configuration", failed_save_keeps_edits_available_and_does_not_change_configuration),
         ("hot_corner_controls_default_off_and_cancel_preserves_preferences", hot_corner_controls_default_off_and_cancel_preserves_preferences),
         ("hot_corner_apply_preserves_disconnected_monitors_and_other_preferences", hot_corner_apply_preserves_disconnected_monitors_and_other_preferences),

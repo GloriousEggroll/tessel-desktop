@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Gendan skærmens standardindstillinger",
   "Visual estimates": "Visuelle skøn",
   "Measured luminance — manual readings": "Målt lysstyrke — manuelle målinger",
-  "Default": "Standard"
+  "Default": "Standard",
+  "Application menu style": "Programmenuens stil",
+  "Categories": "Kategorier",
+  "Start menu": "Startmenu",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Kategorier viser programmer efter kategori. Startmenu viser dine fastgjorte programmer over en alfabetisk liste med sessionsknapperne nederst.",
+  "Open a new window": "Åbn et nyt vindue",
+  "Close the window used last": "Luk det senest brugte vindue",
+  "Close all windows": "Luk alle vinduer",
+  "Middle-click an application icon": "Midterklik på et programikon",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Hvad et midterklik på et program i docken eller bjælken gør. Hjem, Indstillinger og Papirkurv ignorerer det.",
+  "Pinned": "Fastgjorte"
 }

@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Kijelző alapértelmezéseinek visszaállítása",
   "Visual estimates": "Szemmértékes becslések",
   "Measured luminance — manual readings": "Mért fényerő — kézi leolvasás",
-  "Default": "Alapértelmezett"
+  "Default": "Alapértelmezett",
+  "Application menu style": "Az alkalmazásmenü stílusa",
+  "Categories": "Kategóriák",
+  "Start menu": "Start menü",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "A Kategóriák kategóriánként sorolja fel az alkalmazásokat. A Start menü a kitűzött alkalmazásokat egy betűrendes lista fölött mutatja, alul a munkamenet gombjaival.",
+  "Open a new window": "Új ablak megnyitása",
+  "Close the window used last": "A legutóbb használt ablak bezárása",
+  "Close all windows": "Minden ablak bezárása",
+  "Middle-click an application icon": "Középső kattintás egy alkalmazásikonra",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Mit tesz a középső kattintás a dokk vagy a sáv egy alkalmazásán. A Saját mappa, a Beállítások és a Kuka figyelmen kívül hagyja.",
+  "Pinned": "Kitűzve"
 }

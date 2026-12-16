@@ -3395,5 +3395,15 @@
   "Save and apply": "Guardar y aplicar",
   "Restore display defaults": "Restaurar los valores predeterminados de la pantalla",
   "Visual estimates": "Estimaciones visuales",
-  "Measured luminance — manual readings": "Luminancia medida — lecturas manuales"
+  "Measured luminance — manual readings": "Luminancia medida — lecturas manuales",
+  "Application menu style": "Estilo del menú de aplicaciones",
+  "Categories": "Categorías",
+  "Start menu": "Menú Inicio",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Categorías muestra las aplicaciones por categoría. Menú Inicio muestra las aplicaciones ancladas sobre una lista alfabética, con los botones de sesión en la parte inferior.",
+  "Open a new window": "Abrir una ventana nueva",
+  "Close the window used last": "Cerrar la última ventana usada",
+  "Close all windows": "Cerrar todas las ventanas",
+  "Middle-click an application icon": "Clic central en el icono de una aplicación",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Qué hace un clic central en una aplicación del dock o de la barra. Inicio, Configuración y Papelera lo ignoran.",
+  "Pinned": "Ancladas"
 }

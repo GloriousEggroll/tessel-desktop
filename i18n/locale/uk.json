@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Відновити стандартні налаштування екрана",
   "Visual estimates": "Оцінка на око",
   "Measured luminance — manual readings": "Виміряна яскравість — ручні покази",
-  "Default": "Типово"
+  "Default": "Типово",
+  "Application menu style": "Стиль меню програм",
+  "Categories": "Категорії",
+  "Start menu": "Меню «Пуск»",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "«Категорії» показує програми за категоріями. «Меню „Пуск“» показує закріплені програми над абетковим списком і кнопки сеансу внизу.",
+  "Open a new window": "Відкрити нове вікно",
+  "Close the window used last": "Закрити останнє використане вікно",
+  "Close all windows": "Закрити всі вікна",
+  "Middle-click an application icon": "Клацання середньою кнопкою на значку програми",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Що робить клацання середньою кнопкою на програмі в доку чи на панелі. Домівка, Налаштування та Смітник його ігнорують.",
+  "Pinned": "Закріплені"
 }

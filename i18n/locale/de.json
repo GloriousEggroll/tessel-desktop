@@ -3395,5 +3395,15 @@
   "Save and apply": "Speichern und anwenden",
   "Restore display defaults": "Bildschirm-Standardeinstellungen wiederherstellen",
   "Visual estimates": "Visuelle Schätzwerte",
-  "Measured luminance — manual readings": "Gemessene Leuchtdichte — manuelle Messwerte"
+  "Measured luminance — manual readings": "Gemessene Leuchtdichte — manuelle Messwerte",
+  "Application menu style": "Stil des Anwendungsmenüs",
+  "Categories": "Kategorien",
+  "Start menu": "Startmenü",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "„Kategorien“ ordnet Anwendungen nach Kategorie. „Startmenü“ zeigt Ihre angehefteten Anwendungen über einer alphabetischen Liste und unten die Sitzungsschaltflächen.",
+  "Open a new window": "Neues Fenster öffnen",
+  "Close the window used last": "Zuletzt benutztes Fenster schließen",
+  "Close all windows": "Alle Fenster schließen",
+  "Middle-click an application icon": "Mittelklick auf ein Anwendungssymbol",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Was ein Mittelklick auf eine Anwendung im Dock oder in der Leiste bewirkt. Persönlicher Ordner, Einstellungen und Papierkorb ignorieren ihn.",
+  "Pinned": "Angeheftet"
 }

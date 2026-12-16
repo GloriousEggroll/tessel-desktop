@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Palauta näytön oletusasetukset",
   "Visual estimates": "Silmämääräiset arviot",
   "Measured luminance — manual readings": "Mitattu kirkkaus — käsin syötetyt lukemat",
-  "Default": "Oletus"
+  "Default": "Oletus",
+  "Application menu style": "Sovellusvalikon tyyli",
+  "Categories": "Luokat",
+  "Start menu": "Käynnistä-valikko",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Luokat näyttää sovellukset luokittain. Käynnistä-valikko näyttää kiinnitetyt sovellukset aakkosellisen luettelon yläpuolella ja istuntopainikkeet alareunassa.",
+  "Open a new window": "Avaa uusi ikkuna",
+  "Close the window used last": "Sulje viimeksi käytetty ikkuna",
+  "Close all windows": "Sulje kaikki ikkunat",
+  "Middle-click an application icon": "Sovelluskuvakkeen napsautus hiiren keskipainikkeella",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Mitä keskipainikkeen napsautus telakan tai palkin sovelluksen päällä tekee. Koti, Asetukset ja Roskakori ohittavat sen.",
+  "Pinned": "Kiinnitetyt"
 }

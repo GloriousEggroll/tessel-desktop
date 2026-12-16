@@ -53,7 +53,7 @@ use tessel_core::tr;
 
 use super::group_layout_settings::GroupLayoutControls;
 use crate::core::config::{
-    DockConfig, IntHint, BAR_HEIGHT_MAX, BAR_HEIGHT_MIN, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, HOVER_STYLES, MAGNIFICATION_SPREADS, TRAY_ICON_SIZES, UTILITY_ITEMS,
+    APP_MENU_STYLES, DockConfig, IntHint, MIDDLE_CLICKS, BAR_HEIGHT_MAX, BAR_HEIGHT_MIN, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, HOVER_STYLES, MAGNIFICATION_SPREADS, TRAY_ICON_SIZES, UTILITY_ITEMS,
     SCALED_BAR_DEFAULT_HEIGHT, WORKSPACE_INDICATORS,
 };
 use crate::core::group_layout::APP_DOCK_GROUPS;
@@ -361,6 +361,8 @@ pub struct SettingsControls {
     pub utility_switches: IndexMap<String, gtk::Switch>,
     /// The application menu's session buttons (under its group's switch).
     pub app_menu_session: gtk::Switch,
+    pub app_menu_style: gtk::ComboBoxText,
+    pub middle_click: gtk::ComboBoxText,
     pub tray_rows: gtk::Box,
     pub tray_refresh: gtk::Button,
     pub fullscreen: gtk::Switch,
@@ -839,6 +841,9 @@ impl SettingsWindow {
         let mut utility_switches = IndexMap::new();
         let app_menu_session = switch(config.app_menu_session);
         accessible_name(&app_menu_session, &tr!("Session buttons"));
+        let style_choices: Vec<(String, String)> = APP_MENU_STYLES.iter().map(|(name, title)| (name.to_string(), tr!(title))).collect();
+        let app_menu_style = combo(&style_choices, &config.app_menu_style);
+        accessible_name(&app_menu_style, &tr!("Application menu style"));
         for (name, title) in GROUPS {
             let title = tr!(title);
             let toggle = switch(config.is_group_visible(name));
@@ -848,6 +853,11 @@ impl SettingsWindow {
             group_labels.insert(name.to_string(), b.row(&title, &toggle, detail.as_deref()));
             group_switches.insert(name.to_string(), toggle);
             if *name == "app_menu" {
+                b.row(
+                    &format!("    {}", tr!("Application menu style")),
+                    &app_menu_style,
+                    Some(&tr!("Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.")),
+                );
                 b.row(
                     &format!("    {}", tr!("Session buttons")),
                     &app_menu_session,
@@ -966,6 +976,11 @@ impl SettingsWindow {
         let hover_style = combo(&hover_choices, &config.hover_style);
         accessible_name(&hover_style, &tr!("Hover style"));
         b.row(&tr!("Hover style"), &hover_style, Some(&tr!("How the button under the pointer stands out: a stronger highlight, an outline, or a slightly larger icon.")));
+        let middle_choices: Vec<(String, String)> = MIDDLE_CLICKS.iter().map(|(name, title)| (name.to_string(), tr!(title))).collect();
+        let middle_click = combo(&middle_choices, &config.middle_click);
+        accessible_name(&middle_click, &tr!("Middle-click an application icon"));
+        b.row(&tr!("Middle-click an application icon"), &middle_click,
+              Some(&tr!("What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.")));
         let magnification = switch(config.magnification);
         accessible_name(&magnification, &tr!("Magnify icons"));
         b.row(&tr!("Magnify icons"), &magnification, Some(&tr!("Enlarge application icons near the pointer. Applies to docks, not bars.")));
@@ -1131,6 +1146,8 @@ impl SettingsWindow {
             workspace_indicator,
             utility_switches,
             app_menu_session,
+            app_menu_style,
+            middle_click,
             tray_rows,
             tray_refresh,
             fullscreen,
@@ -1487,6 +1504,8 @@ impl Inner {
         config.workspace_indicator = active_id(&c.workspace_indicator);
         config.utility_items = c.utility_switches.iter().filter(|(_, t)| t.is_active()).map(|(name, _)| name.clone()).collect();
         config.app_menu_session = c.app_menu_session.is_active();
+        config.app_menu_style = active_id(&c.app_menu_style);
+        config.middle_click = active_id(&c.middle_click);
         config.monitor = active_id(&c.monitor);
         config.monitor_overrides = overrides;
         config.icon_size = c.size.value_as_int() as i64;

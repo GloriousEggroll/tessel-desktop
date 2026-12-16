@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Pulihkan bawaan layar",
   "Visual estimates": "Perkiraan visual",
   "Measured luminance — manual readings": "Luminans terukur — pembacaan manual",
-  "Default": "Bawaan"
+  "Default": "Bawaan",
+  "Application menu style": "Gaya menu aplikasi",
+  "Categories": "Kategori",
+  "Start menu": "Menu Mulai",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Kategori menampilkan aplikasi menurut kategori. Menu Mulai menampilkan aplikasi yang disematkan di atas daftar menurut abjad, dengan tombol sesi di bagian bawah.",
+  "Open a new window": "Buka jendela baru",
+  "Close the window used last": "Tutup jendela yang terakhir digunakan",
+  "Close all windows": "Tutup semua jendela",
+  "Middle-click an application icon": "Klik tengah pada ikon aplikasi",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Yang dilakukan klik tengah pada aplikasi di dok atau bilah. Rumah, Pengaturan, dan Tempat Sampah mengabaikannya.",
+  "Pinned": "Disematkan"
 }

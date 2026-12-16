@@ -145,7 +145,12 @@ impl Dock {
         let socket = UnixDatagram::bind(&socket_path).map_err(|e| e.to_string())?;
         socket.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
         let t0 = Instant::now();
-        let child = command(&home).env("NOTIFY_SOCKET", &socket_path).stdin(Stdio::null())
+        let mut command = command(&home);
+        // Desktop settings written by `setup`, else the memory backend's defaults.
+        if home.join(".config/glib-2.0/settings/keyfile").exists() {
+            command.env("GSETTINGS_BACKEND", "keyfile");
+        }
+        let child = command.env("NOTIFY_SOCKET", &socket_path).stdin(Stdio::null())
             .stdout(std::fs::File::create(home.join("dock.log")).unwrap())
             .stderr(std::fs::File::create(home.join("dock.err")).unwrap()).spawn().map_err(|e| e.to_string())?;
         let mut buffer = [0u8; 4096];
@@ -815,6 +820,122 @@ fn dock_click_minimizes_focused_and_restores() -> Result<(), String> {
     ensure!(wait_for(5.0, || observer.window("Click target").is_some_and(|w| !w.minimized && w.activated)), "not restored");
     window.destroy();
     dock.stop()?;
+    Ok(())
+}
+
+/// `middle_click`: nothing by default; closes the window used last, every
+/// window, or launches another one, also for an application not running.
+fn middle_click_does_what_is_chosen() -> Result<(), String> {
+    let observer = Observer::new()?;
+    let visibility: serde_json::Map<String, Value> = tessel_dock::core::config::GROUPS.iter()
+        .map(|(g, _)| (g.to_string(), Value::from(*g == "pinned" || *g == "running"))).collect();
+    let middle = || {
+        pointer(H1 + 640, 300);
+        settle(0.4);
+        pointer(H1 + 640, 676);
+        settle(0.4);
+        click("middle");
+        settle(1.0);
+    };
+    let there = |title: &str| observer.window(title).is_some();
+    for (action, left) in [(None, [true, true]), (Some("close_window"), [false, true]), (Some("close_all"), [false, false])] {
+        let mut config = serde_json::json!({"mode": "dock", "monitor": "HEADLESS-1", "pins": [], "group_visibility": visibility});
+        if let Some(action) = action {
+            config["middle_click"] = Value::from(action);
+        }
+        let dock = Dock::start("middle", config)?;
+        let first = gtk_window(&observer, "Middle one", |_| {})?;
+        let second = gtk_window(&observer, "Middle two", |_| {})?;
+        settle(0.3);
+        // Used last, though opened first.
+        let _ = Command::new("wlrctl").args(["toplevel", "focus", "title:Middle one"]).status();
+        ensure!(wait_for(5.0, || observer.window("Middle one").is_some_and(|w| w.activated)), "not focused");
+        settle(0.8);
+        middle();
+        let now = [there("Middle one"), there("Middle two")];
+        ensure!(now == left, "{action:?}: windows left {now:?}");
+        first.destroy();
+        second.destroy();
+        ensure!(wait_for(5.0, || !there("Middle one") && !there("Middle two")), "windows stayed");
+        dock.stop()?;
+    }
+    // A pinned application that is not running: only "Open a new window" launches it.
+    // (The launch itself fails here: the private bus has no systemd.)
+    for (action, launched) in [("close_all", false), ("close_window", false), ("new_window", true)] {
+        let dock = Dock::start_with("middle-launch", serde_json::json!({"mode": "dock", "monitor": "HEADLESS-1", "pins": ["org.example.Pinned.desktop"],
+            "group_visibility": visibility, "middle_click": action}), |home| {
+            std::fs::create_dir_all(home.join(".local/share/applications")).unwrap();
+            std::fs::write(home.join(".local/share/applications/org.example.Pinned.desktop"),
+                           "[Desktop Entry]\nType=Application\nName=Pinned\nExec=true\nIcon=firefox\n").unwrap();
+        })?;
+        middle();
+        let counts = glob_text(&dock.home.join(".local/state"), "launch-counts.json") + &glob_text(&dock.home.join(".cache"), "launch-counts.json")
+            + &glob_text(&dock.home.join(".config"), "launch-counts.json");
+        ensure!(counts.contains("org.example.Pinned.desktop") == launched, "{action}: launch history {counts:?} {}", dock.log());
+        dock.stop()?;
+    }
+    Ok(())
+}
+
+/// The text of the file called `name` somewhere below `dir`, else "".
+fn glob_text(dir: &Path, name: &str) -> String {
+    let Ok(entries) = std::fs::read_dir(dir) else { return String::new() };
+    entries.flatten().map(|entry| {
+        let path = entry.path();
+        if path.is_dir() { glob_text(&path, name) } else if entry.file_name() == name { std::fs::read_to_string(path).unwrap_or_default() } else { String::new() }
+    }).collect()
+}
+
+/// Both application menu styles from the real dock on every edge, dark and
+/// light, as a dock and a bar: opens, stays on the screen, closes. Shots go
+/// to `$TMPDIR/proof-menu-styles`.
+fn application_menu_styles_on_every_edge() -> Result<(), String> {
+    let out = root().join("proof-menu-styles");
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let apps = [("Firefox", "firefox", "Network;"), ("Files", "system-file-manager", "System;"), ("Terminal", "utilities-terminal", "System;"),
+        ("Text Editor", "accessories-text-editor", "Utility;"), ("Calculator", "accessories-calculator", "Utility;"), ("Blender", "blender", "Graphics;"),
+        ("GIMP", "gimp", "Graphics;"), ("Inkscape", "inkscape", "Graphics;"), ("Krita", "krita", "Graphics;"), ("Steam", "steam", "Game;"),
+        ("Lutris", "lutris", "Game;"), ("OBS Studio", "com.obsproject.Studio", "AudioVideo;"), ("VLC media player", "vlc", "AudioVideo;"),
+        ("LibreOffice Writer", "libreoffice-writer", "Office;"), ("LibreOffice Calc", "libreoffice-calc", "Office;"),
+        ("Thunderbird Mail and Newsgroups", "thunderbird", "Network;"), ("Éditeur d'images", "image-viewer", "Graphics;"), ("7-Zip", "file-roller", "Utility;"),
+        ("System Monitor", "utilities-system-monitor", "System;"), ("Discord", "discord", "Network;")];
+    let id = |name: &str| format!("org.example.{}.desktop", name.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>());
+    let pins: Vec<String> = apps[..9].iter().map(|(name, _, _)| id(name)).collect();
+    for (style, theme, mode, edge) in [("categories", "dark", "dock", "bottom"), ("categories", "dark", "bar", "top"), ("categories", "dark", "dock", "left"),
+        ("categories", "dark", "bar", "right"), ("categories", "light", "dock", "bottom"), ("start", "dark", "dock", "bottom"), ("start", "dark", "bar", "top"),
+        ("start", "dark", "dock", "left"), ("start", "dark", "bar", "right"), ("start", "light", "dock", "bottom"), ("start", "light", "bar", "top")] {
+        let mut config = serde_json::json!({"mode": mode, "edge": edge, "pins": pins, "monitor": "HEADLESS-1"});
+        // The default style without its key: a settings file from before.
+        if style != "categories" {
+            config["app_menu_style"] = Value::from(style);
+        }
+        let dock = Dock::start_with("menu-styles", config, |home| {
+            let dir = home.join(".local/share/applications");
+            std::fs::create_dir_all(&dir).unwrap();
+            for (name, icon, categories) in apps {
+                std::fs::write(dir.join(id(name)), format!("[Desktop Entry]\nType=Application\nName={name}\nComment=The {name} application\nExec=true\nIcon={icon}\nCategories={categories}\n")).unwrap();
+            }
+            std::fs::create_dir_all(home.join(".config/gtk-4.0")).unwrap();
+            std::fs::write(home.join(".config/gtk-4.0/settings.ini"), "[Settings]\ngtk-icon-theme-name=Papirus\n").unwrap();
+            std::fs::create_dir_all(home.join(".config/glib-2.0/settings")).unwrap();
+            std::fs::write(home.join(".config/glib-2.0/settings/keyfile"),
+                           format!("[org/gnome/desktop/interface]\ncolor-scheme='prefer-{theme}'\nicon-theme='Papirus'\n")).unwrap();
+        })?;
+        pointer(H1 + 640, 360);
+        settle(0.4);
+        let closed = frame(H1_REGION);
+        ensure!(region_changed(H1_REGION, || { dock.cli(&["--menu"]); }), "{style} {edge}: the menu did not open: {}", dock.log());
+        // Off the tiles: no hover or tooltip in the shot.
+        pointer(H1 + if edge == "left" { 1270 } else { 10 }, 360);
+        settle(1.5);
+        let _ = Command::new("grim").args(["-g", H1_REGION]).arg(out.join(format!("{style}-{theme}-{mode}-{edge}.png"))).status();
+        pointer(H1 + if edge == "left" { 1270 } else { 10 }, 360);
+        settle(0.2);
+        click("left");
+        ensure!(wait_for(4.0, || frame(H1_REGION) == closed), "{style} {edge}: a click outside left something open");
+        dock.stop()?;
+    }
+    println!("proof {}", out.display());
     Ok(())
 }
 
@@ -1594,6 +1715,8 @@ fn main() {
         ("menu_hotkey_respects_fullscreen_option", menu_hotkey_respects_fullscreen_option),
         ("show_desktop_restores_only_its_windows", show_desktop_restores_only_its_windows),
         ("dock_click_minimizes_focused_and_restores", dock_click_minimizes_focused_and_restores),
+        ("middle_click_does_what_is_chosen", middle_click_does_what_is_chosen),
+        ("application_menu_styles_on_every_edge", application_menu_styles_on_every_edge),
         ("separate_app_dock_reserves_both_strips", separate_app_dock_reserves_both_strips),
         ("custom_group_positions_and_hidden_utilities", custom_group_positions_and_hidden_utilities),
         ("custom_layout_center_groups_render", custom_layout_center_groups_render),

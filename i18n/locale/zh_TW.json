@@ -3244,5 +3244,15 @@
   "Restore display defaults": "還原螢幕預設值",
   "Visual estimates": "目視估計",
   "Measured luminance — manual readings": "測得的亮度 — 手動讀數",
-  "Default": "預設"
+  "Default": "預設",
+  "Application menu style": "應用程式選單樣式",
+  "Categories": "類別",
+  "Start menu": "開始功能表",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "「類別」依類別列出應用程式。「開始功能表」會在依字母排序的清單上方顯示釘選的應用程式，並在底部顯示工作階段按鈕。",
+  "Open a new window": "開啟新視窗",
+  "Close the window used last": "關閉上次使用的視窗",
+  "Close all windows": "關閉所有視窗",
+  "Middle-click an application icon": "以中鍵點按應用程式圖示",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "以中鍵點按 Dock 或面板中的應用程式時執行的動作。家目錄、設定和垃圾桶不受影響。",
+  "Pinned": "已釘選"
 }

@@ -25,7 +25,8 @@
 //! - Submodules: [`logic`] (pure: `app_menu_size`, grid, drop ids, popup
 //!   arithmetic), [`popup`] (`PopupHost`, `surface`, `icon_image`, pin CSS,
 //!   `position_popup`, gtk helpers), [`drag`] (`drag_content`, button drag
-//!   source, `DropHost` + drop target for the dock's pinned strip).
+//!   source, `DropHost` + drop target for the dock's pinned strip), [`start`]
+//!   (the Start menu: the other layout, with this module's behaviour).
 //!
 //! Surfaces: `tessel-dock-applications` (OVERLAY, keyboard EXCLUSIVE while open,
 //! class `<popup_class>-applications`), one `tessel-dock-menu-dismiss` per
@@ -34,6 +35,7 @@
 pub mod drag;
 pub mod logic;
 pub mod popup;
+pub mod start;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib, pango};
@@ -41,7 +43,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use crate::core::app_catalog::{AppCatalog, AppEntry, LaunchContext, LaunchHistory, Launcher};
+use crate::core::app_catalog::{AppCatalog, AppEntry, DoneFn, LaunchContext, LaunchError, LaunchHistory, Launcher};
 use logic::{app_menu_size, available_width, body_height_cap, favorite_apps, scaled, text_scale, CATEGORY_SIDE_WIDTH, MENU_ICON_SIZE, MENU_TILE_SPACING, SESSION_SIDE_WIDTH, count_text, grid_cells, grid_move, tile_tooltip, GridMove, MenuMetrics};
 pub use logic::{DRAG_PREFIX, MENU_MAX_COLUMNS, MENU_TILE_WIDTH};
 use popup::{accessible_name, children, keys, menu_icon_image, key_name, named_image, pack, position_popup, surface, toggle_class};
@@ -94,6 +96,15 @@ pub trait MenuHost: PopupHost {
     fn session_buttons(&self) -> bool {
         true
     }
+    /// `config.app_menu_style` is "start": the Start menu instead of the
+    /// menu with categories.
+    fn start_menu(&self) -> bool {
+        false
+    }
+    /// The name in the Start menu's bottom row.
+    fn user_name(&self) -> String {
+        start::user_name()
+    }
     /// Whether Switch User can work here (the display manager offers this
     /// seat); the button stays hidden until this answers yes.
     fn can_switch_user(&self, done: Box<dyn FnOnce(bool)>) {
@@ -126,13 +137,39 @@ pub fn launch_app(
     context: Option<Rc<dyn LaunchContext>>,
     show_error: Rc<dyn Fn(&str)>,
 ) {
+    launch_with(AppCatalog::launch, catalog, launcher, history, desktop_id, context, show_error)
+}
+
+/// [`launch_app`] for another window of the application (`AppCatalog::launch_new_window`).
+pub fn launch_app_window(
+    catalog: &AppCatalog,
+    launcher: &Launcher,
+    history: Option<&RefCell<LaunchHistory>>,
+    desktop_id: &str,
+    context: Option<Rc<dyn LaunchContext>>,
+    show_error: Rc<dyn Fn(&str)>,
+) {
+    launch_with(AppCatalog::launch_new_window, catalog, launcher, history, desktop_id, context, show_error)
+}
+
+type LaunchFn = fn(&AppCatalog, &Launcher, &str, Option<Rc<dyn LaunchContext>>, Option<DoneFn>) -> Result<(), LaunchError>;
+
+fn launch_with(
+    launch: LaunchFn,
+    catalog: &AppCatalog,
+    launcher: &Launcher,
+    history: Option<&RefCell<LaunchHistory>>,
+    desktop_id: &str,
+    context: Option<Rc<dyn LaunchContext>>,
+    show_error: Rc<dyn Fn(&str)>,
+) {
     let report = show_error.clone();
-    let done: crate::core::app_catalog::DoneFn = Box::new(move |error| {
+    let done: DoneFn = Box::new(move |error| {
         if let Some(error) = error {
             report(&error);
         }
     });
-    if let Err(error) = catalog.launch(launcher, desktop_id, context, Some(done)) {
+    if let Err(error) = launch(catalog, launcher, desktop_id, context, Some(done)) {
         show_error(&error.to_string());
         return;
     }
@@ -161,6 +198,19 @@ fn menu_text_scale(widget: &impl IsA<gtk::Widget>) -> f64 {
     // An absolute size is in device pixels already.
     let points = if font.is_size_absolute() { size * 72.0 / dpi } else { size };
     text_scale(points, dpi)
+}
+
+/// The page for a search without results.
+fn no_results() -> gtk::Box {
+    let empty = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    empty.set_halign(gtk::Align::Center);
+    empty.set_valign(gtk::Align::Center);
+    pack(&empty, &named_image("system-search-symbolic", 32), false);
+    pack(&empty, &gtk::Label::new(Some(&tr!("No applications found"))), false);
+    let hint = gtk::Label::new(Some(&tr!("Try a different search.")));
+    hint.add_css_class("tessel-dock-subtitle");
+    pack(&empty, &hint, false);
+    empty
 }
 
 /// A centred tile label: wraps to two lines at most, then ellipsizes.
@@ -219,6 +269,29 @@ pub struct MenuWidgets {
     pub columns: i32,
     /// Application icon size in the grid and the Frequent row.
     pub icon_size: i32,
+    /// The Start menu's own parts; `None` in the menu with categories. The
+    /// Start menu leaves `categories` and `frequent` empty and unshown; its
+    /// `listing` is the alphabetical list (or the search results) and
+    /// `columns` counts its pinned grid.
+    pub start: Option<start::StartWidgets>,
+}
+
+/// A menu style's widgets, before the behaviour both styles share.
+struct Layout {
+    widgets: MenuWidgets,
+    category_rows: Vec<(Option<String>, gtk::ListBoxRow, String)>,
+    search_at_bottom: bool,
+    /// Sizes the menu once its content is in its window.
+    fit: Box<dyn FnOnce()>,
+}
+
+/// The menu content's horizontal padding and border.
+fn side_chrome(content: &gtk::Box) -> i32 {
+    #[allow(deprecated)]
+    let context = content.style_context();
+    #[allow(deprecated)]
+    let (padding, border) = (context.padding(), context.border());
+    (padding.left() + padding.right() + border.left() + border.right()) as i32
 }
 
 struct MenuState {
@@ -438,6 +511,101 @@ impl AppMenu {
         // ON_DEMAND waits for a click inside the menu before giving it keys.
         // This focus exists only for the lifetime of the open menu.
         popup.set_keyboard_mode(KeyboardMode::Exclusive);
+        let layout = if host.start_menu() { start::layout(self, &host, &popup) } else { self.categories_layout(&host, &popup) };
+        let Layout { widgets, category_rows, search_at_bottom, fit } = layout;
+        let MenuWidgets { content, search, categories, .. } = widgets.clone();
+        let state = Rc::new(MenuState {
+            widgets,
+            menu: self.this.clone(),
+            category_rows,
+            search_at_bottom,
+            // Every open starts on Favorites (no category is remembered).
+            selected_category: RefCell::new(Some(FAVORITES_CATEGORY.to_owned())),
+            first_result: RefCell::new(None),
+            last_query: RefCell::new(None),
+            shown_pins: RefCell::new(Vec::new()),
+            pinning: Cell::new(false),
+            keep_scroll: Cell::new(None),
+        });
+        *self.state.borrow_mut() = Some(state.clone());
+        host.set_popup_blur(&popup, true);
+
+        let weak = Rc::downgrade(&state);
+        let on_category = move |row: Option<&gtk::ListBoxRow>| {
+            if let (Some(state), Some(row)) = (weak.upgrade(), row) {
+                state.select_category(row);
+            }
+        };
+        let selected = on_category.clone();
+        categories.connect_row_selected(move |_list, row| selected(row));
+        categories.connect_row_activated(move |_list, row| on_category(Some(row)));
+        for tiles in state.tile_boxes() {
+            let weak = Rc::downgrade(&state);
+            tiles.connect_child_activated(move |_list, child| {
+                if let Some(state) = weak.upgrade() {
+                    state.launch(Some(child.upcast_ref()));
+                }
+            });
+        }
+        // Clearing a query while choosing a category updates immediately.
+        // Ignore SearchEntry's later notification for that same text so it
+        // cannot replace an app tile while the user is clicking it.
+        let weak = Rc::downgrade(&state);
+        search.connect_search_changed(move |search| {
+            if let Some(state) = weak.upgrade() {
+                let text = tessel_core::pyjson::py_strip(&search.text()).to_owned();
+                if state.last_query.borrow().as_deref() != Some(text.as_str()) {
+                    state.populate();
+                }
+            }
+        });
+        let weak = Rc::downgrade(&state);
+        search.connect_activate(move |_| {
+            if let Some(state) = weak.upgrade() {
+                let row = state.selected_result();
+                state.launch(row.as_ref().map(|r| r.upcast_ref()));
+            }
+        });
+        let weak = Rc::downgrade(&state);
+        keys(&search, move |_widget, key| weak.upgrade().is_some_and(|state| state.search_key(key)));
+        let menu = self.this.clone();
+        search.connect_stop_search(move |_| {
+            if let Some(menu) = menu.upgrade() {
+                menu.dismiss();
+            }
+        });
+        popup.set_child(Some(&content));
+        fit();
+        let menu = self.this.clone();
+        keys(&popup, move |_widget, key| {
+            key == gdk::Key::Escape && menu.upgrade().is_some_and(|menu| menu.dismiss())
+        });
+        let menu = self.this.clone();
+        popup.connect_is_active_notify(move |popup| {
+            let (menu, popup) = (menu.clone(), popup.clone());
+            glib::idle_add_local_once(move || {
+                if let Some(menu) = menu.upgrade() {
+                    menu.dismiss_unfocused(&popup);
+                }
+            });
+        });
+        let menu = self.this.clone();
+        popup.connect_close_request(move |_| {
+            if let Some(menu) = menu.upgrade() {
+                menu.dismiss();
+            }
+            glib::Propagation::Stop
+        });
+        state.populate();
+        content.set_visible(true);
+        position_popup(&*host, &popup, &PopupAnchor::Menu);
+        popup.set_visible(true);
+        blur_after_first_layout(self.host.clone(), &popup);
+        search.grab_focus();
+    }
+
+    /// The menu with categories (`app_menu_style` "categories", the default).
+    fn categories_layout(&self, host: &Rc<dyn MenuHost>, popup: &gtk::Window) -> Layout {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 14);
         content.add_css_class("tessel-dock-popup");
         content.add_css_class("tessel-dock-app-menu");
@@ -470,12 +638,7 @@ impl AppMenu {
         // Keep long names ellipsized inside this width instead of enlarging it.
         let metrics = host.menu_metrics();
         let available = available_width(&metrics);
-        #[allow(deprecated)]
-        let chrome = {
-            let context = content.style_context();
-            let (padding, border) = (context.padding(), context.border());
-            (padding.left() + padding.right() + border.left() + border.right()) as i32
-        };
+        let chrome = side_chrome(&content);
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         // Tiles, icons and the height follow the text size.
         let scale = menu_text_scale(&content);
@@ -550,30 +713,13 @@ impl AppMenu {
                 row.append(&words);
                 button.set_child(Some(&row));
                 accessible_name(&button, &title);
-                let (menu, weak_host) = (self.this.clone(), self.host.clone());
-                button.connect_clicked(move |_| {
-                    if let Some(menu) = menu.upgrade() {
-                        menu.close();
-                    }
-                    if let Some(host) = weak_host.upgrade() {
-                        host.session_action(action);
-                    }
-                });
                 session.append(&button);
                 if action == "system_info" {
                     let separator = gtk::Separator::new(gtk::Orientation::Horizontal);
                     separator.add_css_class("tessel-dock-app-menu-session-separator");
                     session.append(&separator);
                 }
-                if action == "switch_user" {
-                    button.set_visible(false);
-                    let weak = button.downgrade();
-                    host.can_switch_user(Box::new(move |possible| {
-                        if let Some(button) = weak.upgrade() {
-                            button.set_visible(possible);
-                        }
-                    }));
-                }
+                self.connect_session_button(host, &button, action);
             }
         }
         side.append(&session);
@@ -600,15 +746,7 @@ impl AppMenu {
         let results = gtk::Stack::new();
         results.set_vexpand(true);
         results.add_named(&scroll, Some("applications"));
-        let empty = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        empty.set_halign(gtk::Align::Center);
-        empty.set_valign(gtk::Align::Center);
-        pack(&empty, &named_image("system-search-symbolic", 32), false);
-        pack(&empty, &gtk::Label::new(Some(&tr!("No applications found"))), false);
-        let hint = gtk::Label::new(Some(&tr!("Try a different search.")));
-        hint.add_css_class("tessel-dock-subtitle");
-        pack(&empty, &hint, false);
-        results.add_named(&empty, Some("empty"));
+        results.add_named(&no_results(), Some("empty"));
         // Favorites with nothing pinned yet: how to add some.
         let no_favorites = gtk::Box::new(gtk::Orientation::Vertical, 10);
         no_favorites.set_halign(gtk::Align::Center);
@@ -642,112 +780,52 @@ impl AppMenu {
         }
         listing.set_vadjustment(&scroll.vadjustment());
 
-        let state = Rc::new(MenuState {
-            widgets: MenuWidgets {
-                popup: popup.clone(), content: content.clone(), header, count, settings, search: search.clone(),
-                categories: categories.clone(), session, section, listing: listing.clone(), scroll, results, frequent, frequent_list,
-                columns,
-                icon_size: scaled(MENU_ICON_SIZE, scale),
-            },
-            menu: self.this.clone(),
-            category_rows,
-            search_at_bottom,
-            // Every open starts on Favorites (no category is remembered).
-            selected_category: RefCell::new(Some(FAVORITES_CATEGORY.to_owned())),
-            first_result: RefCell::new(None),
-            last_query: RefCell::new(None),
-            shown_pins: RefCell::new(Vec::new()),
-            pinning: Cell::new(false),
-            keep_scroll: Cell::new(None),
-        });
-        *self.state.borrow_mut() = Some(state.clone());
-        host.set_popup_blur(&popup, true);
-
-        let weak = Rc::downgrade(&state);
-        let on_category = move |row: Option<&gtk::ListBoxRow>| {
-            if let (Some(state), Some(row)) = (weak.upgrade(), row) {
-                state.select_category(row);
+        let widgets = MenuWidgets {
+            popup: popup.clone(), content, header, count, settings, search, categories: categories.clone(), session: session.clone(),
+            section, listing, start: None, scroll, results, frequent, frequent_list, columns, icon_size: scaled(MENU_ICON_SIZE, scale),
+        };
+        // Once the menu is in its window, which gives its parts their heights.
+        let fit = move || {
+            if session.get_visible() {
+                // Room for every category above the session actions, where the screen has it.
+                let list_height = categories.measure(gtk::Orientation::Vertical, -1).1;
+                let session_height = session.measure(gtk::Orientation::Vertical, side_width).1;
+                let height = (list_height + 8 + session_height).min(body_height_cap(&metrics, scale)).max(body_height);
+                body.set_size_request(body_width, height);
+                // Otherwise the session actions stay whole and the categories
+                // scroll above them, while about five categories still show. A
+                // shorter screen scrolls the whole column, categories first.
+                let shown = list_height.min(SESSION_MIN_CATEGORIES);
+                if height < list_height + 8 + session_height && height >= shown + 8 + session_height {
+                    category_list.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+                    category_list.set_min_content_height(shown);
+                }
             }
         };
-        let selected = on_category.clone();
-        categories.connect_row_selected(move |_list, row| selected(row));
-        categories.connect_row_activated(move |_list, row| on_category(Some(row)));
-        let weak = Rc::downgrade(&state);
-        listing.connect_child_activated(move |_list, child| {
-            if let Some(state) = weak.upgrade() {
-                state.launch(Some(child.upcast_ref()));
-            }
-        });
-        // Clearing a query while choosing a category updates immediately.
-        // Ignore SearchEntry's later notification for that same text so it
-        // cannot replace an app tile while the user is clicking it.
-        let weak = Rc::downgrade(&state);
-        search.connect_search_changed(move |search| {
-            if let Some(state) = weak.upgrade() {
-                let text = tessel_core::pyjson::py_strip(&search.text()).to_owned();
-                if state.last_query.borrow().as_deref() != Some(text.as_str()) {
-                    state.populate();
-                }
-            }
-        });
-        let weak = Rc::downgrade(&state);
-        search.connect_activate(move |_| {
-            if let Some(state) = weak.upgrade() {
-                let row = state.selected_result();
-                state.launch(row.as_ref().map(|r| r.upcast_ref()));
-            }
-        });
-        let weak = Rc::downgrade(&state);
-        keys(&search, move |_widget, key| weak.upgrade().is_some_and(|state| state.search_key(key)));
-        let menu = self.this.clone();
-        search.connect_stop_search(move |_| {
+        Layout { widgets, category_rows, search_at_bottom, fit: Box::new(fit) }
+    }
+
+    /// A click on a session button closes the menu and runs its action;
+    /// Switch User stays hidden until it is known to work here.
+    fn connect_session_button(&self, host: &Rc<dyn MenuHost>, button: &gtk::Button, action: &'static str) {
+        let (menu, weak_host) = (self.this.clone(), self.host.clone());
+        button.connect_clicked(move |_| {
             if let Some(menu) = menu.upgrade() {
-                menu.dismiss();
+                menu.close();
+            }
+            if let Some(host) = weak_host.upgrade() {
+                host.session_action(action);
             }
         });
-        popup.set_child(Some(&content));
-        let session = &state.widgets.session;
-        if session.get_visible() {
-            // Room for every category above the session actions, where the screen has it.
-            let list_height = categories.measure(gtk::Orientation::Vertical, -1).1;
-            let session_height = session.measure(gtk::Orientation::Vertical, side_width).1;
-            let height = (list_height + 8 + session_height).min(body_height_cap(&metrics, scale)).max(body_height);
-            body.set_size_request(body_width, height);
-            // Otherwise the session actions stay whole and the categories
-            // scroll above them, while about five categories still show. A
-            // shorter screen scrolls the whole column, categories first.
-            let shown = list_height.min(SESSION_MIN_CATEGORIES);
-            if height < list_height + 8 + session_height && height >= shown + 8 + session_height {
-                category_list.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
-                category_list.set_min_content_height(shown);
-            }
+        if action == "switch_user" {
+            button.set_visible(false);
+            let weak = button.downgrade();
+            host.can_switch_user(Box::new(move |possible| {
+                if let Some(button) = weak.upgrade() {
+                    button.set_visible(possible);
+                }
+            }));
         }
-        let menu = self.this.clone();
-        keys(&popup, move |_widget, key| {
-            key == gdk::Key::Escape && menu.upgrade().is_some_and(|menu| menu.dismiss())
-        });
-        let menu = self.this.clone();
-        popup.connect_is_active_notify(move |popup| {
-            let (menu, popup) = (menu.clone(), popup.clone());
-            glib::idle_add_local_once(move || {
-                if let Some(menu) = menu.upgrade() {
-                    menu.dismiss_unfocused(&popup);
-                }
-            });
-        });
-        let menu = self.this.clone();
-        popup.connect_close_request(move |_| {
-            if let Some(menu) = menu.upgrade() {
-                menu.dismiss();
-            }
-            glib::Propagation::Stop
-        });
-        state.populate();
-        content.set_visible(true);
-        position_popup(&*host, &popup, &PopupAnchor::Menu);
-        popup.set_visible(true);
-        blur_after_first_layout(self.host.clone(), &popup);
-        search.grab_focus();
     }
 
     /// `pin_from_menu(desktop_id, refresh)`: the menu stays open where it
@@ -823,7 +901,26 @@ impl MenuState {
     }
 
     fn selected_result(&self) -> Option<gtk::FlowBoxChild> {
-        self.widgets.listing.selected_children().into_iter().next().or_else(|| self.first_result.borrow().clone())
+        self.tile_boxes().iter().find_map(|tiles| tiles.selected_children().into_iter().next()).or_else(|| self.first_result.borrow().clone())
+    }
+
+    /// The boxes of application tiles, in reading order: the Start menu's
+    /// pinned grid, then the listing.
+    fn tile_boxes(&self) -> Vec<gtk::FlowBox> {
+        let pinned = self.widgets.start.as_ref().map(|start| start.pinned.clone());
+        pinned.into_iter().chain([self.widgets.listing.clone()]).collect()
+    }
+
+    /// Select a tile (and no other) and give it the keyboard.
+    fn focus_tile(&self, tile: &gtk::FlowBoxChild) {
+        for tiles in self.tile_boxes() {
+            if tile.parent().as_ref() == Some(tiles.upcast_ref()) {
+                tiles.select_child(tile);
+            } else {
+                tiles.unselect_all();
+            }
+        }
+        tile.grab_focus();
     }
 
     /// Rebuild the results (stars, Favorites) where the user is: the same
@@ -832,14 +929,17 @@ impl MenuState {
     /// after an unstarred one), or to the search when no tile is left.
     fn refresh_keeping_place(self: &Rc<Self>, clicked: Option<&str>) {
         let w = &self.widgets;
-        let cells = children(&w.listing);
         let focus = GtkWindowExt::focus(&w.popup);
+        // The Start menu's pinned grid when the focus is there, else the listing.
+        let tile_box = self.tile_boxes().into_iter().find(|tiles| focus.as_ref().is_some_and(|f| f.is_ancestor(tiles))).unwrap_or_else(|| w.listing.clone());
+        let app_tiles = || -> Vec<gtk::Widget> { children(&tile_box).into_iter().filter(|c| desktop_id(c).is_some()).collect() };
+        let cells = app_tiles();
         let focused_cell = focus.as_ref().and_then(|f| cells.iter().position(|c| f == c || f.is_ancestor(c)));
         let index = clicked.and_then(|id| cells.iter().position(|c| desktop_id(c).as_deref() == Some(id))).or(focused_cell);
         self.keep_scroll.set(Some(w.scroll.vadjustment().value()));
         self.populate();
         let (Some(_), Some(index)) = (focused_cell, index) else { return };
-        let tiles: Vec<gtk::Widget> = children(&w.listing).into_iter().filter(|c| desktop_id(c).is_some()).collect();
+        let tiles = app_tiles();
         match tiles.get(index.min(tiles.len().saturating_sub(1))) {
             Some(tile) => {
                 match pin_button(tile) {
@@ -879,8 +979,7 @@ impl MenuState {
         let toward_results: &[&str] = if self.search_at_bottom { &["Up", "KP_Up"] } else { &["Down", "KP_Down"] };
         if toward_results.contains(&name.as_str()) && self.first_result.borrow().is_some() {
             if let Some(row) = self.selected_result() {
-                self.widgets.listing.select_child(&row);
-                row.grab_focus();
+                self.focus_tile(&row);
             }
             return true;
         }
@@ -900,6 +999,10 @@ impl MenuState {
             return true;
         }
         let Some(direction) = logic::arrow_direction(&name) else { return false };
+        if let Some(start) = &self.widgets.start {
+            self.move_in_start(start, row, direction);
+            return true;
+        }
         let cells = children(&self.widgets.listing);
         let has_app: Vec<bool> = cells.iter().map(|c| desktop_id(c).is_some()).collect();
         let index = row.downcast_ref::<gtk::FlowBoxChild>().map(|c| c.index()).unwrap_or(0).max(0) as usize;
@@ -909,8 +1012,7 @@ impl MenuState {
             }
             GridMove::Select(target) => {
                 if let Some(child) = cells[target].downcast_ref::<gtk::FlowBoxChild>() {
-                    self.widgets.listing.select_child(child);
-                    child.grab_focus();
+                    self.focus_tile(child);
                 }
             }
             GridMove::Stay => {}
@@ -949,6 +1051,11 @@ impl MenuState {
         }
         let query = tessel_core::pyjson::py_strip(&w.search.text()).to_owned();
         *self.last_query.borrow_mut() = Some(query.clone());
+        if let Some(start) = &self.widgets.start {
+            self.populate_start(start, &menu, &host, &query);
+            self.restore_scroll(&menu);
+            return;
+        }
         let catalog = host.catalog();
         let selected = self.selected_category.borrow().clone();
         let pins = host.pins();
@@ -1014,38 +1121,12 @@ impl MenuState {
                 w.listing.append(&row);
                 continue;
             };
-            set_desktop_id(&row, &entry.id);
-            let weak = Rc::downgrade(self);
-            keys(&row, move |row, key| weak.upgrade().is_some_and(|state| state.grid_key(row, key)));
+            let face = Self::entry_content(&entry, &monitor, w.icon_size, true);
+            // The pin star sits in the tile's top corner, beside the icon.
+            self.fill_tile(&menu, &row, &entry, &face, pinned_ids.contains(&entry.id), gtk::Align::Start);
             if index == 0 {
                 *self.first_result.borrow_mut() = Some(row.clone());
             }
-            row.set_tooltip_text(Some(&tile_tooltip(&entry)));
-            let face = Self::entry_content(&entry, &monitor, w.icon_size, true);
-            // The pin star sits in the tile's top corner, beside the icon.
-            let line = gtk::Overlay::new();
-            line.set_child(Some(&face));
-            let pinned = pinned_ids.contains(&entry.id);
-            let pin = gtk::Button::from_icon_name(if pinned { "starred-symbolic" } else { "non-starred-symbolic" });
-            pin.add_css_class("tessel-dock-app-pin");
-            toggle_class(&pin, "pinned", pinned);
-            let action = if pinned { tr!("Unpin application") } else { tr!("Pin application") };
-            pin.set_tooltip_text(Some(&action));
-            accessible_name(&pin, &format!("{action}: {}", entry.name));
-            let (weak, key) = (Rc::downgrade(self), entry.id.clone());
-            pin.connect_clicked(move |_| {
-                if let Some(state) = weak.upgrade() {
-                    if let Some(menu) = state.menu.upgrade() {
-                        menu.pin_from_menu(&key, &state);
-                    }
-                }
-            });
-            pin.set_halign(gtk::Align::End);
-            pin.set_valign(gtk::Align::Start);
-            line.add_overlay(&pin);
-            row.set_child(Some(&line));
-            menu.menu_drag_source(&row, &entry.id);
-            tile_menu_gesture(&menu, &row, &entry.id);
             w.listing.append(&row);
         }
         w.listing.unselect_all();
@@ -1056,8 +1137,44 @@ impl MenuState {
             _ => "empty",
         };
         w.results.set_visible_child_name(page);
+        self.restore_scroll(&menu);
+    }
+
+    /// An application's tile: `face` with the pin star over its end (at
+    /// `star`), the keys, the drag onto the dock and the right-click menu.
+    fn fill_tile(self: &Rc<Self>, menu: &Rc<AppMenu>, row: &gtk::FlowBoxChild, entry: &AppEntry, face: &gtk::Box, pinned: bool, star: gtk::Align) {
+        set_desktop_id(row, &entry.id);
+        let weak = Rc::downgrade(self);
+        keys(row, move |row, key| weak.upgrade().is_some_and(|state| state.grid_key(row, key)));
+        row.set_tooltip_text(Some(&tile_tooltip(entry)));
+        let line = gtk::Overlay::new();
+        line.set_child(Some(face));
+        let pin = gtk::Button::from_icon_name(if pinned { "starred-symbolic" } else { "non-starred-symbolic" });
+        pin.add_css_class("tessel-dock-app-pin");
+        toggle_class(&pin, "pinned", pinned);
+        let action = if pinned { tr!("Unpin application") } else { tr!("Pin application") };
+        pin.set_tooltip_text(Some(&action));
+        accessible_name(&pin, &format!("{action}: {}", entry.name));
+        let (weak, key) = (Rc::downgrade(self), entry.id.clone());
+        pin.connect_clicked(move |_| {
+            if let Some(state) = weak.upgrade() {
+                if let Some(menu) = state.menu.upgrade() {
+                    menu.pin_from_menu(&key, &state);
+                }
+            }
+        });
+        pin.set_halign(gtk::Align::End);
+        pin.set_valign(star);
+        line.add_overlay(&pin);
+        row.set_child(Some(&line));
+        menu.menu_drag_source(row, &entry.id);
+        tile_menu_gesture(&menu, row, &entry.id);
+    }
+
+    /// Back to the first applications, or to where a star click was.
+    fn restore_scroll(self: &Rc<Self>, menu: &Rc<AppMenu>) {
         let keep = self.keep_scroll.take();
-        let (weak, menu) = (Rc::downgrade(self), Rc::downgrade(&menu));
+        let (weak, menu) = (Rc::downgrade(self), Rc::downgrade(menu));
         glib::idle_add_local_once(move || {
             if let (Some(state), Some(menu)) = (weak.upgrade(), menu.upgrade()) {
                 if state.is_current(&menu) {

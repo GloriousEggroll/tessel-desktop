@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Repor as predefinições do ecrã",
   "Visual estimates": "Estimativas visuais",
   "Measured luminance — manual readings": "Luminância medida — leituras manuais",
-  "Default": "Predefinição"
+  "Default": "Predefinição",
+  "Application menu style": "Estilo do menu de aplicações",
+  "Categories": "Categorias",
+  "Start menu": "Menu Iniciar",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Categorias mostra as aplicações por categoria. Menu Iniciar mostra as aplicações afixadas acima de uma lista alfabética, com os botões de sessão em baixo.",
+  "Open a new window": "Abrir uma nova janela",
+  "Close the window used last": "Fechar a última janela utilizada",
+  "Close all windows": "Fechar todas as janelas",
+  "Middle-click an application icon": "Clique do meio no ícone de uma aplicação",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "O que faz um clique do meio numa aplicação da doca ou da barra. A Pasta pessoal, as Definições e o Lixo ignoram-no.",
+  "Pinned": "Afixadas"
 }

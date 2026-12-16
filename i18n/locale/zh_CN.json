@@ -3244,5 +3244,15 @@
   "Restore display defaults": "恢复显示器默认设置",
   "Visual estimates": "目视估计",
   "Measured luminance — manual readings": "测得的亮度 — 手动读数",
-  "Default": "默认"
+  "Default": "默认",
+  "Application menu style": "应用程序菜单样式",
+  "Categories": "类别",
+  "Start menu": "开始菜单",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "“类别”按类别列出应用程序。“开始菜单”在按字母顺序排列的列表上方显示固定的应用程序，并在底部显示会话按钮。",
+  "Open a new window": "打开新窗口",
+  "Close the window used last": "关闭上次使用的窗口",
+  "Close all windows": "关闭所有窗口",
+  "Middle-click an application icon": "中键点击应用程序图标",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "中键点击程序坞或面板中的应用程序时执行的操作。主目录、设置和回收站不受影响。",
+  "Pinned": "已固定"
 }

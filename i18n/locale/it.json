@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Ripristina le impostazioni predefinite dello schermo",
   "Visual estimates": "Stime visive",
   "Measured luminance — manual readings": "Luminanza misurata — letture manuali",
-  "Default": "Predefinito"
+  "Default": "Predefinito",
+  "Application menu style": "Stile del menu delle applicazioni",
+  "Categories": "Categorie",
+  "Start menu": "Menu Start",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Categorie elenca le applicazioni per categoria. Menu Start mostra le applicazioni fissate sopra un elenco alfabetico, con i pulsanti di sessione in basso.",
+  "Open a new window": "Apri una nuova finestra",
+  "Close the window used last": "Chiudi l’ultima finestra usata",
+  "Close all windows": "Chiudi tutte le finestre",
+  "Middle-click an application icon": "Clic centrale sull’icona di un’applicazione",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Cosa fa un clic centrale su un’applicazione nel dock o nella barra. Home, Impostazioni e Cestino lo ignorano.",
+  "Pinned": "Fissate"
 }

@@ -3065,5 +3065,15 @@
   "Restore display defaults": "คืนค่าเริ่มต้นของจอแสดงผล",
   "Visual estimates": "ประมาณด้วยสายตา",
   "Measured luminance — manual readings": "ความสว่างที่วัดได้ — ค่าที่อ่านด้วยตนเอง",
-  "Default": "ค่าเริ่มต้น"
+  "Default": "ค่าเริ่มต้น",
+  "Application menu style": "รูปแบบเมนูแอปพลิเคชัน",
+  "Categories": "หมวดหมู่",
+  "Start menu": "เมนูเริ่ม",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "หมวดหมู่แสดงแอปพลิเคชันตามหมวดหมู่ เมนูเริ่มแสดงแอปพลิเคชันที่ปักหมุดไว้เหนือรายการตามตัวอักษร โดยมีปุ่มเซสชันอยู่ด้านล่าง",
+  "Open a new window": "เปิดหน้าต่างใหม่",
+  "Close the window used last": "ปิดหน้าต่างที่ใช้ล่าสุด",
+  "Close all windows": "ปิดหน้าต่างทั้งหมด",
+  "Middle-click an application icon": "คลิกกลางที่ไอคอนแอปพลิเคชัน",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "สิ่งที่การคลิกกลางที่แอปพลิเคชันในด็อกหรือแถบจะทำ โฮม การตั้งค่า และถังขยะจะไม่ตอบสนอง",
+  "Pinned": "ปักหมุดไว้"
 }

@@ -312,6 +312,15 @@ impl DockSurface {
             let item = entry.dock_item.borrow().clone();
             item.is_some_and(|item| dock.item_menu(widget, event.button, &item))
         });
+        // Application icons only: Home, Settings and Trash have their own meaning.
+        if icon.is_none() && self.config.middle_click != "none" {
+            let (dock, weak) = (self.this.clone(), Rc::downgrade(&entry));
+            click(&button, 2, true, true, move |_widget, _event| {
+                let (Some(dock), Some(entry)) = (dock.upgrade(), weak.upgrade()) else { return false };
+                let item = entry.dock_item.borrow().clone();
+                item.is_some_and(|item| dock.middle_click(&item))
+            });
+        }
         let hover = gtk::EventControllerMotion::new();
         let (dock, weak) = (self.this.clone(), Rc::downgrade(&entry));
         hover.connect_enter(move |_, _, _| {
@@ -483,6 +492,25 @@ impl DockSurface {
         } else {
             self.preview().show(item);
         }
+    }
+
+    /// A middle click on an application icon (`config.middle_click`). Only
+    /// "Open a new window" does anything for an application without windows.
+    pub fn middle_click(&self, item: &Item) -> bool {
+        match self.config.middle_click.as_str() {
+            "new_window" => {
+                let (Some(app), Some(entry)) = (self.app(), &item.app) else { return false };
+                self.close_preview();
+                app.launch_new_window(&entry.id, Some(self.launch_context()));
+            }
+            "close_window" => {
+                let Some(id) = self.app().and_then(|app| app.last_used_window(&item.windows)) else { return false };
+                self.preview().close_window(&id);
+            }
+            "close_all" if item.running() => self.close_all_windows(&item.id),
+            _ => return false,
+        }
+        true
     }
 
     pub fn launch_utility(&self, item_id: &str) {

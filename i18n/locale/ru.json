@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Восстановить стандартные настройки экрана",
   "Visual estimates": "Оценка на глаз",
   "Measured luminance — manual readings": "Измеренная яркость — ручные показания",
-  "Default": "По умолчанию"
+  "Default": "По умолчанию",
+  "Application menu style": "Стиль меню приложений",
+  "Categories": "Категории",
+  "Start menu": "Меню «Пуск»",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "«Категории» показывает приложения по категориям. «Меню „Пуск“» показывает закреплённые приложения над алфавитным списком и кнопки сеанса внизу.",
+  "Open a new window": "Открыть новое окно",
+  "Close the window used last": "Закрыть последнее использованное окно",
+  "Close all windows": "Закрыть все окна",
+  "Middle-click an application icon": "Щелчок средней кнопкой по значку приложения",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Что делает щелчок средней кнопкой по приложению на док-панели или панели. Домашняя папка, Настройки и Корзина его игнорируют.",
+  "Pinned": "Закреплённые"
 }

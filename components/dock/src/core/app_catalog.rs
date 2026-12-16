@@ -53,6 +53,8 @@ extern "C" {
     fn g_desktop_app_info_get_keywords(info: *mut gio::ffi::GAppInfo) -> *const *const c_char;
     fn g_desktop_app_info_get_generic_name(info: *mut gio::ffi::GAppInfo) -> *const c_char;
     fn g_desktop_app_info_get_is_hidden(info: *mut gio::ffi::GAppInfo) -> glib::ffi::gboolean;
+    fn g_desktop_app_info_list_actions(info: *mut gio::ffi::GAppInfo) -> *const *const c_char;
+    fn g_desktop_app_info_launch_action(info: *mut gio::ffi::GAppInfo, action: *const c_char, context: *mut gio::ffi::GAppLaunchContext);
 }
 
 fn is_desktop_info(info: &gio::AppInfo) -> bool {
@@ -81,6 +83,25 @@ pub fn desktop_info(desktop_id: &str) -> Option<gio::AppInfo> {
         return None;
     }
     tessel_core::glib_compat::desktop_app_info(desktop_id)
+}
+
+/// The launcher's "new window" action (`[Desktop Action new-window]`), for
+/// applications whose plain launch only raises the window they have.
+pub fn new_window_action(info: &gio::AppInfo) -> Option<String> {
+    if !is_desktop_info(info) {
+        return None;
+    }
+    // SAFETY: a NULL-terminated array of strings owned by `info`.
+    unsafe {
+        let mut item = g_desktop_app_info_list_actions(info.to_glib_none().0);
+        while !item.is_null() && !(*item).is_null() {
+            if let Some(name) = optional_text(*item).filter(|name| name.replace('-', "").eq_ignore_ascii_case("newwindow")) {
+                return Some(name);
+            }
+            item = item.add(1);
+        }
+    }
+    None
 }
 
 /// `getattr(info, "get_boolean", lambda _key: False)(key)`.
@@ -706,6 +727,21 @@ impl AppCatalog {
         };
         launcher.launch_separately("--launch-desktop", &entry.id, entry.info.as_ref(), context, on_done).map_err(LaunchError::Glib)
     }
+
+    /// [`Self::launch`] for another window: the launcher's own "new window"
+    /// action where it has one, else a plain launch.
+    pub fn launch_new_window(
+        &self,
+        launcher: &Launcher,
+        desktop_id: &str,
+        context: Option<Rc<dyn LaunchContext>>,
+        on_done: Option<DoneFn>,
+    ) -> Result<(), LaunchError> {
+        let Some(entry) = self.get(desktop_id).filter(|entry| entry.info.as_ref().and_then(new_window_action).is_some()) else {
+            return self.launch(launcher, desktop_id, context, on_done);
+        };
+        launcher.launch_separately("--launch-new-window", &entry.id, entry.info.as_ref(), context, on_done).map_err(LaunchError::Glib)
+    }
 }
 
 impl super::config::PinCatalog for AppCatalog {
@@ -1115,6 +1151,24 @@ pub fn launch_helper(mode: &str, target: &str, token: Option<&str>) -> Result<()
                         return Err("That application is no longer installed.".into());
                     };
                     info.launch_uris_async(&[], Some(&context), None::<&gio::Cancellable>, finished);
+                }
+                "--launch-new-window" => {
+                    let Some(info) = desktop_info(target) else {
+                        return Err("That application is no longer installed.".into());
+                    };
+                    let Some(action) = new_window_action(&info).and_then(|action| CString::new(action).ok()) else {
+                        info.launch_uris_async(&[], Some(&context), None::<&gio::Cancellable>, finished);
+                        return Ok(main_loop.run());
+                    };
+                    // SAFETY: `info` is a GDesktopAppInfo that lists this action. Gio reports no result for it.
+                    unsafe { g_desktop_app_info_launch_action(info.to_glib_none().0, action.as_ptr(), context.to_glib_none().0) };
+                    // A D-Bus activated application gets its message before this helper exits.
+                    if desktop_boolean(&info, "DBusActivatable") {
+                        if let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) {
+                            let _ = bus.flush_sync(None::<&gio::Cancellable>);
+                        }
+                    }
+                    *failure.borrow_mut() = Some(None);
                 }
                 "--open-uri" => gio::AppInfo::launch_default_for_uri_async(target, Some(&context), None::<&gio::Cancellable>, finished),
                 _ => return Err("Unknown launch operation.".into()),

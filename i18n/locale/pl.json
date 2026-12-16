@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Przywróć domyślne ustawienia ekranu",
   "Visual estimates": "Oceny wzrokowe",
   "Measured luminance — manual readings": "Zmierzona luminancja — odczyty ręczne",
-  "Default": "Domyślne"
+  "Default": "Domyślne",
+  "Application menu style": "Styl menu programów",
+  "Categories": "Kategorie",
+  "Start menu": "Menu Start",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Kategorie pokazują programy według kategorii. Menu Start pokazuje przypięte programy nad listą alfabetyczną, z przyciskami sesji na dole.",
+  "Open a new window": "Otwórz nowe okno",
+  "Close the window used last": "Zamknij ostatnio używane okno",
+  "Close all windows": "Zamknij wszystkie okna",
+  "Middle-click an application icon": "Kliknięcie środkowym przyciskiem ikony programu",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Co robi kliknięcie środkowym przyciskiem programu w doku lub na pasku. Katalog domowy, Ustawienia i Kosz je ignorują.",
+  "Pinned": "Przypięte"
 }

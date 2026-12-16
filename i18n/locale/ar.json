@@ -3065,5 +3065,15 @@
   "Restore display defaults": "استعادة الإعدادات الافتراضية للشاشة",
   "Visual estimates": "تقديرات بصرية",
   "Measured luminance — manual readings": "سطوع مقيس — قراءات يدوية",
-  "Default": "افتراضي"
+  "Default": "افتراضي",
+  "Application menu style": "نمط قائمة التطبيقات",
+  "Categories": "الفئات",
+  "Start menu": "قائمة ابدأ",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "تعرض «الفئات» التطبيقات حسب الفئة. وتعرض «قائمة ابدأ» تطبيقاتك المثبّتة فوق قائمة أبجدية، مع أزرار الجلسة في الأسفل.",
+  "Open a new window": "فتح نافذة جديدة",
+  "Close the window used last": "إغلاق آخر نافذة مستخدمة",
+  "Close all windows": "إغلاق كل النوافذ",
+  "Middle-click an application icon": "النقر الأوسط على أيقونة تطبيق",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "ما يفعله النقر بالزر الأوسط على تطبيق في المرسى أو الشريط. لا يؤثر في المنزل والإعدادات وسلة المهملات.",
+  "Pinned": "المثبّتة"
 }

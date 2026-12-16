@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Återställ skärmens standardinställningar",
   "Visual estimates": "Visuella uppskattningar",
   "Measured luminance — manual readings": "Uppmätt ljusstyrka — manuella avläsningar",
-  "Default": "Standard"
+  "Default": "Standard",
+  "Application menu style": "Programmenyns stil",
+  "Categories": "Kategorier",
+  "Start menu": "Startmeny",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Kategorier visar program efter kategori. Startmeny visar dina fästa program ovanför en alfabetisk lista, med sessionsknapparna längst ned.",
+  "Open a new window": "Öppna ett nytt fönster",
+  "Close the window used last": "Stäng det senast använda fönstret",
+  "Close all windows": "Stäng alla fönster",
+  "Middle-click an application icon": "Mittenklick på en programikon",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Vad ett mittenklick på ett program i dockan eller panelen gör. Hem, Inställningar och Papperskorg ignorerar det.",
+  "Pinned": "Fästa"
 }

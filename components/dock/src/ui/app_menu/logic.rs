@@ -179,6 +179,88 @@ pub fn grid_move(index: usize, columns: usize, has_app: &[bool], direction: (i32
     GridMove::Stay
 }
 
+/// Width of one pinned application in the Start menu, and the most beside
+/// each other, at the default text size.
+pub const START_TILE_WIDTH: i32 = 100;
+pub const START_MAX_COLUMNS: i32 = 6;
+/// The Start menu's whole height at the default text size, where the screen has it.
+pub const START_HEIGHT: i32 = 720;
+
+/// The Start menu's inner width and the columns of its pinned grid: six
+/// tiles, fewer where the screen is too narrow for them at this text size.
+pub fn start_menu_width(available_width: i32, chrome: i32, text_scale: f64) -> (i32, i32) {
+    let tile = scaled(START_TILE_WIDTH, text_scale);
+    let wanted = START_MAX_COLUMNS * tile + (START_MAX_COLUMNS - 1) * MENU_TILE_SPACING;
+    let width = 200.max(wanted.min(available_width - chrome));
+    (width, ((width + MENU_TILE_SPACING) / (tile + MENU_TILE_SPACING)).clamp(2, START_MAX_COLUMNS))
+}
+
+/// The height of the Start menu's applications: what its search field and
+/// bottom row (`rest`) leave.
+pub fn start_list_height(metrics: &MenuMetrics, rest: i32, text_scale: f64) -> i32 {
+    120.max(scaled(START_HEIGHT, text_scale).min(usable_height(metrics)) - rest)
+}
+
+/// The heading an application is listed under: the first letter of its name
+/// without accents, `#` for a digit, `&` for anything else. Ideographs share
+/// one heading: each would be its own.
+pub fn letter_heading(name: &str) -> String {
+    let plain = glib::normalize(name.trim(), glib::NormalizeMode::All);
+    match plain.chars().next() {
+        Some(c) if c.is_numeric() => "#".into(),
+        Some('\u{3400}'..='\u{9fff}' | '\u{20000}'..='\u{3ffff}') => "文".into(),
+        Some(c) if c.is_alphabetic() => c.to_uppercase().collect(),
+        _ => "&".into(),
+    }
+}
+
+/// Applications under their headings: `&`, `#`, then the letters in order.
+/// Inside a heading they keep the order they came in.
+pub fn letter_sections(entries: &[AppEntry]) -> Vec<(String, Vec<AppEntry>)> {
+    let mut sections: std::collections::BTreeMap<(u8, String), Vec<AppEntry>> = Default::default();
+    for entry in entries {
+        let heading = letter_heading(&entry.name);
+        let rank = match heading.as_str() { "&" => 0, "#" => 1, _ => 2 };
+        sections.entry((rank, heading)).or_default().push(entry.clone());
+    }
+    sections.into_iter().map(|((_, heading), entries)| (heading, entries)).collect()
+}
+
+/// Where an arrow key goes in the Start menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartMove {
+    Search,
+    /// A cell of the pinned grid.
+    Pinned(usize),
+    /// A row of the list.
+    List(usize),
+    Stay,
+}
+
+/// Arrow keys in the Start menu: the search field, the pinned grid below it
+/// and the list below that are one column of keyboard stops. `pinned` and
+/// `list` tell which cells are applications (a heading or padding is not);
+/// the key was pressed on cell `index` of the one `in_pinned` names.
+pub fn start_move(in_pinned: bool, index: usize, columns: usize, pinned: &[bool], list: &[bool], direction: (i32, i32)) -> StartMove {
+    if in_pinned {
+        return match grid_move(index, columns, pinned, direction, false) {
+            GridMove::Search => StartMove::Search,
+            GridMove::Select(target) if target != index => StartMove::Pinned(target),
+            _ if direction.0 > 0 => list.iter().position(|app| *app).map_or(StartMove::Stay, StartMove::List),
+            _ => StartMove::Stay,
+        };
+    }
+    match direction.0 {
+        1 => list.iter().skip(index + 1).position(|app| *app).map_or(StartMove::Stay, |ahead| StartMove::List(index + 1 + ahead)),
+        -1 => match list.iter().take(index).rposition(|app| *app) {
+            Some(target) => StartMove::List(target),
+            // Up from the first row: the start of the grid's last row, else the search field.
+            None => pinned.iter().rposition(|app| *app).map_or(StartMove::Search, |last| StartMove::Pinned(last - last % columns.max(1))),
+        },
+        _ => StartMove::Stay,
+    }
+}
+
 /// `"{n} app"` / `"{n} apps"` header count (translated).
 pub fn count_text(count: usize) -> String {
     if count == 1 {
@@ -568,6 +650,53 @@ mod tests {
         assert_eq!(ids(&["files.desktop", "files.desktop"]), ["files.desktop"]);
         // A pinned hidden launcher is on the dock, so it is a favorite.
         assert_eq!(ids(&["helper.desktop"]), ["helper.desktop"]);
+    }
+
+    #[test]
+    fn start_menu_fits_the_screen_and_the_text_size() {
+        // Six tiles and their spacing; fewer on a narrow screen or with large text.
+        assert_eq!(start_menu_width(1888, 34, 1.0), (640, 6));
+        assert_eq!(start_menu_width(1248, 34, 2.0), (1214, 5));
+        assert_eq!(start_menu_width(480, 34, 1.0), (446, 4));
+        assert_eq!(start_menu_width(100, 34, 2.0), (200, 2));
+        let screen = |height| MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(1280, height) };
+        assert_eq!(start_list_height(&screen(1080), 140, 1.0), 580);
+        assert_eq!(start_list_height(&screen(720), 140, 1.0), 720 - 64 - 16 - 140, "all of a small screen");
+        assert_eq!(start_list_height(&screen(200), 140, 2.0), 120);
+    }
+
+    #[test]
+    fn applications_sit_under_their_letters() {
+        for (name, heading) in [("Files", "F"), ("élan", "E"), ("7-Zip", "#"), ("  gimp", "G"), ("@home", "&"), ("", "&"),
+                                ("Ёлка", "Е"), ("文件", "文"), ("设置", "文"), ("ملفات", "م")] {
+            assert_eq!(letter_heading(name), heading, "{name:?}");
+        }
+        let entries: Vec<AppEntry> = ["7-Zip", "Archive", "Audio", "Zoom", "Éditeur"].iter().map(|name| AppEntry::new(&format!("{name}.desktop"), *name)).collect();
+        let sections: Vec<(String, Vec<String>)> = letter_sections(&entries).into_iter()
+            .map(|(heading, entries)| (heading, entries.into_iter().map(|e| e.name).collect())).collect();
+        let want = |heading: &str, names: &[&str]| (heading.to_owned(), names.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+        assert_eq!(sections, [want("#", &["7-Zip"]), want("A", &["Archive", "Audio"]), want("E", &["Éditeur"]), want("Z", &["Zoom"])]);
+    }
+
+    #[test]
+    fn start_arrows_go_from_the_grid_into_the_list_and_back() {
+        // Four pinned applications in rows of three, then heading, app, app, heading, app.
+        let pinned = [true, true, true, true, false, false];
+        let list = [false, true, true, false, true];
+        let (up, down, right) = ((-1, 0), (1, 0), (0, 1));
+        let go = |in_pinned, index, direction| start_move(in_pinned, index, 3, &pinned, &list, direction);
+        assert_eq!(go(true, 1, up), StartMove::Search);
+        assert_eq!(go(true, 0, right), StartMove::Pinned(1));
+        assert_eq!(go(true, 2, down), StartMove::Pinned(3));
+        assert_eq!(go(true, 3, down), StartMove::List(1), "over the heading");
+        assert_eq!(go(true, 3, right), StartMove::Stay);
+        assert_eq!(go(false, 1, up), StartMove::Pinned(3));
+        assert_eq!(go(false, 2, down), StartMove::List(4));
+        assert_eq!(go(false, 4, up), StartMove::List(2));
+        assert_eq!(go(false, 4, down), StartMove::Stay);
+        assert_eq!(go(false, 1, right), StartMove::Stay);
+        // Nothing pinned, or search results: the list is right under the search field.
+        assert_eq!(start_move(false, 1, 3, &[], &list, up), StartMove::Search);
     }
 
     #[test]

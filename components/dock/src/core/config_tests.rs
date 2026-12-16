@@ -653,6 +653,8 @@ fn error_messages_match_python_text() {
         (json!({"hover_scale": 0.5}), "Invalid dock icon hover scale."),
         (json!({"hide_on_fullscreen": 1}), "Invalid window stacking setting."),
         (json!({"menu_hotkey_fullscreen": 1}), "Invalid fullscreen application menu hotkey setting."),
+        (json!({"app_menu_style": "windows"}), "Invalid application menu style."),
+        (json!({"middle_click": true}), "Invalid middle-click setting."),
         (json!({"group_visibility": 1}), "Dock group visibility must be an object."),
         (json!({"group_visibility": {"x": true}}), "Unknown dock group visibility setting."),
         (json!({"group_visibility": {"clock": 1}}), "Dock group visibility values must be true or false."),
@@ -703,7 +705,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 77);
+    assert_eq!(field_names().len(), 79);
 }
 
 #[test]
@@ -753,6 +755,15 @@ fn search_is_off_by_default_and_goes_after_the_menu_in_older_layouts() {
     assert_eq!(saved.group_layouts["bar"]["end"], s(&["media", "service_apps", "clock", "notifications", "session", "showdesktop"]));
     // The application menu's session buttons are on unless switched off.
     assert!(DockConfig::default().app_menu_session && !from(json!({"app_menu_session": false})).app_menu_session);
+    // Saved before the settings existed: the menu with categories, and a middle click does nothing.
+    let old = from(json!({"mode": "bar"}));
+    assert_eq!((old.app_menu_style.as_str(), old.middle_click.as_str()), ("categories", "none"));
+    for (style, _) in APP_MENU_STYLES {
+        assert_eq!(from(json!({"app_menu_style": style})).app_menu_style, style);
+    }
+    for (action, _) in MIDDLE_CLICKS {
+        assert_eq!(from(json!({"middle_click": action})).middle_click, action);
+    }
     assert!(from(json!({"group_visibility": {"search": true}})).is_group_visible("search"));
     let old = from(json!({"group_layouts": {"bar": {"start": ["workspaces"], "center": ["pinned", "app_menu", "running"], "end": ["clock"]}}}));
     assert_eq!(old.group_layouts["bar"]["center"][..4], s(&["pinned", "app_menu", "search", "running"]));

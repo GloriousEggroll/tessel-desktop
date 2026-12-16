@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Standaardinstellingen van het scherm herstellen",
   "Visual estimates": "Visuele schattingen",
   "Measured luminance — manual readings": "Gemeten luminantie — handmatige metingen",
-  "Default": "Standaard"
+  "Default": "Standaard",
+  "Application menu style": "Stijl van het toepassingenmenu",
+  "Categories": "Categorieën",
+  "Start menu": "Startmenu",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Categorieën toont toepassingen per categorie. Startmenu toont je vastgezette toepassingen boven een alfabetische lijst, met de sessieknoppen onderaan.",
+  "Open a new window": "Een nieuw venster openen",
+  "Close the window used last": "Het laatst gebruikte venster sluiten",
+  "Close all windows": "Alle vensters sluiten",
+  "Middle-click an application icon": "Middelklik op een toepassingspictogram",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Wat een middelklik op een toepassing in het dock of de balk doet. Persoonlijke map, Instellingen en Prullenbak negeren het.",
+  "Pinned": "Vastgezet"
 }

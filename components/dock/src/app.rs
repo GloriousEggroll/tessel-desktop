@@ -118,6 +118,8 @@ pub struct App {
     focused_title: Rc<RefCell<FocusedTitle>>,
     /// Move from a preview tile's menu (the compositor control socket).
     window_mover: Rc<crate::ui::window_move::SocketMover>,
+    /// Which window was used last (a middle click that closes one).
+    recency: RefCell<crate::core::window_recency::WindowRecency>,
     /// Dodge windows: which docks a window overlaps (`ui::dodge`).
     dodge: Rc<crate::ui::dodge::DodgeWatcher>,
     dock_app: OnceCell<Rc<AppRef>>,
@@ -149,7 +151,7 @@ impl App {
             catalog_timer: RefCell::new(None), catalog_monitor: RefCell::new(None), display_signals: RefCell::default(),
             workarea_monitor_signals: RefCell::default(), signal_sources: RefCell::default(), quit_requested: Cell::new(false), menu_probe: RefCell::new(None),
             activities_request: RefCell::new(None), focused_title: Rc::new(RefCell::new(FocusedTitle::new())),
-            window_mover: crate::ui::window_move::SocketMover::new(),
+            window_mover: crate::ui::window_move::SocketMover::new(), recency: RefCell::default(),
             dodge: crate::ui::dodge::DodgeWatcher::new(),
             dock_app: OnceCell::new(),
         })
@@ -738,6 +740,7 @@ impl App {
             }
         }
         let windows: Vec<Window> = backend.windows().values().cloned().collect();
+        self.recency.borrow_mut().update(&windows);
         let pins = self.config().pins.clone();
         let items = {
             let catalog = self.catalog.borrow();
@@ -849,7 +852,21 @@ impl App {
 
     // ---------------------------------------------------------------- pins, launch
 
+    /// The window of `windows` that was used last.
+    pub fn last_used_window(&self, windows: &[Window]) -> Option<String> {
+        self.recency.borrow().most_recent(windows).map(|window| window.id.clone())
+    }
+
     pub fn launch(&self, desktop_id: &str, context: Option<Rc<dyn LaunchContext>>) {
+        self.launch_entry(desktop_id, context, false);
+    }
+
+    /// Open another window of an application.
+    pub fn launch_new_window(&self, desktop_id: &str, context: Option<Rc<dyn LaunchContext>>) {
+        self.launch_entry(desktop_id, context, true);
+    }
+
+    fn launch_entry(&self, desktop_id: &str, context: Option<Rc<dyn LaunchContext>>, new_window: bool) {
         let weak = self.weak();
         let show_error: Rc<dyn Fn(&str)> = Rc::new(move |message: &str| {
             if let Some(app) = weak.upgrade() {
@@ -858,7 +875,8 @@ impl App {
         });
         let history = self.launch_history();
         let catalog = self.catalog.borrow();
-        crate::ui::app_menu::launch_app(&catalog, &self.launcher, history.as_deref(), desktop_id, context, show_error);
+        let launch = if new_window { crate::ui::app_menu::launch_app_window } else { crate::ui::app_menu::launch_app };
+        launch(&catalog, &self.launcher, history.as_deref(), desktop_id, context, show_error);
     }
 
     pub fn save_config(self: &Rc<Self>, config: DockConfig, rebuild: bool) -> bool {

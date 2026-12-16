@@ -3065,5 +3065,15 @@
   "Restore display defaults": "डिस्प्ले डिफ़ॉल्ट पुनर्स्थापित करें",
   "Visual estimates": "देखकर लगाए अनुमान",
   "Measured luminance — manual readings": "मापी गई चमक — मैनुअल रीडिंग",
-  "Default": "डिफ़ॉल्ट"
+  "Default": "डिफ़ॉल्ट",
+  "Application menu style": "एप्लिकेशन मेनू की शैली",
+  "Categories": "श्रेणियाँ",
+  "Start menu": "स्टार्ट मेनू",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "श्रेणियाँ एप्लिकेशन को श्रेणी के अनुसार दिखाती हैं। स्टार्ट मेनू आपके पिन किए गए एप्लिकेशन को वर्णानुक्रम सूची के ऊपर और सत्र बटन नीचे दिखाता है।",
+  "Open a new window": "नई विंडो खोलें",
+  "Close the window used last": "पिछली बार उपयोग की गई विंडो बंद करें",
+  "Close all windows": "सभी विंडो बंद करें",
+  "Middle-click an application icon": "एप्लिकेशन आइकन पर मध्य-क्लिक",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "डॉक या बार में किसी एप्लिकेशन पर मध्य-क्लिक क्या करता है। होम, सेटिंग्स और रद्दी इसे अनदेखा करते हैं।",
+  "Pinned": "पिन किए गए"
 }

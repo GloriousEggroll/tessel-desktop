@@ -188,6 +188,8 @@ struct Fake {
     pins: RefCell<Vec<String>>,
     history: RefCell<Vec<(String, String)>>,
     no_session: Cell<bool>,
+    /// The Start menu style.
+    start: Cell<bool>,
     holds: RefCell<Vec<String>>,
     launch_history: RefCell<Option<Rc<RefCell<LaunchHistory>>>>,
     launcher: RefCell<Option<(Launcher, Rc<FakeSpawner>)>>,
@@ -298,6 +300,7 @@ impl Fake {
             pins: RefCell::new(vec!["browser.desktop".into(), "terminal.desktop".into()]),
             history: RefCell::new(Vec::new()),
             no_session: Cell::new(false),
+            start: Cell::new(false),
             holds: RefCell::new(Vec::new()),
             launch_history: RefCell::new(None),
             launcher: RefCell::new(None),
@@ -523,6 +526,12 @@ impl MenuHost for Fake {
     }
     fn session_buttons(&self) -> bool {
         !self.no_session.get()
+    }
+    fn start_menu(&self) -> bool {
+        self.start.get()
+    }
+    fn user_name(&self) -> String {
+        "Ada Lovelace".into()
     }
     fn before_toggle(&self) {}
     fn close_preview(&self) {
@@ -1212,6 +1221,150 @@ fn native_dismissal_pin_and_keyboard(monitor: &gdk::Monitor, monitors: &[gdk::Mo
     settle(0.16);
     assert_closed(&backdrops)?;
     Ok(())
+}
+
+/// The application of the tile with the keyboard.
+fn focused_app(w: &app_menu::MenuWidgets) -> Option<String> {
+    GtkWindowExt::focus(&w.popup).and_then(|focus| desktop_id(&focus))
+}
+
+/// The Start menu style: pinned grid, lettered list, ranked search, bottom
+/// row, arrows from the search field through both, stars, launching and
+/// dismissal, on every edge and in right-to-left order.
+fn start_menu_layout_search_and_keyboard(monitor: &gdk::Monitor) -> Result<(), String> {
+    let fake = fake(monitor, category_catalog());
+    ensure!(open(&fake)?.start.is_none(), "the menu with categories is the default");
+    fake.menu().close();
+    fake.start.set(true);
+    *fake.pins.borrow_mut() = ["writer.desktop", "gone.desktop", "browser.desktop", "chess.desktop"].into_iter().map(str::to_owned).collect();
+    let all = ["calculator.desktop", "chess.desktop", "game.desktop", "editor.desktop", "settings.desktop", "paint.desktop", "mail.desktop",
+               "obs.desktop", "monitor.desktop", "other.desktop", "browser.desktop", "writer.desktop"];
+    for edge in ["bottom", "top", "left", "right"] {
+        *fake.edge.borrow_mut() = edge.into();
+        let w = open(&fake)?;
+        let start = w.start.clone().ok_or("no Start menu")?;
+        let top = |widget: &gtk::Widget| translate(widget, &w.content, 0.0, 0.0).map_or(-1.0, |p| p.1);
+        ensure!(top(w.search.upcast_ref()) < top(w.scroll.upcast_ref()) && top(w.scroll.upcast_ref()) < top(start.user.upcast_ref()), "{edge}: order");
+        let bar = if matches!(edge, "bottom" | "top") { 64 } else { 0 };
+        ensure!(w.popup.height() <= monitor.geometry().height() - bar && w.popup.width() <= monitor.geometry().width(), "{edge}: size {}x{}", w.popup.width(), w.popup.height());
+        ensure!(app_ids(&start.pinned) == ["writer.desktop", "browser.desktop", "chess.desktop"], "{edge}: {:?}", app_ids(&start.pinned));
+        ensure!(app_ids(&w.listing) == all, "{edge}: {:?}", app_ids(&w.listing));
+        ensure!(w.section.text() == "All" && w.count.text() == "12 apps", "{edge}: heading");
+        screenshot(&format!("start-{edge}.png"));
+        fake.menu().close();
+    }
+    *fake.edge.borrow_mut() = "bottom".into();
+    let w = open(&fake)?;
+    let start = w.start.clone().unwrap();
+    ensure!(start.user.text() == "Ada Lovelace", "user {}", start.user.text());
+    let letters: Vec<String> = children(&w.listing).iter().filter(|c| desktop_id(*c).is_none()).flat_map(|c| find::<gtk::Label>(c)).map(|l| l.text().to_string()).collect();
+    ensure!(letters == ["C", "D", "M", "O", "S", "U", "W"], "{letters:?}");
+
+    // The keyboard: the search field, the grid, the list and back.
+    send_keys(&["Down"]);
+    ensure!(focused_app(&w).as_deref() == Some("writer.desktop"), "Down from search: {:?}", focused_app(&w));
+    send_keys(&["Right"]);
+    ensure!(focused_app(&w).as_deref() == Some("browser.desktop"), "Right: {:?}", focused_app(&w));
+    send_keys(&["Down"]);
+    ensure!(focused_app(&w).as_deref() == Some("calculator.desktop"), "into the list: {:?}", focused_app(&w));
+    ensure!(start.pinned.selected_children().is_empty(), "one tile is selected");
+    send_keys(&["Down", "Down", "Down"]);
+    ensure!(focused_app(&w).as_deref() == Some("editor.desktop"), "{:?}", focused_app(&w));
+    send_keys(&["Down"]);
+    ensure!(focused_app(&w).as_deref() == Some("settings.desktop"), "over a heading: {:?}", focused_app(&w));
+    for _ in 0..7 {
+        send_keys(&["Down"]);
+    }
+    ensure!(focused_app(&w).as_deref() == Some("writer.desktop"), "end of the list: {:?}", focused_app(&w));
+    settle(0.3);
+    ensure!(w.scroll.vadjustment().value() > 0.0 || w.scroll.vadjustment().upper() <= w.scroll.vadjustment().page_size(), "the list scrolls along");
+    for _ in 0..11 {
+        send_keys(&["Up"]);
+    }
+    ensure!(focused_app(&w).as_deref() == Some("calculator.desktop"), "{:?}", focused_app(&w));
+    send_keys(&["Up"]);
+    ensure!(focused_app(&w).as_deref() == Some("writer.desktop") && start.pinned.selected_children().len() == 1, "back in the grid: {:?}", focused_app(&w));
+    send_keys(&["Up"]);
+    let focus = GtkWindowExt::focus(&w.popup);
+    ensure!(focus.as_ref().is_some_and(|f| f.is_ancestor(&w.search) || f == w.search.upcast_ref::<gtk::Widget>()), "search field {focus:?}");
+
+    // Typing: the ranked results as the other style has them, no headings.
+    search_for(&w, "oBs");
+    ensure!(!start.pinned_section.is_visible() && w.section.text() == "Search results", "results page");
+    let ranked: Vec<String> = fake.catalog.borrow().search("oBs").into_iter().map(|e| e.id).collect();
+    ensure!(app_ids(&w.listing) == ranked && children(&w.listing).len() == ranked.len(), "{:?}", app_ids(&w.listing));
+    screenshot("start-search.png");
+    search_for(&w, "No such application");
+    ensure!(w.results.visible_child_name().as_deref() == Some("empty"), "{:?}", w.results.visible_child_name());
+    search_for(&w, "");
+    ensure!(start.pinned_section.is_visible() && app_ids(&w.listing) == all, "back");
+
+    // A star in the list adds to the grid; one in the grid removes from it.
+    buttons(&tile(&w, "calculator.desktop")?)[0].emit_clicked();
+    ensure!(app_ids(&start.pinned) == ["writer.desktop", "browser.desktop", "chess.desktop", "calculator.desktop"], "{:?}", app_ids(&start.pinned));
+    ensure!(buttons(&tile(&w, "calculator.desktop")?)[0].has_css_class("pinned"), "star on in the list");
+    settle(0.3);
+    click_widget(monitor, &w.popup, &buttons(&children(&start.pinned)[1])[0]);
+    ensure!(app_ids(&start.pinned) == ["writer.desktop", "chess.desktop", "calculator.desktop"], "{:?}", app_ids(&start.pinned));
+    ensure!(GtkWindowExt::focus(&w.popup).is_some_and(|f| f.is_ancestor(&children(&start.pinned)[1]) && f.has_css_class("tessel-dock-app-pin")), "focus on the star now there");
+    ensure!(fake.menu().open_tile_menu(&children(&start.pinned)[0], "writer.desktop").is_some_and(|menu| { settle(0.4); menu.popdown(); true }), "right-click menu");
+    ensure!(has_controller::<gtk::DragSource>(&children(&start.pinned)[0]) && has_controller::<gtk::DragSource>(&tile(&w, "mail.desktop")?), "drag sources");
+    settle(0.3);
+
+    ensure!(fake.menu().is_open(), "the menu stays open behind its tile menu");
+
+    // A click launches and closes; Escape and a click outside dismiss.
+    let before = fake.history.borrow().len();
+    let icon = find::<gtk::Image>(&children(&start.pinned)[1])[0].clone();
+    click_widget(monitor, &w.popup, &icon);
+    ensure!(fake.history.borrow()[before..] == [("launch".to_owned(), "chess.desktop".to_owned())] && !fake.menu().is_open(), "open {} at {:?}: {:?}", fake.menu().is_open(), translate(&icon, &w.popup, 0.0, 0.0), &fake.history.borrow()[before..]);
+    open(&fake)?;
+    send_keys(&["Escape"]);
+    settle(0.16);
+    ensure!(!fake.menu().is_open(), "Escape");
+    open(&fake)?;
+    let geometry = monitor.geometry();
+    pointer_to(geometry.x() as f64 + 10.0, geometry.y() as f64 + 10.0);
+    wlrctl(&["pointer", "click"]);
+    settle(0.16);
+    ensure!(!fake.menu().is_open(), "a click outside");
+
+    // The session buttons, and without them.
+    let w = open(&fake)?;
+    let shown: Vec<String> = buttons(&w.session).iter().filter(|b| b.get_visible()).filter_map(|b| b.tooltip_text()).map(|t| t.to_string()).collect();
+    ensure!(shown == ["System Information", "Lock Screen", "Log Out", "Sleep", "Restart", "Power Off"], "{shown:?}");
+    buttons(&w.session)[1].emit_clicked();
+    ensure!(fake.last() == Some(("session".into(), "lock".into())) && !fake.menu().is_open(), "{:?}", fake.last());
+    fake.no_session.set(true);
+    fake.pins.borrow_mut().clear();
+    let w = open(&fake)?;
+    let start = w.start.clone().unwrap();
+    ensure!(!w.session.is_visible() && start.user.is_visible(), "no session buttons");
+    ensure!(start.pinned_empty.is_visible() && !start.pinned.is_visible(), "nothing pinned: how to pin");
+    send_keys(&["Down"]);
+    ensure!(focused_app(&w).as_deref() == Some("calculator.desktop"), "no grid: {:?}", focused_app(&w));
+    screenshot("start-nothing-pinned.png");
+    fake.menu().close();
+    fake.no_session.set(false);
+
+    // Right to left, with large text: the grid runs from the right.
+    *fake.pins.borrow_mut() = all.iter().map(|id| id.to_string()).collect();
+    let settings = gtk::Settings::default().unwrap();
+    let dpi = settings.gtk_xft_dpi();
+    settings.set_gtk_xft_dpi(144 * 1024);
+    gtk::Widget::set_default_direction(gtk::TextDirection::Rtl);
+    let outcome = (|| {
+        let w = open(&fake)?;
+        ensure!(w.popup.height() <= geometry.height() - 64 && w.popup.width() <= geometry.width(), "large text: {}x{}", w.popup.width(), w.popup.height());
+        send_keys(&["Down", "Left"]);
+        ensure!(focused_app(&w).as_deref() == Some("chess.desktop"), "Left is onward: {:?}", focused_app(&w));
+        screenshot("start-rtl-large.png");
+        fake.menu().close();
+        Ok(())
+    })();
+    gtk::Widget::set_default_direction(gtk::TextDirection::Ltr);
+    settings.set_gtk_xft_dpi(dpi);
+    outcome
 }
 
 /// Drag start lets the dock receive the drop; drag end closes the menu.
@@ -2270,6 +2423,7 @@ fn main() {
         ("favorites_category", Box::new({ let m = m.clone(); move || favorites_category(&m) })),
         ("category_keyboard_filters_grid", Box::new({ let m = m.clone(); move || category_keyboard_filters_grid(&m) })),
         ("native_dismissal_pin_and_keyboard", Box::new({ let (m, ms) = (m.clone(), ms.clone()); move || native_dismissal_pin_and_keyboard(&m, &ms) })),
+        ("start_menu_layout_search_and_keyboard", Box::new({ let m = m.clone(); move || start_menu_layout_search_and_keyboard(&m) })),
         ("search_flyout_finds_apps_settings_and_files", Box::new({ let (m, ms) = (m.clone(), ms.clone()); move || search_flyout_finds_apps_settings_and_files(&m, &ms) })),
         ("drag_hides_backdrops_and_drop_pins", Box::new({ let m = m.clone(); move || drag_hides_backdrops_and_drop_pins(&m) })),
         ("drop_index_uses_visible_middle", Box::new({ let m = m.clone(); move || drop_index_uses_visible_middle(&m) })),

@@ -3244,5 +3244,15 @@
   "Restore display defaults": "디스플레이 기본값 복원",
   "Visual estimates": "눈으로 본 추정값",
   "Measured luminance — manual readings": "측정한 휘도 — 수동 측정값",
-  "Default": "기본값"
+  "Default": "기본값",
+  "Application menu style": "프로그램 메뉴 스타일",
+  "Categories": "범주",
+  "Start menu": "시작 메뉴",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "범주는 프로그램을 범주별로 보여 줍니다. 시작 메뉴는 고정한 프로그램을 가나다순 목록 위에 보여 주고 아래쪽에 세션 버튼을 둡니다.",
+  "Open a new window": "새 창 열기",
+  "Close the window used last": "마지막으로 사용한 창 닫기",
+  "Close all windows": "모든 창 닫기",
+  "Middle-click an application icon": "프로그램 아이콘 가운데 클릭",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "독이나 막대의 프로그램을 가운데 클릭할 때의 동작입니다. 홈, 설정, 휴지통에는 적용되지 않습니다.",
+  "Pinned": "고정됨"
 }

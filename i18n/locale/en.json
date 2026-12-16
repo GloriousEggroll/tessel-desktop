@@ -1215,5 +1215,15 @@
   "Restore display defaults": "Restore display defaults",
   "Visual estimates": "Visual estimates",
   "Measured luminance — manual readings": "Measured luminance — manual readings",
-  "Default": "Default"
+  "Default": "Default",
+  "Application menu style": "Application menu style",
+  "Categories": "Categories",
+  "Start menu": "Start menu",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.",
+  "Open a new window": "Open a new window",
+  "Close the window used last": "Close the window used last",
+  "Close all windows": "Close all windows",
+  "Middle-click an application icon": "Middle-click an application icon",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.",
+  "Pinned": "Pinned"
 }

@@ -1130,6 +1130,7 @@ impl MenuHost for DockSurface {
         }
     }
     fn session_buttons(&self) -> bool { self.config.app_menu_session }
+    fn start_menu(&self) -> bool { self.config.app_menu_style == "start" }
     fn can_switch_user(&self, done: Box<dyn FnOnce(bool)>) {
         // As the session popup decides it: the display manager lists this seat.
         const MANAGER: &str = "org.freedesktop.DisplayManager";

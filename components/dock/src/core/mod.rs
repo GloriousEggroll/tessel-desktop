@@ -29,6 +29,7 @@
 //! - [`pyjson_loads`] — Python `json.loads`/UTF-8 decode error texts.
 //! - [`window_icons`] — `WindowIcons`: when to ask tessel-wc for a window's own
 //!   icon (`Fetched`, `SIZE`, `RETRIES`).
+//! - [`window_recency`] — `WindowRecency`: which window was used last.
 
 pub mod app_catalog;
 pub mod config;
@@ -44,6 +45,7 @@ pub mod spawn;
 pub mod trash;
 pub mod tray_prefs;
 pub mod window_icons;
+pub mod window_recency;
 
 #[cfg(test)]
 mod config_tests;

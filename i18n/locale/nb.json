@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Gjenopprett standardinnstillingene for skjermen",
   "Visual estimates": "Visuelle anslag",
   "Measured luminance — manual readings": "Målt lysstyrke — manuelle avlesninger",
-  "Default": "Standard"
+  "Default": "Standard",
+  "Application menu style": "Stil på programmenyen",
+  "Categories": "Kategorier",
+  "Start menu": "Startmeny",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Kategorier viser programmer etter kategori. Startmeny viser de festede programmene over en alfabetisk liste, med øktknappene nederst.",
+  "Open a new window": "Åpne et nytt vindu",
+  "Close the window used last": "Lukk vinduet som sist ble brukt",
+  "Close all windows": "Lukk alle vinduer",
+  "Middle-click an application icon": "Midtklikk på et programikon",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Hva et midtklikk på et program i dokken eller linjen gjør. Hjem, Innstillinger og Papirkurv ignorerer det.",
+  "Pinned": "Festet"
 }

@@ -3065,5 +3065,15 @@
   "Restore display defaults": "שחזור ברירות המחדל של התצוגה",
   "Visual estimates": "הערכות חזותיות",
   "Measured luminance — manual readings": "בהירות שנמדדה — קריאות ידניות",
-  "Default": "ברירת מחדל"
+  "Default": "ברירת מחדל",
+  "Application menu style": "סגנון תפריט היישומים",
+  "Categories": "קטגוריות",
+  "Start menu": "תפריט התחל",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "„קטגוריות” מציג יישומים לפי קטגוריה. „תפריט התחל” מציג את היישומים המוצמדים מעל רשימה אלפביתית, עם לחצני ההפעלה בתחתית.",
+  "Open a new window": "פתיחת חלון חדש",
+  "Close the window used last": "סגירת החלון האחרון שהיה בשימוש",
+  "Close all windows": "סגירת כל החלונות",
+  "Middle-click an application icon": "לחיצה אמצעית על סמל יישום",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "מה עושה לחיצה אמצעית על יישום במעגן או בסרגל. בית, הגדרות ואשפה מתעלמים ממנה.",
+  "Pinned": "מוצמדים"
 }

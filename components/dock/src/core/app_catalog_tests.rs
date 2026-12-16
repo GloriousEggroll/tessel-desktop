@@ -541,6 +541,33 @@ fn transferred_context_returns_token_and_x11_display_only() {
 }
 
 #[test]
+fn another_window_uses_the_launchers_new_window_action() {
+    let entry = |id: &str, actions: &str| {
+        let keyfile = glib::KeyFile::new();
+        let text = format!("[Desktop Entry]\nType=Application\nName=App\nExec=true\n{actions}");
+        keyfile.load_from_data(&text, glib::KeyFileFlags::NONE).unwrap();
+        let info = desktop_info_from_keyfile(&keyfile).unwrap();
+        let mut data = AppInfoData::fake(id, "App");
+        data.info = Some(info);
+        data
+    };
+    let action = |name: &str| format!("Actions=other;{name};\n[Desktop Action other]\nName=Other\nExec=true\n[Desktop Action {name}]\nName=New\nExec=true\n");
+    let catalog = AppCatalog::from_infos(vec![entry("window.desktop", &action("new-window")), entry("camel.desktop", &action("NewWindow")),
+                                              entry("private.desktop", &action("new-private-window")), entry("plain.desktop", "")]);
+    let spawner = FakeSpawner::new();
+    let mut launcher = Launcher::new(Rc::new(spawner.clone()));
+    launcher.base_environment = Box::new(Vec::new);
+    for (id, mode) in [("window.desktop", "--launch-new-window"), ("camel.desktop", "--launch-new-window"),
+                       ("private.desktop", "--launch-desktop"), ("plain.desktop", "--launch-desktop")] {
+        catalog.launch_new_window(&launcher, id, None, None).unwrap();
+        let argv = spawner.last_argv();
+        assert_eq!(argv[argv.len() - 2..], s(&[mode, id]));
+    }
+    assert!(catalog.launch_new_window(&launcher, "gone.desktop", None, None).is_err());
+    assert_eq!(launch_helper("--launch-new-window", "tessel-dock-no-such-app-for-tests.desktop", None).unwrap_err(), "That application is no longer installed.");
+}
+
+#[test]
 fn helper_missing_desktop_or_invalid_mode_fails_without_launch() {
     assert_eq!(launch_helper("--launch-desktop", "tessel-dock-no-such-app-for-tests.desktop", None).unwrap_err(), "That application is no longer installed.");
     assert_eq!(launch_helper("--launch-file", "/nonexistent/tessel-dock.desktop", None).unwrap_err(), "That application is no longer installed.");

@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Obnovit výchozí nastavení displeje",
   "Visual estimates": "Vizuální odhady",
   "Measured luminance — manual readings": "Naměřený jas — ruční hodnoty",
-  "Default": "Výchozí"
+  "Default": "Výchozí",
+  "Application menu style": "Styl nabídky aplikací",
+  "Categories": "Kategorie",
+  "Start menu": "Nabídka Start",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Kategorie řadí aplikace podle kategorií. Nabídka Start zobrazuje připnuté aplikace nad abecedním seznamem a tlačítka relace dole.",
+  "Open a new window": "Otevřít nové okno",
+  "Close the window used last": "Zavřít naposledy použité okno",
+  "Close all windows": "Zavřít všechna okna",
+  "Middle-click an application icon": "Kliknutí prostředním tlačítkem na ikonu aplikace",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Co udělá kliknutí prostředním tlačítkem na aplikaci v doku nebo liště. Domů, Nastavení a Koš je ignorují.",
+  "Pinned": "Připnuté"
 }

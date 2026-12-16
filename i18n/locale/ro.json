@@ -3065,5 +3065,15 @@
   "Restore display defaults": "Restabilește setările implicite ale afișajului",
   "Visual estimates": "Estimări vizuale",
   "Measured luminance — manual readings": "Luminanță măsurată — citiri manuale",
-  "Default": "Implicit"
+  "Default": "Implicit",
+  "Application menu style": "Stilul meniului de aplicații",
+  "Categories": "Categorii",
+  "Start menu": "Meniul Start",
+  "Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.": "Categorii afișează aplicațiile pe categorii. Meniul Start afișează aplicațiile fixate deasupra unei liste alfabetice, cu butoanele de sesiune în partea de jos.",
+  "Open a new window": "Deschide o fereastră nouă",
+  "Close the window used last": "Închide ultima fereastră folosită",
+  "Close all windows": "Închide toate ferestrele",
+  "Middle-click an application icon": "Clic din mijloc pe pictograma unei aplicații",
+  "What a middle click on an application in the dock or bar does. Home, Settings and Trash ignore it.": "Ce face un clic din mijloc pe o aplicație din doc sau din bară. Acasă, Setări și Coș de gunoi îl ignoră.",
+  "Pinned": "Fixate"
 }
