@@ -185,6 +185,52 @@ fn escape_text(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
+/// The command of a `<keybind>` that is one of ours.
+fn owned_command(keybind: roxmltree::Node) -> Option<String> {
+    let actions = children(keybind, "action");
+    if actions.len() != 1 || actions[0].attribute("name").unwrap_or("").to_lowercase() != "execute" {
+        return None;
+    }
+    let attribute = actions[0].attribute("command").unwrap_or("");
+    let value = if !attribute.is_empty() {
+        attribute.to_string()
+    } else {
+        children(actions[0], "command").first().map(|c| et_text(*c)).unwrap_or_default()
+    };
+    let value = value.trim_matches(is_py_space);
+    owned(value).then(|| value.to_string())
+}
+
+/// The keys tessel-wc uses now. Global Settings changes them in rc.xml only, so
+/// shortcuts.json is the fallback for a rc.xml without any of our bindings.
+pub fn current(root: Option<&Path>) -> Values {
+    let directory = root.map(Path::to_path_buf).unwrap_or_else(config_root);
+    std::fs::read(directory.join("tessel-wc/rc.xml")).ok().and_then(|data| bound(&data)).unwrap_or_else(|| load(root))
+}
+
+/// The keys of our bindings in rc.xml, `""` for an action without one; None without any.
+fn bound(data: &[u8]) -> Option<Values> {
+    let text = std::str::from_utf8(data).ok()?;
+    let tree = roxmltree::Document::parse(text).ok()?;
+    let mut result: Values = KEYS.iter().map(|key| (*key, String::new())).collect();
+    for keyboard in children(tree.root_element(), "keyboard") {
+        for keybind in children(keyboard, "keybind") {
+            let Some(command) = owned_command(keybind) else { continue };
+            let arguments = command.split_once(' ').map(|(_, rest)| rest.trim()).unwrap_or("");
+            let name = match arguments {
+                "--toggle-recording" => "record",
+                "--screenshot" => "screen",
+                other => other.strip_prefix("--capture ").unwrap_or("").trim(),
+            };
+            let Ok(key) = normalize(keybind.attribute("key").unwrap_or("")) else { continue };
+            if let Some((_, value)) = result.iter_mut().find(|(k, v)| *k == name && v.is_empty()) {
+                *value = key;
+            }
+        }
+    }
+    result.iter().any(|(_, value)| !value.is_empty()).then_some(result)
+}
+
 /// Rewrite rc.xml bytes with our bindings (`values` None = DEFAULTS).
 pub fn shortcut(data: &[u8], values: Option<&Values>) -> Result<Vec<u8>, String> {
     let source = values.cloned().unwrap_or_else(defaults);
@@ -217,19 +263,7 @@ pub fn shortcut(data: &[u8], values: Option<&Values>) -> Result<Vec<u8>, String>
         let snippet = &text[start..end];
         let document = roxmltree::Document::parse(snippet).map_err(xml_error)?;
         let node = document.root_element();
-        let actions = children(node, "action");
-        let command_text = if actions.len() == 1 {
-            let attribute = actions[0].attribute("command").unwrap_or("");
-            let value = if !attribute.is_empty() {
-                attribute.to_string()
-            } else {
-                children(actions[0], "command").first().map(|c| et_text(*c)).unwrap_or_default()
-            };
-            value.trim_matches(is_py_space).to_string()
-        } else {
-            String::new()
-        };
-        if owned(&command_text) && actions[0].attribute("name").unwrap_or("").to_lowercase() == "execute" {
+        if owned_command(node).is_some() {
             replacements.push((start, end));
         } else {
             let Ok(key) = normalize(node.attribute("key").unwrap_or("")) else { continue };
@@ -386,6 +420,15 @@ mod tests {
         assert_eq!(normalize("Print Screen").unwrap(), "Print");
         assert_eq!(normalize("super+A").unwrap(), "W-a");
         assert_eq!(display("C-A-F6"), "Ctrl+Alt+F6");
+    }
+
+    #[test]
+    fn test_current_keys_come_from_the_compositor_configuration() {
+        assert_eq!(bound(CONFIG).unwrap(), with(&[("record", ""), ("area", ""), ("window", ""), ("workspace", "")]));
+        let mine = with(&[("area", "S-W-s"), ("window", "")]);
+        assert_eq!(bound(&shortcut(CONFIG, Some(&mine)).unwrap()).unwrap(), mine);
+        assert_eq!(bound(b"<labwc_config><keyboard><default/></keyboard></labwc_config>"), None);
+        assert_eq!(bound(b"<labwc_config>"), None);
     }
 
     #[test]

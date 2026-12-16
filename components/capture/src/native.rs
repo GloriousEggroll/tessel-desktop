@@ -48,6 +48,24 @@ pub trait Feed: Send + Sync {
     fn close(&self);
 }
 
+/// A frame already taken from the screen, read again as often as needed.
+pub struct FrozenFeed {
+    pub frame: Frame,
+    pub properties: StreamProps,
+}
+
+impl Feed for FrozenFeed {
+    fn frame(&self, _timeout: f64, _not_before: Option<f64>) -> Result<Frame, FeedError> {
+        Ok(self.frame.clone())
+    }
+
+    fn properties(&self) -> &StreamProps {
+        &self.properties
+    }
+
+    fn close(&self) {}
+}
+
 /// Opens a feed from a fresh portal fd and node id (injectable for tests).
 pub type FeedFactory = std::sync::Arc<dyn Fn(std::os::fd::OwnedFd, u32, StreamProps) -> Result<std::sync::Arc<dyn Feed>, String> + Send + Sync>;
 

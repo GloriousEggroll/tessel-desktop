@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "สไลด์โชว์ภาพพื้นหลังเปิดอยู่ จึงไม่ใช้ภาพพื้นหลังเหล่านี้ ปิดได้ที่ “ธีมและภาพพื้นหลัง” เพื่อใช้ภาพเหล่านี้",
   "Next Wallpaper": "ภาพพื้นหลังถัดไป",
   "Wallpaper slideshow": "สไลด์โชว์ภาพพื้นหลัง",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "เปลี่ยนภาพพื้นหลังโดยอัตโนมัติด้วยรูปภาพจากโฟลเดอร์หรือรูปภาพที่คุณเลือก"
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "เปลี่ยนภาพพื้นหลังโดยอัตโนมัติด้วยรูปภาพจากโฟลเดอร์หรือรูปภาพที่คุณเลือก",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "เลือกปุ่มที่จับภาพหน้าจอ พื้นที่ หน้าต่าง หรือพื้นที่ทำงาน และปุ่มที่เริ่มและหยุดการบันทึก",
+  "Screenshot and recording keys": "ปุ่มจับภาพหน้าจอและบันทึก"
 }

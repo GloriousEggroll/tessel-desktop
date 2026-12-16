@@ -3209,5 +3209,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "桌布投影片已開啟，因此不會使用這些桌布。若要使用，請在「佈景主題與桌布」中將其關閉。",
   "Next Wallpaper": "下一張桌布",
   "Wallpaper slideshow": "桌布投影片",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "使用資料夾中的圖片或您選擇的圖片自動更換桌布。"
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "使用資料夾中的圖片或您選擇的圖片自動更換桌布。",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "選擇用於擷取螢幕、區域、視窗或工作區的按鍵，以及開始和停止錄影的按鍵。",
+  "Screenshot and recording keys": "螢幕擷圖與錄影按鍵"
 }

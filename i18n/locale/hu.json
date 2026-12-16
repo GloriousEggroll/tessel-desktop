@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "A háttérkép-diavetítés be van kapcsolva, ezért ezek a háttérképek nincsenek használatban. A használatukhoz kapcsolja ki itt: Téma és háttérkép.",
   "Next Wallpaper": "Következő háttérkép",
   "Wallpaper slideshow": "Háttérkép-diavetítés",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "A háttérkép automatikus váltása egy mappa képeivel vagy az Ön által kiválasztott képekkel."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "A háttérkép automatikus váltása egy mappa képeivel vagy az Ön által kiválasztott képekkel.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Válassza ki a képernyőt, egy területet, egy ablakot vagy a munkaterületet rögzítő billentyűket, valamint a felvételt indító és leállító billentyűt.",
+  "Screenshot and recording keys": "Képernyőkép és felvétel billentyűi"
 }

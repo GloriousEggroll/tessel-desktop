@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "عرض شرائح الخلفية قيد التشغيل، لذا لا تُستخدم هذه الخلفيات. أوقفه في «السمة والخلفية» لاستخدامها.",
   "Next Wallpaper": "الخلفية التالية",
   "Wallpaper slideshow": "عرض شرائح الخلفية",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "تغيير الخلفية تلقائيًا بصور من مجلد أو صور تختارها."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "تغيير الخلفية تلقائيًا بصور من مجلد أو صور تختارها.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "اختر المفاتيح التي تلتقط الشاشة أو منطقة أو نافذة أو مساحة العمل، والمفتاح الذي يبدأ التسجيل ويوقفه.",
+  "Screenshot and recording keys": "مفاتيح لقطة الشاشة والتسجيل"
 }

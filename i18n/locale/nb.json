@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Lysbildefremvisningen for bakgrunnen er på, så disse bakgrunnene brukes ikke. Slå den av i Tema og bakgrunn for å bruke dem.",
   "Next Wallpaper": "Neste bakgrunn",
   "Wallpaper slideshow": "Lysbildefremvisning for bakgrunnen",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Bytt bakgrunn automatisk med bilder fra en mappe eller bilder du velger."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Bytt bakgrunn automatisk med bilder fra en mappe eller bilder du velger.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Velg tastene som tar bilde av skjermen, et område, et vindu eller arbeidsområdet, og tasten som starter og stopper et opptak.",
+  "Screenshot and recording keys": "Taster for skjermbilde og opptak"
 }

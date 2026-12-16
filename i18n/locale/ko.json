@@ -3209,5 +3209,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "배경 화면 슬라이드쇼가 켜져 있어 이 배경 화면은 사용되지 않습니다. 사용하려면 '테마 및 배경 화면'에서 슬라이드쇼를 끄세요.",
   "Next Wallpaper": "다음 배경 화면",
   "Wallpaper slideshow": "배경 화면 슬라이드쇼",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "폴더의 사진이나 직접 선택한 사진으로 배경 화면을 자동으로 바꿉니다."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "폴더의 사진이나 직접 선택한 사진으로 배경 화면을 자동으로 바꿉니다.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "화면, 영역, 창 또는 작업 공간을 캡처하는 키와 녹화를 시작하고 중지하는 키를 선택합니다.",
+  "Screenshot and recording keys": "스크린샷 및 녹화 키"
 }

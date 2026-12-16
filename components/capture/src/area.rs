@@ -5,6 +5,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use tessel_core::tr;
 
@@ -44,6 +45,30 @@ pub fn pixel_rectangle(rectangle: Rectangle, logical_size: (i32, i32), width: u3
     Ok((left, top, right - left, bottom - top))
 }
 
+/// Pictures to select on, by output connector. A screen without one shows its live contents.
+pub type Pictures = HashMap<String, gdk::Texture>;
+
+/// A frame as the screenshot will show it: 8-bit sRGB directly, anything else (HDR, 10-bit) converted.
+pub fn picture(frame: &crate::media::Frame, peak: i64) -> Result<gdk::Texture, String> {
+    let packed = match frame.pixel_format.as_str() {
+        _ if frame.depth != 8 || frame.transfer != "iec61966-2-1" || frame.primaries != "bt709" => None,
+        "bgr0" | "bgra" => Some(gdk::MemoryFormat::B8g8r8x8),
+        "rgb0" | "rgba" => Some(gdk::MemoryFormat::R8g8b8x8),
+        "0rgb" | "argb" => Some(gdk::MemoryFormat::X8r8g8b8),
+        "0bgr" | "abgr" => Some(gdk::MemoryFormat::X8b8g8r8),
+        _ => None,
+    };
+    let (format, stride, pixels) = match packed {
+        Some(format) => (format, 4, frame.pixels.clone()),
+        None => (gdk::MemoryFormat::R8g8b8, 3, crate::media::screenshot_pixels(frame, peak)?),
+    };
+    let (width, height, stride) = (frame.width as usize, frame.height as usize, frame.width as usize * stride);
+    if width == 0 || height == 0 || pixels.len() < stride * height {
+        return Err(tr!("The portal returned no capture sources."));
+    }
+    Ok(gdk::MemoryTexture::new(width as i32, height as i32, format, &glib::Bytes::from_owned(pixels), stride).upcast())
+}
+
 type Callback = Box<dyn FnOnce(Selection)>;
 
 pub struct Inner {
@@ -64,6 +89,12 @@ pub struct ScreenSelection(pub Rc<Inner>);
 
 impl ScreenSelection {
     pub fn new(display: &gdk::Display, callback: impl FnOnce(Selection) + 'static, area: bool) -> Result<Self, String> {
+        Self::with_pictures(display, callback, area, &Pictures::new())
+    }
+
+    /// `new`, selecting an area on `pictures` instead of the live screens.
+    pub fn with_pictures(display: &gdk::Display, callback: impl FnOnce(Selection) + 'static, area: bool, pictures: &Pictures)
+                         -> Result<Self, String> {
         if !gtk4_layer_shell::is_supported() {
             return Err(tr!("Screen selection requires a Wayland layer-shell desktop."));
         }
@@ -100,7 +131,17 @@ impl ScreenSelection {
                     ScreenSelection(inner).draw(widget, context, width, height, &draw_monitor);
                 }
             });
-            window.set_child(Some(&view));
+            match monitor.connector().and_then(|connector| pictures.get(connector.as_str())) {
+                Some(texture) => {
+                    let picture = gtk::Picture::for_paintable(texture);
+                    picture.set_content_fit(gtk::ContentFit::Fill);
+                    picture.set_can_shrink(true);
+                    let layers = gtk::Overlay::builder().child(&picture).build();
+                    layers.add_overlay(&view);
+                    window.set_child(Some(&layers));
+                }
+                None => window.set_child(Some(&view)),
+            }
             view.set_cursor_from_name(Some("crosshair"));
             let drag = gtk::GestureDrag::builder().button(1).build();
             let (weak, begin_monitor) = (Rc::downgrade(&this.0), monitor.clone());

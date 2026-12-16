@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "מצגת הרקעים פועלת, ולכן הרקעים האלה אינם בשימוש. כדי להשתמש בהם, יש לכבות אותה ב„ערכת נושא ורקע”.",
   "Next Wallpaper": "הרקע הבא",
   "Wallpaper slideshow": "מצגת רקעים",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "החלפת הרקע באופן אוטומטי, עם תמונות מתיקייה או תמונות לבחירתך."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "החלפת הרקע באופן אוטומטי, עם תמונות מתיקייה או תמונות לבחירתך.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "בחרו את המקשים שמצלמים את המסך, אזור, חלון או את סביבת העבודה, ואת המקש שמתחיל ומפסיק הקלטה.",
+  "Screenshot and recording keys": "מקשי צילום מסך והקלטה"
 }

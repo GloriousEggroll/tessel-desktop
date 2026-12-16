@@ -161,17 +161,28 @@ fn tail_chars(data: &[u8], n: usize) -> String {
 
 /// One SDR sRGB PNG (with the sRGB ICC profile) of a portal frame.
 pub fn screenshot(frame: &Frame, crop: Option<Crop>, peak: i64) -> Result<Vec<u8>, String> {
+    let image = crate::imaging::decode_rgb(&convert(frame, crop, peak, &["-c:v", "png", "-threads", "2", "-f", "image2pipe"])?)?;
+    crate::imaging::png_rgb_with_icc(&image)
+}
+
+/// The frame's `rgb24` pixels as [`screenshot`] saves them, without the PNG round trip.
+pub fn screenshot_pixels(frame: &Frame, peak: i64) -> Result<Vec<u8>, String> {
+    convert(frame, None, peak, &["-f", "rawvideo"])
+}
+
+fn convert(frame: &Frame, crop: Option<Crop>, peak: i64, output: &[&str]) -> Result<Vec<u8>, String> {
     let mut args = strings(&["ffmpeg", "-hide_banner", "-loglevel", "error", "-threads", "2", "-filter_threads", "2"]);
     args.extend(raw_input(frame, 1));
     args.push("-vf".into());
     args.push(color_filter(frame, false, true, peak, crop)?);
-    args.extend(strings(&["-frames:v", "1", "-c:v", "png", "-threads", "2", "-f", "image2pipe", "pipe:1"]));
+    args.extend(strings(&["-frames:v", "1"]));
+    args.extend(strings(output));
+    args.push("pipe:1".into());
     let result = process::run(&args, &frame.pixels, Duration::from_secs(45)).map_err(|e| e.to_string())?;
     if result.status != 0 {
         return Err(tr!("Screenshot conversion failed: {error}", error = tail_chars(&result.stderr, 1500)));
     }
-    let image = crate::imaging::decode_rgb(&result.stdout)?;
-    crate::imaging::png_rgb_with_icc(&image)
+    Ok(result.stdout)
 }
 
 /// `open(path, 'xb')` + chmod 0600: never overwrite.

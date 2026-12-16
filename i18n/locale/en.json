@@ -1180,5 +1180,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.",
   "Next Wallpaper": "Next Wallpaper",
   "Wallpaper slideshow": "Wallpaper slideshow",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Change the wallpaper automatically, with pictures from a folder or ones you choose."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Change the wallpaper automatically, with pictures from a folder or ones you choose.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.",
+  "Screenshot and recording keys": "Screenshot and recording keys"
 }

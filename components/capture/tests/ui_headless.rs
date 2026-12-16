@@ -162,6 +162,8 @@ struct PortalState {
     sessions: RefCell<HashMap<String, PortalSessionState>>,
     /// Output answered by the CaptureSelection broker per session.
     chosen: RefCell<HashMap<String, String>>,
+    /// An output the portal does not offer.
+    missing: RefCell<String>,
 }
 
 struct FakePortal {
@@ -259,7 +261,8 @@ impl FakePortal {
     fn choose(self: &Rc<Self>, sender: String, session: String, request: String) {
         self.state.chooser_count.set(self.state.chooser_count.get() + 1);
         let types = self.state.sessions.borrow().get(&session).map(|s| s.types).unwrap_or(1);
-        let mut tokens: Vec<String> = self.monitors.iter().map(|(name, _)| format!("Monitor: {name} Headless output")).collect();
+        let mut tokens: Vec<String> = self.monitors.iter().filter(|(name, _)| *name != *self.state.missing.borrow())
+            .map(|(name, _)| format!("Monitor: {name} Headless output")).collect();
         tokens.push("Window: 7 org.example.Window Example window".into());
         let path = glib::variant::ObjectPath::try_from(session.clone()).unwrap();
         let this = self.clone();
@@ -748,7 +751,17 @@ fn test_shortcuts_apply_in_private_config_reloads_labwc(c: &Context) -> Result<(
     ensure!(window.0.w.status.has_css_class("error") && window.0.w.status.text() == "Each capture action needs a different shortcut.", "{}",
             window.0.w.status.text());
     ensure!(std::fs::read_to_string(&rc).unwrap() == text, "a rejected apply changed rc.xml");
+    // Global Settings > Keyboard shortcuts changes rc.xml only: show those keys, and keep them when another one is changed here.
+    std::fs::write(&rc, text.replace("key=\"C-Print\"", "key=\"W-S-s\"")).unwrap();
+    window.window().present();
+    pump(0.2);
+    ensure!(entries[2].1.text() == "Shift+Super+s" && entries[1].1.text() == "Print", "{} {}", entries[2].1.text(), entries[1].1.text());
+    entries[3].1.set_text("");
+    window.apply_shortcuts();
+    let text = std::fs::read_to_string(&rc).unwrap();
+    ensure!(text.contains("key=\"S-W-s\"") && !text.contains("C-Print") && !text.contains("--capture window"), "{text}");
     let _ = std::fs::remove_file(root.join("tessel/capture/shortcuts.json"));
+    let _ = std::fs::remove_file(&rc);
     Ok(())
 }
 
@@ -893,18 +906,28 @@ fn test_screenshot_shortcut_preserves_open_recorder_and_cancel_is_silent(c: &Con
     ensure!(window.window().is_visible(), "window hidden");
     ensure!(window.recording(), "The displayed recorder settings must not change to screenshot mode");
     ensure!(!window.0.capture_recording.get(), "This operation must take a screenshot, not start video");
-    ensure!(!menu.is_visible(), "Capture must release its own popup grab too");
+    ensure!(menu.is_visible(), "a screen capture needs no input: open menus stay and are in the picture");
     ensure!(wait(15.0, || !window.0.busy.get()), "{}", window.0.w.status.text());
     let last = window.0.last_file.borrow().clone();
     ensure!(last.as_ref().and_then(|p| p.parent()) == Some(shots.as_path()), "{last:?} / {}", window.0.w.status.text());
     ensure!(window.window().is_visible() && window.0.w.mode.selected() == 1, "mode/visibility changed");
     ensure!(window.0.w.directory.text().as_str() == c.directory.join("videos").to_string_lossy(), "directory changed");
-    ensure!(c.fakes.dock.borrow().iter().any(|(n, _)| n == "finish-screenshot"), "dock popup not restored");
+    ensure!(menu.is_visible(), "the menu was closed");
     ensure!(wait(3.0, || c.fakes.notifications.count() > notices), "no saved notice");
     let notice = c.fakes.notifications.last();
     ensure!(notice.summary == "Screenshot saved and copied", "{notice:?}");
     let screen = notice.hints.lookup::<String>("x-tessel-dock-output").unwrap().unwrap_or_default();
     ensure!(c.fakes.portal.monitors.iter().any(|(n, _)| *n == screen), "output hint {screen:?}");
+    // Selecting an area needs the input an open popup holds: ours and the dock's are released for it.
+    let calls = c.fakes.dock.borrow().len();
+    c.app.command_line(&option(|o| o.capture = Some("area".into())));
+    ensure!(wait(5.0, || window.selector().is_some()), "no selector");
+    ensure!(!menu.is_visible(), "Capture must release its own popup grab too");
+    window.selector().unwrap().key(gdk::Key::Escape);
+    ensure!(!window.0.busy.get(), "escape");
+    ensure!(wait(3.0, || c.fakes.dock.borrow().len() >= calls + 2), "dock calls");
+    let names: Vec<String> = c.fakes.dock.borrow()[calls..].iter().map(|(n, _)| n.clone()).collect();
+    ensure!(names == ["prepare-capture", "finish-screenshot"], "{names:?}");
     menu.unparent();
     // The portal's Cancel response is distinct from an actual capture error.
     window.window().set_visible(false);
@@ -1014,6 +1037,66 @@ fn test_direct_monitor_area_and_delay(c: &Context) -> Result<(), String> {
     window.selector().unwrap().key(gdk::Key::Escape);
     ensure!(!window.0.busy.get() && *window.0.last_file.borrow() == previous, "escape");
     window.0.w.delay.set_value(0.0);
+    Ok(())
+}
+
+/// The screens are taken first, then the area is selected on the pictures.
+fn test_area_is_selected_on_the_screen_as_it_was(c: &Context) -> Result<(), String> {
+    let window = c.window();
+    window.0.w.directory.set_text(&c.directory.to_string_lossy());
+    window.0.w.delay.set_value(0.0);
+    let (first, second) = (c.fakes.portal.monitors[0].0.clone(), c.fakes.portal.monitors[1].0.clone());
+    let opened = || c.fakes.feeds.lock().unwrap().opened.len();
+    let start = |count: usize| -> Result<area::ScreenSelection, String> {
+        let (before, closed) = (opened(), c.fakes.feeds.lock().unwrap().closed);
+        let started = Instant::now();
+        ensure!(c.app.command_line(&option(|o| o.capture = Some("area".into()))) == 0, "not started");
+        ensure!(wait(5.0, || window.selector().is_some()), "no selector: {}", window.0.w.status.text());
+        println!("  area: selector after {} ms", started.elapsed().as_millis());
+        let log = c.fakes.feeds.lock().unwrap();
+        ensure!(log.opened.len() == before + count, "{} feeds before the selector, expected {count}", log.opened.len() - before);
+        ensure!(log.closed == closed + count && window.0.sessions.borrow().is_empty(), "the screens are still being watched");
+        Ok(window.selector().unwrap())
+    };
+    let select = |picker: &area::ScreenSelection, output: &str| {
+        let monitor = picker.0.windows.borrow().iter().map(|(_, _, m)| m.clone()).find(|m| m.connector().as_deref() == Some(output)).unwrap();
+        picker.begin(&monitor, 20.0, 30.0);
+        picker.end(90.0, 70.0);
+    };
+    let has_picture = |picker: &area::ScreenSelection| -> Vec<bool> {
+        picker.windows().iter().map(|w| w.child().is_some_and(|c| c.is::<gtk::Overlay>())).collect()
+    };
+    let picker = start(2)?;
+    ensure!(has_picture(&picker) == [true, true], "pictures {:?}", has_picture(&picker));
+    let feeds = opened();
+    select(&picker, &second);
+    ensure!(wait(12.0, || !window.0.busy.get()), "{}", window.0.w.status.text());
+    ensure!(opened() == feeds, "the screen was captured again after the selection");
+    let shot = window.0.last_file.borrow().clone().ok_or_else(|| window.0.w.status.text().to_string())?;
+    ensure!(png_size(&shot) == (90, 70), "{:?}", png_size(&shot));
+    ensure!(wait(3.0, || c.fakes.notifications.last().body == shot.to_string_lossy()), "no notice");
+    ensure!(c.fakes.notifications.last().hints.lookup::<String>("x-tessel-dock-output").unwrap() == Some(second.clone()), "output hint");
+    // A screen the portal does not offer is shown live and only fails when it is the one chosen.
+    for missing in [&first, &second] {
+        *c.fakes.portal.state.missing.borrow_mut() = missing.clone();
+        let picker = start(1)?;
+        ensure!(has_picture(&picker).iter().filter(|p| **p).count() == 1, "{:?}", has_picture(&picker));
+        select(&picker, &first);
+        let previous = window.0.last_file.borrow().clone();
+        ensure!(wait(12.0, || !window.0.busy.get()), "{}", window.0.w.status.text());
+        ensure!((*window.0.last_file.borrow() != previous) == (*missing != first), "without {missing}: {}", window.0.w.status.text());
+    }
+    c.fakes.portal.state.missing.borrow_mut().clear();
+    // Refused access is a cancel, without an overlay.
+    c.fakes.portal.state.cancel.set(true);
+    c.app.command_line(&option(|o| o.capture = Some("area".into())));
+    ensure!(wait(5.0, || !window.0.busy.get()), "cancel");
+    ensure!(window.selector().is_none() && window.0.w.status.text().contains("cancelled"), "{}", window.0.w.status.text());
+    c.fakes.portal.state.cancel.set(false);
+    // HDR frames are converted for the picture.
+    let hdr = Frame::new(64, 32, vec![0x40; 64 * 32 * 4]).with("smpte2084", "bt2020", 10).format("x2rgb10le");
+    let picture = area::picture(&hdr, 1000)?;
+    ensure!((picture.width(), picture.height()) == (64, 32), "HDR picture");
     Ok(())
 }
 
@@ -1241,6 +1324,7 @@ fn main() {
         ("test_screenshot_shortcut_preserves_open_recorder_and_cancel_is_silent", test_screenshot_shortcut_preserves_open_recorder_and_cancel_is_silent),
         ("test_ui_screenshot_and_area_selection", test_ui_screenshot_and_area_selection),
         ("test_direct_monitor_area_and_delay", test_direct_monitor_area_and_delay),
+        ("test_area_is_selected_on_the_screen_as_it_was", test_area_is_selected_on_the_screen_as_it_was),
         ("test_workspace_and_armed_capture_reopen_without_new_consent", test_workspace_and_armed_capture_reopen_without_new_consent),
         ("test_ui_recording_finishes_a_portal_stream", test_ui_recording_finishes_a_portal_stream),
     ];

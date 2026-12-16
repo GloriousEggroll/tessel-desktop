@@ -3209,5 +3209,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "壁紙のスライドショーがオンのため、これらの壁紙は使われません。使うには「テーマと壁紙」でオフにしてください。",
   "Next Wallpaper": "次の壁紙",
   "Wallpaper slideshow": "壁紙のスライドショー",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "フォルダー内の画像や選んだ画像で、壁紙を自動的に切り替えます。"
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "フォルダー内の画像や選んだ画像で、壁紙を自動的に切り替えます。",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "画面、範囲、ウィンドウ、ワークスペースを撮影するキーと、録画を開始・停止するキーを選びます。",
+  "Screenshot and recording keys": "スクリーンショットと録画のキー"
 }

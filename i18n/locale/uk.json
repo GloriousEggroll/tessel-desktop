@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Слайд-шоу шпалер увімкнено, тому ці шпалери не використовуються. Щоб використовувати їх, вимкніть його в розділі «Тема й шпалери».",
   "Next Wallpaper": "Наступні шпалери",
   "Wallpaper slideshow": "Слайд-шоу шпалер",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Автоматично змінювати шпалери, використовуючи зображення з теки або вибрані вами."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Автоматично змінювати шпалери, використовуючи зображення з теки або вибрані вами.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Виберіть клавіші для знімка екрана, області, вікна або робочої області, а також клавішу, що починає й зупиняє запис.",
+  "Screenshot and recording keys": "Клавіші знімків і запису екрана"
 }

@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "A apresentação de papéis de parede está ativada, por isso estes papéis de parede não são usados. Desative-a em «Tema e papel de parede» para os usar.",
   "Next Wallpaper": "Papel de parede seguinte",
   "Wallpaper slideshow": "Apresentação de papéis de parede",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Mudar o papel de parede automaticamente, com imagens de uma pasta ou à sua escolha."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Mudar o papel de parede automaticamente, com imagens de uma pasta ou à sua escolha.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Escolha as teclas que capturam o ecrã, uma área, uma janela ou a área de trabalho, e a tecla que inicia e para uma gravação.",
+  "Screenshot and recording keys": "Teclas de captura e gravação"
 }

@@ -2,9 +2,9 @@
 //! (capture_ui.py `CaptureWindow`).
 
 use crate::app::AppInner;
-use crate::area::{Rectangle, ScreenSelection};
+use crate::area::{Pictures, Rectangle, ScreenSelection};
 use crate::media::{self, Crop, RecordEvent, Recorder, RecordingOptions, Sources};
-use crate::native::{Feed, StreamProps};
+use crate::native::{Feed, FrozenFeed, StreamProps};
 use crate::portal::{self, PortalSession};
 use crate::{settings, shortcuts};
 use gtk::prelude::*;
@@ -34,11 +34,13 @@ const SCREENSHOT_TARGETS: [&str; 4] = ["Current workspace · all screens", "Curr
 const RECORD_TARGETS: [&str; 3] = ["Current screen", "Current window", "Custom area"];
 const DROPDOWNS: [&str; 6] = ["codec", "color", "encoder", "quality", "container", "format"];
 const NUMBERS: [&str; 5] = ["delay", "fps", "peak", "bitrate", "duration"];
+/// Time for a hidden window or a closed selection overlay to leave the screen.
+const REPAINT: std::time::Duration = std::time::Duration::from_millis(350);
 const BACKENDS: [&str; 3] = ["auto", "cpu", "vulkan"];
 
 /// Desktop capture bindings are user-configurable, so list the saved ones.
 pub fn shortcut_help() -> Vec<ShortcutSection> {
-    let bound: Vec<Shortcut> = shortcuts::load(None).into_iter().filter(|(_, v)| !v.is_empty())
+    let bound: Vec<Shortcut> = shortcuts::current(None).into_iter().filter(|(_, v)| !v.is_empty())
         .map(|(name, value)| Shortcut::new(&shortcuts::display(&value), shortcuts::title(name))).collect();
     vec![("Desktop shortcuts".into(), bound), editor_shortcuts()]
 }
@@ -233,6 +235,13 @@ impl Widgets {
     }
 }
 
+/// One screen as it was when the capture started.
+struct FrozenScreen {
+    output: String,
+    feed: FrozenFeed,
+    picture: gdk::Texture,
+}
+
 pub type ArmedSource = (PortalSession, u32, StreamProps);
 
 pub struct Inner {
@@ -258,6 +267,12 @@ pub struct Inner {
     pub area: Cell<Option<Crop>>,
     pub area_logical: Cell<Option<(Rectangle, (i32, i32))>>,
     pub selector: RefCell<Option<ScreenSelection>>,
+    /// Taking every screen first; the area is selected on the pictures afterwards.
+    freezing: Cell<bool>,
+    /// The screens taken for an area selection, by connector.
+    frozen: RefCell<HashMap<String, Arc<dyn Feed>>>,
+    /// No frame may be taken before this (our own window is still leaving the screen).
+    settled: Cell<Option<Instant>>,
     pub quick_capture: Cell<bool>,
     dock_popup_held: Cell<bool>,
     pub saved_audio: RefCell<Map<String, Value>>,
@@ -266,6 +281,8 @@ pub struct Inner {
     pub mode_preferences: RefCell<Map<String, Value>>,
     last_mode: RefCell<Option<String>>,
     pub config_path: RefCell<PathBuf>,
+    /// The keys in the shortcut entries before any editing.
+    shown_shortcuts: RefCell<shortcuts::Values>,
     pub arming: Cell<bool>,
     pub save_directory: RefCell<PathBuf>,
     pub capture_options: RefCell<RecordingOptions>,
@@ -420,9 +437,10 @@ impl CaptureWindow {
             armed_sources: RefCell::default(), generation: Cell::new(0), busy: Cell::new(false), lock_capture: Cell::new(false),
             recorder: RefCell::default(), capture_recording: Cell::new(false), countdown_timer: RefCell::default(),
             elapsed_timer: RefCell::default(), last_file: RefCell::default(), last_kind: RefCell::default(), png: RefCell::default(),
-            area: Cell::new(None), area_logical: Cell::new(None), selector: RefCell::default(), quick_capture: Cell::new(false),
+            area: Cell::new(None), area_logical: Cell::new(None), selector: RefCell::default(),
+            freezing: Cell::new(false), frozen: RefCell::default(), settled: Cell::new(None), quick_capture: Cell::new(false),
             dock_popup_held: Cell::new(false), saved_audio: RefCell::default(), system_device: RefCell::default(), mode_preferences: RefCell::default(),
-            last_mode: RefCell::default(), config_path: RefCell::new(config_path), arming: Cell::new(false),
+            last_mode: RefCell::default(), config_path: RefCell::new(config_path), shown_shortcuts: RefCell::default(), arming: Cell::new(false),
             save_directory: RefCell::default(), capture_options: RefCell::default(), image_extension: RefCell::new("png".into()),
             kind: RefCell::default(), output_queue: RefCell::default(), notification_output: RefCell::default(),
             notification_probe: RefCell::default(), notification_pointer_resolved: Cell::new(false), record_started: Cell::new(None),
@@ -506,7 +524,9 @@ impl CaptureWindow {
         container.append(&gtk::Label::builder().label(tr!("Keyboard shortcuts")).xalign(0.0).build());
         container.append(&hint("Use Ctrl, Alt, Shift or Super plus a key (for example Alt+F9). Leave blank to disable. Capture shortcuts use the delay above."));
         let mut entries = Vec::new();
-        for (name, value) in shortcuts::load(None) {
+        let keys = shortcuts::current(None);
+        *self.0.shown_shortcuts.borrow_mut() = keys.clone();
+        for (name, value) in keys {
             let entry = gtk::Entry::builder().text(shortcuts::display(&value)).width_chars(18).build();
             row(&container, shortcuts::title(name), &entry, None);
             entries.push((name, entry));
@@ -541,6 +561,19 @@ impl CaptureWindow {
                 switch.set_active(value);
             }
         }
+        let keys = shortcuts::current(None);
+        let shown = self.0.shown_shortcuts.replace(keys.clone());
+        if keys == shown {
+            return; // Keeps what is being typed.
+        }
+        for (name, value) in keys {
+            if let Some((_, entry)) = self.0.w.shortcut_entries.borrow().iter().find(|(key, _)| *key == name) {
+                entry.set_text(&shortcuts::display(&value));
+            }
+        }
+        if let Some(app) = self.app() {
+            tessel_gtk::app_menu::set_shortcuts(&app.gtk, shortcut_help());
+        }
     }
 
     pub fn quit_requested(&self) {
@@ -566,6 +599,7 @@ impl CaptureWindow {
         let values: shortcuts::Values = self.0.w.shortcut_entries.borrow().iter().map(|(k, e)| (*k, e.text().to_string())).collect();
         match shortcuts::apply(&values, None, None) {
             Ok(values) => {
+                *self.0.shown_shortcuts.borrow_mut() = values.clone();
                 for (key, value) in values {
                     if let Some((_, entry)) = self.0.w.shortcut_entries.borrow().iter().find(|(k, _)| *k == key) {
                         entry.set_text(&shortcuts::display(&value));
@@ -926,26 +960,50 @@ impl CaptureWindow {
         self.0.notification_output.borrow_mut().clear();
         self.0.notification_probe.borrow_mut().take();
         self.0.notification_pointer_resolved.set(false);
+        self.0.frozen.borrow_mut().clear();
+        let hiding = hide_window && self.0.window.is_visible();
+        self.0.settled.set(hiding.then(|| Instant::now() + REPAINT));
         if hide_window {
             self.0.window.set_visible(false);
         }
-        // Popover grabs otherwise prevent the pointer probe and area selector
-        // from receiving input until the user manually dismisses the popup.
-        self.dismiss_popovers();
         self.message(&tr!("Preparing capture…"), false);
+        let still = !self.0.capture_recording.get() && !arm;
+        // With a delay the area is selected first and the screen taken when the time is up.
+        self.0.freezing.set(still && self.0.kind.borrow().as_str() == "area" && self.0.w.delay.value_as_int() == 0);
+        if still && (self.0.freezing.get() || matches!(self.0.kind.borrow().as_str(), "screen" | "workspace")) {
+            // Nothing here needs input, so open menus stay as they are and are in the picture.
+            if hide_window {
+                self.dismiss_popovers();
+            }
+            self.choose_target();
+            return;
+        }
+        let wait = std::time::Duration::from_millis(if still { 0 } else { 250 });
+        self.release_popups(wait, |window| window.choose_target());
+    }
+
+    /// Popover grabs otherwise prevent the area selector and the window picker
+    /// from receiving input until the user manually dismisses the popup.
+    fn release_popups(&self, wait: std::time::Duration, next: impl FnOnce(&CaptureWindow) + 'static) {
+        self.dismiss_popovers();
         let generation = self.0.generation.get();
         let weak = Rc::downgrade(&self.0);
         self.0.dock_popup_held.set(!self.0.capture_recording.get());
         let bus = self.app().and_then(|a| a.gtk.dbus_connection());
         crate::popups::prepare_dock_popup(move || {
-            glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
+            let run = move || {
                 if let Some(inner) = weak.upgrade() {
                     let window = CaptureWindow(inner);
                     if window.0.busy.get() && generation == window.0.generation.get() {
-                        window.choose_target();
+                        next(&window);
                     }
                 }
-            });
+            };
+            if wait.is_zero() {
+                run();
+            } else {
+                glib::timeout_add_local_once(wait, run);
+            }
         }, bus, self.0.capture_recording.get());
     }
 
@@ -983,7 +1041,7 @@ impl CaptureWindow {
             *self.0.notification_probe.borrow_mut() = Some(probe);
             return;
         }
-        if kind == "workspace" {
+        if kind == "workspace" || self.0.freezing.get() {
             let monitors = WidgetExt::display(&self.0.window).monitors();
             let outputs: Vec<Option<String>> = (0..monitors.n_items())
                 .map(|i| monitors.item(i).and_downcast::<gdk::Monitor>().and_then(|m| m.connector()).map(|c| c.to_string())).collect();
@@ -994,21 +1052,25 @@ impl CaptureWindow {
             *self.0.output_queue.borrow_mut() = outputs.into_iter().flatten().collect();
             self.select_next();
         } else if matches!(kind.as_str(), "screen" | "area") && !self.0.arming.get() {
-            let weak = Rc::downgrade(&self.0);
-            match ScreenSelection::new(&WidgetExt::display(&self.0.window), move |result| {
-                if let Some(inner) = weak.upgrade() {
-                    CaptureWindow(inner).target_selected(result);
-                }
-            }, kind == "area") {
-                Ok(selector) => {
-                    if !selector.is_done() {
-                        *self.0.selector.borrow_mut() = Some(selector);
-                    }
-                }
-                Err(error) => self.fail(&error),
-            }
+            self.open_selector(kind == "area", &Pictures::new());
         } else {
             self.select_next();
+        }
+    }
+
+    fn open_selector(&self, area: bool, pictures: &Pictures) {
+        let weak = Rc::downgrade(&self.0);
+        match ScreenSelection::with_pictures(&WidgetExt::display(&self.0.window), move |result| {
+            if let Some(inner) = weak.upgrade() {
+                CaptureWindow(inner).target_selected(result);
+            }
+        }, area, pictures) {
+            Ok(selector) => {
+                if !selector.is_done() {
+                    *self.0.selector.borrow_mut() = Some(selector);
+                }
+            }
+            Err(error) => self.fail(&error),
         }
     }
 
@@ -1026,11 +1088,20 @@ impl CaptureWindow {
             self.fail(&tr!("The selected screen is no longer connected."));
             return;
         };
-        *self.0.output_queue.borrow_mut() = vec![output];
         if let Some(rectangle) = rectangle {
             let geometry = monitor.geometry();
             self.0.area_logical.set(Some((rectangle, (geometry.width(), geometry.height()))));
+            // The overlay was on this screen, should it have to be taken now.
+            self.0.settled.set(Some(Instant::now() + REPAINT));
         }
+        let frozen = self.0.frozen.borrow_mut().remove(&output);
+        self.0.frozen.borrow_mut().clear();
+        if let Some(feed) = frozen {
+            *self.0.notification_output.borrow_mut() = output;
+            self.save_frames(vec![feed]);
+            return;
+        }
+        *self.0.output_queue.borrow_mut() = vec![output];
         self.select_next();
     }
 
@@ -1069,6 +1140,18 @@ impl CaptureWindow {
     }
 
     fn session_failed(&self, session: &PortalSession, message: &str) {
+        if self.0.freezing.get() && session.streams().is_empty() {
+            // This screen could not be taken; the area may well be on another one.
+            self.0.sessions.borrow_mut().retain(|s| s != session);
+            if !self.0.output_queue.borrow().is_empty() {
+                self.select_next();
+                return;
+            }
+            if !self.0.sessions.borrow().is_empty() {
+                self.countdown();
+                return;
+            }
+        }
         if session.cancelled() {
             self.stop_clicked();
         } else if self.0.armed_sessions.borrow().contains(session) {
@@ -1140,52 +1223,100 @@ impl CaptureWindow {
             self.fail(&tr!("The portal returned no capture sources."));
             return;
         };
+        if self.0.freezing.get() {
+            // `open_feeds` opened one feed per stream, in this order.
+            let outputs: Vec<String> = self.0.sessions.borrow().iter()
+                .flat_map(|s| vec![s.0.output.clone().unwrap_or_default(); s.streams().len()]).collect();
+            let peak = self.0.capture_options.borrow().peak;
+            self.worker(move || freeze_screens(outputs, feeds, peak), |window, screens| window.screens_frozen(screens), true, None);
+            return;
+        }
+        if !self.0.capture_recording.get() {
+            self.worker(move || take_frames(&feeds, None), |window, feeds| window.save_frames(feeds), true, None);
+            return;
+        }
         self.worker(move || first.frame(5.0, None).map_err(|e| e.to_string()), |window, frame| {
-            // Convert logical selection coordinates to this stream's native pixels.
-            if let Some((rectangle, logical)) = window.0.area_logical.get() {
-                match crate::area::pixel_rectangle(rectangle, logical, frame.width, frame.height) {
-                    Ok(area) => {
-                        window.0.area.set(Some(area));
-                        window.0.capture_options.borrow_mut().crop = Some(area);
-                    }
-                    Err(error) => {
-                        window.fail(&error);
-                        return;
-                    }
-                }
+            if !window.set_area(&frame) {
+                return;
             }
-            if window.0.capture_recording.get() {
-                let options = window.0.capture_options.borrow().clone();
-                let destination = filename(&window.0.save_directory.borrow(), "Recording", &options.container);
-                window.message(&tr!("Starting encoder…"), false);
-                let feed = window.0.feeds.borrow()[0].clone();
-                let id = window.0.id;
-                let notify = Box::new(move |event: RecordEvent| {
-                    glib::MainContext::default().invoke(move || {
-                        let target = WINDOWS.with(|map| map.borrow().get(&id).and_then(Weak::upgrade));
-                        if let Some(inner) = target {
-                            CaptureWindow(inner).record_event(event);
-                        }
-                    });
+            let options = window.0.capture_options.borrow().clone();
+            let destination = filename(&window.0.save_directory.borrow(), "Recording", &options.container);
+            window.message(&tr!("Starting encoder…"), false);
+            let feed = window.0.feeds.borrow()[0].clone();
+            let id = window.0.id;
+            let notify = Box::new(move |event: RecordEvent| {
+                glib::MainContext::default().invoke(move || {
+                    let target = WINDOWS.with(|map| map.borrow().get(&id).and_then(Weak::upgrade));
+                    if let Some(inner) = target {
+                        CaptureWindow(inner).record_event(event);
+                    }
                 });
-                let chooser = window.app().map(|a| a.hooks.encoder_chooser.clone());
-                let recorder = match chooser {
-                    Some(chooser) => Recorder::with_encoder_chooser(feed, options, destination, notify, Box::new(move |o, f| chooser(o, f))),
-                    None => Recorder::new(feed, options, destination, notify),
-                };
-                *window.0.recorder.borrow_mut() = Some(recorder);
-                window.set_busy(true);
-            } else {
-                let job = window.screenshot_job(None, None);
-                window.worker(job, |window, result| window.shot_ready(result, false), true, None);
-            }
+            });
+            let chooser = window.app().map(|a| a.hooks.encoder_chooser.clone());
+            let recorder = match chooser {
+                Some(chooser) => Recorder::with_encoder_chooser(feed, options, destination, notify, Box::new(move |o, f| chooser(o, f))),
+                None => Recorder::new(feed, options, destination, notify),
+            };
+            *window.0.recorder.borrow_mut() = Some(recorder);
+            window.set_busy(true);
         }, true, None);
     }
 
+    /// Convert logical selection coordinates to this stream's native pixels.
+    fn set_area(&self, frame: &media::Frame) -> bool {
+        let Some((rectangle, logical)) = self.0.area_logical.get() else { return true };
+        match crate::area::pixel_rectangle(rectangle, logical, frame.width, frame.height) {
+            Ok(area) => {
+                self.0.area.set(Some(area));
+                self.0.capture_options.borrow_mut().crop = Some(area);
+                true
+            }
+            Err(error) => {
+                self.fail(&error);
+                false
+            }
+        }
+    }
+
+    /// Every screen is taken: stop watching them and select the area on the pictures.
+    fn screens_frozen(&self, screens: Vec<FrozenScreen>) {
+        self.0.freezing.set(false);
+        self.close_sources();
+        let mut pictures = Pictures::new();
+        for screen in screens {
+            pictures.insert(screen.output.clone(), screen.picture);
+            self.0.frozen.borrow_mut().insert(screen.output, Arc::new(screen.feed));
+        }
+        self.release_popups(std::time::Duration::ZERO, move |window| window.open_selector(true, &pictures));
+    }
+
+    /// Convert and save frames that were already taken.
+    fn save_frames(&self, feeds: Vec<Arc<dyn Feed>>) {
+        if self.0.area_logical.get().is_some() {
+            match feeds[0].frame(0.0, None) {
+                Ok(frame) if !self.set_area(&frame) => return,
+                Ok(_) => {}
+                Err(error) => {
+                    self.fail(&error.to_string());
+                    return;
+                }
+            }
+        }
+        let job = self.screenshot_job(Some(feeds), None);
+        self.worker(job, |window, result| window.shot_ready(result, false), true, None);
+    }
+
     fn countdown(&self) {
-        // Use a monotonic deadline; always allow the overlays a repaint to disappear.
-        let delay = (self.0.w.delay.value_as_int() as f64).max(0.35);
-        let deadline = Instant::now() + std::time::Duration::from_secs_f64(delay);
+        // Use a monotonic deadline. A recording and a window (which regains the focus
+        // the picker had) always get a repaint first, a screen only when it needs one.
+        let now = Instant::now();
+        let mut deadline = now + std::time::Duration::from_secs(self.0.w.delay.value_as_int().max(0) as u64);
+        if self.0.capture_recording.get() || self.0.kind.borrow().as_str() == "window" {
+            deadline = deadline.max(now + REPAINT);
+        }
+        if let Some(settled) = self.0.settled.get() {
+            deadline = deadline.max(settled);
+        }
         self.tick(deadline);
     }
 
@@ -1425,6 +1556,13 @@ impl CaptureWindow {
         if let Some(selector) = selector {
             selector.finish(None, false);
         }
+        self.0.freezing.set(false);
+        self.0.frozen.borrow_mut().clear();
+        self.close_sources();
+        self.0.w.stop.set_sensitive(true);
+    }
+
+    fn close_sources(&self) {
         for feed in self.0.feeds.borrow_mut().drain(..) {
             feed.close();
         }
@@ -1432,7 +1570,6 @@ impl CaptureWindow {
         for session in sessions {
             session.close();
         }
-        self.0.w.stop.set_sensitive(true);
     }
 
     pub fn fail(&self, message: &str) {
@@ -1527,12 +1664,40 @@ impl CaptureWindow {
     }
 }
 
+/// Worker: one frame of every feed, before any of them is converted.
+fn take_frames(feeds: &[Arc<dyn Feed>], not_before: Option<f64>) -> Result<Vec<Arc<dyn Feed>>, String> {
+    feeds.iter().map(|feed| {
+        let frame = feed.frame(5.0, not_before).map_err(|e| e.to_string())?;
+        Ok(Arc::new(FrozenFeed { frame, properties: feed.properties().clone() }) as Arc<dyn Feed>)
+    }).collect()
+}
+
+/// Worker: take every screen at once, with a picture to select on. A screen
+/// that gives no frame is left out; an error only when none does.
+fn freeze_screens(outputs: Vec<String>, feeds: Vec<Arc<dyn Feed>>, peak: i64) -> Result<Vec<FrozenScreen>, String> {
+    let threads: Vec<_> = outputs.into_iter().zip(feeds).map(|(output, feed)| std::thread::spawn(move || {
+        let frame = feed.frame(2.0, None).map_err(|e| e.to_string())?;
+        let picture = crate::area::picture(&frame, peak)?;
+        Ok(FrozenScreen { output, feed: FrozenFeed { frame, properties: feed.properties().clone() }, picture })
+    })).collect();
+    let mut error = tr!("The portal returned no capture sources.");
+    let mut screens = Vec::new();
+    for thread in threads {
+        match thread.join().unwrap_or_else(|_| Err("capture worker failed".into())) {
+            Ok(screen) => screens.push(screen),
+            Err(message) => error = message,
+        }
+    }
+    if screens.is_empty() { Err(error) } else { Ok(screens) }
+}
+
 /// Worker: read one frame per feed, tone-map, compose and save without overwriting.
 pub fn take_screenshot(feeds: &[Arc<dyn Feed>], not_before: Option<f64>, area: Option<Crop>, peak: i64, extension: &str,
                        directory: &Path) -> Result<(PathBuf, Vec<u8>), String> {
     let mut items = Vec::new();
-    for feed in feeds {
-        let frame = feed.frame(5.0, not_before).map_err(|e| e.to_string())?;
+    // Every screen at the same moment: converting one takes a while.
+    for feed in take_frames(feeds, not_before)? {
+        let frame = feed.frame(0.0, None).map_err(|e| e.to_string())?;
         let crop = if feeds.len() == 1 { area } else { None };
         items.push((media::screenshot(&frame, crop, peak)?, feed.properties().clone()));
     }

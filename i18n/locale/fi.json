@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Taustakuvien diaesitys on käytössä, joten näitä taustakuvia ei käytetä. Poista se käytöstä kohdassa Teema ja taustakuva, jos haluat käyttää niitä.",
   "Next Wallpaper": "Seuraava taustakuva",
   "Wallpaper slideshow": "Taustakuvien diaesitys",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Vaihda taustakuva automaattisesti käyttäen kansion kuvia tai valitsemiasi kuvia."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Vaihda taustakuva automaattisesti käyttäen kansion kuvia tai valitsemiasi kuvia.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Valitse näppäimet, jotka kaappaavat näytön, alueen, ikkunan tai työtilan, sekä näppäin, joka aloittaa ja lopettaa tallennuksen.",
+  "Screenshot and recording keys": "Kuvakaappauksen ja tallennuksen näppäimet"
 }

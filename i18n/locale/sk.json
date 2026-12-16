@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Prezentácia tapiet je zapnutá, preto sa tieto tapety nepoužívajú. Ak ich chcete používať, vypnite ju v časti Motív a tapeta.",
   "Next Wallpaper": "Ďalšia tapeta",
   "Wallpaper slideshow": "Prezentácia tapiet",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Automaticky meniť tapetu pomocou obrázkov z priečinka alebo vami vybraných."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Automaticky meniť tapetu pomocou obrázkov z priečinka alebo vami vybraných.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Vyberte klávesy, ktoré zachytia obrazovku, oblasť, okno alebo pracovnú plochu, a kláves, ktorý spustí a zastaví záznam.",
+  "Screenshot and recording keys": "Klávesy pre snímky a záznam obrazovky"
 }

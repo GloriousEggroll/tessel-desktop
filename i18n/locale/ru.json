@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Слайд-шоу обоев включено, поэтому эти обои не используются. Чтобы использовать их, отключите его в разделе «Тема и обои».",
   "Next Wallpaper": "Следующие обои",
   "Wallpaper slideshow": "Слайд-шоу обоев",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Автоматически менять обои, используя изображения из папки или выбранные вами."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Автоматически менять обои, используя изображения из папки или выбранные вами.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Выберите клавиши для снимка экрана, области, окна или рабочего места, а также клавишу, которая начинает и останавливает запись.",
+  "Screenshot and recording keys": "Клавиши снимков и записи экрана"
 }

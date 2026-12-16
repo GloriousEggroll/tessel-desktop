@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Prezentarea de fundaluri este pornită, așa că aceste fundaluri nu sunt folosite. Oprește-o în „Temă și fundal” pentru a le folosi.",
   "Next Wallpaper": "Fundalul următor",
   "Wallpaper slideshow": "Prezentare de fundaluri",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Schimbă fundalul automat, cu imagini dintr-un dosar sau alese de tine."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Schimbă fundalul automat, cu imagini dintr-un dosar sau alese de tine.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Alegeți tastele care capturează ecranul, o zonă, o fereastră sau spațiul de lucru și tasta care pornește și oprește o înregistrare.",
+  "Screenshot and recording keys": "Taste pentru capturi și înregistrare"
 }

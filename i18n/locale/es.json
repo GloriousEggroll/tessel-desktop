@@ -3361,5 +3361,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "La presentación de fondos está activada, por lo que estos fondos no se usan. Desactívala en «Tema y fondo de pantalla» para usarlos.",
   "Next Wallpaper": "Siguiente fondo de pantalla",
   "Wallpaper slideshow": "Presentación de fondos de pantalla",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Cambia el fondo de pantalla automáticamente con imágenes de una carpeta o las que elijas."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Cambia el fondo de pantalla automáticamente con imágenes de una carpeta o las que elijas.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Elija las teclas que capturan la pantalla, un área, una ventana o el área de trabajo, y la tecla que inicia y detiene una grabación.",
+  "Screenshot and recording keys": "Teclas de captura y grabación"
 }

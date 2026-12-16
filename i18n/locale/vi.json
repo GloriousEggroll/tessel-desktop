@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Trình chiếu hình nền đang bật nên các hình nền này không được dùng. Hãy tắt nó trong “Chủ đề và hình nền” để dùng chúng.",
   "Next Wallpaper": "Hình nền tiếp theo",
   "Wallpaper slideshow": "Trình chiếu hình nền",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Tự động đổi hình nền bằng ảnh trong một thư mục hoặc ảnh bạn chọn."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Tự động đổi hình nền bằng ảnh trong một thư mục hoặc ảnh bạn chọn.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Chọn các phím chụp màn hình, một vùng, một cửa sổ hoặc không gian làm việc, và phím bắt đầu và dừng quay.",
+  "Screenshot and recording keys": "Phím chụp và quay màn hình"
 }

@@ -3030,5 +3030,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Bakgrundsbildspelet är på, så de här bakgrunderna används inte. Stäng av det i Tema och bakgrund för att använda dem.",
   "Next Wallpaper": "Nästa bakgrund",
   "Wallpaper slideshow": "Bakgrundsbildspel",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Byt bakgrund automatiskt med bilder från en mapp eller bilder som du väljer."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Byt bakgrund automatiskt med bilder från en mapp eller bilder som du väljer.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Välj tangenterna som fångar skärmen, ett område, ett fönster eller arbetsytan, och tangenten som startar och stoppar en inspelning.",
+  "Screenshot and recording keys": "Tangenter för skärmbild och inspelning"
 }

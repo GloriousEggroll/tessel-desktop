@@ -3361,5 +3361,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Le diaporama de fonds d’écran est activé, ces fonds d’écran ne sont donc pas utilisés. Désactivez-le dans « Thème et fond d’écran » pour les utiliser.",
   "Next Wallpaper": "Fond d’écran suivant",
   "Wallpaper slideshow": "Diaporama de fonds d’écran",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Changer automatiquement le fond d’écran avec les images d’un dossier ou celles de votre choix."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Changer automatiquement le fond d’écran avec les images d’un dossier ou celles de votre choix.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Choisissez les touches qui capturent l’écran, une zone, une fenêtre ou l’espace de travail, et la touche qui démarre et arrête un enregistrement.",
+  "Screenshot and recording keys": "Touches de capture et d’enregistrement"
 }

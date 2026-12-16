@@ -3209,5 +3209,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "壁纸幻灯片已开启，因此不使用这些壁纸。要使用它们，请在“主题与壁纸”中将其关闭。",
   "Next Wallpaper": "下一张壁纸",
   "Wallpaper slideshow": "壁纸幻灯片",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "使用文件夹中的图片或您选择的图片自动更换壁纸。"
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "使用文件夹中的图片或您选择的图片自动更换壁纸。",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "选择用于截取屏幕、区域、窗口或工作区的按键，以及开始和停止录制的按键。",
+  "Screenshot and recording keys": "截图和录制按键"
 }

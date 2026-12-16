@@ -3361,5 +3361,7 @@
   "The wallpaper slideshow is on, so these wallpapers are not used. Turn it off in Theme & Wallpaper to use them.": "Die Hintergrund-Diashow ist eingeschaltet, daher werden diese Hintergrundbilder nicht verwendet. Schalten Sie sie unter „Design & Hintergrund“ aus, um sie zu verwenden.",
   "Next Wallpaper": "Nächstes Hintergrundbild",
   "Wallpaper slideshow": "Hintergrund-Diashow",
-  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Das Hintergrundbild automatisch wechseln, mit Bildern aus einem Ordner oder selbst ausgewählten."
+  "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Das Hintergrundbild automatisch wechseln, mit Bildern aus einem Ordner oder selbst ausgewählten.",
+  "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Wählen Sie die Tasten, die den Bildschirm, einen Bereich, ein Fenster oder die Arbeitsfläche aufnehmen, und die Taste, die eine Aufnahme startet und beendet.",
+  "Screenshot and recording keys": "Tasten für Bildschirmfotos und Aufnahmen"
 }
