@@ -130,6 +130,11 @@ Every page that Python built from another component's module is built from that 
   adds `<numlock>on</numlock>` to a `<keyboard>` without one (never changing an existing element or a `numlock=`
   attribute). tessel-wc applies it only to keyboards it recognises after the reload (next sign-in, a newly plugged
   keyboard), not to attached ones; a Num Lock key press works as usual.
+- Keyboard "Key to choose the third level" (`lv3:` group, unset shown as Default) and "Esperanto letters" (`esperanto:` group, unset shown as
+  Off) (Rust-only): one option of the group in `XKB_DEFAULT_OPTIONS`, written like the switch and compose keys (options of
+  other groups kept, an option the XKB list does not have is shown by its name, sent to localed with the layouts, applies at
+  the next sign-in). The Esperanto letters are on the third level of the first layout only; `us` has no third-level key of its own.
+  XML escapes in the XKB list's descriptions (`&lt; &gt;`) are shown as characters.
 - Desktop Behavior "Snap layouts" (Rust-only, `gs_desktop::snap_layouts`): `$XDG_CONFIG_HOME/tessel/snap-layouts.json`
   (0600, atomic; `{"version": 1, "outputs": {"<connector>": {"columns": [..], "rows": [..]}}}`, integer percentages
   summing to 100, 1–6 columns, 1–4 rows, each area ≥ 10 %, unknown keys kept, invalid entries read as the default) is

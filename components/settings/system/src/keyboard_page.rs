@@ -137,6 +137,25 @@ pub fn default_osk() -> Result<OskEmbed, String> {
     Ok(OskEmbed { widget, search_targets: targets, close: Box::new(move || settings.close()) })
 }
 
+/// XKB names some options in a whole sentence: shorten the button's text so the row
+/// keeps its shape. The open list still shows the full names.
+fn shorten_button(widget: &gtk::DropDown) {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+        item.set_child(Some(&gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).max_width_chars(44).build()));
+    });
+    factory.connect_bind(|_, item| if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
+        let text = item.item().and_downcast::<gtk::StringObject>().map(|s| s.string()).unwrap_or_default();
+        if let Some(label) = item.child().and_downcast::<gtk::Label>() {
+            label.set_text(&text);
+            label.set_tooltip_text(Some(&text));
+        }
+    });
+    let full = widget.factory();
+    widget.set_factory(Some(&factory));
+    widget.set_list_factory(full.as_ref());
+}
+
 pub struct KeyboardPage {
     pub page: Page,
     pub config: KeyboardConfig,
@@ -150,6 +169,10 @@ pub struct KeyboardPage {
     pub switch: gtk::DropDown,
     pub compose_options: RefCell<Vec<(String, String)>>,
     pub compose: gtk::DropDown,
+    pub level3_options: RefCell<Vec<(String, String)>>,
+    pub level3: gtk::DropDown,
+    pub esperanto_options: RefCell<Vec<(String, String)>>,
+    pub esperanto: gtk::DropDown,
     pub delay: gtk::Scale,
     pub rate: gtk::Scale,
     pub test: gtk::Entry,
@@ -187,6 +210,13 @@ impl KeyboardPage {
         let compose = dropdown(&[tr!("None")], 0);
         Page::row(&layouts, &tr!("Compose key"), Some(compose.upcast_ref()),
                   Some(&tr!("Press the compose key, then a sequence such as e and ' to type é.")));
+        let level3 = dropdown(&[tr!("Default")], 0);
+        shorten_button(&level3);
+        Page::row(&layouts, &tr!("Key to choose the third level"), Some(level3.upcast_ref()),
+                  Some(&tr!("Hold this key while you press another to type the third character on it. Default keeps the layout’s own key, often the right Alt key.")));
+        let esperanto = dropdown(&[tr!("Off")], 0);
+        Page::row(&layouts, &tr!("Esperanto letters"), Some(esperanto.upcast_ref()),
+                  Some(&tr!("Hold the third-level key and press c, g, h, j, s or u to type ĉ, ĝ, ĥ, ĵ, ŝ or ŭ. Choose that key above if your layout has none. Works on the first layout.")));
         let repeat = page.group(Some(&tr!("Key repeat")), None, None);
         let delay = gtk::Scale::with_range(gtk::Orientation::Horizontal, 150.0, 1500.0, 10.0);
         delay.set_size_request(260, -1);
@@ -213,7 +243,8 @@ impl KeyboardPage {
         let this = Rc::new(KeyboardPage {
             page, config, catalog: RefCell::new(catalog.unwrap_or_default()), state: RefCell::new(state), loading: Cell::new(true),
             save_source: RefCell::new(None), layout_list, add_button, switch_options: RefCell::new(none.clone()), switch,
-            compose_options: RefCell::new(none), compose, delay, rate, test, numlock, status, osk: RefCell::new(None), search_targets: Default::default(),
+            compose_options: RefCell::new(none.clone()), compose,
+            level3_options: RefCell::new(none.clone()), level3, esperanto_options: RefCell::new(none), esperanto, delay, rate, test, numlock, status, osk: RefCell::new(None), search_targets: Default::default(),
             system_busy: Cell::new(false), system_next: RefCell::new(None), system_failed: Rc::new(Cell::new(false)),
         });
         match osk_factory.unwrap_or_else(|| Box::new(default_osk))() {
@@ -251,6 +282,7 @@ impl KeyboardPage {
             let mut targets = this.search_targets.borrow_mut();
             targets.extend([("keyboard-layouts".to_owned(), this.layout_list.clone().upcast::<gtk::Widget>()),
                             ("keyboard-switch".into(), this.switch.clone().upcast()), ("keyboard-compose".into(), this.compose.clone().upcast()),
+                            ("keyboard-level3".into(), this.level3.clone().upcast()), ("keyboard-esperanto".into(), this.esperanto.clone().upcast()),
                             ("keyboard-repeat-delay".into(), this.delay.clone().upcast()), ("keyboard-repeat-rate".into(), this.rate.clone().upcast()),
                             ("keyboard-numlock".into(), this.numlock.clone().upcast())]);
             if let Some(osk) = this.osk.borrow().as_ref() {
@@ -264,9 +296,13 @@ impl KeyboardPage {
         let weak = Rc::downgrade(&this);
         this.add_button.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.choose_layout() });
         let weak = Rc::downgrade(&this);
-        this.switch.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "grp", false) });
+        this.switch.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "grp", &t.switch_options) });
         let weak = Rc::downgrade(&this);
-        this.compose.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "compose", true) });
+        this.compose.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "compose", &t.compose_options) });
+        let weak = Rc::downgrade(&this);
+        this.level3.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "lv3", &t.level3_options) });
+        let weak = Rc::downgrade(&this);
+        this.esperanto.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "esperanto", &t.esperanto_options) });
         let weak = Rc::downgrade(&this);
         this.delay.connect_value_changed(move |_| if let Some(t) = weak.upgrade() { t.repeat_changed() });
         let weak = Rc::downgrade(&this);
@@ -300,8 +336,11 @@ impl KeyboardPage {
     }
 
     fn fill_options(&self) {
-        for (attribute, widget, group) in [(&self.switch_options, &self.switch, "grp"), (&self.compose_options, &self.compose, "compose")] {
-            let mut options = vec![(String::new(), tr!("None"))];
+        for (attribute, widget, group, unset) in [(&self.switch_options, &self.switch, "grp", tr!("None")),
+                                                  (&self.compose_options, &self.compose, "compose", tr!("None")),
+                                                  (&self.level3_options, &self.level3, "lv3", tr!("Default")),
+                                                  (&self.esperanto_options, &self.esperanto, "esperanto", tr!("Off"))] {
+            let mut options = vec![(String::new(), unset)];
             options.extend(self.catalog.borrow().options.get(group).cloned().unwrap_or_default());
             let current = self.state.borrow().option(group);
             if !current.is_empty() && !options.iter().any(|(v, _)| *v == current) {
@@ -378,12 +417,11 @@ impl KeyboardPage {
         LayoutChooser::new(root.as_ref(), &self.catalog.borrow(), move |value| if let Some(t) = weak.upgrade() { t.add_layout(value) }).present();
     }
 
-    fn option_changed(self: &Rc<Self>, widget: &gtk::DropDown, group: &str, compose: bool) {
+    fn option_changed(self: &Rc<Self>, widget: &gtk::DropDown, group: &str, options: &RefCell<Vec<(String, String)>>) {
         if self.loading.get() {
             return;
         }
-        let options = if compose { self.compose_options.borrow().clone() } else { self.switch_options.borrow().clone() };
-        let Some((value, _)) = options.get(widget.selected() as usize).cloned() else { return };
+        let Some((value, _)) = options.borrow().get(widget.selected() as usize).cloned() else { return };
         let state = self.state.borrow().with_option(group, &value);
         *self.state.borrow_mut() = state;
         self.save(true);

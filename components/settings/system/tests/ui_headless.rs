@@ -213,7 +213,8 @@ fn keyboard_layout_edits_and_repeat_are_saved_to_private_files(app: &gtk::Applic
         if let Some(done) = done { done(true, String::new()) }
     })));
     let catalog = Catalog::new(&[("us", "English (US)"), ("de", "German")], &[("de", &[("nodeadkeys", "German (no dead keys)")])],
-                               &[("grp", &[("grp:alt_shift_toggle", "Alt+Shift")]), ("compose", &[("compose:ralt", "Right Alt")])]);
+                               &[("grp", &[("grp:alt_shift_toggle", "Alt+Shift")]), ("compose", &[("compose:ralt", "Right Alt")]),
+                                 ("lv3", &[("lv3:caps_switch", "Caps Lock")]), ("esperanto", &[("esperanto:qwerty", "QWERTY")])]);
     let osk = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let factory = Box::new(move || Ok(OskEmbed { widget: osk.upcast(), search_targets: vec![("keyboard-layout".into(), gtk::Label::new(None).upcast())],
                                                  close: Box::new(|| {}) }));
@@ -230,6 +231,16 @@ fn keyboard_layout_edits_and_repeat_are_saved_to_private_files(app: &gtk::Applic
     c.switch.set_selected(1);
     c.compose.set_selected(1);
     check!(read(&env).contains("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,compose:ralt"), "{}", read(&env));
+    c.level3.set_selected(1);
+    c.esperanto.set_selected(1);
+    check!(read(&env).contains("grp:alt_shift_toggle,compose:ralt,lv3:caps_switch,esperanto:qwerty\n"), "{}", read(&env));
+    if let Some(folder) = std::env::var_os("GS_TEST_SHOTS") {
+        settle(0.5);
+        let _ = std::process::Command::new("grim").arg(Path::new(&folder).join("keyboard-page.png")).status();
+    }
+    c.level3.set_selected(0);
+    c.esperanto.set_selected(0);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,compose:ralt\n"), "{}", read(&env));
     c.delay.set_value(300.0);
     check!(wait(|| read(&rc).contains("<repeatDelay>300</repeatDelay>"), 3.0));
     c.remove_layout(0);
@@ -2263,7 +2274,7 @@ fn autostart_add_edit_and_remove(app: &gtk::Application) -> Result<(), String> {
 fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<(), String> {
     let base = Base::new(app, "sections");
     let expected: &[(&str, &[&str])] = &[
-        ("keyboard", &["keyboard-layouts", "keyboard-switch", "keyboard-compose", "keyboard-repeat-delay", "keyboard-repeat-rate",
+        ("keyboard", &["keyboard-layouts", "keyboard-switch", "keyboard-compose", "keyboard-level3", "keyboard-esperanto", "keyboard-repeat-delay", "keyboard-repeat-rate",
                        "keyboard-automatic", "automatic", "layout", "size", "devices"]),
         ("shortcuts", &["shortcuts-list", "shortcuts-search", "shortcuts-reset", "shortcuts-custom", "search"]),
         ("accessibility", &["a11y-text", "a11y-contrast", "a11y-motion", "a11y-cursor-size", "a11y-large-cursor", "a11y-screen-reader"]),

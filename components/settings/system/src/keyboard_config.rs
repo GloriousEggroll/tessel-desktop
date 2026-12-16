@@ -71,7 +71,11 @@ pub fn parse_rules(text: &str, translate: &dyn Fn(&str) -> String) -> Catalog {
             continue;
         }
         let (first, rest) = compat::split_once_whitespace(&line);
-        let description = match rest { Some(rest) => translate(compat::strip(&rest)), None => first.clone() };
+        // The list and its translations keep the XML escapes of evdev.xml (The "&lt; &gt;" key).
+        let description = match rest {
+            Some(rest) => translate(compat::strip(&rest)).replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&"),
+            None => first.clone(),
+        };
         sections.iter_mut().find(|(n, _)| n == section).unwrap().1.push((first, description));
     }
     let get = |name: &str| sections.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone()).unwrap_or_default();
@@ -357,6 +361,10 @@ mod tests {
   grp             Switching to another layout
   grp:alt_shift_toggle Alt+Shift
   compose:ralt    Right Alt
+  lv3             Key to choose the 3rd level
+  lv3:ralt_switch Right Alt
+  lv3:lsgt_switch The \"&lt; &gt;\" key
+  esperanto:qwerty At the corresponding key in a QWERTY layout
 ";
 
     fn s(a: &str, b: &str) -> (String, String) { (a.into(), b.into()) }
@@ -367,6 +375,8 @@ mod tests {
         assert_eq!(catalog.layouts, vec![s("us", "English (US)"), s("de", "German")]);
         assert_eq!(catalog.variants["de"], vec![s("nodeadkeys", "German (no dead keys)")]);
         assert_eq!(catalog.options["grp"], vec![s("grp:alt_shift_toggle", "Alt+Shift")]);
+        assert_eq!(catalog.options["lv3"], vec![s("lv3:ralt_switch", "Right Alt"), s("lv3:lsgt_switch", "The \"< >\" key")]);
+        assert_eq!(catalog.options["esperanto"], vec![s("esperanto:qwerty", "At the corresponding key in a QWERTY layout")]);
         assert_eq!(catalog.layout_name("us", "dvorak"), "English (Dvorak)");
         assert_eq!(catalog.layout_name("xx", "y"), "xx (y)");
         let fallback = load_catalog_from("en", &[PathBuf::from("/nonexistent/rules")], &|| Some("us de bad;x\n".into()));
@@ -434,5 +444,10 @@ mod tests {
         assert_eq!(state.with_option("grp", "").options, ["caps:escape"]);
         assert_eq!(state.with_option("compose", "compose:lwin-altgr").option("compose"), "compose:lwin-altgr");
         validate(&state.with_option("compose", "compose:lwin-altgr")).unwrap();
+        // Third level and Esperanto letters, next to options the page does not show.
+        let both = state.with_option("lv3", "lv3:caps_switch").with_option("esperanto", "esperanto:qwerty");
+        assert_eq!(both.options, ["caps:escape", "grp:win_space_toggle", "lv3:caps_switch", "esperanto:qwerty"]);
+        validate(&both).unwrap();
+        assert_eq!(both.with_option("lv3", "").with_option("esperanto", "").options, state.options);
     }
 }
