@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Diavoorstelling met achtergronden",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Wissel de achtergrond automatisch, met afbeeldingen uit een map of afbeeldingen die u kiest.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Kies de toetsen die het scherm, een gebied, een venster of de werkruimte vastleggen, en de toets die een opname start en stopt.",
-  "Screenshot and recording keys": "Toetsen voor schermafbeelding en opname"
+  "Screenshot and recording keys": "Toetsen voor schermafbeelding en opname",
+  "Open in New Window": "Openen in nieuw venster",
+  "Open in new window": "Openen in nieuw venster",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "De eerste {count} mappen zijn geopend. Selecteer minder mappen om de andere te openen."
 }

@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Bakgrundsbildspel",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Byt bakgrund automatiskt med bilder från en mapp eller bilder som du väljer.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Välj tangenterna som fångar skärmen, ett område, ett fönster eller arbetsytan, och tangenten som startar och stoppar en inspelning.",
-  "Screenshot and recording keys": "Tangenter för skärmbild och inspelning"
+  "Screenshot and recording keys": "Tangenter för skärmbild och inspelning",
+  "Open in New Window": "Öppna i nytt fönster",
+  "Open in new window": "Öppna i nytt fönster",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "De första {count} mapparna öppnades. Markera färre mappar för att öppna de andra."
 }

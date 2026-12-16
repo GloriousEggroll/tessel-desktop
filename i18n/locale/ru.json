@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Слайд-шоу обоев",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Автоматически менять обои, используя изображения из папки или выбранные вами.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Выберите клавиши для снимка экрана, области, окна или рабочего места, а также клавишу, которая начинает и останавливает запись.",
-  "Screenshot and recording keys": "Клавиши снимков и записи экрана"
+  "Screenshot and recording keys": "Клавиши снимков и записи экрана",
+  "Open in New Window": "Открыть в новом окне",
+  "Open in new window": "Открыть в новом окне",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Открыты первые папки ({count}). Выберите меньше папок, чтобы открыть остальные."
 }

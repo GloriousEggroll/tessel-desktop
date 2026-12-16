@@ -3211,5 +3211,8 @@
   "Wallpaper slideshow": "壁纸幻灯片",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "使用文件夹中的图片或您选择的图片自动更换壁纸。",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "选择用于截取屏幕、区域、窗口或工作区的按键，以及开始和停止录制的按键。",
-  "Screenshot and recording keys": "截图和录制按键"
+  "Screenshot and recording keys": "截图和录制按键",
+  "Open in New Window": "在新窗口中打开",
+  "Open in new window": "在新窗口中打开",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "已打开前 {count} 个文件夹。要打开其余文件夹，请选择较少的文件夹。"
 }

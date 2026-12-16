@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Duvar kâğıdı slayt gösterisi",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Duvar kâğıdını bir klasördeki veya seçtiğiniz resimlerle otomatik olarak değiştir.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Ekranı, bir alanı, bir pencereyi veya çalışma alanını yakalayan tuşları ve kaydı başlatıp durduran tuşu seçin.",
-  "Screenshot and recording keys": "Ekran görüntüsü ve kayıt tuşları"
+  "Screenshot and recording keys": "Ekran görüntüsü ve kayıt tuşları",
+  "Open in New Window": "Yeni pencerede aç",
+  "Open in new window": "Yeni pencerede aç",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "İlk {count} klasör açıldı. Diğerlerini açmak için daha az klasör seçin."
 }

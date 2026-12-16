@@ -258,7 +258,8 @@ ark_drop.py, file_keys.latin_keyval. Rust: `components/files/src/{app,window,pan
   Editable focus routes copy/cut/paste/select-all/invert-selection/undo/trash/delete to the text field. Delete = Trash,
   Shift+Delete = confirmed permanent delete. Clipboard: `GdkFileList` + `x-special/gnome-copied-files` (`copy|cut\nuri…`, ≤1 MiB read);
   a completed cut clears the clipboard when unchanged since. Messages and strings exactly as files_ui.py (mostly untranslated, as in Python).
-- **Context menus**: file menu (Open, Open in New Tab/Terminal for folders, Open With…, Rename…, Quick Preview/Print… for one
+- **Context menus**: file menu (Open, Open in New Tab/New Window/Terminal for folders (`win.open-new-window`: one window per
+  selected folder, at most 10, then a message), Open With…, Rename…, Quick Preview/Print… for one
   file, Cut/Copy/Duplicate/Copy To…/Move To…/Create Link…, Compress…/Extract…/Browse Archive, Move to Trash or Restore/Permanently
   Delete… in Trash, Custom Actions, Properties…), blank menu (Open in Terminal, New Folder…, New Text File…, Paste, Undo, Reload,
   Bookmark This Folder, Empty Trash… in Trash, Properties…), location menu for breadcrumbs/places (`location.tab|window|terminal`,
@@ -281,6 +282,18 @@ ark_drop.py, file_keys.latin_keyval. Rust: `components/files/src/{app,window,pan
   drags use the drag's action; external sources are offered COPY only, a plain drop from a MOVE-capable source asks
   Copy Here/Move Here/Link Here/Cancel, Shift = move, Ctrl = copy, Ctrl+Shift = link; Ark drops call
   `org.kde.ark.DndExtract.extractSelectedFilesTo(s)` on the source's unique name (path `/DndExtract/…`, 10 s timeout).
+- **Drops on locations** (Rust-only, issue #75, `pane::attach_location_drop`): Places, Bookmarks, mounted Devices, Network
+  Locations and breadcrumbs take files with the same rules as a folder in the view (keys, menu for external drags, desktop
+  icons, Ark). `trash:///` runs the `trash` operation whatever the keys, also for external drags (files already in the Trash are
+  skipped). No target: saved searches, unmounted volumes, folders inside the Trash and `network`, `recent`, `computer`, `burn`,
+  `archive`, `starred`, `search` URIs. The target under the pointer is outlined (`:drop(active)`).
+- **Mouse** (Rust-only, issue #75): back/forward buttons (GDK 8/9, and 11/10 for BTN_BACK/BTN_FORWARD) go back/forward in the
+  pane under the pointer, which becomes active; elsewhere in the window in the active pane. Ctrl+scroll in the icons view runs
+  `zoom-in`/`zoom-out` (one step of 16 px, 32–160, per wheel notch or 40 touchpad pixels); in other views it scrolls as before.
+- **Icons view cells** (Rust-only, issue #75, `FileTile::fit_cell`): column width and icon size are unchanged, but the list item
+  widget is only as wide and high as the icon and its name (margins fill the column). The rest of the cell is the folder's: its
+  menu on a right click, clear selection on a click (not with Ctrl/Shift), rubberband on a drag. GTK's rubberband still selects
+  by whole cells.
 - **Thumbnails**: two decodes at a time, 96-texture cache, cached thumbnails only when valid, originals ≤32 MiB, embedded
   orientation applied, scrolled-away requests cancelled.
 - **Thumbnail generation** (Rust-only, issue #63, `src/thumbnailers.rs`): only with Show Previews on and only for rows

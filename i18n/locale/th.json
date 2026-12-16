@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "สไลด์โชว์ภาพพื้นหลัง",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "เปลี่ยนภาพพื้นหลังโดยอัตโนมัติด้วยรูปภาพจากโฟลเดอร์หรือรูปภาพที่คุณเลือก",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "เลือกปุ่มที่จับภาพหน้าจอ พื้นที่ หน้าต่าง หรือพื้นที่ทำงาน และปุ่มที่เริ่มและหยุดการบันทึก",
-  "Screenshot and recording keys": "ปุ่มจับภาพหน้าจอและบันทึก"
+  "Screenshot and recording keys": "ปุ่มจับภาพหน้าจอและบันทึก",
+  "Open in New Window": "เปิดในหน้าต่างใหม่",
+  "Open in new window": "เปิดในหน้าต่างใหม่",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "เปิด {count} โฟลเดอร์แรกแล้ว เลือกโฟลเดอร์ให้น้อยลงเพื่อเปิดโฟลเดอร์ที่เหลือ"
 }

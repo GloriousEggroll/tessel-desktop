@@ -5,7 +5,7 @@ use crate::app::{FilesApplication, WeakApp};
 use crate::bridge;
 use crate::goto::GoAnywhere;
 use crate::keys::latin_keyval;
-use crate::pane::{self, as_file, chevron, home_file, tool, tool_icon, BrowserPane, PaneHost};
+use crate::pane::{self, as_file, attach_location_drop, chevron, home_file, tool, tool_icon, BrowserPane, PaneHost};
 use crate::tile;
 use tessel_files_model::model::{DirectoryLoader, FileItem};
 use tessel_files_ops::operations::{Callbacks, Conflict, OperationResult, Progress, Resolve};
@@ -28,11 +28,14 @@ filter hidden copy cut paste select-all invert-selection trash delete rename new
 undo properties bookmark zoom-in zoom-out information sidebar icons compact details previews \
 open open-with duplicate copy-to move-to link restore empty-trash connect preferences \
 compress extract templates sort-name sort-size sort-type sort-modified descending \
-folder-first remember-folders save-search browse-archive open-new-tab open-terminal \
+folder-first remember-folders save-search browse-archive open-new-tab open-new-window open-terminal \
 columns go-anywhere print quick-look";
 
 const CHECKS: [(&str, &str); 6] = [("hidden", "show_hidden"), ("previews", "show_previews"), ("information", "show_information"),
                                    ("sidebar", "show_sidebar"), ("descending", "descending"), ("folder-first", "folders_first")];
+
+/// Windows one Open in New Window opens at most.
+pub const MAX_NEW_WINDOWS: usize = 10;
 
 pub const ARCHIVE_SUFFIXES: [&str; 9] = [".zip", ".tar", ".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".iso", ".7z", ".rar"];
 
@@ -474,6 +477,13 @@ impl FilesWindow {
             _ => glib::Propagation::Proceed,
         });
         self.window.add_controller(keys);
+        // A pane takes these buttons itself; anywhere else they go to the active pane.
+        let weak = self.downgrade();
+        self.window.add_controller(pane::history_buttons(gtk::PropagationPhase::Bubble, move |back| {
+            if let Some(pane) = weak.upgrade().and_then(|window| FilesWindow(window).active_pane()) {
+                if back { pane.back() } else { pane.forward() }
+            }
+        }));
     }
 
     fn actions(&self, app: &FilesApplication) {
@@ -632,6 +642,7 @@ impl FilesWindow {
             let has_selection = !selected.is_empty();
             let directories = has_selection && selected.iter().all(|i| i.is_dir());
             self.lookup_action("open-new-tab").set_enabled(directories);
+            self.lookup_action("open-new-window").set_enabled(directories);
             self.lookup_action("open-terminal").set_enabled(!has_selection || directories);
             for name in ["open", "open-with", "rename", "copy", "cut", "trash", "delete", "duplicate", "copy-to", "move-to", "link",
                          "compress", "extract"] {
@@ -1018,8 +1029,11 @@ impl FilesWindow {
                 self.selection_changed_impl(&pane);
             }
             "zoom-in" | "zoom-out" => {
-                let size = pane.option_int("icon_size", 64) + if name == "zoom-in" { 16 } else { -16 };
-                self.option("icon_size", Value::from(size.clamp(32, 160)));
+                let current = pane.option_int("icon_size", 64);
+                let size = (current + if name == "zoom-in" { 16 } else { -16 }).clamp(32, 160);
+                if size != current {
+                    self.option("icon_size", Value::from(size));
+                }
             }
             "select-all" => {
                 pane.selection().select_all();
@@ -1044,6 +1058,17 @@ impl FilesWindow {
                     if item.is_dir() {
                         self.new_tab(Some(&item.file()), None);
                     }
+                }
+            }
+            "open-new-window" => {
+                let folders: Vec<gio::File> = pane.selected().iter().filter(|item| item.is_dir()).map(|item| item.file()).collect();
+                for folder in folders.iter().take(MAX_NEW_WINDOWS) {
+                    let window = FilesWindow::new(&app);
+                    window.new_tab(Some(folder), None);
+                    window.window.present();
+                }
+                if folders.len() > MAX_NEW_WINDOWS {
+                    self.message(&tr!("Opened the first {count} folders. Select fewer folders to open the others.", count = MAX_NEW_WINDOWS));
                 }
             }
             "open-terminal" => self.open_terminal(),
@@ -1218,6 +1243,7 @@ impl FilesWindow {
             first.append(Some("Open"), Some("win.open"));
             if selected.iter().all(|i| i.is_dir()) {
                 first.append(Some("Open in New Tab"), Some("win.open-new-tab"));
+                first.append(Some("Open in New Window"), Some("win.open-new-window"));
                 first.append(Some("Open in Terminal"), Some("win.open-terminal"));
             }
             first.append(Some("Open With…"), Some("win.open-with"));
@@ -2251,6 +2277,7 @@ impl FilesWindow {
         }
         let button = gtk::Button::builder().child(&content).hexpand(true).tooltip_text(title).build();
         button.add_css_class("profile-row");
+        let search = matches!(visit, Visit::Search(_));
         let weak = self.downgrade();
         button.connect_clicked(move |_| {
             let Some(window) = weak.upgrade().map(FilesWindow) else { return };
@@ -2274,6 +2301,10 @@ impl FilesWindow {
         row.append(&button);
         let target = location.clone().or_else(|| bookmark_uri.as_deref().map(as_file));
         self.bind_location_menu_full(&button, target.as_ref(), bookmark_uri, volume, None);
+        // A saved search is no folder; an unmounted volume has no location yet.
+        if let Some(target) = target.as_ref().filter(|_| !search) {
+            attach_location_drop(&button, target, self.downgrade());
+        }
         if let Some(mount) = unmount {
             let weak = self.downgrade();
             let remove = tool_icon("media-eject-symbolic", "Unmount", move || {
@@ -2847,6 +2878,7 @@ impl PaneHost for WindowInner {
     fn bind_location_menu(&self, button: &gtk::Button, location: &gio::File, pane: &BrowserPane) {
         if let Some(w) = self.me() {
             w.bind_location_menu_full(button, Some(location), None, None, Some(pane));
+            attach_location_drop(button, location, w.downgrade());
         }
     }
     fn action(&self, name: &str) {

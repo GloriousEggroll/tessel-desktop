@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Prezentare de fundaluri",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Schimbă fundalul automat, cu imagini dintr-un dosar sau alese de tine.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Alegeți tastele care capturează ecranul, o zonă, o fereastră sau spațiul de lucru și tasta care pornește și oprește o înregistrare.",
-  "Screenshot and recording keys": "Taste pentru capturi și înregistrare"
+  "Screenshot and recording keys": "Taste pentru capturi și înregistrare",
+  "Open in New Window": "Deschide într-o fereastră nouă",
+  "Open in new window": "Deschide într-o fereastră nouă",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Au fost deschise primele {count} dosare. Selectați mai puține dosare pentru a le deschide pe celelalte."
 }

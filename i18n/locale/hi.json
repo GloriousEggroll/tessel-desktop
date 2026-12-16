@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "वॉलपेपर स्लाइडशो",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "किसी फ़ोल्डर के या आपके चुने हुए चित्रों से वॉलपेपर अपने आप बदलें।",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "वे कुंजियाँ चुनें जो स्क्रीन, किसी क्षेत्र, विंडो या कार्यक्षेत्र को कैप्चर करती हैं, और वह कुंजी जो रिकॉर्डिंग शुरू और बंद करती है।",
-  "Screenshot and recording keys": "स्क्रीनशॉट और रिकॉर्डिंग कुंजियाँ"
+  "Screenshot and recording keys": "स्क्रीनशॉट और रिकॉर्डिंग कुंजियाँ",
+  "Open in New Window": "नई विंडो में खोलें",
+  "Open in new window": "नई विंडो में खोलें",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "पहले {count} फ़ोल्डर खोले गए। बाकी खोलने के लिए कम फ़ोल्डर चुनें।"
 }

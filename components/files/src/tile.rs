@@ -6,7 +6,10 @@ use crate::thumbnails::Cancel;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+
+/// Left and right padding of `.files-tile` in the icons view (style.rs).
+const TILE_PADDING: i32 = 22;
 
 mod imp {
     use super::*;
@@ -18,6 +21,9 @@ mod imp {
         pub bound_uri: RefCell<Option<String>>,
         pub cancel: RefCell<Option<Cancel>>,
         pub controllers: RefCell<Vec<gtk::EventController>>,
+        /// The grid cell width this tile is fitted to (icons view only).
+        pub cell_width: Cell<Option<i32>>,
+        pub fit_pending: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -28,7 +34,20 @@ mod imp {
     }
 
     impl ObjectImpl for FileTile {}
-    impl WidgetImpl for FileTile {}
+    impl WidgetImpl for FileTile {
+        fn root(&self) {
+            self.parent_root();
+            self.obj().fit();
+        }
+        fn map(&self) {
+            self.parent_map();
+            self.obj().fit_later();
+        }
+        fn system_setting_changed(&self, settings: &gtk::SystemSetting) {
+            self.parent_system_setting_changed(settings);
+            self.obj().fit_later();
+        }
+    }
     impl BoxImpl for FileTile {}
 }
 
@@ -59,6 +78,48 @@ impl FileTile {
     pub fn set_bound_uri(&self, uri: Option<String>) {
         *self.imp().bound_uri.borrow_mut() = uri;
     }
+    /// Icons view: keep the grid cell at least `width` wide, but let the item
+    /// (what is highlighted, clicked and dragged) be only as wide as its icon
+    /// or name; the rest of the cell is blank space of the folder.
+    pub fn fit_cell(&self, width: i32) {
+        self.imp().cell_width.set(Some(width));
+        self.fit();
+    }
+
+    fn fit(&self) {
+        let (Some(width), Some(picture), Some(label)) = (self.imp().cell_width.get(), self.picture(), self.label()) else { return };
+        let natural = |widget: &gtk::Widget| widget.measure(gtk::Orientation::Horizontal, -1).1;
+        let item = (natural(picture.upcast_ref()).max(natural(label.upcast_ref())) + TILE_PADDING).min(width);
+        self.set_size_request(item, -1);
+        // The list's own item widget selects on a click and draws the
+        // highlight. Its margins count for the column width, not as the item.
+        // A new one is bound before the view owns it: taking a reference to the
+        // still floating widget would destroy it, so wait for `root`.
+        if self.root().is_none() {
+            return;
+        }
+        if let Some(cell) = self.parent().filter(|parent| parent.css_name() == "child") {
+            cell.set_halign(gtk::Align::Center);
+            cell.set_valign(gtk::Align::Start);
+            cell.set_margin_start((width - item) / 2);
+            cell.set_margin_end(width - item - (width - item) / 2);
+        }
+    }
+
+    /// Shown for the first time, or the font changed: names measure differently.
+    fn fit_later(&self) {
+        if self.imp().cell_width.get().is_none() || self.imp().fit_pending.replace(true) {
+            return;
+        }
+        let weak = self.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(tile) = weak.upgrade() {
+                tile.imp().fit_pending.set(false);
+                tile.fit();
+            }
+        });
+    }
+
     pub fn cancel_thumbnail(&self) {
         if let Some(cancel) = self.imp().cancel.borrow_mut().take() {
             cancel.cancel();

@@ -3211,5 +3211,8 @@
   "Wallpaper slideshow": "桌布投影片",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "使用資料夾中的圖片或您選擇的圖片自動更換桌布。",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "選擇用於擷取螢幕、區域、視窗或工作區的按鍵，以及開始和停止錄影的按鍵。",
-  "Screenshot and recording keys": "螢幕擷圖與錄影按鍵"
+  "Screenshot and recording keys": "螢幕擷圖與錄影按鍵",
+  "Open in New Window": "在新視窗中開啟",
+  "Open in new window": "在新視窗中開啟",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "已開啟前 {count} 個資料夾。若要開啟其餘資料夾，請選取較少的資料夾。"
 }

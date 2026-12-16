@@ -3363,5 +3363,8 @@
   "Wallpaper slideshow": "Presentación de fondos de pantalla",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Cambia el fondo de pantalla automáticamente con imágenes de una carpeta o las que elijas.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Elija las teclas que capturan la pantalla, un área, una ventana o el área de trabajo, y la tecla que inicia y detiene una grabación.",
-  "Screenshot and recording keys": "Teclas de captura y grabación"
+  "Screenshot and recording keys": "Teclas de captura y grabación",
+  "Open in New Window": "Abrir en una ventana nueva",
+  "Open in new window": "Abrir en una ventana nueva",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Se abrieron las primeras {count} carpetas. Seleccione menos carpetas para abrir las demás."
 }

@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Слайд-шоу шпалер",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Автоматично змінювати шпалери, використовуючи зображення з теки або вибрані вами.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Виберіть клавіші для знімка екрана, області, вікна або робочої області, а також клавішу, що починає й зупиняє запис.",
-  "Screenshot and recording keys": "Клавіші знімків і запису екрана"
+  "Screenshot and recording keys": "Клавіші знімків і запису екрана",
+  "Open in New Window": "Відкрити в новому вікні",
+  "Open in new window": "Відкрити в новому вікні",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Відкрито перші папки ({count}). Виберіть менше папок, щоб відкрити решту."
 }

@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Trình chiếu hình nền",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Tự động đổi hình nền bằng ảnh trong một thư mục hoặc ảnh bạn chọn.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Chọn các phím chụp màn hình, một vùng, một cửa sổ hoặc không gian làm việc, và phím bắt đầu và dừng quay.",
-  "Screenshot and recording keys": "Phím chụp và quay màn hình"
+  "Screenshot and recording keys": "Phím chụp và quay màn hình",
+  "Open in New Window": "Mở trong cửa sổ mới",
+  "Open in new window": "Mở trong cửa sổ mới",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Đã mở {count} thư mục đầu tiên. Hãy chọn ít thư mục hơn để mở các thư mục còn lại."
 }

@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Taustakuvien diaesitys",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Vaihda taustakuva automaattisesti käyttäen kansion kuvia tai valitsemiasi kuvia.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Valitse näppäimet, jotka kaappaavat näytön, alueen, ikkunan tai työtilan, sekä näppäin, joka aloittaa ja lopettaa tallennuksen.",
-  "Screenshot and recording keys": "Kuvakaappauksen ja tallennuksen näppäimet"
+  "Screenshot and recording keys": "Kuvakaappauksen ja tallennuksen näppäimet",
+  "Open in New Window": "Avaa uudessa ikkunassa",
+  "Open in new window": "Avaa uudessa ikkunassa",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Ensimmäiset {count} kansiota avattiin. Valitse vähemmän kansioita avataksesi loput."
 }

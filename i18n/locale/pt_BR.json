@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Apresentação de slides do papel de parede",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Trocar o papel de parede automaticamente, com imagens de uma pasta ou escolhidas por você.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Escolha as teclas que capturam a tela, uma área, uma janela ou a área de trabalho, e a tecla que inicia e para uma gravação.",
-  "Screenshot and recording keys": "Teclas de captura e gravação"
+  "Screenshot and recording keys": "Teclas de captura e gravação",
+  "Open in New Window": "Abrir em nova janela",
+  "Open in new window": "Abrir em nova janela",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "As primeiras {count} pastas foram abertas. Selecione menos pastas para abrir as demais."
 }

@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Lysbildefremvisning for bakgrunnen",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Bytt bakgrunn automatisk med bilder fra en mappe eller bilder du velger.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Velg tastene som tar bilde av skjermen, et område, et vindu eller arbeidsområdet, og tasten som starter og stopper et opptak.",
-  "Screenshot and recording keys": "Taster for skjermbilde og opptak"
+  "Screenshot and recording keys": "Taster for skjermbilde og opptak",
+  "Open in New Window": "Åpne i nytt vindu",
+  "Open in new window": "Åpne i nytt vindu",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "De første {count} mappene ble åpnet. Velg færre mapper for å åpne de andre."
 }

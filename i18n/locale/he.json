@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "מצגת רקעים",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "החלפת הרקע באופן אוטומטי, עם תמונות מתיקייה או תמונות לבחירתך.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "בחרו את המקשים שמצלמים את המסך, אזור, חלון או את סביבת העבודה, ואת המקש שמתחיל ומפסיק הקלטה.",
-  "Screenshot and recording keys": "מקשי צילום מסך והקלטה"
+  "Screenshot and recording keys": "מקשי צילום מסך והקלטה",
+  "Open in New Window": "פתיחה בחלון חדש",
+  "Open in new window": "פתיחה בחלון חדש",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "{count} התיקיות הראשונות נפתחו. יש לבחור פחות תיקיות כדי לפתוח את השאר."
 }

@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Háttérkép-diavetítés",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "A háttérkép automatikus váltása egy mappa képeivel vagy az Ön által kiválasztott képekkel.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Válassza ki a képernyőt, egy területet, egy ablakot vagy a munkaterületet rögzítő billentyűket, valamint a felvételt indító és leállító billentyűt.",
-  "Screenshot and recording keys": "Képernyőkép és felvétel billentyűi"
+  "Screenshot and recording keys": "Képernyőkép és felvétel billentyűi",
+  "Open in New Window": "Megnyitás új ablakban",
+  "Open in new window": "Megnyitás új ablakban",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Az első {count} mappa megnyílt. A többi megnyitásához jelöljön ki kevesebb mappát."
 }

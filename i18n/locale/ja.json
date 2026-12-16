@@ -3211,5 +3211,8 @@
   "Wallpaper slideshow": "壁紙のスライドショー",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "フォルダー内の画像や選んだ画像で、壁紙を自動的に切り替えます。",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "画面、範囲、ウィンドウ、ワークスペースを撮影するキーと、録画を開始・停止するキーを選びます。",
-  "Screenshot and recording keys": "スクリーンショットと録画のキー"
+  "Screenshot and recording keys": "スクリーンショットと録画のキー",
+  "Open in New Window": "新しいウィンドウで開く",
+  "Open in new window": "新しいウィンドウで開く",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "最初の {count} 個のフォルダーを開きました。残りを開くには、選択するフォルダーを減らしてください。"
 }

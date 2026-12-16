@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "عرض شرائح الخلفية",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "تغيير الخلفية تلقائيًا بصور من مجلد أو صور تختارها.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "اختر المفاتيح التي تلتقط الشاشة أو منطقة أو نافذة أو مساحة العمل، والمفتاح الذي يبدأ التسجيل ويوقفه.",
-  "Screenshot and recording keys": "مفاتيح لقطة الشاشة والتسجيل"
+  "Screenshot and recording keys": "مفاتيح لقطة الشاشة والتسجيل",
+  "Open in New Window": "فتح في نافذة جديدة",
+  "Open in new window": "فتح في نافذة جديدة",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "فُتحت أول {count} مجلدات. حدِّد مجلدات أقل لفتح البقية."
 }

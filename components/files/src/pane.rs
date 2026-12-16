@@ -48,6 +48,25 @@ pub trait PaneHost {
     }
 }
 
+/// The back and forward buttons of a mouse (GDK buttons 8 and 9, and 11 and 10
+/// for mice that send BTN_BACK and BTN_FORWARD): `go(back)` on a press.
+pub fn history_buttons(phase: gtk::PropagationPhase, go: impl Fn(bool) + 'static) -> gtk::GestureClick {
+    let gesture = gtk::GestureClick::builder().button(0).propagation_phase(phase).build();
+    gesture.connect_pressed(move |gesture, _, _, _| {
+        let back = match gesture.current_button() {
+            8 | 11 => true,
+            9 | 10 => false,
+            _ => {
+                gesture.set_state(gtk::EventSequenceState::Denied);
+                return;
+            }
+        };
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        go(back);
+    });
+    gesture
+}
+
 /// `tool(icon, title, callback)`.
 pub fn tool(icon: impl IsA<gtk::Widget>, title: &str, callback: impl Fn() + 'static) -> gtk::Button {
     let button = gtk::Button::builder().child(&icon).tooltip_text(title).build();
@@ -88,9 +107,10 @@ pub fn chevron(direction: &str, size: i32) -> gtk::DrawingArea {
 }
 
 /// Grid cell width: room for about 14 characters so names such as
-/// "preview.png" stay on one line instead of breaking at the dot.
+/// "preview.png" stay on one line instead of breaking at the dot. Includes
+/// the tile's padding.
 pub fn tile_width(icon_size: i64) -> i32 {
-    132.max(icon_size as i32 + 56)
+    138.max(icon_size as i32 + 62)
 }
 
 /// `as_file(value)`: `Gio.File.new_for_commandline_arg(os.path.expanduser(str(value)))`.
@@ -231,6 +251,130 @@ pub fn run_keyed_drop(host: &Rc<dyn PaneHost>, kind: &str, files: Vec<gio::File>
             !files.is_empty() && host.run_operation("move", files, Some(destination))
         }
         kind => host.run_operation(kind, files, Some(destination)),
+    }
+}
+
+/// Files dropped onto the folder `destination`: a row, a view, a Places row or
+/// a breadcrumb. `internal_action` is None for a drag from another application.
+#[allow(clippy::too_many_arguments)]
+pub fn drop_files_into(host: &Rc<dyn PaneHost>, destination: gio::File, files: Vec<gio::File>, internal_action: Option<gdk::DragAction>,
+                       offered: gdk::DragAction, modifiers: gdk::ModifierType, widget: Option<gtk::Widget>, x: f64, y: f64) -> bool {
+    if internal_action.is_some() {
+        return run_keyed_drop(host, internal_drop_choice(modifiers), files, destination, can_remove);
+    }
+    // Another application: the protocol only ever says COPY, so the source
+    // never deletes; a chosen move is our own job.
+    let kind = external_drop_choice(offered, modifiers);
+    if kind != "ask" {
+        return host.run_operation(kind, files, Some(destination));
+    }
+    if files.is_empty() {
+        return false;
+    }
+    let Some(widget) = widget else { return false };
+    let weak_host = Rc::downgrade(host);
+    let menu = drop_choice_menu(&widget, x, y, Box::new(move |kind| {
+        if let (Some(kind), Some(host)) = (kind, weak_host.upgrade()) {
+            host.run_operation(kind, files.clone(), Some(destination.clone()));
+        }
+    }));
+    LAST_DROP_MENU.with(|m| *m.borrow_mut() = Some(menu));
+    true
+}
+
+/// Icons dropped from the Tessel desktop: like a drag inside Files (no key:
+/// move; Ctrl copies, Shift moves, Ctrl+Shift links), except that with no
+/// key items on another file system are copied, as file managers do.
+pub fn drop_desktop_files_into(host: &Rc<dyn PaneHost>, destination: gio::File, files: Vec<gio::File>, modifiers: gdk::ModifierType) -> bool {
+    if files.is_empty() {
+        return false;
+    }
+    let target = destination.clone();
+    run_keyed_drop(host, internal_drop_choice(modifiers), files, destination, move |file| can_remove(file) && same_filesystem(file, &target))
+}
+
+/// What a Places row or a breadcrumb does with files dropped on it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum LocationDrop {
+    /// Move, copy or link into the folder.
+    Folder,
+    /// Move to the Trash.
+    Trash,
+}
+
+/// None: a location that cannot take files (lists of places, read-only views).
+pub fn location_drop(location: &gio::File) -> Option<LocationDrop> {
+    match location.uri_scheme().as_deref() {
+        Some("trash") => location.equal(&gio::File::for_uri("trash:///")).then_some(LocationDrop::Trash),
+        Some("network" | "recent" | "computer" | "burn" | "archive" | "starred" | "search") => None,
+        _ => Some(LocationDrop::Folder),
+    }
+}
+
+/// Let `button` (a Places row or a breadcrumb) take files for `location`, with
+/// the rules of a drop on a folder.
+pub fn attach_location_drop(button: &gtk::Button, location: &gio::File, host: Weak<dyn PaneHost>) {
+    let Some(kind) = location_drop(location) else { return };
+    let drop = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+    drop.connect_accept(|target, incoming| configure_file_drop(target, incoming, false));
+    drop.connect_motion(move |target, _, _| {
+        let internal = target.current_drop().is_some_and(|d| d.drag().is_some() || from_desktop(&d));
+        match (internal, kind) {
+            (false, _) => gdk::DragAction::COPY,
+            (true, LocationDrop::Folder) => internal_drag_action(drop_modifiers(target)),
+            (true, LocationDrop::Trash) => gdk::DragAction::MOVE,
+        }
+    });
+    let (w, destination) = (host.clone(), location.clone());
+    drop.connect_drop(move |target, value, x, y| {
+        let (Some(host), Ok(list)) = (w.upgrade(), value.get::<gdk::FileList>()) else { return false };
+        let files = list.files();
+        if kind == LocationDrop::Trash {
+            let files: Vec<gio::File> = files.into_iter().filter(|file| !file.has_uri_scheme("trash")).collect();
+            return !files.is_empty() && host.run_operation("trash", files, None);
+        }
+        let current = target.current_drop();
+        let modifiers = drop_modifiers(target);
+        if current.as_ref().is_some_and(from_desktop) {
+            return drop_desktop_files_into(&host, destination.clone(), files, modifiers);
+        }
+        let source_action = current.as_ref().and_then(|d| d.drag()).map(|drag| drag.selected_action());
+        let offered = current.as_ref().map(|d| d.actions()).unwrap_or(gdk::DragAction::COPY);
+        drop_files_into(&host, destination.clone(), files, source_action, offered, modifiers, target.widget(), x, y)
+    });
+    button.add_controller(drop);
+    if kind == LocationDrop::Folder {
+        let destination = location.clone();
+        crate::ark_drop::attach_ark_drop(button, Rc::new(move || Some(destination.clone())), Rc::new(move |text| {
+            if let Some(host) = host.upgrade() {
+                host.message(&text)
+            }
+        }));
+    }
+}
+
+/// Wheel and touchpad movement with Ctrl held, added up to whole zoom steps.
+#[derive(Default)]
+pub struct ZoomScroll(f64);
+
+impl ZoomScroll {
+    /// Touchpad pixels that make one step.
+    pub const PIXELS: f64 = 40.;
+
+    /// Steps to zoom in (negative: out) after scrolling by `dy`.
+    pub fn add(&mut self, dy: f64, unit: gdk::ScrollUnit) -> i32 {
+        let steps = if unit == gdk::ScrollUnit::Surface { dy / Self::PIXELS } else { dy };
+        if steps * self.0 < 0. {
+            self.0 = 0.; // turned around
+        }
+        self.0 += steps;
+        let whole = self.0.trunc();
+        self.0 -= whole;
+        -(whole as i32)
+    }
+
+    pub fn reset(&mut self) {
+        self.0 = 0.;
     }
 }
 
@@ -818,6 +962,55 @@ impl BrowserPane {
             }
         });
         self.root.add_controller(click);
+        let w = weak.clone();
+        self.root.add_controller(history_buttons(gtk::PropagationPhase::Capture, move |back| {
+            if let Some(pane) = w.upgrade() {
+                pane.focus_pane();
+                if back { pane.back() } else { pane.forward() }
+            }
+        }));
+        // Ctrl+scroll is Zoom In/Out in the icons view, before the view scrolls.
+        let zoom = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        zoom.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let added = Rc::new(RefCell::new(ZoomScroll::default()));
+        let a = added.clone();
+        zoom.connect_scroll_begin(move |_| a.borrow_mut().reset());
+        let w = weak.clone();
+        zoom.connect_scroll(move |controller, _, dy| {
+            let control = controller.current_event_state().contains(gdk::ModifierType::CONTROL_MASK);
+            let Some(pane) = w.upgrade().filter(|pane| control && pane.views.visible_child_name().as_deref() == Some("icons")) else {
+                added.borrow_mut().reset();
+                return glib::Propagation::Proceed;
+            };
+            let steps = added.borrow_mut().add(dy, controller.unit());
+            if steps != 0 {
+                pane.focus_pane();
+                if let Some(host) = pane.host() {
+                    for _ in 0..steps.unsigned_abs() {
+                        host.action(if steps > 0 { "zoom-in" } else { "zoom-out" });
+                    }
+                }
+            }
+            glib::Propagation::Stop
+        });
+        self.views.add_controller(zoom);
+        // Icons view: a click between the items clears the selection (a drag from
+        // there is the view's own rubberband). Ctrl and Shift keep it.
+        let blank = gtk::GestureClick::builder().button(1).build();
+        let on_blank = Rc::new(Cell::new(false));
+        let b = on_blank.clone();
+        blank.connect_pressed(move |gesture, _, x, y| {
+            let view = gesture.widget();
+            b.set(view.as_ref().and_then(|view| view.pick(x, y, gtk::PickFlags::DEFAULT)) == view);
+        });
+        let w = weak.clone();
+        blank.connect_released(move |gesture, _, _, _| {
+            let kept = gesture.current_event_state().intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK);
+            if let Some(pane) = w.upgrade().filter(|_| on_blank.take() && !kept) {
+                pane.selection().unselect_all();
+            }
+        });
+        self.icons.add_controller(blank);
         for signal in ["map", "unmap"] {
             let w = weak.clone();
             let id = self.root.connect_local(signal, false, move |_| {
@@ -1331,9 +1524,6 @@ impl BrowserPane {
                 tile.append(&picture);
                 tile.append(&label);
                 tile.set_parts(Some(picture), label);
-                if mode == "icons" {
-                    tile.set_size_request(tile_width(pane.option_int("icon_size", 64)), -1);
-                }
                 if mode == "name" {
                     let expander = gtk::TreeExpander::new();
                     expander.set_child(Some(&tile));
@@ -1386,11 +1576,11 @@ impl BrowserPane {
                 };
                 tile.set_tooltip_text(tooltip.as_deref());
                 let size = if mode == "icons" { pane.option_int("icon_size", 64) as i32 } else { LIST_ICON_SIZE };
-                if mode == "icons" {
-                    tile.set_size_request(tile_width(size as i64), -1);
-                }
                 let picture = tile.picture().unwrap();
                 picture.set_pixel_size(size);
+                if mode == "icons" {
+                    tile.fit_cell(tile_width(size as i64));
+                }
                 picture.set_from_gicon(&item.icon());
                 tile.set_bound_uri(Some(item.uri()));
                 if opt_bool(&pane.state.borrow().options, "show_previews", true) && !item.is_dir() {
@@ -1615,43 +1805,17 @@ impl BrowserPane {
         }
         let destination = item.map(|i| i.file()).unwrap_or_else(|| self.current());
         let Some(host) = self.host() else { return false };
-        match internal_action {
-            None => {
-                // Another application: the protocol only ever says COPY, so the
-                // source never deletes; a chosen move is our own job.
-                let kind = external_drop_choice(offered, modifiers);
-                if kind == "ask" {
-                    if files.is_empty() {
-                        return false;
-                    }
-                    let Some(widget) = widget else { return false };
-                    let weak_host = Rc::downgrade(&host);
-                    let menu = drop_choice_menu(&widget, x, y, Box::new(move |kind| {
-                        if let (Some(kind), Some(host)) = (kind, weak_host.upgrade()) {
-                            host.run_operation(kind, files.clone(), Some(destination.clone()));
-                        }
-                    }));
-                    LAST_DROP_MENU.with(|m| *m.borrow_mut() = Some(menu));
-                    true
-                } else {
-                    host.run_operation(kind, files, Some(destination))
-                }
-            }
-            Some(_) => run_keyed_drop(&host, internal_drop_choice(modifiers), files, destination, can_remove),
-        }
+        drop_files_into(&host, destination, files, internal_action, offered, modifiers, widget, x, y)
     }
 
-    /// Icons dropped from the Tessel desktop: like a drag inside Files (no key:
-    /// move; Ctrl copies, Shift moves, Ctrl+Shift links), except that with no
-    /// key items on another file system are copied, as file managers do.
+    /// Icons dropped from the Tessel desktop onto a row (`item`) or the view.
     pub fn drop_desktop_files(&self, item: Option<&FileItem>, files: Vec<gio::File>, modifiers: gdk::ModifierType) -> bool {
-        if item.is_some_and(|item| !item.is_dir()) || files.is_empty() {
+        if item.is_some_and(|item| !item.is_dir()) {
             return false;
         }
         let destination = item.map(|i| i.file()).unwrap_or_else(|| self.current());
         let Some(host) = self.host() else { return false };
-        let target = destination.clone();
-        run_keyed_drop(&host, internal_drop_choice(modifiers), files, destination, move |file| can_remove(file) && same_filesystem(file, &target))
+        drop_desktop_files_into(&host, destination, files, modifiers)
     }
 
     pub fn peek_schedule(&self, widget: &gtk::Widget, item: &FileItem) {
@@ -2648,6 +2812,28 @@ fn may_list(info: &gio::FileInfo) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_real_folders_and_the_trash_take_dropped_files() {
+        let kind = |uri: &str| location_drop(&gio::File::for_uri(uri));
+        assert_eq!(kind("file:///home/user/Music"), Some(LocationDrop::Folder));
+        assert_eq!(kind("smb://server/share"), Some(LocationDrop::Folder));
+        assert_eq!(kind("trash:///"), Some(LocationDrop::Trash));
+        for uri in ["trash:///old", "network:///", "recent:///", "computer:///", "archive://a/"] {
+            assert_eq!(kind(uri), None, "{uri}");
+        }
+    }
+
+    #[test]
+    fn ctrl_scroll_adds_up_to_whole_zoom_steps() {
+        use gdk::ScrollUnit::{Surface, Wheel};
+        let mut zoom = ZoomScroll::default();
+        assert_eq!([zoom.add(-1., Wheel), zoom.add(1., Wheel), zoom.add(-2., Wheel)], [1, -1, 2]);
+        assert_eq!([zoom.add(-0.5, Wheel), zoom.add(-0.5, Wheel)], [0, 1]);
+        assert_eq!([zoom.add(15., Surface), zoom.add(15., Surface), zoom.add(15., Surface)], [0, 0, -1]);
+        // Turning around starts over.
+        assert_eq!([zoom.add(30., Surface), zoom.add(-30., Surface), zoom.add(-10., Surface)], [0, 0, 1]);
+    }
 
     #[test]
     fn unreadable_folders_are_not_listed_in_the_tree() {

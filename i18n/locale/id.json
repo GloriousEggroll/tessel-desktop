@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Salindia wallpaper",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Ganti wallpaper secara otomatis dengan gambar dari folder atau gambar pilihan Anda.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Pilih tombol yang menangkap layar, area, jendela, atau ruang kerja, serta tombol yang memulai dan menghentikan perekaman.",
-  "Screenshot and recording keys": "Tombol tangkapan layar dan perekaman"
+  "Screenshot and recording keys": "Tombol tangkapan layar dan perekaman",
+  "Open in New Window": "Buka di jendela baru",
+  "Open in new window": "Buka di jendela baru",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "{count} folder pertama telah dibuka. Pilih lebih sedikit folder untuk membuka sisanya."
 }

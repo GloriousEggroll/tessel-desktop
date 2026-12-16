@@ -1182,5 +1182,8 @@
   "Wallpaper slideshow": "Wallpaper slideshow",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Change the wallpaper automatically, with pictures from a folder or ones you choose.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.",
-  "Screenshot and recording keys": "Screenshot and recording keys"
+  "Screenshot and recording keys": "Screenshot and recording keys",
+  "Open in New Window": "Open in New Window",
+  "Open in new window": "Open in new window",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Opened the first {count} folders. Select fewer folders to open the others."
 }

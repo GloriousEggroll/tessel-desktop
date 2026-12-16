@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Προβολή διαφανειών ταπετσαρίας",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Αυτόματη αλλαγή ταπετσαρίας με εικόνες από έναν φάκελο ή εικόνες που επιλέγετε.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Επιλέξτε τα πλήκτρα που αποτυπώνουν την οθόνη, μια περιοχή, ένα παράθυρο ή τον χώρο εργασίας, και το πλήκτρο που ξεκινά και σταματά μια εγγραφή.",
-  "Screenshot and recording keys": "Πλήκτρα στιγμιότυπου και εγγραφής"
+  "Screenshot and recording keys": "Πλήκτρα στιγμιότυπου και εγγραφής",
+  "Open in New Window": "Άνοιγμα σε νέο παράθυρο",
+  "Open in new window": "Άνοιγμα σε νέο παράθυρο",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Άνοιξαν οι πρώτοι {count} φάκελοι. Επιλέξτε λιγότερους φακέλους για να ανοίξετε τους υπόλοιπους."
 }

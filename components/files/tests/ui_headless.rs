@@ -22,6 +22,9 @@ use tessel_files::bridge::{FilePreferences, GTKBookmarks};
 use tessel_files::tile::{self, FileTile};
 use tessel_files::{BrowserPane, FilesApplication, FilesWindow};
 
+#[path = "support/vptr.rs"]
+mod vptr;
+
 type Outcome = Result<(), String>;
 type Check = fn(&mut Fixture) -> Outcome;
 
@@ -1534,6 +1537,11 @@ fn more_checks() -> Vec<(&'static str, Check)> {
         ("test_programs_run_appimages_ask_and_scripts_offer_run_or_open", test_programs_run_appimages_ask_and_scripts_offer_run_or_open),
         ("test_root_owned_linux_drive_is_taken_automatically", test_root_owned_linux_drive_is_taken_automatically),
         ("test_recoloured_folder_icons_reach_an_open_window", test_recoloured_folder_icons_reach_an_open_window),
+        ("test_folders_open_in_new_windows", test_folders_open_in_new_windows),
+        ("test_files_dropped_on_places_bookmarks_trash_and_breadcrumbs", test_files_dropped_on_places_bookmarks_trash_and_breadcrumbs),
+        ("test_mouse_back_and_forward_buttons_navigate_the_pane_under_the_pointer", test_mouse_back_and_forward_buttons_navigate_the_pane_under_the_pointer),
+        ("test_ctrl_scroll_zooms_icons_only", test_ctrl_scroll_zooms_icons_only),
+        ("test_blank_space_between_icons_belongs_to_the_folder", test_blank_space_between_icons_belongs_to_the_folder),
     ]
 }
 
@@ -3781,5 +3789,441 @@ fn test_root_owned_linux_drive_is_taken_automatically(f: &mut Fixture) -> Outcom
     ensure_eq!(fake.calls.borrow().last().cloned(), Some(call("Data")));
     settle(0.2);
     ensure!(!pane.ownership_bar.is_visible());
+    Ok(())
+}
+
+// ---------------------------------------------------- issue #75: real pointer
+
+fn test_folders_open_in_new_windows(f: &mut Fixture) -> Outcome {
+    // Earlier checks may have left a window with a job behind.
+    let before = f.browser_windows();
+    let added = |f: &Fixture| -> Vec<FilesWindow> { f.browser_windows().into_iter().filter(|w| !before.contains(w)).collect() };
+    std::fs::create_dir(f.source.join("Other")).map_err(|e| e.to_string())?;
+    f.window.action("refresh");
+    wait!(|| f.loaded() && f.names().len() == 4);
+    f.select("Alpha.txt")?;
+    ensure!(!f.window.lookup_action("open-new-window").is_enabled());
+    f.select("Documents")?;
+    let tile = f.tile("Documents").ok_or("no tile")?;
+    f.right_click(&tile, false)?;
+    ensure_eq!(f.menu_action("win.open-new-window").as_deref(), Some("Open in New Window"));
+    f.popover().popdown();
+    settle(0.1);
+    let selection = f.pane().selection();
+    selection.select_item(1, false);
+    ensure_eq!(f.selected_names(), ["Documents", "Other"]);
+    f.window.action("open-new-window");
+    settle(0.3);
+    println!("  windows before: {}, after: {}", before.len(), f.browser_windows().len());
+    let mut opened: Vec<PathBuf> = added(f).iter().filter_map(|w| w.active_pane()?.current().path()).collect();
+    opened.sort();
+    ensure_eq!(opened, vec![f.source.join("Documents"), f.source.join("Other")]);
+    ensure_eq!(f.window.pages().len(), 1);
+    ensure_eq!(f.pane().current().path().unwrap(), f.source);
+    // Never more windows than the limit at once.
+    for window in added(f) {
+        window.window.close();
+    }
+    for index in 0..12 {
+        std::fs::create_dir(f.source.join(format!("many-{index:02}"))).map_err(|e| e.to_string())?;
+    }
+    std::fs::remove_file(f.source.join("Alpha.txt")).map_err(|e| e.to_string())?;
+    std::fs::remove_file(f.source.join("Beta.txt")).map_err(|e| e.to_string())?;
+    f.window.action("refresh");
+    wait!(|| f.loaded() && f.names().len() == 14);
+    f.window.action("select-all");
+    f.window.action("open-new-window");
+    settle(0.5);
+    ensure_eq!(added(f).len(), 10);
+    Ok(())
+}
+
+impl Fixture {
+    /// A point of `widget` (fractions of its size) on the private output; the window is maximized there.
+    fn point(&self, widget: &impl IsA<gtk::Widget>, fx: f64, fy: f64) -> Result<(f64, f64), String> {
+        let bounds = widget.compute_bounds(&self.window.window).ok_or("widget has no bounds")?;
+        ensure_point(bounds.width() > 0. && bounds.height() > 0.)?;
+        Ok((bounds.x() as f64 + bounds.width() as f64 * fx, bounds.y() as f64 + bounds.height() as f64 * fy))
+    }
+}
+
+fn ensure_point(good: bool) -> Outcome {
+    if good { Ok(()) } else { Err("widget is not laid out".into()) }
+}
+
+fn real_pointer() -> Result<vptr::Pointer, String> {
+    let monitor = gdk::Display::default().unwrap().monitors().item(0).and_downcast::<gdk::Monitor>().ok_or("no monitor")?;
+    vptr::Pointer::new((monitor.geometry().width() as u32, monitor.geometry().height() as u32))
+}
+
+fn press_at(pointer: &mut vptr::Pointer, at: (f64, f64), code: u32) {
+    pointer.move_to(at.0, at.1);
+    settle(0.1);
+    pointer.press(code, true);
+    settle(0.03);
+    pointer.press(code, false);
+    settle(0.2);
+}
+
+const LEFT: u32 = 0x110;
+const RIGHT: u32 = 0x111;
+const MIDDLE: u32 = 0x112;
+const SIDE: u32 = 0x113;
+const EXTRA: u32 = 0x114;
+
+/// Press at `from`, move to `to`, and let go there. `hovering` runs just before letting go.
+fn real_drag(pointer: &mut vptr::Pointer, from: (f64, f64), to: (f64, f64), hovering: impl FnOnce() -> Outcome) -> Outcome {
+    pointer.move_to(from.0, from.1);
+    settle(0.2);
+    pointer.button(true);
+    settle(0.2);
+    for step in 1..=4 {
+        pointer.move_to(from.0 + 4.0 * step as f64, from.1 + 3.0 * step as f64);
+        settle(0.04);
+    }
+    let start = (from.0 + 16.0, from.1 + 12.0);
+    for step in 1..=20 {
+        let t = step as f64 / 20.0;
+        pointer.move_to(start.0 + (to.0 - start.0) * t, start.1 + (to.1 - start.1) * t);
+        settle(0.02);
+    }
+    settle(0.3);
+    let outcome = hovering();
+    pointer.button(false);
+    settle(0.5);
+    outcome
+}
+
+/// A screenshot when TESSEL_FILES_UI_SHOT is set.
+fn shoot(name: &str) {
+    if let Some(shot) = std::env::var("TESSEL_FILES_UI_SHOT").ok().filter(|s| !s.is_empty()) {
+        let _ = run("grim", &[&format!("{shot}.{name}.png")]);
+    }
+}
+
+type Operation = (String, Vec<String>, Option<String>);
+
+fn record_operations(f: &Fixture) -> Rc<RefCell<Vec<Operation>>> {
+    let calls: Rc<RefCell<Vec<Operation>>> = Rc::default();
+    let sink = calls.clone();
+    *f.app.hooks.run_operation.borrow_mut() = Some(Rc::new(move |kind, files, destination| {
+        let names = files.iter().filter_map(|f| f.basename()).map(|n| n.to_string_lossy().into_owned()).collect();
+        sink.borrow_mut().push((kind.to_string(), names, destination.map(|d| d.uri().to_string())));
+        Some(Rc::new(tessel_files_widgets::jobs::JobEntry::new(0, "Fake", None, None)))
+    }));
+    calls
+}
+
+fn dropping(widget: &impl IsA<gtk::Widget>) -> bool {
+    widget.state_flags().contains(gtk::StateFlags::DROP_ACTIVE)
+}
+
+fn test_files_dropped_on_places_bookmarks_trash_and_breadcrumbs(f: &mut Fixture) -> Outcome {
+    f.app.bookmarks().borrow().add(&uri(&f.target), "Target").map_err(|e| e.to_string())?;
+    bridge_set(f, "search_saved", serde_json::json!([{"name": "Saved", "uri": uri(&f.root), "query": "x", "contents": false}]))?;
+    f.window.refresh_sidebar();
+    f.maximize()?;
+    settle(0.3);
+    let mut pointer = real_pointer()?;
+    let calls = record_operations(f);
+    let alpha = f.point(&f.tile("Alpha.txt").ok_or("no tile")?, 0.5, 0.4)?;
+    let bookmark = sidebar_button(f, &uri(&f.target)).ok_or("no bookmark")?;
+    let last = |calls: &Rc<RefCell<Vec<Operation>>>| calls.borrow().last().cloned();
+    let names = vec!["Alpha.txt".to_string()];
+
+    let over = f.point(&bookmark, 0.5, 0.5)?;
+    real_drag(&mut pointer, alpha, over, || {
+        shoot("drop-bookmark");
+        ensure!(dropping(&bookmark), "no hover highlight");
+        Ok(())
+    })?;
+    ensure!(!dropping(&bookmark));
+    ensure_eq!(last(&calls), Some(("move".to_string(), names.clone(), Some(uri(&f.target)))));
+
+    // Ctrl copies, as on a folder.
+    let mut control = Command::new("wtype").args(["-M", "ctrl", "-s", "3000", "-m", "ctrl"]).spawn().map_err(|e| e.to_string())?;
+    let dragged = real_drag(&mut pointer, alpha, over, || Ok(()));
+    let _ = control.wait();
+    dragged?;
+    settle(0.2);
+    ensure_eq!(last(&calls), Some(("copy".to_string(), names.clone(), Some(uri(&f.target)))));
+
+    // Trash: trashed, whatever the keys, and never moved to trash:///.
+    let trash = sidebar_button(f, "trash:///").ok_or("no Trash")?;
+    let over_trash = f.point(&trash, 0.5, 0.5)?;
+    real_drag(&mut pointer, alpha, over_trash, || {
+        ensure!(dropping(&trash), "no hover highlight on Trash");
+        Ok(())
+    })?;
+    ensure_eq!(last(&calls), Some(("trash".to_string(), names.clone(), None)));
+
+    // Rows that cannot take files.
+    let count = calls.borrow().len();
+    let network = sidebar_button(f, "network:///").ok_or("no Network")?;
+    let saved = tile::descendants(f.window.sidebar.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .find(|b| b.tooltip_text().as_deref() == Some("Saved")).ok_or("no saved search")?;
+    for button in [&network, &saved] {
+        let has_target = {
+            let controllers = button.observe_controllers();
+            (0..controllers.n_items()).any(|i| controllers.item(i).and_downcast::<gtk::DropTarget>().is_some())
+        };
+        ensure!(!has_target, "{:?} takes drops", button.tooltip_text());
+    }
+    let to = f.point(&network, 0.5, 0.5)?;
+    real_drag(&mut pointer, alpha, to, || Ok(()))?;
+    ensure_eq!(calls.borrow().len(), count);
+
+    // Breadcrumbs: the parent takes it, the folder it already is in does nothing.
+    let crumb = |location: &Path| tile::descendants(f.pane().breadcrumbs.upcast_ref()).into_iter().filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .find(|b| tile::location_uri(b) == Some(uri(location)));
+    let parent = f.point(&crumb(&f.root).ok_or("no crumb")?, 0.5, 0.5)?;
+    real_drag(&mut pointer, alpha, parent, || Ok(()))?;
+    ensure_eq!(last(&calls), Some(("move".to_string(), names.clone(), Some(uri(&f.root)))));
+    let count = calls.borrow().len();
+    let here = f.point(&crumb(&f.source).ok_or("no crumb")?, 0.5, 0.5)?;
+    real_drag(&mut pointer, alpha, here, || Ok(()))?;
+    ensure_eq!(calls.borrow().len(), count);
+
+    // For real: one file moved to the bookmark, one trashed.
+    *f.app.hooks.run_operation.borrow_mut() = None;
+    real_drag(&mut pointer, alpha, over, || Ok(()))?;
+    wait!(|| f.target.join("Alpha.txt").is_file() && !f.source.join("Alpha.txt").exists());
+    wait!(|| f.job_idle() && f.tile("Alpha.txt").is_none());
+    settle(0.3);
+    let beta = f.point(&f.tile("Beta.txt").ok_or("no tile")?, 0.5, 0.4)?;
+    let bookmark = sidebar_button(f, "trash:///").ok_or("no Trash")?;
+    let over_trash = f.point(&bookmark, 0.5, 0.5)?;
+    real_drag(&mut pointer, beta, over_trash, || Ok(()))?;
+    wait!(|| !f.source.join("Beta.txt").exists());
+    ensure!(glib::user_data_dir().join("Trash/files/Beta.txt").is_file(), "not in the trash");
+    Ok(())
+}
+
+fn bridge_set(f: &Fixture, key: &str, value: Value) -> Outcome {
+    tessel_files::bridge::pset(&f.app.preferences(), key, value)
+}
+
+fn test_mouse_back_and_forward_buttons_navigate_the_pane_under_the_pointer(f: &mut Fixture) -> Outcome {
+    f.maximize()?;
+    let mut pointer = real_pointer()?;
+    let documents = f.source.join("Documents");
+    let at = |pane: &BrowserPane, path: &Path| pane.current().path().as_deref() == Some(path) && !pane.loading();
+    for mode in ["icons", "compact", "details", "columns"] {
+        f.window.action(mode);
+        wait!(|| f.loaded());
+        let pane = f.pane();
+        pane.navigate(&file(&documents), true, None);
+        wait!(|| at(&pane, &documents));
+        settle(0.1);
+        let over = f.point(pane.widget(), 0.6, 0.6)?;
+        press_at(&mut pointer, over, SIDE);
+        wait!(|| at(&pane, &f.source));
+        press_at(&mut pointer, over, EXTRA);
+        wait!(|| at(&pane, &documents));
+        // Over an item as well.
+        press_at(&mut pointer, over, SIDE);
+        wait!(|| at(&pane, &f.source));
+        settle(0.2);
+        let item = f.point(&f.tile("Alpha.txt").ok_or("no tile")?, 0.5, 0.5)?;
+        press_at(&mut pointer, item, EXTRA);
+        wait!(|| at(&pane, &documents));
+        press_at(&mut pointer, over, SIDE);
+        wait!(|| at(&pane, &f.source));
+    }
+    // Split view: the pane under the pointer, not the active one.
+    f.window.action("icons");
+    wait!(|| f.loaded());
+    f.window.action("split");
+    let page = f.window.current_page().unwrap();
+    let (left, right) = (page.left.clone(), page.right().ok_or("no split")?);
+    wait!(|| !left.loading() && !right.loading());
+    for pane in [&left, &right] {
+        pane.navigate(&file(&documents), true, None);
+    }
+    wait!(|| at(&left, &documents) && at(&right, &documents));
+    f.window.set_active_pane(&left);
+    settle(0.2);
+    let over = f.point(right.widget(), 0.5, 0.6)?;
+    press_at(&mut pointer, over, SIDE);
+    wait!(|| !at(&right, &documents) && !right.loading());
+    ensure!(at(&left, &documents), "the other pane went back");
+    ensure!(f.pane() == right);
+    // Over the Places pane: the active pane.
+    let places = f.point(&f.window.sidebar_scroll, 0.5, 0.3)?;
+    press_at(&mut pointer, places, EXTRA);
+    wait!(|| at(&right, &documents));
+    ensure!(at(&left, &documents));
+    Ok(())
+}
+
+fn test_ctrl_scroll_zooms_icons_only(f: &mut Fixture) -> Outcome {
+    for index in 0..80 {
+        write(&f.source.join(format!("file-{index:02}.txt")), "x");
+    }
+    f.window.action("refresh");
+    wait!(|| f.loaded() && f.names().len() == 83);
+    f.maximize()?;
+    settle(0.3);
+    let mut pointer = real_pointer()?;
+    let pane = f.pane();
+    let over = f.point(pane.widget(), 0.5, 0.5)?;
+    pointer.move_to(over.0, over.1);
+    settle(0.1);
+    let size = || pane.option_int("icon_size", 64);
+    let scroll = pane.views.visible_child().and_downcast::<gtk::ScrolledWindow>().ok_or("no scroll")?;
+    // Plain scrolling scrolls.
+    pointer.scroll(15., 1);
+    settle(0.5);
+    ensure_eq!(size(), 64);
+    ensure!(scroll.vadjustment().value() > 0.);
+    pointer.scroll(-15., -1);
+    settle(0.5);
+    let mut control = Command::new("wtype").args(["-M", "ctrl", "-s", "30000", "-m", "ctrl"]).spawn().map_err(|e| e.to_string())?;
+    let result = (|| -> Outcome {
+        settle(0.3);
+        pointer.scroll(-15., -1);
+        wait!(|| size() == 80 && f.loaded());
+        pointer.scroll(-15., -1);
+        wait!(|| size() == 96 && f.loaded());
+        settle(0.2);
+        shoot("zoomed");
+        for expected in [80, 64, 48, 32] {
+            pointer.scroll(15., 1);
+            wait!(|| size() == expected && f.loaded());
+        }
+        // At the smallest size nothing is reloaded.
+        let calls = pane.refresh_calls();
+        pointer.scroll(15., 1);
+        settle(0.2);
+        ensure_eq!((size(), pane.refresh_calls()), (32, calls));
+        // Touchpad: small movements add up to one step.
+        for _ in 0..4 {
+            pointer.scroll(-4., 0);
+            settle(0.05);
+        }
+        ensure_eq!(size(), 32);
+        for _ in 0..8 {
+            pointer.scroll(-4., 0);
+            settle(0.05);
+        }
+        wait!(|| size() == 48 && f.loaded());
+        ensure_eq!(scroll.vadjustment().value(), 0.);
+        // Lists have one icon size: nothing changes.
+        for mode in ["compact", "details", "columns"] {
+            f.window.action(mode);
+            wait!(|| f.loaded());
+            settle(0.1);
+            let calls = pane.refresh_calls();
+            pointer.scroll(-15., -1);
+            settle(0.2);
+            ensure!((size(), pane.refresh_calls()) == (48, calls), "{mode}");
+        }
+        Ok(())
+    })();
+    let _ = control.kill();
+    let _ = control.wait();
+    let _ = run("wtype", &["-m", "ctrl"]);
+    settle(0.2);
+    result
+}
+
+fn test_blank_space_between_icons_belongs_to_the_folder(f: &mut Fixture) -> Outcome {
+    std::fs::create_dir(f.source.join("Pictures")).map_err(|e| e.to_string())?;
+    write(&f.source.join("a very long file name that needs two lines.txt"), "x");
+    for index in 0..30 {
+        write(&f.source.join(format!("zz-{index}.txt")), "x");
+    }
+    f.window.action("refresh");
+    wait!(|| f.loaded() && f.names().len() == 35);
+    f.window.action("information"); // six columns
+    f.maximize()?;
+    settle(0.5);
+    let pane = f.pane();
+    let mut pointer = real_pointer()?;
+    let bounds = |name: &str| -> Result<(f64, f64, f64, f64), String> {
+        let cell = f.tile(name).and_then(|t| t.parent()).ok_or(format!("no tile {name}"))?;
+        let b = cell.compute_bounds(&f.window.window).ok_or("no bounds")?;
+        Ok((b.x() as f64, b.y() as f64, b.width() as f64, b.height() as f64))
+    };
+    for name in ["Documents", "Pictures", "a very long file name that needs two lines.txt", "Alpha.txt", "Beta.txt", "zz-0.txt"] {
+        println!("  {name}: {:?}", bounds(name)?);
+    }
+    let first_row = f.names().iter().filter(|n| bounds(n).ok().map(|b| b.1) == bounds("Documents").ok().map(|b| b.1)).count();
+    println!("  columns: {first_row}");
+    let center = |name: &str| bounds(name).map(|b| (b.0 + b.2 / 2., b.1 + 30.));
+    f.window.action("select-all");
+    settle(0.3);
+    shoot("selected");
+    pane.selection().unselect_all();
+    f.select("Alpha.txt")?;
+    settle(0.2);
+    shoot("one-selected");
+    // 12 px from the edge of Alpha's cell, next to its icon.
+    let (alpha, beta) = (center("Alpha.txt")?, center("Beta.txt")?);
+    ensure_eq!(alpha.1, beta.1);
+    let blank = (alpha.0 + (beta.0 - alpha.0) / 2. - 12., alpha.1);
+    press_at(&mut pointer, blank, RIGHT);
+    wait!(|| f.popover_visible());
+    ensure!(f.menu_action("win.new-folder").is_some(), "the menu of the item, not of the folder");
+    ensure!(pane.selected().is_empty());
+    f.popover().popdown();
+    settle(0.3);
+    // A click there clears the selection; Ctrl keeps it.
+    f.select("Alpha.txt")?;
+    press_at(&mut pointer, blank, LEFT);
+    ensure_eq!(f.selected_names(), Vec::<String>::new());
+    // A press there starts a rubberband.
+    real_drag(&mut pointer, blank, (beta.0 + 10., beta.1 + 10.), || {
+        shoot("rubberband");
+        Ok(())
+    })?;
+    ensure!(f.selected_names().contains(&"Beta.txt".to_string()), "{:?}", f.selected_names());
+    // The icon and the name are the item.
+    press_at(&mut pointer, alpha, LEFT);
+    ensure_eq!(f.selected_names(), ["Alpha.txt"]);
+    let label = f.tile("Beta.txt").and_then(|t| t.label()).ok_or("no label")?;
+    let on_label = f.point(&label, 0.5, 0.5)?;
+    press_at(&mut pointer, on_label, RIGHT);
+    wait!(|| f.popover_visible());
+    ensure_eq!(f.selected_names(), ["Beta.txt"]);
+    ensure!(f.menu_action("win.rename").is_some());
+    f.popover().popdown();
+    settle(0.3);
+    // Every pixel of the highlight is the item's, up to its edge.
+    let (x, y, _, _) = bounds("Beta.txt")?;
+    pane.selection().unselect_all();
+    press_at(&mut pointer, (x + 2., y + 20.), RIGHT);
+    wait!(|| f.popover_visible());
+    ensure_eq!(f.selected_names(), ["Beta.txt"]);
+    f.popover().popdown();
+    settle(0.3);
+    // Keyboard: arrows still walk the grid.
+    press_at(&mut pointer, alpha, LEFT);
+    f.key("Right")?;
+    ensure_eq!(f.selected_names(), ["Beta.txt"]);
+    // Drag an item onto a folder; middle click and double click on it.
+    let calls = record_operations(f);
+    let documents = center("Documents")?;
+    real_drag(&mut pointer, alpha, documents, || {
+        shoot("drop-folder");
+        Ok(())
+    })?;
+    ensure_eq!(calls.borrow().last().cloned(), Some(("move".to_string(), vec!["Alpha.txt".to_string()], Some(uri(&f.source.join("Documents"))))));
+    press_at(&mut pointer, documents, MIDDLE);
+    wait!(|| f.window.pages().len() == 2);
+    f.window.close_tab(None);
+    settle(0.3);
+    wait!(|| f.loaded());
+    let documents = center("Documents")?;
+    // Peek over a folder.
+    pointer.move_to(documents.0, documents.1);
+    wait!(|| f.pane().peek_popover().is_some());
+    pointer.move_to(documents.0, documents.1);
+    for _ in 0..2 {
+        pointer.press(LEFT, true);
+        pointer.press(LEFT, false);
+        settle(0.05);
+    }
+    wait!(|| f.pane().current().path().as_deref() == Some(f.source.join("Documents").as_path()));
     Ok(())
 }

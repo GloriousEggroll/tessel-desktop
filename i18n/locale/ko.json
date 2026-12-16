@@ -3211,5 +3211,8 @@
   "Wallpaper slideshow": "배경 화면 슬라이드쇼",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "폴더의 사진이나 직접 선택한 사진으로 배경 화면을 자동으로 바꿉니다.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "화면, 영역, 창 또는 작업 공간을 캡처하는 키와 녹화를 시작하고 중지하는 키를 선택합니다.",
-  "Screenshot and recording keys": "스크린샷 및 녹화 키"
+  "Screenshot and recording keys": "스크린샷 및 녹화 키",
+  "Open in New Window": "새 창에서 열기",
+  "Open in new window": "새 창에서 열기",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "처음 {count}개 폴더를 열었습니다. 나머지를 열려면 폴더를 더 적게 선택하세요."
 }

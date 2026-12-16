@@ -3032,5 +3032,8 @@
   "Wallpaper slideshow": "Prezentace tapet",
   "Change the wallpaper automatically, with pictures from a folder or ones you choose.": "Automaticky měnit tapetu pomocí obrázků ze složky nebo vámi vybraných.",
   "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.": "Zvolte klávesy, které zachytí obrazovku, oblast, okno nebo pracovní plochu, a klávesu, která spustí a zastaví záznam.",
-  "Screenshot and recording keys": "Klávesy pro snímky a záznam obrazovky"
+  "Screenshot and recording keys": "Klávesy pro snímky a záznam obrazovky",
+  "Open in New Window": "Otevřít v novém okně",
+  "Open in new window": "Otevřít v novém okně",
+  "Opened the first {count} folders. Select fewer folders to open the others.": "Bylo otevřeno prvních {count} složek. Chcete-li otevřít ostatní, vyberte méně složek."
 }

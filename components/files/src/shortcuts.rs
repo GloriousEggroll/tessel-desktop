@@ -52,6 +52,7 @@ pub const SECTIONS: &[(&str, &[Shortcut])] = &[
     ("Files and Folders", &[
         s("open", "Open", &[]),
         s("open-new-tab", "Open in new tab", &[]),
+        s("open-new-window", "Open in new window", &[]),
         s("open-with", "Open with", &[]),
         s("open-terminal", "Open in terminal", &[]),
         s("quick-look", "Quick preview", &[]),

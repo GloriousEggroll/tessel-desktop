@@ -17,8 +17,10 @@ pub const CSS: &str = r#"
 .files-window .files-pane { border: 1px solid transparent; }
 .files-window .files-split .files-pane.active-pane { border-color: alpha(currentColor, .2); }
 .files-window .files-tile { padding: 10px 8px; border-radius: 8px; }
-/* Adwaita gives "gridview > child > box" a 12px margin that ate a quarter of each tile's label width. */
-.files-window gridview > child > .files-tile { margin: 0; }
+/* Adwaita gives "gridview > child > box" a 12px margin that ate a quarter of each tile's label width.
+   Its 3px padding around the tile is part of the tile here: the whole highlight belongs to the item. */
+.files-window gridview > child { padding: 0; }
+.files-window gridview > child > .files-tile { margin: 0; padding: 13px 11px; }
 .files-window gridview { padding: 10px; }
 .files-window gridview child { border-radius: 8px; margin: 2px; }
 .files-window columnview cell { padding: 3px 10px; }
@@ -104,6 +106,12 @@ pub const NAVIGATION_CSS: &str = r#"
 .files-window .files-address button.files-crumb:hover,
 .files-window .files-address button.files-crumb:focus-visible {
     background-color: alpha(currentColor, .10);
+}
+/* Files dragged over a Places row or a breadcrumb that takes them. */
+.files-window .files-sidebar button.profile-row:drop(active),
+.files-window .files-address button.files-crumb:drop(active) {
+    background-color: alpha(@theme_selected_bg_color, .3);
+    box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
 }
 .files-window .files-crumb-arrow { opacity: .5; margin: 0 2px; }
 .files-completion list { background: transparent; }
