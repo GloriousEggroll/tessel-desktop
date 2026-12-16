@@ -315,6 +315,65 @@ fn fullscreen_shortcuts_thumbnail_size_and_context_menu(app: &PicturesApp) {
     println!("ok fullscreen_shortcuts_thumbnail_size_and_context_menu");
 }
 
+/// The sidebar and the thumbnail strip: menu check marks, header buttons and keys
+/// agree, the choice is kept for the next window, and fullscreen does not change it.
+fn panels_toggle_and_are_remembered(app: &PicturesApp) {
+    let shown = |w: &PicturesWindow, name: &str| w.window.action_state(name).and_then(|s| s.get::<bool>());
+    let saved = |w: &PicturesWindow| -> serde_json::Value { serde_json::from_str(&std::fs::read_to_string(&w.config_path).unwrap()).unwrap() };
+    {
+        let case = Case::new(app, "panels");
+        let w = &case.window;
+        assert!(w.sidebar.is_visible() && w.thumb_scroll.is_visible(), "both shown by default");
+        assert_eq!((shown(w, "sidebar"), shown(w, "thumbnails")), (Some(true), Some(true)));
+        let toggles: Vec<gtk::ToggleButton> = descendants(w.status_row.upcast_ref()).into_iter().filter_map(|b| b.downcast::<gtk::ToggleButton>().ok())
+            .filter(|b| b.action_name().is_some()).collect();
+        assert_eq!(toggles.len(), 2);
+        assert!(toggles.iter().all(|b| b.is_active() && b.is_sensitive()));
+        let size = (w.window.width(), w.window.height());
+        if let Some(folder) = std::env::var_os("PICTURES_TEST_SHOTS") {
+            settle(0.5);
+            let _ = std::process::Command::new("grim").arg(Path::new(&folder).join("pictures-panels.png")).status();
+            w.menu_button.popup();
+            settle(0.8);
+            let _ = std::process::Command::new("grim").arg(Path::new(&folder).join("pictures-menu.png")).status();
+            w.menu_button.popdown();
+            settle(0.3);
+        }
+        assert!(w.key_pressed(gdk::Key::F9, gdk::ModifierType::empty()));
+        toggles[1].emit_clicked();
+        settle(0.3);
+        assert!(!w.sidebar.is_visible() && !w.thumb_scroll.is_visible());
+        assert!(toggles.iter().all(|b| !b.is_active()));
+        assert_eq!((shown(w, "sidebar"), shown(w, "thumbnails")), (Some(false), Some(false)));
+        assert_eq!((w.window.width(), w.window.height()), size, "the window keeps its size");
+        assert_eq!((saved(w)["sidebar"].clone(), saved(w)["thumbnails"].clone()), (false.into(), false.into()));
+        if let Some(folder) = std::env::var_os("PICTURES_TEST_SHOTS") {
+            let _ = std::process::Command::new("grim").arg(Path::new(&folder).join("pictures-hidden.png")).status();
+        }
+        assert!(w.header.measure(gtk::Orientation::Horizontal, -1).0 <= 740, "the header fits the window's minimum width");
+    }
+    let case = Case::new(app, "panels-again");
+    let w = &case.window;
+    assert!(!w.sidebar.is_visible() && !w.thumb_scroll.is_visible(), "remembered");
+    assert_eq!((shown(w, "sidebar"), shown(w, "thumbnails")), (Some(false), Some(false)));
+    assert!(w.key_pressed(gdk::Key::b, gdk::ModifierType::CONTROL_MASK));
+    assert!(w.thumb_scroll.is_visible());
+    // In fullscreen a panel can be shown for the moment; leaving it brings the saved choice back.
+    w.window.fullscreen();
+    assert!(wait(|| w.window.is_fullscreen() && !w.thumb_scroll.is_visible()));
+    assert_eq!(shown(w, "thumbnails"), Some(false));
+    WidgetExt::activate_action(&w.window, "win.sidebar", None).unwrap();
+    assert!(w.sidebar.is_visible());
+    w.window.unfullscreen();
+    assert!(wait(|| !w.window.is_fullscreen() && w.thumb_scroll.is_visible()));
+    assert!(!w.sidebar.is_visible());
+    assert_eq!((shown(w, "sidebar"), shown(w, "thumbnails")), (Some(false), Some(true)));
+    assert_eq!((saved(w)["sidebar"].clone(), saved(w)["thumbnails"].clone()), (false.into(), true.into()));
+    assert!(w.key_pressed(gdk::Key::F9, gdk::ModifierType::empty()));
+    assert!(w.sidebar.is_visible());
+    println!("ok panels_toggle_and_are_remembered");
+}
+
 fn file_monitor_distinguishes_own_save_from_external_change(app: &PicturesApp) {
     let case = Case::new(app, "monitor");
     let w = &case.window;
@@ -435,7 +494,7 @@ fn copy_conflicts_offer_replace_keep_both_and_skip(app: &PicturesApp) {
 fn command_line_opens_files_in_the_existing_window(app: &PicturesApp) {
     let case = Case::new(app, "cli");
     let w = &case.window;
-    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_tessel-pictures")).arg(&case.second).spawn().unwrap();
+    let mut child = std::process::Command::new(std::env::var("PICTURES_BIN").unwrap_or(env!("CARGO_BIN_EXE_tessel-pictures").into())).arg(&case.second).spawn().unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut status = None;
     while Instant::now() < deadline && status.is_none() {
@@ -470,6 +529,7 @@ fn main() {
     fullscreen_shortcuts_thumbnail_size_and_context_menu(&app);
     file_monitor_distinguishes_own_save_from_external_change(&app);
     viewing_keys_navigate_and_zoom_like_loupe(&app);
+    panels_toggle_and_are_remembered(&app);
     header_menu_has_standard_entries_and_default_viewer_action(&app);
     copy_conflicts_offer_replace_keep_both_and_skip(&app);
     command_line_opens_files_in_the_existing_window(&app);

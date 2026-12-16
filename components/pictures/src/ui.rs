@@ -31,6 +31,7 @@ pub const STYLE: &str = "
 .pictures-window gridview child:selected, .pictures-window listview row:selected {
  background: alpha(@theme_selected_bg_color,.28); border-radius: 8px; }
 .pictures-window .status { padding: 6px 12px; }
+.pictures-window .status button { min-width: 16px; min-height: 16px; padding: 2px 6px; margin: -3px 0; }
 .pictures-window .selection-bar { padding: 6px; border-radius: 10px; background: alpha(@theme_bg_color,.92);
  border: 1px solid alpha(@theme_fg_color,.18); }
 .pictures-window .edit-bar { padding: 6px 12px; background: alpha(@theme_selected_bg_color,.15); }
@@ -48,6 +49,9 @@ pub const STYLE: &str = "
 
 pub const ANNOTATION_TOOLS: [&str; 10] = ["", "pan", "red-eye", "arrow", "line", "rectangle", "ellipse", "pen", "text", "stamp"];
 
+/// The panels that can be hidden: window actions and preferences of the same name.
+const PANELS: [&str; 2] = ["sidebar", "thumbnails"];
+
 pub fn shortcuts() -> Vec<ShortcutSection> {
     vec![
         ("Files".into(), vec![Shortcut::new("<Control>o", "Open pictures"), Shortcut::new("<Control><Shift>o", "Open folder"),
@@ -61,6 +65,7 @@ pub fn shortcuts() -> Vec<ShortcutSection> {
             Shortcut::any(&["<Control>minus", "minus"], "Zoom out"), Shortcut::new("<Control>0", "Best fit"),
             Shortcut::new("f", "Toggle fit / 100%"), Shortcut::new("<Shift>f", "Fill window"),
             Shortcut::new("Ctrl+Scroll", "Zoom with the mouse wheel"), Shortcut::new("F11", "Fullscreen"),
+            Shortcut::new("F9", "Information Sidebar"), Shortcut::new("<Control>b", "Thumbnail Strip"),
             Shortcut::new("F5", "Start or stop slideshow"), Shortcut::new("Escape", "Leave fullscreen or stop slideshow")]),
         ("Editing".into(), vec![Shortcut::new("<Control>z", "Undo"), Shortcut::any(&["<Control><Shift>z", "<Control>y"], "Redo"),
             Shortcut::new("<Control>r", "Rotate right"), Shortcut::new("<Control><Shift>r", "Rotate left"),
@@ -326,7 +331,7 @@ impl PicturesWindow {
         let body = gtk::Box::builder().vexpand(true).build();
         root.append(&body);
         let sidebar = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).min_content_width(200)
-            .max_content_width(240).build();
+            .max_content_width(240).visible(pref_bool(&preferences, "sidebar", true)).build();
         let side = gtk::Box::new(gtk::Orientation::Vertical, 8);
         // Not GTK's "sidebar" class: Adwaita paints that grey.
         side.add_css_class("pictures-sidebar");
@@ -433,6 +438,7 @@ impl PicturesWindow {
         strip.set_orientation(gtk::Orientation::Horizontal);
         let thumb_scroll = gtk::ScrolledWindow::builder().height_request(115).vscrollbar_policy(gtk::PolicyType::Never).build();
         thumb_scroll.set_child(Some(&strip));
+        thumb_scroll.set_visible(pref_bool(&preferences, "thumbnails", true));
         viewer.append(&thumb_scroll);
         stack.add_named(&viewer, Some("view"));
 
@@ -515,6 +521,16 @@ impl PicturesWindow {
             .ellipsize(pango::EllipsizeMode::End).build();
         status_row.append(&spinner);
         status_row.append(&status);
+        // The panels' buttons sit in the corner of the status row: the header has no room for them at the
+        // window's minimum width. They use the menu's actions, so they always show the panels' state.
+        for (icon, label, keys, action) in [("sidebar-show-symbolic", tr!("Information Sidebar"), "F9", "win.sidebar"),
+                                            ("view-bottom-pane-symbolic", tr!("Thumbnail Strip"), "Ctrl+B", "win.thumbnails")] {
+            let picture = gtk::Image::from_gicon(&gio::ThemedIcon::from_names(&[icon, "view-split-top-bottom-symbolic", "view-continuous-symbolic"]));
+            picture.set_pixel_size(16);
+            let toggle = gtk::ToggleButton::builder().child(&picture).tooltip_text(format!("{label} ({keys})")).action_name(action).build();
+            accessible(&toggle, &label);
+            status_row.append(&toggle);
+        }
         root.append(&status_row);
 
         let this = Self(Rc::new(Inner {
@@ -626,7 +642,12 @@ impl PicturesWindow {
         choose_stamp.connect_clicked({ let f = weak!(this, |w| w.choose_stamp()); move |_| f() });
 
         for (_, name) in MENU {
-            let action = gio::SimpleAction::new(name, None);
+            let action = if PANELS.contains(&name) {
+                // A state gives the menu item its check mark.
+                gio::SimpleAction::new_stateful(name, None, &pref_bool(&this.preferences.borrow(), name, true).to_variant())
+            } else {
+                gio::SimpleAction::new(name, None)
+            };
             let f = weak!(this, |w| w.menu_action(name));
             action.connect_activate(move |_, _| f());
             window.add_action(&action);
@@ -695,11 +716,29 @@ impl PicturesWindow {
             "compare" => self.compare_selected(),
             "restore-trash" => self.restore_trash(),
             "print" => self.print_picture(),
-            "sidebar" => self.sidebar.set_visible(!self.sidebar.get_visible()),
-            "thumbnails" => self.thumb_scroll.set_visible(!self.thumb_scroll.get_visible()),
+            "sidebar" | "thumbnails" => self.toggle_panel(name),
             "set-default" => self.set_default_viewer(),
             "preferences" => self.show_preferences(),
             other => self.file_action(other),
+        }
+    }
+
+    /// Show or hide the information sidebar or the thumbnail strip, and remember it.
+    /// Fullscreen hides both; showing one there lasts until fullscreen ends.
+    pub fn toggle_panel(&self, name: &str) {
+        let panel = if name == "sidebar" { &self.sidebar } else { &self.thumb_scroll };
+        let shown = !panel.get_visible();
+        panel.set_visible(shown);
+        self.show_panel_state(name, shown);
+        if !self.window.is_fullscreen() {
+            self.preferences.borrow_mut().insert(name.into(), Value::from(shown));
+            self.save_preferences();
+        }
+    }
+
+    fn show_panel_state(&self, name: &str, shown: bool) {
+        if let Some(action) = self.window.lookup_action(name).and_then(|a| a.downcast::<gio::SimpleAction>().ok()) {
+            action.set_state(&shown.to_variant());
         }
     }
 
@@ -778,7 +817,8 @@ impl PicturesWindow {
         let has_doc = self.doc.borrow().is_some();
         for name in self.window.list_actions() {
             if let Some(action) = self.window.lookup_action(&name).and_then(|a| a.downcast::<gio::SimpleAction>().ok()) {
-                action.set_enabled(!busy && (has_doc || !matches!(name.as_str(), "save-as" | "copy-image" | "print")));
+                // The panels can be switched while a picture loads (their buttons would flicker otherwise).
+                action.set_enabled(PANELS.contains(&name.as_str()) || !busy && (has_doc || !matches!(name.as_str(), "save-as" | "copy-image" | "print")));
             }
         }
     }
@@ -1249,11 +1289,16 @@ impl PicturesWindow {
             for widget in self.fullscreen_widgets() {
                 widget.set_visible(false);
             }
+            for name in PANELS {
+                self.show_panel_state(name, false);
+            }
         } else {
             self.header.set_visible(true);
             for (widget, visible) in self.fullscreen_controls.take().unwrap_or_default() {
                 widget.set_visible(visible);
             }
+            self.show_panel_state("sidebar", self.sidebar.get_visible());
+            self.show_panel_state("thumbnails", self.thumb_scroll.get_visible());
             if let Some(timer) = self.fullscreen_reveal_timer.take() {
                 timer.remove();
             }
@@ -1749,6 +1794,7 @@ impl PicturesWindow {
                 gdk::Key::p => self.print_picture(),
                 gdk::Key::r => self.edit(if shift { Operation::Left } else { Operation::Right }),
                 gdk::Key::c => self.file_action("copy-image"),
+                gdk::Key::b => self.toggle_panel("thumbnails"),
                 _ => return false,
             }
             return true;
@@ -1771,6 +1817,7 @@ impl PicturesWindow {
             }
             gdk::Key::F11 => self.toggle_fullscreen(),
             gdk::Key::F5 => self.toggle_slideshow(),
+            gdk::Key::F9 => self.toggle_panel("sidebar"),
             gdk::Key::Delete => self.file_action("trash"),
             gdk::Key::F2 => self.file_action("rename"),
             gdk::Key::f => self.canvas.set_zoom(Zoom::Mode(if shift { "fill" } else if self.canvas.zoom_mode() == "fit" { "actual" } else { "fit" })),
