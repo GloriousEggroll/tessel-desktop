@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit b8149d1165a10ad070147cf211d85a7c9d1ec470}
+%{!?commit:%global commit 2661ee697091007abff0fd0abc64bda098dac843}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        25%{?dist}
+Release:        26%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -97,6 +97,9 @@ install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-owne
 %{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-26
+- Open in New Window, drop on Places, mouse back and forward, Ctrl+scroll zoom, blank space between icons (#75)
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-25
 - Rename Bookmark in the sidebar menu (#80)
 

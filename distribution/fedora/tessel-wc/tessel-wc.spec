@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit b8149d1165a10ad070147cf211d85a7c9d1ec470}
+%{!?commit:%global commit 2661ee697091007abff0fd0abc64bda098dac843}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        17%{?dist}
+Release:        18%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,11 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-18
+- Optional keep above title bar button and focus stealing prevention (#75)
+- Title bars follow the desktop's style when rc.xml names no theme (#75)
+- An overlay that takes the keyboard closes other applications' menus
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-17
 - A display can show the same picture as another one (mirror-output, #85)
 - Super+Ctrl+Shift+Up/Down move the window to the monitor above or below (#82)

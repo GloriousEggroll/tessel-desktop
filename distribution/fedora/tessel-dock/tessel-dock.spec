@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit b35c7c8b715ee01bf15622fd1ec9841909cfa18a}
+%{!?commit:%global commit 2661ee697091007abff0fd0abc64bda098dac843}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        51%{?dist}
+Release:        52%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-52
+- Optional Start menu and middle-click action (#75)
+- Window title bars follow the style by default, with buttons that stand out (#75)
+
 * Mon Dec 14 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-51
 - Programs without a desktop entry (Wine games run by umu, Lutris or Wine)
   show their window's own icon instead of the generic Wine icon
