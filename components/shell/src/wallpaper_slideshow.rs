@@ -356,7 +356,8 @@ impl Alarm {
             }
             let fd = OwnedFd::from_raw_fd(fd);
             let mut spec: libc::itimerspec = std::mem::zeroed();
-            spec.it_value.tv_sec = time.max(1);
+            // 32 bits on i386.
+            spec.it_value.tv_sec = libc::time_t::try_from(time.max(1)).unwrap_or(libc::time_t::MAX);
             if libc::timerfd_settime(fd.as_raw_fd(), libc::TFD_TIMER_ABSTIME | libc::TFD_TIMER_CANCEL_ON_SET, &spec, std::ptr::null_mut()) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
