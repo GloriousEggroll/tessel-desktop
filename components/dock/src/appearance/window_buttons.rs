@@ -469,6 +469,8 @@ impl WindowButtons {
         // the one tessel-wc uses when rc.xml names none, made here.
         let text = if themerc.is_file() {
             fsx::read_text(&themerc).map_err(|e| fsx::error_text(&e))?
+        } else if name == labwc_theme::DEFAULT_THEME {
+            String::new()
         } else {
             return Ok(false);
         };
@@ -597,6 +599,31 @@ mod tests {
         buttons.apply(false, false, false, false);
         assert_eq!((value().as_str(), reloads.get()), ("icon:desk,above,iconify,max,close", 2));
         assert!(std::fs::read_to_string(&rc).unwrap().contains("<!-- keep me -->"));
+    }
+
+    #[test]
+    fn title_bars_get_the_managed_theme_when_rc_xml_names_none() {
+        let config = root("default-theme");
+        std::fs::create_dir_all(config.join("tessel-wc")).unwrap();
+        let rc = config.join("tessel-wc/rc.xml");
+        // As installed: no theme name, but fonts with one.
+        let text = "<labwc_config><theme><font place=\"ActiveWindow\"><name>Sans</name></font></theme></labwc_config>";
+        std::fs::write(&rc, text).unwrap();
+        let options = |data: &str| WindowButtonsOptions {
+            config_home: Some(config.clone()), data_home: Some(config.join(data)), reconfigure: Some(Box::new(|| {})),
+            scheduler: Some(Rc::new(FakeScheduler::default())), button_layout: Some(Box::new(NoGsettings)), ..Default::default()
+        };
+        assert!(WindowButtons::new(options("data")).apply(false, false, false, false));
+        let theme = config.join("data/themes/Tessel/openbox-3");
+        assert!(std::fs::read_to_string(theme.join("themerc")).unwrap().contains("window.active.title.bg.color: #"));
+        for name in ["close-active.svg", "above_toggled-inactive.svg", "desk_toggled_hover-active.svg"] {
+            assert!(theme.join(name).is_file(), "{name}");
+        }
+        assert!(!std::fs::read_to_string(&rc).unwrap().contains("Tessel"), "tessel-wc uses it on its own");
+        // A theme the user chose and the suite does not manage is left alone.
+        std::fs::write(&rc, text.replace("<theme>", "<theme><name>Mine</name>")).unwrap();
+        WindowButtons::new(options("other")).apply(false, false, false, false);
+        assert!(!config.join("other").exists());
     }
 
     #[test]

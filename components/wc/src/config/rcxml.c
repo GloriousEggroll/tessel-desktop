@@ -1993,6 +1993,15 @@ post_processing(void)
 	if (!rc.icon_theme_name && rc.theme_name) {
 		rc.icon_theme_name = xstrdup(rc.theme_name);
 	}
+	/*
+	 * Tessel: the window theme tessel-dock makes in the desktop's colors
+	 * (the built-in look while there is none). It is no icon theme, so
+	 * this comes after the fallback above.
+	 */
+	if (!rc.theme_name) {
+		rc.theme_name = xstrdup("Tessel");
+	}
+
 	if (!rc.title_layout_loaded) {
 #if HAVE_LIBSFDO
 		fill_title_layout("icon:iconify,max,close");
