@@ -3,11 +3,11 @@
 # repository (xdg-desktop-portal-wlr 0.8.4); see components/portal/TESSEL.md.
 # It shares no file, bus name or configuration with xdg-desktop-portal-wlr, so
 # both can be installed side by side.
-%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
+%{!?commit:%global commit fc0b52ffe6f396bfac651f02f4d6d0b859262910}
 
 Name:           xdg-desktop-portal-tessel
 Version:        0.8.4
-Release:        4%{?dist}
+Release:        5%{?dist}
 Summary:        xdg-desktop-portal backend for the Tessel desktop
 
 License:        MIT
@@ -36,7 +36,7 @@ Requires:       dbus
 # required for Screenshot portal implementation
 Requires:       grim
 # PickColor and interactive Screenshot: tessel-capture-picker --pick-color / --select-area
-Requires:       tessel-capture-picker
+Requires:       tessel-capture-picker >= 0.1.0-6
 Requires:       xdg-desktop-portal
 
 %description
@@ -90,6 +90,10 @@ cd components/portal
 
 
 %changelog
+* Thu Dec 17 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-5
+- PickColor and interactive Screenshot use Tessel's own picker instead of slurp (GIMP's screen colour picker)
+- The portal keeps running while a picker is open; cancel answers 1; screenshots go to private files
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-4
 - Background portal: Flatpak applications can run and start in the background (#97)
 

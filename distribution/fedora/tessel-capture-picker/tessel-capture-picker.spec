@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 90f235b999429e2e010b2f840125cc3060fc2e41}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit fc0b52ffe6f396bfac651f02f4d6d0b859262910}
+%{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-capture-picker
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Tessel screen-share picker
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -75,6 +75,9 @@ install -Dm644 packaging/defaults/etc/xdg/xdg-desktop-portal-tessel/config %{bui
 %config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-tessel/config
 
 %changelog
+* Thu Dec 17 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- Screen colour picker and area selection for the Screenshot portal
+
 * Sun Nov 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - The picker is the chooser of xdg-desktop-portal-tessel (/etc/xdg/xdg-desktop-portal-tessel/config)
 
