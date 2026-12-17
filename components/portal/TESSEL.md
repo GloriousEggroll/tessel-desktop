@@ -58,3 +58,40 @@ Pika Backup's scheduled backups).
 - `EnableAutostart` is for older versions of xdg-desktop-portal; 1.22 writes
   `~/.config/autostart/<app ID>.desktop` itself. The application ID is checked before it
   becomes a file name, and the command line is quoted as the Desktop Entry Specification says.
+
+## Screenshot
+
+`src/screenshot/` implements `org.freedesktop.impl.portal.Screenshot` with Tessel's own picker
+instead of xdg-desktop-portal-wlr's `slurp` pipelines. `slurp` was never a dependency, so every
+`PickColor` (GIMP 3's "pick screen colour") and every interactive `Screenshot` failed with
+"slurp: command not found", and the frontend reported "Operation not permitted".
+
+- `PickColor` runs `tessel-capture-picker --pick-color`. The picker grabs every output with
+  `grim -o` first (at the output's own physical size, also at fractional scales), then covers each
+  output with a layer-shell overlay showing that frozen image, with a magnifier, the hex value and
+  a swatch. Click or Enter picks the physical pixel under the pointer (arrow keys move one physical
+  pixel), Escape or right click cancels, and it gives up after 120 seconds. It prints `R G B`
+  (0–255); the answer is `color` `(ddd)`, sRGB 0–1.
+- Interactive `Screenshot` runs `tessel-capture-picker --select-area --png FILE`: the same frozen
+  overlay, drag a rectangle or click a screen for all of it. The picker writes the selected part of
+  the frozen image itself, so the file shows exactly what the user saw. A plain `Screenshot` runs
+  `grim -- FILE`.
+- Helpers are started with `posix_spawnp` (no shell) and watched through a pidfd on the PipeWire
+  loop the main loop already polls, so the portal keeps answering ScreenCast, RemoteDesktop and
+  Background calls while the user picks. The method call is answered when the helper ends.
+- Answers: 0 with the result; 1 when the user cancels (picker exit 1) or the request is closed;
+  2 for every error (picker missing, grim failed, no image). A cancel is never a D-Bus error.
+  `org.freedesktop.impl.portal.Request.Close` kills the running helper (SIGTERM) and answers 1.
+- The picker is `tessel-capture-picker` from `PATH`; `[screenshot] picker_cmd` in the portal's
+  configuration names another program, and the environment variable `XDPW_SCREENSHOT_PICKER`
+  (for tests) overrides both.
+- Screenshot files: `$XDG_RUNTIME_DIR/xdg-desktop-portal-tessel/Screenshot-XXXXXX.png`, made with
+  `mkstemps` (0600) in a 0700 folder, never the shared, predictable `/tmp/out.png`. The answer is
+  its `file://` URI. xdg-desktop-portal 1.22 passes the URI unchanged to host applications (same
+  user, so they can read it) and registers the file with the document portal for sandboxed ones
+  (`XDP_DOCUMENT_FLAG_DELETABLE`), which exports it into the Flatpak at `/run/user/…/doc/…`. GNOME's
+  backend saves into ~/Pictures instead; a private runtime folder keeps screenshots an application
+  asked for out of the user's pictures. The files live until logout (the runtime folder is a tmpfs)
+  or until the application deletes them.
+- `tests/screenshot_test.c` checks the answers for each way a helper can end, the `R G B` parsing,
+  the picker program choice and the URI encoding.

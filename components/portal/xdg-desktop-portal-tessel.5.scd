@@ -31,6 +31,9 @@ exec_before=disable_notifications.sh
 exec_after=enable_notifications.sh
 chooser_type=simple
 chooser_cmd=slurp -f 'Monitor: %o' -or
+
+[screenshot]
+picker_cmd=/usr/bin/tessel-capture-picker
 ```
 
 # SCREENCAST OPTIONS
@@ -102,6 +105,24 @@ When the source selection belongs to a remote desktop session, the chooser's
 environment contains **XDPW_CHOOSER_REMOTE_DESKTOP**, set to the bitmask of input
 devices the session will control (1: keyboard, 2: pointer). Choosers should tell
 the user that accepting also grants control of these devices.
+
+# SCREENSHOT OPTIONS
+
+These options need to be placed under the **[screenshot]** section.
+
+**picker_cmd** = _program_
+	The program that lets the user pick a colour (PickColor) or an area (interactive
+	Screenshot). Default: **tessel-capture-picker** from _PATH_. It is run directly, not
+	through a shell, so it is a program path without arguments. The environment variable
+	**XDPW_SCREENSHOT_PICKER** overrides it.
+
+	It is called as _program_ **--pick-color**, and prints one line _R G B_ (0 to 255),
+	or as _program_ **--select-area --png** _FILE_, writes the selected area as a PNG image
+	to _FILE_ and prints _X,Y WxH_. Exit status 0 means picked, 1 cancelled by the user,
+	anything else an error.
+
+Non-interactive screenshots are taken with **grim**(1). Screenshot files are written to
+_$XDG_RUNTIME_DIR/xdg-desktop-portal-tessel/_, readable only by the user.
 
 # SEE ALSO
 

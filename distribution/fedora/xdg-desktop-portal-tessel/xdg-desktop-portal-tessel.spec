@@ -35,6 +35,8 @@ Provides:       bundled(xdg-desktop-portal-wlr) = 0.8.4
 Requires:       dbus
 # required for Screenshot portal implementation
 Requires:       grim
+# PickColor and interactive Screenshot: tessel-capture-picker --pick-color / --select-area
+Requires:       tessel-capture-picker
 Requires:       xdg-desktop-portal
 
 %description

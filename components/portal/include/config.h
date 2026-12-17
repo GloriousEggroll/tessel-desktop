@@ -14,8 +14,13 @@ struct config_screencast {
 	bool force_mod_linear;
 };
 
+struct config_screenshot {
+	char *picker_cmd;
+};
+
 struct xdpw_config {
 	struct config_screencast screencast_conf;
+	struct config_screenshot screenshot_conf;
 };
 
 void print_config(enum LOGLEVEL loglevel, struct xdpw_config *config);

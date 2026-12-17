@@ -60,6 +60,7 @@ xdpw_files = files(
 	'src/core/timer.c',
 	'src/core/timespec_util.c',
 	'src/screenshot/screenshot.c',
+	'src/screenshot/screenshot_util.c',
 	'src/screencast/screencast.c',
 	'src/screencast/chooser.c',
 	'src/screencast/screencast_common.c',
@@ -111,6 +112,13 @@ test('background', executable(
 		'src/background/app_match.c',
 		'src/core/string_util.c',
 	],
+	include_directories: [inc],
+))
+
+test('screenshot', executable(
+	'screenshot-test',
+	['tests/screenshot_test.c', 'src/screenshot/screenshot_util.c'],
+	dependencies: [m],
 	include_directories: [inc],
 ))
 

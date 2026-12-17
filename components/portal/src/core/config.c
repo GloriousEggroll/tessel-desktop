@@ -17,6 +17,7 @@ void print_config(enum LOGLEVEL loglevel, struct xdpw_config *config) {
 	logprint(loglevel, "config: chooser_cmd: %s", config->screencast_conf.chooser_cmd);
 	logprint(loglevel, "config: chooser_type: %s", chooser_type_str(config->screencast_conf.chooser_type));
 	logprint(loglevel, "config: force_mod_linear: %d", config->screencast_conf.force_mod_linear);
+	logprint(loglevel, "config: screenshot picker_cmd: %s", config->screenshot_conf.picker_cmd);
 }
 
 // NOTE: calling finish_config won't prepare the config to be read again from config file
@@ -29,6 +30,9 @@ void finish_config(struct xdpw_config *config) {
 	free(config->screencast_conf.exec_before);
 	free(config->screencast_conf.exec_after);
 	free(config->screencast_conf.chooser_cmd);
+
+	// screenshot
+	free(config->screenshot_conf.picker_cmd);
 }
 
 static void parse_string(char **dest, const char* value) {
@@ -85,12 +89,25 @@ static int handle_ini_screencast(struct config_screencast *screencast_conf, cons
 	return 1;
 }
 
+static int handle_ini_screenshot(struct config_screenshot *screenshot_conf, const char *key, const char *value) {
+	if (strcmp(key, "picker_cmd") == 0) {
+		parse_string(&screenshot_conf->picker_cmd, value);
+	} else {
+		logprint(TRACE, "config: skipping invalid key in config file");
+		return 0;
+	}
+	return 1;
+}
+
 static int handle_ini_config(void *data, const char* section, const char *key, const char *value) {
 	struct xdpw_config *config = (struct xdpw_config*)data;
 	logprint(TRACE, "config: parsing setction %s, key %s, value %s", section, key, value);
 
 	if (strcmp(section, "screencast") == 0) {
 		return handle_ini_screencast(&config->screencast_conf, key, value);
+	}
+	if (strcmp(section, "screenshot") == 0) {
+		return handle_ini_screenshot(&config->screenshot_conf, key, value);
 	}
 
 	logprint(TRACE, "config: skipping invalid key in config file");
