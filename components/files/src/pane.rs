@@ -165,6 +165,9 @@ pub fn from_desktop(drop: &gdk::Drop) -> bool {
     drop.drag().is_none() && drop.formats().contain_mime_type(DESKTOP_DRAG_MIME)
 }
 
+/// How many shortcuts in a row a Network entry may lead through.
+const SHORTCUT_HOPS: u32 = 4;
+
 pub fn configure_file_drop(target: &gtk::DropTarget, drop: &gdk::Drop, busy: bool) -> bool {
     let actions = drop_actions(drop.drag().is_some() || from_desktop(drop));
     target.set_actions(actions);
@@ -2588,29 +2591,76 @@ impl BrowserPane {
 
     pub fn activate(&self, item: Option<FileItem>) {
         let Some(item) = item else { return };
+        // A shortcut (a host under Network, `network:///dnssd-…` or
+        // `network:///smb-root…`) stands for the location in its target URI,
+        // such as `smb://nas/`; opening the shortcut itself would only show
+        // Network again.
+        if item.info().file_type() == gio::FileType::Shortcut {
+            if let Some(target) = item.info().attribute_string("standard::target-uri") {
+                self.follow_target(gio::File::for_uri(&target), SHORTCUT_HOPS);
+                return;
+            }
+        }
         if item.info().file_type() == gio::FileType::Mountable {
-            let weak = self.downgrade();
-            let operation = self.host().and_then(|h| h.mount_operation());
-            item.file().mount_mountable(gio::MountMountFlags::NONE, operation.as_ref(), None::<&gio::Cancellable>, move |result| {
-                let Some(pane) = weak.upgrade() else { return };
-                match result {
-                    Ok(location) => {
-                        if !pane.closed() {
-                            pane.navigate(&location, true, None)
-                        }
-                    }
-                    Err(error) => {
-                        if let Some(host) = pane.host() {
-                            host.message(error.message())
-                        }
-                    }
-                }
-            });
+            self.mount_and_open(item.file());
         } else if item.is_dir() {
             self.navigate(&item.file(), true, None);
         } else if let Some(host) = self.host() {
             host.open_files(vec![item.file()]);
         }
+    }
+
+    /// Opens the target of a shortcut. It may be another shortcut or a
+    /// mountable (`dnssd://local/NAS._smb._tcp` → `smb://nas.local:445/`),
+    /// followed `hops` times at most; a location that is not mounted yet is
+    /// mounted by `navigate`, which asks for the user name and password.
+    fn follow_target(&self, target: gio::File, hops: u32) {
+        let weak = self.downgrade();
+        target.clone().query_info_async("standard::type,standard::target-uri", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT,
+                                        None::<&gio::Cancellable>, move |result| {
+            let Some(pane) = weak.upgrade() else { return };
+            if pane.closed() {
+                return;
+            }
+            match result.map(|info| (info.file_type(), info.attribute_string("standard::target-uri"))) {
+                Ok((gio::FileType::Shortcut, Some(next))) if hops > 0 => pane.follow_target(gio::File::for_uri(&next), hops - 1),
+                Ok((gio::FileType::Mountable, _)) => pane.mount_and_open(target),
+                // Its backend has to be mounted before it can be asked.
+                Err(error) if error.matches(gio::IOErrorEnum::NotMounted) && hops > 0 => {
+                    if let Some(host) = pane.host() {
+                        let (weak, target) = (pane.downgrade(), target.clone());
+                        host.mount_location(&target.clone(), Box::new(move || {
+                            if let Some(pane) = weak.upgrade() {
+                                pane.follow_target(target.clone(), hops - 1);
+                            }
+                        }));
+                    }
+                }
+                // A directory, or one whose share has to be mounted first.
+                _ => pane.navigate(&target, true, None),
+            }
+        });
+    }
+
+    /// Mounts a mountable (a share or server) and shows what it mounted.
+    fn mount_and_open(&self, file: gio::File) {
+        let weak = self.downgrade();
+        let operation = self.host().and_then(|h| h.mount_operation());
+        file.mount_mountable(gio::MountMountFlags::NONE, operation.as_ref(), None::<&gio::Cancellable>, move |result| {
+            let Some(pane) = weak.upgrade() else { return };
+            match result {
+                Ok(location) => {
+                    if !pane.closed() {
+                        pane.navigate(&location, true, None)
+                    }
+                }
+                Err(error) => {
+                    if let Some(host) = pane.host() {
+                        host.message(error.message())
+                    }
+                }
+            }
+        });
     }
 
     pub fn show_search(&self) {

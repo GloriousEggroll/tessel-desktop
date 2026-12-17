@@ -389,6 +389,29 @@ fn test_tabs_split_history_and_bookmark(f: &mut Fixture) -> Outcome {
     Ok(())
 }
 
+/// A host under Network is a shortcut (`network:///dnssd-…`) whose target
+/// URI is the share (`smb://nas/`): opening it goes there, in the same tab,
+/// and does not hand the shortcut to the default application, which only
+/// opened Network again in a new tab (#102).
+fn test_network_shortcut_opens_its_target(f: &mut Fixture) -> Outcome {
+    let opened: Rc<RefCell<Vec<String>>> = Rc::default();
+    let sink = opened.clone();
+    *f.app.hooks.open_files.borrow_mut() = Some(Rc::new(move |file: &gio::File| sink.borrow_mut().push(file.uri().to_string())));
+    let tabs = f.window.pages().len();
+    let info = gio::FileInfo::new();
+    info.set_name("dnssd-domain-NAS._smb._tcp");
+    info.set_display_name("NAS");
+    info.set_file_type(gio::FileType::Shortcut);
+    info.set_attribute_string("standard::target-uri", &uri(&f.source.join("Documents")));
+    let shortcut = gio::File::for_uri("network:///dnssd-domain-NAS._smb._tcp");
+    f.pane().activate(Some(tessel_files_model::FileItem::new(&shortcut, &info)));
+    wait!(|| f.pane().current().path().as_deref() == Some(f.source.join("Documents").as_path()) && f.loaded());
+    ensure_eq!(f.names(), vec!["nested.txt"]);
+    ensure_eq!(f.window.pages().len(), tabs);
+    ensure!(opened.borrow().is_empty(), "the shortcut went to the default application: {:?}", opened.borrow());
+    Ok(())
+}
+
 fn test_tab_close_button_closes_its_tab(f: &mut Fixture) -> Outcome {
     f.window.action("new-tab");
     wait!(|| f.loaded());
@@ -1373,6 +1396,7 @@ fn checks() -> Vec<(&'static str, Check)> {
         ("test_folder_views_hidden_files_selection_and_information", test_folder_views_hidden_files_selection_and_information),
         ("test_tabs_split_history_and_bookmark", test_tabs_split_history_and_bookmark),
         ("test_tab_close_button_closes_its_tab", test_tab_close_button_closes_its_tab),
+        ("test_network_shortcut_opens_its_target", test_network_shortcut_opens_its_target),
         ("test_filter_recursive_name_search_and_contents_search", test_filter_recursive_name_search_and_contents_search),
         ("test_clipboard_copy_cut_paste_and_undo", test_clipboard_copy_cut_paste_and_undo),
         ("test_jobs_run_concurrently_and_share_one_progress_popover", test_jobs_run_concurrently_and_share_one_progress_popover),

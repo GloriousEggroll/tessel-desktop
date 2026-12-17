@@ -282,6 +282,12 @@ ark_drop.py, file_keys.latin_keyval. Rust: `components/files/src/{app,window,pan
   drags use the drag's action; external sources are offered COPY only, a plain drop from a MOVE-capable source asks
   Copy Here/Move Here/Link Here/Cancel, Shift = move, Ctrl = copy, Ctrl+Shift = link; Ark drops call
   `org.kde.ark.DndExtract.extractSelectedFilesTo(s)` on the source's unique name (path `/DndExtract/…`, 10 s timeout).
+- **Opening shortcuts** (Rust-only, issue #102, `pane::activate`): an item of type Shortcut (a host under Network,
+  `network:///dnssd-…`, `network:///smb-…`; a share in `smb://server/`) opens its `standard::target-uri` in the same tab,
+  following up to 4 shortcuts in a row (`dnssd://…` → `smb://host:445/`); a Mountable target is mounted with
+  `mount_mountable`, a target whose backend is not mounted gets `mount_enclosing_volume` first; `navigate` then mounts
+  the share and asks for the user name and password. Before, the shortcut went to the default application (Files
+  again), which only showed Network in a new tab.
 - **Drops on locations** (Rust-only, issue #75, `pane::attach_location_drop`): Places, Bookmarks, mounted Devices, Network
   Locations and breadcrumbs take files with the same rules as a folder in the view (keys, menu for external drags, desktop
   icons, Ark). `trash:///` runs the `trash` operation whatever the keys, also for external drags (files already in the Trash are
