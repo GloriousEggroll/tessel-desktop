@@ -46,6 +46,7 @@
     "app_dock_shadow": true,
     "app_dock_transparency": 35,
     "app_dock_transparency_enabled": true,
+    "app_menu_position": "button",
     "application_display": "icons",
     "apps_frost_strength": 50,
     "apps_frosted": true,

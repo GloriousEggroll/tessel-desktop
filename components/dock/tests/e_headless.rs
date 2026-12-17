@@ -939,6 +939,154 @@ fn application_menu_styles_on_every_edge() -> Result<(), String> {
     Ok(())
 }
 
+/// Bounding box (x0, y0, x1, y1, inclusive) of the pixels of `region` that
+/// differ from `before` and lie outside `skip` (x0, y0, x1, y1: the panel,
+/// whose pressed menu button also changes).
+fn changed_box(region: &str, before: &[u8], skip: (usize, usize, usize, usize)) -> Result<(usize, usize, usize, usize), String> {
+    let after = frame(region);
+    let (width, height, old) = ppm(before).ok_or("no frame before")?;
+    let (_, _, new) = ppm(&after).ok_or("no frame after")?;
+    let mut found: Option<(usize, usize, usize, usize)> = None;
+    for y in 0..height {
+        for x in 0..width {
+            if x >= skip.0 && x <= skip.2 && y >= skip.1 && y <= skip.3 {
+                continue;
+            }
+            let i = (y * width + x) * 3;
+            if (0..3).any(|c| old[i + c].abs_diff(new[i + c]) > 24) {
+                found = Some(match found {
+                    None => (x, y, x, y),
+                    Some((a, b, c, d)) => (a.min(x), b.min(y), c.max(x), d.max(y)),
+                });
+            }
+        }
+    }
+    found.ok_or_else(|| "nothing changed".to_string())
+}
+
+/// `app_menu_position`: "center" (and a settings file without the key)
+/// centres the menu on the screen; "button" opens it at its button like a
+/// classic Start menu, its leading edge at the button's and kept on the
+/// screen: a bottom bar with the button on the left and on the right, a
+/// left bar, both menu styles. Shots go to `$TMPDIR/proof-menu-position`.
+fn application_menu_opens_at_its_button() -> Result<(), String> {
+    let out = root().join("proof-menu-position");
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let right = serde_json::json!({"bar": {"start": ["workspaces"], "center": ["pinned", "running"],
+                                           "end": ["service_apps", "clock", "app_menu"]}});
+    let left = serde_json::json!({"bar": {"start": ["app_menu", "workspaces"], "center": ["pinned", "running"],
+                                          "end": ["service_apps", "clock"]}});
+    // (name, position, style, edge, layout)
+    let cases = [("bottom-default", None, "categories", "bottom", None), ("bottom-center", Some("center"), "categories", "bottom", None),
+        ("bottom-button-middle", Some("button"), "categories", "bottom", None),
+        ("bottom-button", Some("button"), "categories", "bottom", Some(left.clone())), ("bottom-button-start", Some("button"), "start", "bottom", Some(left.clone())),
+        ("bottom-button-right", Some("button"), "categories", "bottom", Some(right.clone())),
+        ("left-center", Some("center"), "categories", "left", None), ("left-button", Some("button"), "categories", "left", Some(left.clone())),
+        ("top-button", Some("button"), "start", "top", Some(left.clone())),
+        // The Mac and GNOME (Ubuntu) layouts: the button on the separate app dock.
+        ("mac-button", Some("button"), "categories", "top", Some(serde_json::json!({"mac": true}))),
+        ("ubuntu-button", Some("button"), "categories", "top", Some(serde_json::json!({"ubuntu": true})))];
+    for (name, position, style, edge, layout) in cases {
+        let mut config = serde_json::json!({"mode": "bar", "edge": edge, "monitor": "HEADLESS-1", "app_menu_style": style});
+        if let Some(position) = position {
+            config["app_menu_position"] = Value::from(position);
+        }
+        match layout {
+            Some(extra) if extra.get("mac").is_some() => {
+                config["separate_app_dock"] = Value::from(true);
+                config["app_dock_edge"] = Value::from("bottom");
+                // As the Mac layout: a floating dock as long as its icons, the button first.
+                config["app_dock_expand"] = Value::from(false);
+                config["app_dock_float_mode"] = Value::from(true);
+                config["app_dock_icon_size"] = Value::from(48);
+                config["app_dock_group_layout"] = serde_json::json!({"start": [], "center": ["app_menu", "pinned", "running", "files"], "end": []});
+            }
+            Some(extra) if extra.get("ubuntu").is_some() => {
+                config["separate_app_dock"] = Value::from(true);
+                config["app_dock_edge"] = Value::from("left");
+                config["app_dock_gap"] = Value::from(0);
+                config["app_dock_icon_size"] = Value::from(48);
+                config["app_dock_group_layout"] = serde_json::json!({"start": ["pinned", "running"], "center": [], "end": ["files", "app_menu"]});
+            }
+            Some(layout) => config["group_layouts"] = layout,
+            None => {}
+        }
+        let dock = Dock::start("menu-position", config)?;
+        // Out of the way of the menu and the bar.
+        // The edge opposite the panel: the menu stays 4 px or more away from it.
+        let park = match (name, edge) {
+            ("mac-button", _) => (H1 + 1, 360),
+            ("ubuntu-button", _) => (H1 + 1278, 360),
+            (_, "left") => (H1 + 1278, 360),
+            (_, "top") => (H1 + 640, 718),
+            _ => (H1 + 640, 1),
+        };
+        pointer(park.0, park.1);
+        settle(0.5);
+        let before = frame(H1_REGION);
+        ensure!(region_changed(H1_REGION, || { dock.cli(&["--menu"]); }), "{name}: the menu did not open: {}", dock.log());
+        pointer(park.0, park.1);
+        settle(1.2);
+        let _ = Command::new("grim").args(["-g", H1_REGION]).arg(out.join(format!("{name}.png"))).status();
+        // The panel strip: 64 px along its edge.
+        // The separate app docks hold the button there.
+        let skip = match (name, edge) {
+            ("mac-button", _) => (0, 640, 1279, 719),
+            ("ubuntu-button", _) => (0, 0, 63, 719),
+            (_, "left") => (0, 0, 63, 719),
+            (_, "top") => (0, 0, 1279, 63),
+            _ => (0, 656, 1279, 719),
+        };
+        let (x0, y0, x1, y1) = changed_box(H1_REGION, &before, skip)?;
+        let (width, height) = (x1 - x0 + 1, y1 - y0 + 1);
+        println!("  {name}: menu {width}x{height} at {x0},{y0}");
+        ensure!(width >= 200 && height >= 200, "{name}: no menu found ({x0},{y0} {width}x{height})");
+        ensure!(x0 >= 4 && x1 <= 1275 && y0 >= 4 && y1 <= 715, "{name}: the menu leaves the screen ({x0},{y0}..{x1},{y1})");
+        let centre = (x0 + x1) as i64 / 2;
+        match (name, edge) {
+            // Centred across the screen.
+            ("bottom-default" | "bottom-center" | "left-center", _) => {
+                ensure!((centre - 640).abs() <= 4, "{name}: not centred (centre {centre})");
+            }
+            // The default bar has the button in its middle group, left of the
+            // centre: the menu starts there, no longer centred.
+            ("bottom-button-middle", _) => {
+                ensure!(x0 > 300 && x0 < 640 && (centre - 640).abs() > 100, "{name}: not at the middle button (x {x0}, centre {centre})");
+            }
+            // The button is first on the bar: the menu starts at its start.
+            ("bottom-button" | "bottom-button-start" | "top-button", _) => {
+                ensure!(x0 <= 24, "{name}: not at the button on the left (x {x0})");
+                ensure!((centre - 640).abs() > 100, "{name}: still centred");
+            }
+            // The button is last: the menu stays on the screen, at its right.
+            ("bottom-button-right", _) => {
+                ensure!(x1 >= 1255, "{name}: not at the button on the right (right {x1})");
+            }
+            // The button in the middle of a bottom app dock: the menu starts
+            // there and sits above the dock.
+            ("mac-button", _) => {
+                ensure!(x0 > 300 && x0 < 640 && (centre - 640).abs() > 100 && y1 > 560, "{name}: not at the dock's button ({x0},{y0}..{x1},{y1})");
+            }
+            // The button last on a left app dock: beside it, down at the bottom.
+            ("ubuntu-button", _) => {
+                ensure!(x0 >= 40 && x0 <= 160 && y1 >= 680, "{name}: not beside the dock's button ({x0},{y0}..{x1},{y1})");
+            }
+            // Beside a left bar, its top at the button's.
+            ("left-button", _) => {
+                ensure!(x0 >= 40 && x0 <= 160, "{name}: not beside the bar (x {x0})");
+                ensure!(y0 <= 24, "{name}: not at the button at the top (y {y0})");
+            }
+            _ => {}
+        }
+        pointer(park.0, park.1);
+        click("left");
+        ensure!(wait_for(4.0, || changed_box(H1_REGION, &before, skip).is_err()), "{name}: a click outside left the menu open");
+        dock.stop()?;
+    }
+    println!("proof {}", out.display());
+    Ok(())
+}
+
 fn separate_app_dock_reserves_both_strips() -> Result<(), String> {
     let dock = Dock::start("app-dock", serde_json::json!({"mode": "bar", "edge": "top", "separate_app_dock": true,
                                                           "app_dock_edge": "left", "monitor": "HEADLESS-1"}))?;
@@ -1717,6 +1865,7 @@ fn main() {
         ("dock_click_minimizes_focused_and_restores", dock_click_minimizes_focused_and_restores),
         ("middle_click_does_what_is_chosen", middle_click_does_what_is_chosen),
         ("application_menu_styles_on_every_edge", application_menu_styles_on_every_edge),
+        ("application_menu_opens_at_its_button", application_menu_opens_at_its_button),
         ("separate_app_dock_reserves_both_strips", separate_app_dock_reserves_both_strips),
         ("custom_group_positions_and_hidden_utilities", custom_group_positions_and_hidden_utilities),
         ("custom_layout_center_groups_render", custom_layout_center_groups_render),

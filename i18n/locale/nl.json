@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Een knop in titelbalken tonen die het venster op alle werkbladen vastzet. Apps die hun eigen titelbalk tekenen, zoals de meeste GNOME-apps, kunnen deze niet tonen.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Uw rc.xml heeft een eigen middelklikactie voor titelbalken. Wijzig die daar.",
   "Click to pick a color. Esc to cancel.": "Klik om een kleur te kiezen. Esc om te annuleren.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Sleep om een gebied te selecteren, of klik op een scherm. Esc om te annuleren."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Sleep om een gebied te selecteren, of klik op een scherm. Esc om te annuleren.",
+  "Application menu position": "Positie van het toepassingenmenu",
+  "Centered on the screen": "Midden op het scherm",
+  "At the menu button": "Bij de menuknop",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Open het toepassingenmenu midden op het scherm, of bij de knop zoals een klassiek startmenu."
 }

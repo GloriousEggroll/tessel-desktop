@@ -24,7 +24,7 @@ pub const MAX_PRESET_BYTES: u64 = 256 * 1024;
 pub const FIELD_LABELS: &[(&str, &str)] = &[
     ("mode", "Dock or panel style"), ("edge", "Position on screen"), ("alignment", "Icon alignment"),
     ("icon_size", "Icon size"), ("bar_height", "Bar height"), ("separate_app_dock", "Separate app dock"), ("auto_hide", "Auto-hide"),
-    ("float_mode", "Floating dock"), ("magnification", "Magnification"), ("bar_islands", "Split bar into islands"), ("group_layouts", "Panel item arrangement"),
+    ("float_mode", "Floating dock"), ("magnification", "Magnification"), ("bar_islands", "Split bar into islands"), ("group_layouts", "Panel item arrangement"), ("app_menu_position", "Application menu position"),
     ("group_visibility", "Panel items shown"), ("transparency", "Dock transparency"), ("frosted", "Dock blur"),
     ("match_wallpaper", "Match wallpaper colors"), ("apps_transparency", "Application transparency"),
     ("apps_frosted", "Application blur"), ("apps_rounded_corners", "Rounded corners"),
@@ -658,6 +658,20 @@ mod tests {
             assert!(config.is_group_visible("showdesktop") && !in_tray, "{key}");
             let end = preset.dock["group_layouts"]["bar"]["end"].as_array().unwrap();
             assert_eq!(end.last().and_then(Value::as_str), Some("showdesktop"), "{key}");
+        }
+    }
+
+    /// GNOME (Ubuntu), KDE and Mac open the application menu at its button,
+    /// as their own launchers do; the others say they centre it, so leaving
+    /// one of the three brings the centred menu back.
+    #[test]
+    fn ubuntu_kde_and_mac_open_the_menu_at_its_button() {
+        for (key, bytes, icon) in BUILTIN {
+            let preset = parse_preset(key, &decode(bytes).unwrap(), PresetIcon::Embedded(icon)).unwrap();
+            let config = merged_config(&DockConfig::default(), &preset.dock).unwrap();
+            assert!(preset.dock.contains_key("app_menu_position"), "{key} must say where the menu opens");
+            let wanted = if ["gnome-ubuntu", "kde", "mac"].contains(key) { "button" } else { "center" };
+            assert_eq!(config.app_menu_position, wanted, "{key}");
         }
     }
 

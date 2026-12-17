@@ -44,6 +44,7 @@
     "app_dock_rounded_corners": true,
     "app_dock_transparency": 20,
     "app_dock_transparency_enabled": true,
+    "app_menu_position": "center",
     "application_display": "icons",
     "apps_frost_strength": 50,
     "apps_frosted": true,

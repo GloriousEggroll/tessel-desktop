@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Gomb megjelenítése a címsorokban, amely az ablakot minden munkaterületre kitűzi. A saját címsort rajzoló alkalmazások, például a legtöbb GNOME-alkalmazás, nem tudják megjeleníteni.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Az rc.xml fájlban saját középső kattintás van megadva a címsorokhoz. Ott módosítsa.",
   "Click to pick a color. Esc to cancel.": "Kattintson egy szín kiválasztásához. Esc a megszakításhoz.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Húzással jelöljön ki egy területet, vagy kattintson egy képernyőre. Esc a megszakításhoz."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Húzással jelöljön ki egy területet, vagy kattintson egy képernyőre. Esc a megszakításhoz.",
+  "Application menu position": "Az alkalmazásmenü helye",
+  "Centered on the screen": "A képernyő közepén",
+  "At the menu button": "A menügombnál",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Az alkalmazásmenü megnyitása a képernyő közepén, vagy a gombjánál, mint egy klasszikus Start menü."
 }

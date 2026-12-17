@@ -576,6 +576,20 @@ impl DockSurface {
         }
     }
 
+    /// Whether this panel shows the application menu button.
+    pub fn shows_menu_button(&self) -> bool {
+        self.widgets.get().is_some_and(|groups| groups.menu_button.is_visible() && groups.menu_button.compute_bounds(&self.panel).is_some())
+    }
+
+    /// The menu button the application menu opens at, with
+    /// `app_menu_position` "button" and the button shown in this panel.
+    fn menu_button_anchor(&self) -> Option<gtk::Widget> {
+        if self.config.app_menu_position != "button" {
+            return None;
+        }
+        self.shows_menu_button().then(|| self.widgets.get().map(|groups| groups.menu_button.clone().upcast())).flatten()
+    }
+
     fn top_bar(&self) -> Option<Rc<DockSurface>> { self.top_bar.as_ref().and_then(Weak::upgrade).filter(|bar| !bar.destroyed.get()) }
 
     /// The strip of the screen edge a separate top bar spans (its reservation,
@@ -1057,12 +1071,17 @@ impl PopupHost for DockSurface {
         let (width, height) = self.dock_dimensions();
         let geometry = self.monitor.geometry();
         let widget: Option<gtk::Widget> = match anchor {
-            // The application menu ignores where its button is.
-            PopupAnchor::Menu => return self.menu_placement(),
+            // The application menu is centred on the screen, or with
+            // `app_menu_position` "button" opens at its button: its leading
+            // edge at the button's, kept on screen, as a classic Start menu.
+            PopupAnchor::Menu => match self.menu_button_anchor() {
+                Some(button) => Some(button),
+                None => return self.menu_placement(),
+            },
             PopupAnchor::Item(id) => self.item_anchor(id).map(|button| button.upcast()),
             PopupAnchor::Widget(widget) => Some(widget.clone()),
         };
-        let alignment = "center".to_owned();
+        let alignment = if matches!(anchor, PopupAnchor::Menu) { "start" } else { "center" }.to_owned();
         // An island is anchored by its outline (its origin is inside its padding).
         let outline = widget.as_ref().filter(|widget| widget.has_css_class("tessel-dock-island") && self.islands_active())
             .and_then(|island| island.compute_bounds(&self.panel))

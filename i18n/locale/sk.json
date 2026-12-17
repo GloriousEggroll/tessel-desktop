@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Zobraziť v záhlaví okien tlačidlo, ktoré pripne okno na všetky pracovné plochy. Aplikácie, ktoré si záhlavie kreslia samy, napríklad väčšina aplikácií GNOME, ho nemôžu zobraziť.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Váš súbor rc.xml má pre záhlavia okien vlastnú akciu stredného kliknutia. Zmeňte ju tam.",
   "Click to pick a color. Esc to cancel.": "Kliknutím vyberte farbu. Esc zruší.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Ťahaním vyberte oblasť alebo kliknite na obrazovku. Esc zruší."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Ťahaním vyberte oblasť alebo kliknite na obrazovku. Esc zruší.",
+  "Application menu position": "Umiestnenie ponuky aplikácií",
+  "Centered on the screen": "V strede obrazovky",
+  "At the menu button": "Pri tlačidle ponuky",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Otvárať ponuku aplikácií v strede obrazovky alebo pri jej tlačidle ako klasickú ponuku Štart."
 }

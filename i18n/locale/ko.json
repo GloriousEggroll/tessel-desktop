@@ -3267,5 +3267,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "창을 모든 작업 공간에 고정하는 버튼을 제목 표시줄에 표시합니다. 대부분의 GNOME 앱처럼 제목 표시줄을 직접 그리는 앱에는 표시할 수 없습니다.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml에 제목 표시줄의 가운데 클릭 설정이 따로 있습니다. 해당 파일에서 변경하세요.",
   "Click to pick a color. Esc to cancel.": "클릭하여 색을 선택하세요. 취소하려면 Esc.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "드래그하여 영역을 선택하거나 화면을 클릭하세요. 취소하려면 Esc."
+  "Drag to select an area, or click a screen. Esc to cancel.": "드래그하여 영역을 선택하거나 화면을 클릭하세요. 취소하려면 Esc.",
+  "Application menu position": "프로그램 메뉴 위치",
+  "Centered on the screen": "화면 가운데",
+  "At the menu button": "메뉴 단추 옆",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "프로그램 메뉴를 화면 가운데에 열거나, 기존 시작 메뉴처럼 단추 옆에 엽니다."
 }

@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "הצגת לחצן בשורות הכותרת שמצמיד את החלון לכל סביבות העבודה. יישומים שמציירים שורת כותרת משלהם, כמו רוב יישומי GNOME, לא יכולים להציג אותו.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "בקובץ rc.xml שלך מוגדרת פעולה משלו ללחיצה אמצעית על שורות כותרת. יש לשנות אותה שם.",
   "Click to pick a color. Esc to cancel.": "לחצו כדי לבחור צבע. Esc לביטול.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "גררו כדי לבחור אזור, או לחצו על מסך. Esc לביטול."
+  "Drag to select an area, or click a screen. Esc to cancel.": "גררו כדי לבחור אזור, או לחצו על מסך. Esc לביטול.",
+  "Application menu position": "מיקום תפריט היישומים",
+  "Centered on the screen": "במרכז המסך",
+  "At the menu button": "ליד כפתור התפריט",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "פתיחת תפריט היישומים במרכז המסך, או ליד הכפתור שלו כמו תפריט התחל קלאסי."
 }

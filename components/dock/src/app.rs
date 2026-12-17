@@ -648,6 +648,13 @@ impl App {
             docks.iter().find(|d| Some(&d.monitor) == primary.as_ref()).cloned().unwrap_or_else(|| docks[0].clone())
         });
         let target = docks.iter().find(|d| d.monitor == target.monitor && !d.is_app_dock).cloned().unwrap_or(target);
+        // Opened at its button, the menu comes from the panel showing it
+        // (the separate app dock's, when the bar has none).
+        let target = if self.config().app_menu_position == "button" && !target.shows_menu_button() {
+            docks.iter().find(|d| d.monitor == target.monitor && d.shows_menu_button()).cloned().unwrap_or(target)
+        } else {
+            target
+        };
         for dock in &docks {
             dock.close_preview();
             if !Rc::ptr_eq(dock, &target) {

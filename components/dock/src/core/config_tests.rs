@@ -654,6 +654,7 @@ fn error_messages_match_python_text() {
         (json!({"hide_on_fullscreen": 1}), "Invalid window stacking setting."),
         (json!({"menu_hotkey_fullscreen": 1}), "Invalid fullscreen application menu hotkey setting."),
         (json!({"app_menu_style": "windows"}), "Invalid application menu style."),
+        (json!({"app_menu_position": "left"}), "Invalid application menu position."),
         (json!({"middle_click": true}), "Invalid middle-click setting."),
         (json!({"group_visibility": 1}), "Dock group visibility must be an object."),
         (json!({"group_visibility": {"x": true}}), "Unknown dock group visibility setting."),
@@ -705,7 +706,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 79);
+    assert_eq!(field_names().len(), 80);
 }
 
 #[test]
@@ -760,6 +761,11 @@ fn search_is_off_by_default_and_goes_after_the_menu_in_older_layouts() {
     assert_eq!((old.app_menu_style.as_str(), old.middle_click.as_str()), ("categories", "none"));
     for (style, _) in APP_MENU_STYLES {
         assert_eq!(from(json!({"app_menu_style": style})).app_menu_style, style);
+    }
+    // Saved before the setting existed: the menu stays centred on the screen.
+    assert_eq!(old.app_menu_position, "center");
+    for (position, _) in APP_MENU_POSITIONS {
+        assert_eq!(from(json!({"app_menu_position": position})).app_menu_position, position);
     }
     for (action, _) in MIDDLE_CLICKS {
         assert_eq!(from(json!({"middle_click": action})).middle_click, action);

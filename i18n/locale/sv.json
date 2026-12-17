@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Visa en knapp i namnlister som fäster fönstret på alla arbetsytor. Program som ritar sin egen namnlist, som de flesta GNOME-program, kan inte visa den.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Din rc.xml har en egen åtgärd för mittenklick på namnlister. Ändra den där.",
   "Click to pick a color. Esc to cancel.": "Klicka för att välja en färg. Esc för att avbryta.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Dra för att markera ett område, eller klicka på en skärm. Esc för att avbryta."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Dra för att markera ett område, eller klicka på en skärm. Esc för att avbryta.",
+  "Application menu position": "Programmenyns placering",
+  "Centered on the screen": "Mitt på skärmen",
+  "At the menu button": "Vid menyknappen",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Öppna programmenyn mitt på skärmen, eller vid dess knapp som en klassisk startmeny."
 }

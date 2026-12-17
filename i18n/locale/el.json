@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Εμφάνιση κουμπιού στις γραμμές τίτλου που καρφιτσώνει το παράθυρο σε όλους τους χώρους εργασίας. Οι εφαρμογές που σχεδιάζουν τη δική τους γραμμή τίτλου, όπως οι περισσότερες εφαρμογές GNOME, δεν μπορούν να το εμφανίσουν.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Το rc.xml σας έχει δική του αντιστοίχιση μεσαίου κλικ για τις γραμμές τίτλου. Αλλάξτε την εκεί.",
   "Click to pick a color. Esc to cancel.": "Κάντε κλικ για να επιλέξετε χρώμα. Esc για ακύρωση.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Σύρετε για να επιλέξετε περιοχή ή κάντε κλικ σε μια οθόνη. Esc για ακύρωση."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Σύρετε για να επιλέξετε περιοχή ή κάντε κλικ σε μια οθόνη. Esc για ακύρωση.",
+  "Application menu position": "Θέση μενού εφαρμογών",
+  "Centered on the screen": "Στο κέντρο της οθόνης",
+  "At the menu button": "Στο κουμπί του μενού",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Άνοιγμα του μενού εφαρμογών στο κέντρο της οθόνης ή στο κουμπί του, όπως ένα κλασικό Μενού Έναρξης."
 }

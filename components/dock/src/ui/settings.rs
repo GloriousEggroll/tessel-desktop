@@ -53,7 +53,7 @@ use tessel_core::tr;
 
 use super::group_layout_settings::GroupLayoutControls;
 use crate::core::config::{
-    APP_MENU_STYLES, DockConfig, IntHint, MIDDLE_CLICKS, BAR_HEIGHT_MAX, BAR_HEIGHT_MIN, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, HOVER_STYLES, MAGNIFICATION_SPREADS, TRAY_ICON_SIZES, UTILITY_ITEMS,
+    APP_MENU_POSITIONS, APP_MENU_STYLES, DockConfig, IntHint, MIDDLE_CLICKS, BAR_HEIGHT_MAX, BAR_HEIGHT_MIN, BORDER_SIDES, CORNERS, DEFAULT_APPS, GROUPS, HOVER_STYLES, MAGNIFICATION_SPREADS, TRAY_ICON_SIZES, UTILITY_ITEMS,
     SCALED_BAR_DEFAULT_HEIGHT, WORKSPACE_INDICATORS,
 };
 use crate::core::group_layout::APP_DOCK_GROUPS;
@@ -362,6 +362,7 @@ pub struct SettingsControls {
     /// The application menu's session buttons (under its group's switch).
     pub app_menu_session: gtk::Switch,
     pub app_menu_style: gtk::ComboBoxText,
+    pub app_menu_position: gtk::ComboBoxText,
     pub middle_click: gtk::ComboBoxText,
     pub tray_rows: gtk::Box,
     pub tray_refresh: gtk::Button,
@@ -844,6 +845,9 @@ impl SettingsWindow {
         let style_choices: Vec<(String, String)> = APP_MENU_STYLES.iter().map(|(name, title)| (name.to_string(), tr!(title))).collect();
         let app_menu_style = combo(&style_choices, &config.app_menu_style);
         accessible_name(&app_menu_style, &tr!("Application menu style"));
+        let position_choices: Vec<(String, String)> = APP_MENU_POSITIONS.iter().map(|(name, title)| (name.to_string(), tr!(title))).collect();
+        let app_menu_position = combo(&position_choices, &config.app_menu_position);
+        accessible_name(&app_menu_position, &tr!("Application menu position"));
         for (name, title) in GROUPS {
             let title = tr!(title);
             let toggle = switch(config.is_group_visible(name));
@@ -857,6 +861,11 @@ impl SettingsWindow {
                     &format!("    {}", tr!("Application menu style")),
                     &app_menu_style,
                     Some(&tr!("Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.")),
+                );
+                b.row(
+                    &format!("    {}", tr!("Application menu position")),
+                    &app_menu_position,
+                    Some(&tr!("Open the application menu centered on the screen, or at its button like a classic Start menu.")),
                 );
                 b.row(
                     &format!("    {}", tr!("Session buttons")),
@@ -1147,6 +1156,7 @@ impl SettingsWindow {
             utility_switches,
             app_menu_session,
             app_menu_style,
+            app_menu_position,
             middle_click,
             tray_rows,
             tray_refresh,
@@ -1505,6 +1515,7 @@ impl Inner {
         config.utility_items = c.utility_switches.iter().filter(|(_, t)| t.is_active()).map(|(name, _)| name.clone()).collect();
         config.app_menu_session = c.app_menu_session.is_active();
         config.app_menu_style = active_id(&c.app_menu_style);
+        config.app_menu_position = active_id(&c.app_menu_position);
         config.middle_click = active_id(&c.middle_click);
         config.monitor = active_id(&c.monitor);
         config.monitor_overrides = overrides;

@@ -414,6 +414,7 @@ impl DockPage {
             page.add_target("workspace_indicator", &c.workspace_indicator);
             page.add_target("app_menu_session", &c.app_menu_session);
             page.add_target("app_menu_style", &c.app_menu_style);
+            page.add_target("app_menu_position", &c.app_menu_position);
             page.add_target("middle_click", &c.middle_click);
             if let Some(notifications) = c.group_switches.get("notifications") {
                 page.add_target("group_notifications", notifications);

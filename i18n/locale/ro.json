@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Afișează în barele de titlu un buton care fixează fereastra pe toate spațiile de lucru. Aplicațiile care își desenează propria bară de titlu, precum majoritatea aplicațiilor GNOME, nu îl pot afișa.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Fișierul rc.xml are propria acțiune pentru clic din mijloc pe barele de titlu. Modificați-o acolo.",
   "Click to pick a color. Esc to cancel.": "Faceți clic pentru a alege o culoare. Esc pentru anulare.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Trageți pentru a selecta o zonă sau faceți clic pe un ecran. Esc pentru anulare."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Trageți pentru a selecta o zonă sau faceți clic pe un ecran. Esc pentru anulare.",
+  "Application menu position": "Poziția meniului de aplicații",
+  "Centered on the screen": "În centrul ecranului",
+  "At the menu button": "La butonul meniului",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Deschide meniul de aplicații în centrul ecranului sau la butonul său, ca un meniu Start clasic."
 }

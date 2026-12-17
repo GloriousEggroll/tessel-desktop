@@ -3418,5 +3418,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "In Titelleisten eine Schaltfläche anzeigen, die das Fenster an alle Arbeitsflächen anheftet. Apps mit eigener Titelleiste, etwa die meisten GNOME-Apps, können sie nicht anzeigen.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Ihre rc.xml enthält eine eigene Mittelklick-Belegung für Titelleisten. Ändern Sie sie dort.",
   "Click to pick a color. Esc to cancel.": "Klicken, um eine Farbe auszuwählen. Esc zum Abbrechen.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Ziehen, um einen Bereich auszuwählen, oder auf einen Bildschirm klicken. Esc zum Abbrechen."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Ziehen, um einen Bereich auszuwählen, oder auf einen Bildschirm klicken. Esc zum Abbrechen.",
+  "Application menu position": "Position des Anwendungsmenüs",
+  "Centered on the screen": "Zentriert auf dem Bildschirm",
+  "At the menu button": "An der Menüschaltfläche",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Das Anwendungsmenü zentriert auf dem Bildschirm öffnen oder an seiner Schaltfläche wie ein klassisches Startmenü."
 }

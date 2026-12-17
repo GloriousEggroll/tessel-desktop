@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Mostrar nas barras de título um botão que fixa a janela em todos os espaços de trabalho. Aplicativos que desenham a própria barra de título, como a maioria dos aplicativos GNOME, não podem mostrá-lo.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Seu rc.xml tem uma ação própria de clique do meio para barras de título. Altere-a lá.",
   "Click to pick a color. Esc to cancel.": "Clique para escolher uma cor. Esc para cancelar.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Arraste para selecionar uma área ou clique em uma tela. Esc para cancelar."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Arraste para selecionar uma área ou clique em uma tela. Esc para cancelar.",
+  "Application menu position": "Posição do menu de aplicativos",
+  "Centered on the screen": "Centralizado na tela",
+  "At the menu button": "Junto ao botão do menu",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Abrir o menu de aplicativos centralizado na tela, ou junto ao seu botão como um Menu Iniciar clássico."
 }

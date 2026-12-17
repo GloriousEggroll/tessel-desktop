@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Показувати в заголовках вікон кнопку, яка закріплює вікно на всіх робочих просторах. Програми з власним заголовком, як-от більшість програм GNOME, не можуть її показати.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "У вашому файлі rc.xml задано власну дію середньої кнопки для заголовків вікон. Змініть її там.",
   "Click to pick a color. Esc to cancel.": "Клацніть, щоб вибрати колір. Esc — скасувати.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Перетягніть, щоб виділити область, або клацніть на екрані. Esc — скасувати."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Перетягніть, щоб виділити область, або клацніть на екрані. Esc — скасувати.",
+  "Application menu position": "Розташування меню програм",
+  "Centered on the screen": "По центру екрана",
+  "At the menu button": "Біля кнопки меню",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Відкривати меню програм по центру екрана або біля його кнопки, як класичне меню «Пуск»."
 }

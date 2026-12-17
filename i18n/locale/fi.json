@@ -3088,5 +3088,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Näytä otsikkopalkeissa painike, joka kiinnittää ikkunan kaikkiin työtiloihin. Sovellukset, jotka piirtävät oman otsikkopalkkinsa, kuten useimmat GNOME-sovellukset, eivät voi näyttää sitä.",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml-tiedostossasi on oma keskipainikkeen toiminto otsikkopalkeille. Muuta sitä siellä.",
   "Click to pick a color. Esc to cancel.": "Valitse väri napsauttamalla. Esc peruuttaa.",
-  "Drag to select an area, or click a screen. Esc to cancel.": "Valitse alue vetämällä tai napsauta näyttöä. Esc peruuttaa."
+  "Drag to select an area, or click a screen. Esc to cancel.": "Valitse alue vetämällä tai napsauta näyttöä. Esc peruuttaa.",
+  "Application menu position": "Sovellusvalikon sijainti",
+  "Centered on the screen": "Näytön keskellä",
+  "At the menu button": "Valikkopainikkeen kohdalla",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "Avaa sovellusvalikko näytön keskelle tai sen painikkeen kohdalle kuten perinteinen Käynnistä-valikko."
 }

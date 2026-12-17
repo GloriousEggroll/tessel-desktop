@@ -3267,5 +3267,9 @@
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "ウィンドウをすべてのワークスペースに固定するボタンをタイトルバーに表示します。多くの GNOME アプリのように独自のタイトルバーを描画するアプリでは表示できません。",
   "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml にタイトルバーの中クリックの独自の設定があります。そちらで変更してください。",
   "Click to pick a color. Esc to cancel.": "クリックして色を選択します。Esc でキャンセル。",
-  "Drag to select an area, or click a screen. Esc to cancel.": "ドラッグして範囲を選択するか、画面をクリックします。Esc でキャンセル。"
+  "Drag to select an area, or click a screen. Esc to cancel.": "ドラッグして範囲を選択するか、画面をクリックします。Esc でキャンセル。",
+  "Application menu position": "アプリケーションメニューの位置",
+  "Centered on the screen": "画面の中央",
+  "At the menu button": "メニューボタンの位置",
+  "Open the application menu centered on the screen, or at its button like a classic Start menu.": "アプリケーションメニューを画面の中央に開くか、従来のスタートメニューのようにボタンの位置に開きます。"
 }
