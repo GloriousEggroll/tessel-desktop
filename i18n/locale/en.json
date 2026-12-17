@@ -1236,5 +1236,7 @@
   "Prevent focus stealing": "Prevent focus stealing",
   "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.",
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.",
-  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Your rc.xml has its own middle-click binding for title bars. Change it there."
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Your rc.xml has its own middle-click binding for title bars. Change it there.",
+  "Click to pick a color. Esc to cancel.": "Click to pick a color. Esc to cancel.",
+  "Drag to select an area, or click a screen. Esc to cancel.": "Drag to select an area, or click a screen. Esc to cancel."
 }

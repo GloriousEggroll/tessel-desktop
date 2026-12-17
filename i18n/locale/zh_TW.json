@@ -3265,5 +3265,7 @@
   "Prevent focus stealing": "防止搶走焦點",
   "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "在標題列中顯示一個按鈕，讓視窗保持在其他視窗之上。自行繪製標題列的應用程式（如大多數 GNOME 應用程式）無法顯示此按鈕。",
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "在標題列中顯示一個按鈕，將視窗釘選到所有工作區。自行繪製標題列的應用程式（如大多數 GNOME 應用程式）無法顯示此按鈕。",
-  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "您的 rc.xml 已有標題列的中鍵設定。請在該檔案中變更。"
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "您的 rc.xml 已有標題列的中鍵設定。請在該檔案中變更。",
+  "Click to pick a color. Esc to cancel.": "點按以挑選顏色。按 Esc 取消。",
+  "Drag to select an area, or click a screen. Esc to cancel.": "拖曳以選取區域，或點按一個螢幕。按 Esc 取消。"
 }

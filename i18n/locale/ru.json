@@ -3086,5 +3086,7 @@
   "Prevent focus stealing": "Запретить перехват фокуса",
   "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Показывать в заголовках окон кнопку, которая удерживает окно поверх остальных. Приложения с собственным заголовком, например большинство приложений GNOME, не могут её показать.",
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Показывать в заголовках окон кнопку, которая закрепляет окно на всех рабочих столах. Приложения с собственным заголовком, например большинство приложений GNOME, не могут её показать.",
-  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "В вашем файле rc.xml задано своё действие средней кнопки для заголовков окон. Измените его там."
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "В вашем файле rc.xml задано своё действие средней кнопки для заголовков окон. Измените его там.",
+  "Click to pick a color. Esc to cancel.": "Щёлкните, чтобы выбрать цвет. Esc — отмена.",
+  "Drag to select an area, or click a screen. Esc to cancel.": "Перетащите, чтобы выделить область, или щёлкните по экрану. Esc — отмена."
 }

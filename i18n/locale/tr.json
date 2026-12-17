@@ -3086,5 +3086,7 @@
   "Prevent focus stealing": "Odak çalmayı önle",
   "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Başlık çubuklarında pencereyi diğerlerinin üstünde tutan bir düğme göster. Çoğu GNOME uygulaması gibi kendi başlık çubuğunu çizen uygulamalar bunu gösteremez.",
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Başlık çubuklarında pencereyi tüm çalışma alanlarına sabitleyen bir düğme göster. Çoğu GNOME uygulaması gibi kendi başlık çubuğunu çizen uygulamalar bunu gösteremez.",
-  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml dosyanızda başlık çubukları için ayrı bir orta tıklama eylemi var. Onu orada değiştirin."
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "rc.xml dosyanızda başlık çubukları için ayrı bir orta tıklama eylemi var. Onu orada değiştirin.",
+  "Click to pick a color. Esc to cancel.": "Bir renk seçmek için tıklayın. İptal için Esc.",
+  "Drag to select an area, or click a screen. Esc to cancel.": "Bir alan seçmek için sürükleyin veya bir ekrana tıklayın. İptal için Esc."
 }

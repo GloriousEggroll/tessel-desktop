@@ -3086,5 +3086,7 @@
   "Prevent focus stealing": "Αποτροπή κλοπής εστίασης",
   "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Εμφάνιση κουμπιού στις γραμμές τίτλου που κρατά το παράθυρο πάνω από τα άλλα. Οι εφαρμογές που σχεδιάζουν τη δική τους γραμμή τίτλου, όπως οι περισσότερες εφαρμογές GNOME, δεν μπορούν να το εμφανίσουν.",
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "Εμφάνιση κουμπιού στις γραμμές τίτλου που καρφιτσώνει το παράθυρο σε όλους τους χώρους εργασίας. Οι εφαρμογές που σχεδιάζουν τη δική τους γραμμή τίτλου, όπως οι περισσότερες εφαρμογές GNOME, δεν μπορούν να το εμφανίσουν.",
-  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Το rc.xml σας έχει δική του αντιστοίχιση μεσαίου κλικ για τις γραμμές τίτλου. Αλλάξτε την εκεί."
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Το rc.xml σας έχει δική του αντιστοίχιση μεσαίου κλικ για τις γραμμές τίτλου. Αλλάξτε την εκεί.",
+  "Click to pick a color. Esc to cancel.": "Κάντε κλικ για να επιλέξετε χρώμα. Esc για ακύρωση.",
+  "Drag to select an area, or click a screen. Esc to cancel.": "Σύρετε για να επιλέξετε περιοχή ή κάντε κλικ σε μια οθόνη. Esc για ακύρωση."
 }

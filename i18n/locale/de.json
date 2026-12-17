@@ -3416,5 +3416,7 @@
   "Prevent focus stealing": "Fokusdiebstahl verhindern",
   "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "In Titelleisten eine Schaltfläche anzeigen, die das Fenster über den anderen hält. Apps mit eigener Titelleiste, etwa die meisten GNOME-Apps, können sie nicht anzeigen.",
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "In Titelleisten eine Schaltfläche anzeigen, die das Fenster an alle Arbeitsflächen anheftet. Apps mit eigener Titelleiste, etwa die meisten GNOME-Apps, können sie nicht anzeigen.",
-  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Ihre rc.xml enthält eine eigene Mittelklick-Belegung für Titelleisten. Ändern Sie sie dort."
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "Ihre rc.xml enthält eine eigene Mittelklick-Belegung für Titelleisten. Ändern Sie sie dort.",
+  "Click to pick a color. Esc to cancel.": "Klicken, um eine Farbe auszuwählen. Esc zum Abbrechen.",
+  "Drag to select an area, or click a screen. Esc to cancel.": "Ziehen, um einen Bereich auszuwählen, oder auf einen Bildschirm klicken. Esc zum Abbrechen."
 }

@@ -3086,5 +3086,7 @@
   "Prevent focus stealing": "फ़ोकस छीनने से रोकें",
   "Show a button in title bars that keeps the window above the others. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "शीर्षक पट्टियों में एक बटन दिखाएँ जो विंडो को दूसरी विंडो के ऊपर रखता है। जो ऐप अपनी शीर्षक पट्टी खुद बनाते हैं, जैसे अधिकांश GNOME ऐप, वे इसे नहीं दिखा सकते।",
   "Show a button in title bars that pins the window to all workspaces. Apps that draw their own title bar, such as most GNOME apps, cannot show it.": "शीर्षक पट्टियों में एक बटन दिखाएँ जो विंडो को सभी कार्यस्थानों पर पिन करता है। जो ऐप अपनी शीर्षक पट्टी खुद बनाते हैं, जैसे अधिकांश GNOME ऐप, वे इसे नहीं दिखा सकते।",
-  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "आपकी rc.xml में शीर्षक पट्टियों के लिए मध्य क्लिक की अपनी सेटिंग है। उसे वहीं बदलें।"
+  "Your rc.xml has its own middle-click binding for title bars. Change it there.": "आपकी rc.xml में शीर्षक पट्टियों के लिए मध्य क्लिक की अपनी सेटिंग है। उसे वहीं बदलें।",
+  "Click to pick a color. Esc to cancel.": "रंग चुनने के लिए क्लिक करें। रद्द करने के लिए Esc दबाएँ।",
+  "Drag to select an area, or click a screen. Esc to cancel.": "क्षेत्र चुनने के लिए खींचें, या किसी स्क्रीन पर क्लिक करें। रद्द करने के लिए Esc दबाएँ।"
 }
