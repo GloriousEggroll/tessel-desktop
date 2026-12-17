@@ -25,6 +25,7 @@ Tessel Shell owns four things:
 | `tessel-overview` (C) | `~/.local/share/tessel-shell/tessel-overview` | spawned per Activities open | Built from `overview_capture.c` by `build_overview.py` into `$XDG_CACHE_HOME/tessel/tessel-overview`, then copied. |
 | `tessel-prompt` | `~/.local/bin/tessel-prompt` = `#!/bin/sh exec /usr/bin/python3 ~/.local/share/tessel-shell/tessel_shell_prompt.py "$@"` | tessel-wc `core/promptCommand`, `core/errorCommand` | install_prompts.py:100 |
 | `tessel-capture-picker` | `~/.local/bin/tessel-capture-picker` → `capture_picker.py` | xdpw `chooser_cmd` | install_capture_picker.py:45 |
+| `tessel-capture-picker --pick-color` / `--select-area [--png FILE]` (Rust only) | `/usr/bin/tessel-capture-picker` | xdg-desktop-portal-tessel Screenshot portal (PickColor, interactive Screenshot) | `components/capture-picker/src/screen_pick*.rs`; prints `R G B` / `X,Y WxH`, exit 0 picked, 1 cancelled, 2 error |
 
 ### systemd user unit `tessel-shell.service`
 - Base template: `tessel-session-startup/units/tessel-shell.service`, created only if missing (configure_session.py:586-592).

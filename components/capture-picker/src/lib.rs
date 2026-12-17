@@ -11,6 +11,8 @@ pub mod output;
 pub mod portal_config;
 mod printable_table;
 pub mod remote_control;
+pub mod screen_pick;
+pub mod screen_pick_ui;
 pub mod selection;
 pub mod sources;
 pub mod ui;
