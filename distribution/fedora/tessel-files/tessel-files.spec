@@ -45,6 +45,7 @@ Requires:       gvfs
 # Android phones and cameras over USB
 Requires:       gvfs-mtp
 Requires:       gvfs-gphoto2
+Requires:       gvfs-smb
 # Video thumbnails, in Files and on the desktop (tessel-shell)
 Requires:       ffmpegthumbnailer
 Requires:       tar
@@ -99,6 +100,7 @@ install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-owne
 %changelog
 * Thu Dec 17 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-27
 - Network: a host opens at its shares and asks for the user name and password, instead of Network again in a new tab (#102)
+- Require gvfs-smb, so Network shows and opens Windows and Samba shares (#102)
 
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-26
 - Open in New Window, drop on Places, mouse back and forward, Ctrl+scroll zoom, blank space between icons (#75)
