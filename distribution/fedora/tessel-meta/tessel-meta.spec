@@ -1,7 +1,7 @@
 # Installs the complete Tessel desktop. It ships no files of its own.
 Name:           tessel-meta
 Version:        0.1.0
-Release:        11%{?dist}
+Release:        12%{?dist}
 Summary:        The complete Tessel desktop
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -53,6 +53,8 @@ Requires:       nobara-community-wallpapers
 Requires:       papirus-folders
 # AppImages (type 2) need libfuse 2
 Requires:       fuse-libs
+# Colour emoji in browsers and every toolkit; nothing else asks for a font with them
+Requires:       google-noto-color-emoji-fonts
 # The default PDF viewer (packaging/defaults tessel-mimeapps.list)
 Requires:       pdf4qt
 Requires:       tessel-wayland-helpers >= %{version}
@@ -78,6 +80,9 @@ compositor, the Ptyxis terminal and the xdg-desktop-portal-tessel screen-share p
 %files
 
 %changelog
+* Fri Dec 18 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-12
+- Require google-noto-color-emoji-fonts: switching to Tessel removed it and emoji showed as boxes
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
 - Require pdf4qt, the default PDF viewer (#87)
 - Require xdg-desktop-portal-tessel 0.8.4-4
