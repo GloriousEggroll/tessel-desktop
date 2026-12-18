@@ -49,6 +49,13 @@ changes still apply.
   pitch 1024) had its compression plane at 86016, below 1024 * 94, and wlroots disconnected the
   client with "invalid buffer stride or height for plane 0" (issue #69). The renderer's import
   still validates tiled buffers.
+- `xwayland/xwm.c` `xwayland_surface_destroy()`: when the window that was offered focus
+  (`WM_TAKE_FOCUS`) is destroyed, `offered_focus` returns to `focus_surface` ("no pending offer")
+  instead of NULL. With NULL, deactivating the focused X11 window skipped resetting the X focus to
+  PointerRoot; it stayed on that window, a later click on it sent no FocusIn, and its keys kept
+  going to the Wayland window focused before (a Wine/Proton winex11 window such as the Battle.net
+  login, after any other X client's window was offered focus and closed). Present in wlroots
+  0.20.2 and master.
 
 ## Fixes made here (candidates for upstream labwc)
 

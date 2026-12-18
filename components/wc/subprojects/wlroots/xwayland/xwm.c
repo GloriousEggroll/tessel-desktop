@@ -625,7 +625,12 @@ static void xwayland_surface_destroy(struct wlr_xwayland_surface *xsurface) {
 		xwm_surface_activate(xsurface->xwm, NULL);
 	}
 	if (xsurface == xsurface->xwm->offered_focus) {
-		xsurface->xwm->offered_focus = NULL;
+		// Tessel: back to "no pending offer" (offered_focus ==
+		// focus_surface, as xwm_set_focused_window() leaves it). NULL
+		// here made xwm_surface_activate(xwm, NULL) skip moving the X
+		// focus off the focused window, so later activations of that
+		// window sent no FocusIn and the keyboard never followed.
+		xsurface->xwm->offered_focus = xsurface->xwm->focus_surface;
 	}
 
 	wl_list_remove(&xsurface->link);
