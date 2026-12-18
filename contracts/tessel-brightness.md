@@ -3,7 +3,7 @@
 Source: `~/tessel-bluetooth/tessel-brightness/` (refs `file:line`, relative to that dir unless prefixed).
 Role: single resident owner of monitor hardware brightness/contrast (DDC/CI + logind backlight),
 per-monitor scaling (proxy to tessel-displays IPC), optional auto-dim (own swayidle child), keyboard
-brightness OSD, and the dock "Displays" popup. Live RSS ≈ 47 MB (largest wave-1/2 service).
+brightness OSD, and the dock's "Brightness & Contrast" popup (brightness, contrast and auto-dim; scaling is set in Global Settings > Displays, which its gear opens). Live RSS ≈ 47 MB (largest wave-1/2 service).
 
 ## 1. Entry points & processes
 
@@ -21,7 +21,7 @@ brightness OSD, and the dock "Displays" popup. Live RSS ≈ 47 MB (largest wave-
 |---|---|
 | *(none)* | primary: show popup at bottom/76 (`do_activate` → `show_popup`) |
 | `--popup` | show/raise popup; `--popup-edge {top,bottom,left,right}` (default bottom), `--popup-offset N` (int ≥0, default 76; negative ⇒ argparse error "Popup offset must be nonnegative.") (`:131-132`). Re-invocation with a different (edge,offset) destroys & recreates popup; same position ⇒ `activate()` (`:262-271`). Always calls `backend.refresh()` first (only non-hotplug hardware re-read) (`:261`) |
-| `--settings` | dismiss popup, launch **`tessel-displays.desktop`** via tessel-dock `app_catalog.AppCatalog().launch(id, ctx, cb)` (from `../tessel-dock` or `~/.local/share/tessel-dock`) (`:277-296`). Does NOT open the old `BrightnessSettingsWindow`. Error ⇒ `error="Could not open display settings: {error}"` |
+| `--settings` | dismiss popup, open Global Settings at Displays: `systemd-run --user --collect --quiet --service-type=exec --slice=app.slice --expand-environment=no --unit=app-tessel-dock-<hex>.service --setenv=… -- tessel-settings --section displays`, with the launch context's environment and its startup token as `XDG_ACTIVATION_TOKEN`/`DESKTOP_STARTUP_ID` (the standalone `tessel-displays.desktop` is no longer installed). The popup's gear does the same. Does NOT open the old `BrightnessSettingsWindow`. Error ⇒ `error="Could not open display settings: {error}"` |
 | `--background` | start/hold service, no window (systemd unit) |
 | `--check` | print one JSON line `{"ready","busy","dimmed","settings","error","displays":[{connector,name,brightness,contrast,scale}],"scaling"}`; exit 0 iff ready (`:111-120`). Used by installer health checks |
 | `--brightness-up` / `--brightness-down` | ±10 percentage points through `BrightnessKeys`; exit 0 if accepted (`:121-122,245-256`) |

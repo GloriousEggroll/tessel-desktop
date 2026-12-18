@@ -1,6 +1,6 @@
 //! GTK side of the service: the popup lifecycle, the keyboard OSD adapter,
 //! GDK monitor hotplug signals for the hardware backend, and the
-//! tessel-displays launcher.
+//! launcher of Global Settings > Displays.
 
 use crate::app::Surfaces;
 use crate::backend::MonitorWatch;
@@ -181,10 +181,9 @@ impl Surfaces for GtkSurfaces {
     }
 
     fn launch_settings(&self, done: Box<dyn FnOnce(Option<String>)>) -> Result<(), String> {
-        let info = tessel_core::glib_compat::desktop_app_info(launch::SETTINGS_DESKTOP_ID)
-            .ok_or_else(|| "That application is no longer installed.".to_owned())?;
-        let mut helper = launch::helper_command(tessel_core::paths::program("tessel-files"))
-            .ok_or_else(|| "The application launcher (tessel-files) is not installed.".to_owned())?;
+        let argv = launch::settings_command(tessel_core::paths::program(launch::SETTINGS_PROGRAM))
+            .ok_or_else(|| "Global Settings (tessel-settings) is not installed.".to_owned())?;
+        let info = tessel_core::glib_compat::desktop_app_info(launch::SETTINGS_DESKTOP_ID);
         let context = gdk::Display::default().map(|d| d.app_launch_context());
         let base: Vec<(String, String)> = match &context {
             Some(context) => context.environment().iter().filter_map(|item| {
@@ -193,12 +192,11 @@ impl Surfaces for GtkSurfaces {
             None => std::env::vars().collect(),
         };
         let token = match &context {
-            Some(context) if crate::compat::desktop_boolean(&info, "StartupNotify") => context.startup_notify_id(Some(&info), &[]).map(|t| t.to_string()),
+            Some(context) => context.startup_notify_id(info.as_ref(), &[]).map(|t| t.to_string()),
             _ => None,
         };
         let environment = launch::launch_environment(base, token.clone());
-        helper.extend(["--launch-desktop".into(), launch::SETTINGS_DESKTOP_ID.into()]);
-        let command = launch::launch_command(&helper, &environment, &launch::unit_name());
+        let command = launch::launch_command(&argv, &environment, &launch::unit_name());
         let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_PIPE);
         let environ: Vec<std::ffi::OsString> = environment.iter().map(|(k, v)| format!("{k}={v}").into()).collect();
         launcher.set_environ(&environ);

@@ -379,6 +379,35 @@ fn dismiss_destroy_and_gear_cancel_pending_slider_changes() {
     println!("ok dismiss_destroy_and_gear_cancel_pending_slider_changes");
 }
 
+fn popup_shows_brightness_and_contrast_only() {
+    let f = Fx::new();
+    let popup = f.popup();
+    assert_eq!(popup.window.title().as_deref(), Some("Brightness & Contrast"));
+    let texts = |root: &gtk::Widget| {
+        let mut found = Vec::new();
+        let mut stack = vec![root.clone()];
+        while let Some(widget) = stack.pop() {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                found.push(label.text().to_string());
+            }
+            let mut child = widget.first_child();
+            while let Some(c) = child {
+                child = c.next_sibling();
+                stack.push(c);
+            }
+        }
+        found
+    };
+    let shown = texts(popup.window.upcast_ref());
+    assert!(shown.iter().any(|t| t == "Brightness & Contrast"), "{shown:?}");
+    assert!(!shown.iter().any(|t| t.contains("caling") || t == "Displays"), "No scaling controls or old title: {shown:?}");
+    assert!(shown.iter().any(|t| t == "Auto-dim"));
+    assert!(popup.controls.row("DP-2", "dell-id", "scale").is_none());
+    assert!(popup.controls.row("DP-2", "dell-id", "brightness").is_some());
+    assert!(popup.settings_button.is_visible());
+    println!("ok popup_shows_brightness_and_contrast_only");
+}
+
 fn dismiss_racing_asynchronous_show_still_cancels_pending_slider() {
     let f = Fx::new();
     let popup = f.popup();
@@ -403,132 +432,6 @@ fn loading_state_never_displays_fake_sensitive_zero_values() {
     assert!(!popup.auto_dim.toggle.is_sensitive());
     assert!(f.client.history().is_empty());
     println!("ok loading_state_never_displays_fake_sensitive_zero_values");
-}
-
-fn display_scaling_is_read_only_on_open_and_independent_of_hardware_controls() {
-    let f = Fx::new();
-    let popup = f.popup();
-    assert_eq!(popup.window.title().as_deref(), Some("Displays"));
-    let scale = row(&popup, "scale");
-    let unsupported_hardware = popup.controls.row("HDMI-A-1", "ugreen-id", "scale").unwrap();
-    for _ in 0..3 {
-        popup.refresh();
-    }
-    assert!(f.client.history().is_empty());
-    assert_eq!(scale.value_label().text(), "125%");
-    assert!(unsupported_hardware.scale().is_sensitive());
-    let adjustment = scale.scale().adjustment();
-    assert_eq!((adjustment.lower(), adjustment.upper(), adjustment.step_increment()), (1.0, 2.5, 0.125));
-    unsupported_hardware.scale().set_value(1.125);
-    settle(0.25);
-    assert_eq!(f.client.history(), vec![Call::Scale("HDMI-A-1".into(), 1.125, Some("ugreen-scale".into()))]);
-    assert_eq!(f.client.state()["scaling"]["auto_scale"], true, "A manual monitor override keeps global automatic scaling");
-    assert_eq!(unsupported_hardware.value_label().text(), "112.5%");
-    popup.auto_scale.toggle.set_active(false);
-    assert_eq!(f.client.history().last(), Some(&Call::AutoScale(false)));
-    println!("ok display_scaling_is_read_only_on_open_and_independent_of_hardware_controls");
-}
-
-fn scaling_service_unavailable_busy_and_hotplug_cannot_write_stale_display() {
-    let f = Fx::new();
-    let popup = f.popup();
-    let scale = row(&popup, "scale");
-    f.client.set(|s| { s["scaling"]["ready"] = false.into(); s["scaling"]["error"] = "tessel-displays is unavailable".into(); });
-    popup.refresh();
-    assert!(!scale.scale().is_sensitive());
-    assert!(!popup.auto_scale.toggle.is_sensitive());
-    assert!(scale.hint().text().contains("tessel-displays"));
-    assert!(row(&popup, "brightness").scale().is_sensitive());
-    scale.scale().set_value(1.5);
-    settle(0.25);
-    assert!(f.client.history().is_empty());
-    f.client.set(|s| { s["scaling"]["ready"] = true.into(); s["scaling"]["busy"] = true.into(); s["scaling"]["error"] = "".into(); });
-    popup.refresh();
-    scale.scale().set_value(1.5);
-    settle(0.25);
-    assert!(f.client.history().is_empty());
-    f.client.set(|s| s["scaling"]["busy"] = false.into());
-    popup.refresh();
-    scale.scale().set_value(1.5);
-    f.client.set(|s| s["displays"][0]["scale_id"] = "replacement-scale-id".into());
-    settle(0.25);
-    assert!(f.client.history().is_empty(), "A stale row must not apply its old choice to a replacement display");
-    f.client.set(|s| s["displays"][0]["enabled"] = false.into());
-    popup.refresh();
-    assert!(!scale.scale().is_sensitive());
-    println!("ok scaling_service_unavailable_busy_and_hotplug_cannot_write_stale_display");
-}
-
-fn submitted_scale_waits_for_reply_and_failure_restores_observed_value() {
-    let f = Fx::new();
-    let popup = f.popup();
-    let scale = row(&popup, "scale");
-    f.client.commit.set(false);
-    scale.scale().set_value(1.5);
-    settle(0.25);
-    popup.refresh();
-    assert_eq!(scale.scale().value(), 1.5);
-    assert!(!scale.scale().is_sensitive());
-    f.client.set(|s| s["scaling"]["busy"] = true.into());
-    popup.refresh();
-    f.client.set(|s| { s["scaling"]["busy"] = false.into(); s["scaling"]["error"] = "The scale could not be saved".into(); });
-    popup.refresh();
-    assert_eq!(scale.scale().value(), 1.25);
-    assert!(scale.scale().is_sensitive());
-    assert!(scale.hint().text().contains("could not be saved"));
-    f.client.set(|s| { s["scaling"]["error"] = "".into(); s["displays"][0]["scale"]["value"] = json!(1.333); });
-    popup.refresh();
-    assert_eq!(scale.value_label().text(), "133.3%");
-    assert!((scale.scale().value() - 1.333).abs() < 1e-9);
-    f.client.set(|s| s["displays"][0]["scale"]["value"] = json!(3.0));
-    popup.refresh();
-    assert_eq!(scale.value_label().text(), "300%");
-    assert_eq!(scale.scale().value(), 3.0);
-    assert_eq!(f.client.history(), vec![Call::Scale("DP-2".into(), 1.5, Some("dell-scale".into()))]);
-    println!("ok submitted_scale_waits_for_reply_and_failure_restores_observed_value");
-}
-
-fn scaling_drag_waits_for_release_and_keyboard_changes_are_coalesced() {
-    let f = Fx::new();
-    let popup = f.popup();
-    let scale = row(&popup, "scale");
-    scale.pressed();
-    scale.scale().set_value(1.51);
-    assert_eq!(scale.value_label().text(), "150%");
-    settle(0.25);
-    scale.scale().set_value(1.89);
-    popup.refresh();
-    settle(0.25);
-    assert!(f.client.history().is_empty(), "Dragging must not rescale the display mid-gesture");
-    assert_eq!(scale.value_label().text(), "187.5%");
-    scale.released();
-    settle(0.25);
-    assert_eq!(f.client.history(), vec![Call::Scale("DP-2".into(), 1.875, Some("dell-scale".into()))]);
-    for v in [2.0, 2.125, 2.25] {
-        scale.scale().set_value(v);
-    }
-    settle(0.25);
-    assert_eq!(f.client.history().last(), Some(&Call::Scale("DP-2".into(), 2.25, Some("dell-scale".into()))));
-    assert_eq!(f.client.history().len(), 2);
-    println!("ok scaling_drag_waits_for_release_and_keyboard_changes_are_coalesced");
-}
-
-fn dismiss_and_busy_cancel_unsent_scaling_changes() {
-    let f = Fx::new();
-    let popup = f.popup();
-    let scale = row(&popup, "scale");
-    scale.scale().set_value(1.5);
-    popup.dismiss();
-    settle(0.25);
-    assert!(f.client.history().is_empty());
-    popup.show();
-    scale.scale().set_value(1.5);
-    f.client.set(|s| s["scaling"]["busy"] = true.into());
-    settle(0.25);
-    assert!(f.client.history().is_empty());
-    assert_eq!(scale.scale().value(), 1.25);
-    assert!(!scale.scale().is_sensitive());
-    println!("ok dismiss_and_busy_cancel_unsent_scaling_changes");
 }
 
 fn auto_dim_switch_is_immediate_and_shows_dimmed_state() {
@@ -643,11 +546,7 @@ fn main() {
     dismiss_destroy_and_gear_cancel_pending_slider_changes();
     dismiss_racing_asynchronous_show_still_cancels_pending_slider();
     loading_state_never_displays_fake_sensitive_zero_values();
-    display_scaling_is_read_only_on_open_and_independent_of_hardware_controls();
-    scaling_service_unavailable_busy_and_hotplug_cannot_write_stale_display();
-    submitted_scale_waits_for_reply_and_failure_restores_observed_value();
-    scaling_drag_waits_for_release_and_keyboard_changes_are_coalesced();
-    dismiss_and_busy_cancel_unsent_scaling_changes();
+    popup_shows_brightness_and_contrast_only();
     auto_dim_switch_is_immediate_and_shows_dimmed_state();
     css_parses_without_warnings();
     keyboard_brightness_uses_the_shared_osd_without_focus();

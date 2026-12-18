@@ -298,6 +298,9 @@ elif [ "$op" = setvcp ]; then read raw max < "$dir/$1"; echo "$2 $max" > "$dir/$
     for fake in ["wlr-randr", "ddcutil", "swayidle"] {
         assert!(root.join("bin").join(fake).exists(), "fake {fake} must shadow the real tool");
     }
+    // TESSEL_PROGRAM_DIR is this directory: the service finds itself here
+    // (auto-dim callbacks), and nothing installed, such as tessel-settings.
+    std::os::unix::fs::symlink(MANAGER, root.join("bin/tessel-brightness")).unwrap();
 
     // tools/headless.md: GTestDBus has no service dirs (nothing can be activated); GTK/GIO here
     // and in spawned children must not look up portals or gvfs.
@@ -319,6 +322,8 @@ elif [ "$op" = setvcp ]; then read raw max < "$dir/$1"; echo "$2 $max" > "$dir/$
     let mut vars: Vec<(String, String)> = vec![
         ("HOME".into(), root.join("home").display().to_string()),
         ("PATH".into(), root.join("bin").display().to_string()),
+        // Installed programs (tessel-settings) are never found or started.
+        ("TESSEL_PROGRAM_DIR".into(), root.join("bin").display().to_string()),
         ("XDG_CONFIG_HOME".into(), root.join("config").display().to_string()),
         ("XDG_STATE_HOME".into(), root.join("state").display().to_string()),
         ("XDG_CACHE_HOME".into(), root.join("cache").display().to_string()),
@@ -446,10 +451,11 @@ elif [ "$op" = setvcp ]; then read raw max < "$dir/$1"; echo "$2 $max" > "$dir/$
         wait_for("brightness up", Duration::from_secs(5), || env.raw() == 85);
         assert_eq!(env.run(&["--brightness-down"]).0, 0);
         wait_for("brightness down", Duration::from_secs(5), || env.raw() == 75);
-        // --settings: tessel-displays.desktop is not installed in this private XDG_DATA_HOME.
+        // --settings: tessel-settings is not among the fakes.
         assert_eq!(env.run(&["--settings"]).0, 0);
         wait_for("settings error", Duration::from_secs(5), || {
-            controls.state()["error"].as_str().unwrap_or("").starts_with("Could not open display settings: ")
+            controls.state()["error"].as_str().unwrap_or("")
+                == "Could not open display settings: Global Settings (tessel-settings) is not installed."
         });
     }
 
@@ -471,7 +477,7 @@ elif [ "$op" = setvcp ]; then read raw max < "$dir/$1"; echo "$2 $max" > "$dir/$
     let (pid, argv) = env.swayidle();
     assert_eq!(argv[..5], ["-w", "-C", "/dev/null", "timeout", "120"]);
     let dim = tessel_core::shell::shell_split(&argv[5]);
-    assert_eq!(dim[0], MANAGER);
+    assert_eq!(std::fs::canonicalize(&dim[0]).unwrap(), std::fs::canonicalize(MANAGER).unwrap());
     assert_eq!(dim[1], "--idle-dim");
     let token = dim[2].clone();
     assert_eq!(token.len(), 32);

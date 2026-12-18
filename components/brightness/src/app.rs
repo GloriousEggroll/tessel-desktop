@@ -24,7 +24,7 @@ pub trait Surfaces {
     fn has_popup(&self) -> bool;
     /// `AdjustmentOSD(app)` (created lazily on the first key press).
     fn osd(&self) -> Rc<dyn Osd>;
-    /// Launch `tessel-displays.desktop`; `done(Some(error))` on asynchronous failure.
+    /// Open Global Settings at Displays; `done(Some(error))` on asynchronous failure.
     fn launch_settings(&self, done: Box<dyn FnOnce(Option<String>)>) -> Result<(), String>;
     fn close(&self);
 }
@@ -382,7 +382,7 @@ impl App {
         }
     }
 
-    /// `--settings`: the full display manager (tessel-displays.desktop).
+    /// `--settings` and the popup's gear: Global Settings > Displays.
     pub fn show_settings(&self) {
         let Some(surfaces) = self.surfaces() else { return };
         surfaces.dismiss_popup();

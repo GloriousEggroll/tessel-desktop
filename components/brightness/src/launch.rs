@@ -1,12 +1,16 @@
-//! `--settings`: launch `tessel-displays.desktop` the way Tessel Dock's
-//! `AppCatalog::launch` does: a separate systemd user service running the Gio
-//! launch helper (`tessel-files --launch-helper --app-catalog`), so the display
-//! manager survives this service restarting and is never tied to it.
+//! `--settings` and the popup's gear: open Global Settings at Displays
+//! (`tessel-settings --section displays`) in a separate systemd user service,
+//! as Tessel Dock opens Global Settings, so it survives this service
+//! restarting and is never tied to it. (The standalone display manager,
+//! `tessel-displays.desktop`, is no longer installed.)
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-pub const SETTINGS_DESKTOP_ID: &str = "tessel-displays.desktop";
+/// Global Settings' entry, for the startup notification token.
+pub const SETTINGS_DESKTOP_ID: &str = "org.tessel.GlobalSettings.desktop";
+pub const SETTINGS_PROGRAM: &str = "tessel-settings";
+pub const SETTINGS_ARGS: [&str; 2] = ["--section", "displays"];
 
 /// Execution metadata that belongs to this service, not to the new app.
 pub const SERVICE_ENV: [&str; 19] = [
@@ -15,19 +19,19 @@ pub const SERVICE_ENV: [&str; 19] = [
     "SERVICE_RESULT", "GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID", "TESSEL_DOCK_LAUNCH_STARTUP_ID",
 ];
 
-/// `app_catalog.launch_command(helper, environment, unit, service_type="forking")`.
-pub fn launch_command(helper: &[String], environment: &BTreeMap<String, String>, unit: &str) -> Vec<String> {
+/// `systemd-run` for `argv`: a transient app service of its own (`exec`: started
+/// once the program runs), with the launch environment.
+pub fn launch_command(argv: &[String], environment: &BTreeMap<String, String>, unit: &str) -> Vec<String> {
     let valid = |name: &str| {
         let mut chars = name.chars();
         chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
     };
-    let mut command: Vec<String> = ["/usr/bin/systemd-run", "--user", "--collect", "--quiet", "--service-type=forking",
-        "--property=GuessMainPID=no", "--property=ExitType=cgroup", "--property=TimeoutStartSec=90s", "--slice=app.slice",
-        "--expand-environment=no"].iter().map(|s| s.to_string()).collect();
+    let mut command: Vec<String> = ["/usr/bin/systemd-run", "--user", "--collect", "--quiet", "--service-type=exec",
+        "--slice=app.slice", "--expand-environment=no"].iter().map(|s| s.to_string()).collect();
     command.push(format!("--unit={unit}"));
     command.extend(environment.keys().filter(|k| valid(k)).map(|k| format!("--setenv={k}")));
     command.push("--".into());
-    command.extend(helper.iter().cloned());
+    command.extend(argv.iter().cloned());
     command
 }
 
@@ -41,22 +45,25 @@ pub fn unit_name() -> String {
     format!("app-tessel-dock-{}.service", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>())
 }
 
-/// The launch helper argv before `<mode> <target>`, if `tessel-files` (which
-/// carries Tessel Dock's Gio launch helper) is installed.
-pub fn helper_command(program: PathBuf) -> Option<Vec<String>> {
+/// `tessel-settings --section displays`, if Global Settings is installed.
+pub fn settings_command(program: PathBuf) -> Option<Vec<String>> {
     let program = if program.is_absolute() {
         tessel_core::shell::is_executable(&program).then_some(program)?
     } else {
         tessel_core::shell::which(&program.to_string_lossy())?
     };
-    Some(vec![program.to_string_lossy().into_owned(), "--launch-helper".into(), "--app-catalog".into()])
+    let mut argv = vec![program.to_string_lossy().into_owned()];
+    argv.extend(SETTINGS_ARGS.map(String::from));
+    Some(argv)
 }
 
-/// The environment handed to the app service (launch context minus service metadata).
+/// The environment handed to the app service (launch context minus service
+/// metadata); the startup token lets Global Settings' window take focus.
 pub fn launch_environment(base: impl IntoIterator<Item = (String, String)>, startup_id: Option<String>) -> BTreeMap<String, String> {
     let mut environment: BTreeMap<String, String> = base.into_iter().filter(|(k, _)| !SERVICE_ENV.contains(&k.as_str())).collect();
     if let Some(token) = startup_id.filter(|t| !t.is_empty()) {
-        environment.insert("TESSEL_DOCK_LAUNCH_STARTUP_ID".into(), token);
+        environment.insert("XDG_ACTIVATION_TOKEN".into(), token.clone());
+        environment.insert("DESKTOP_STARTUP_ID".into(), token);
     }
     environment
 }
@@ -70,20 +77,20 @@ mod tests {
         let environment: BTreeMap<String, String> = launch_environment(
             [("WAYLAND_DISPLAY".into(), "wayland-1".into()), ("INVOCATION_ID".into(), "x".into()), ("BAD-NAME".into(), "y".into())],
             Some("token".into()));
-        let helper = vec!["/w/tessel-files".to_owned(), "--launch-helper".into(), "--app-catalog".into(), "--launch-desktop".into(),
-                          SETTINGS_DESKTOP_ID.into()];
-        let command = launch_command(&helper, &environment, "app-tessel-dock-0.service");
-        assert_eq!(command[..11].join(" "), "/usr/bin/systemd-run --user --collect --quiet --service-type=forking --property=GuessMainPID=no --property=ExitType=cgroup --property=TimeoutStartSec=90s --slice=app.slice --expand-environment=no --unit=app-tessel-dock-0.service");
-        assert_eq!(&command[11..13], ["--setenv=TESSEL_DOCK_LAUNCH_STARTUP_ID", "--setenv=WAYLAND_DISPLAY"]);
+        let argv = vec!["/w/tessel-settings".to_owned(), "--section".into(), "displays".into()];
+        let command = launch_command(&argv, &environment, "app-tessel-dock-0.service");
+        assert_eq!(command[..8].join(" "), "/usr/bin/systemd-run --user --collect --quiet --service-type=exec --slice=app.slice --expand-environment=no --unit=app-tessel-dock-0.service");
+        assert_eq!(&command[8..11], ["--setenv=DESKTOP_STARTUP_ID", "--setenv=WAYLAND_DISPLAY", "--setenv=XDG_ACTIVATION_TOKEN"]);
         assert!(!command.iter().any(|w| w.contains("INVOCATION_ID") || w.contains("BAD-NAME")));
-        assert_eq!(&command[13..], ["--", "/w/tessel-files", "--launch-helper", "--app-catalog", "--launch-desktop", "tessel-displays.desktop"]);
+        assert_eq!(&command[11..], ["--", "/w/tessel-settings", "--section", "displays"]);
+        assert_eq!(environment["XDG_ACTIVATION_TOKEN"], "token");
         let unit = unit_name();
         assert!(unit.starts_with("app-tessel-dock-") && unit.ends_with(".service") && unit.len() == "app-tessel-dock-.service".len() + 32);
     }
 
     #[test]
-    fn helper_needs_an_installed_program() {
-        assert_eq!(helper_command(PathBuf::from("/nonexistent/tessel-files")), None);
-        assert_eq!(helper_command(PathBuf::from("/bin/sh")).unwrap(), ["/bin/sh", "--launch-helper", "--app-catalog"]);
+    fn settings_needs_an_installed_program() {
+        assert_eq!(settings_command(PathBuf::from("/nonexistent/tessel-settings")), None);
+        assert_eq!(settings_command(PathBuf::from("/bin/sh")).unwrap(), ["/bin/sh", "--section", "displays"]);
     }
 }
