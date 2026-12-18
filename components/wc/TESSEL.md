@@ -56,6 +56,17 @@ changes still apply.
   going to the Wayland window focused before (a Wine/Proton winex11 window such as the Battle.net
   login, after any other X client's window was offered focus and closed). Present in wlroots
   0.20.2 and master.
+- Background blur (`types/scene/wlr_scene.c` `scene_output_blur_frame_damage()`,
+  `types/scene/background_blur.c`; the blur itself comes from the Nobara patches): with a
+  blurred surface on an output (the dock, panels and their popups), every frame redrew the whole
+  output, covered windows included, into the blur's scratch buffer and blurred it again, so a
+  playing video, a game or a blinking cursor anywhere on that output kept the GPU busy (issue
+  #105: 70% GPU for tessel-wc during a YouTube video). The scratch buffer keeps the previous
+  composition, so a frame now draws only its damage there; blurred regions are blurred again,
+  with the backdrop around them, only when the damage comes within their reach
+  (`scene_background_blur_reach()`); the output buffer gets a copy of its own damage.
+  `tests/background_blur.c` checks that a buffer committing beyond the reach redraws only itself,
+  and that every partly redrawn frame matches a whole redraw (pixman, GLES2 and Vulkan).
 
 ## Fixes made here (candidates for upstream labwc)
 

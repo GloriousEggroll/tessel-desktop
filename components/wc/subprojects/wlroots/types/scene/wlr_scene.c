@@ -393,6 +393,8 @@ struct render_data {
 	struct wlr_render_pass *render_pass;
 	pixman_region32_t damage;
 	bool background_blur;
+	// Tessel: this frame's damage reaches a blurred region, which is blurred again
+	bool blur_recompute;
 };
 
 static void logical_to_buffer_coords(pixman_region32_t *region, const struct render_data *data,
@@ -2718,6 +2720,61 @@ cleanup_transforms:
 	return result;
 }
 
+/*
+ * Tessel: what a frame with background blur redraws. Every frame composes into
+ * the blur's scratch buffer, which keeps the whole previous composition, so
+ * only this frame's damage is drawn there again (all of it while the buffer is
+ * new). Blurred regions are blurred again, with the backdrop they sample, only
+ * when that damage comes within their reach; the output buffer then gets a copy
+ * of its own damage. Before, every frame with a blurred surface on the output
+ * redrew the whole output, occluded windows included, and blurred it: a playing
+ * video or a blinking cursor anywhere kept the GPU busy (issue #105). Do not
+ * schedule another frame here: blur must not keep an idle desktop repainting.
+ */
+static void scene_output_blur_frame_damage(struct wlr_scene_output *scene_output,
+		struct render_data *render_data, struct render_list_entry *list_data, int list_len,
+		int width, int height) {
+	struct scene_background_blur *blur = scene_output->background_blur;
+	pixman_region32_t *damage = scene_background_blur_frame_damage(blur);
+	if (scene_background_blur_contents_valid(blur)) {
+		pixman_region32_copy(damage, &scene_output->damage_ring.current);
+	} else {
+		pixman_region32_fini(damage);
+		pixman_region32_init_rect(damage, 0, 0, width, height);
+	}
+
+	pixman_region32_t reach;
+	pixman_region32_init(&reach);
+	for (int i = 0; i < list_len; i++) {
+		pixman_region32_t region;
+		pixman_region32_init(&region);
+		scene_entry_blur_region(&list_data[i], render_data, &region);
+		if (!pixman_region32_empty(&region)) {
+			struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(list_data[i].node);
+			wlr_region_expand(&region, &region, scene_background_blur_reach(
+				buffer->background_blur_radius * render_data->scale));
+			pixman_region32_union(&reach, &reach, &region);
+		}
+		pixman_region32_fini(&region);
+	}
+	pixman_region32_intersect_rect(&reach, &reach, 0, 0, width, height);
+
+	pixman_region32_t touched;
+	pixman_region32_init(&touched);
+	pixman_region32_intersect(&touched, damage, &reach);
+	render_data->blur_recompute = !pixman_region32_empty(&touched);
+	if (render_data->blur_recompute) {
+		pixman_region32_union(damage, damage, &reach);
+	}
+	pixman_region32_fini(&touched);
+	pixman_region32_fini(&reach);
+	pixman_region32_intersect_rect(damage, damage, 0, 0, width, height);
+
+	wlr_damage_ring_add(&scene_output->damage_ring, damage);
+	pixman_region32_union(&scene_output->pending_commit_damage,
+		&scene_output->pending_commit_damage, damage);
+}
+
 bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 		struct wlr_output_state *state, const struct wlr_scene_output_state_options *options) {
 	struct wlr_scene_output_state_options default_options = {0};
@@ -2834,11 +2891,8 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 			construct_render_list_iterator, &list_con);
 		list_data = list_con.render_list->data;
 		list_len = list_con.render_list->size / sizeof(*list_data);
-		// Conservative damage for non-local sampling. Do not schedule another
-		// frame here: blur must not keep an otherwise idle desktop repainting.
-		wlr_damage_ring_add_whole(&scene_output->damage_ring);
-		pixman_region32_union_rect(&scene_output->pending_commit_damage,
-			&scene_output->pending_commit_damage, 0, 0, resolution_width, resolution_height);
+		scene_output_blur_frame_damage(scene_output, &render_data, list_data, list_len,
+			resolution_width, resolution_height);
 	}
 	if (!needs_blur) {
 		// Release GPU scratch storage when all effects are hidden/disabled,
@@ -2996,6 +3050,15 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 	pixman_region32_init(&render_data.damage);
 	wlr_damage_ring_rotate_buffer(&scene_output->damage_ring, buffer,
 		&render_data.damage);
+	if (render_data.background_blur) {
+		// Tessel: compose this frame's damage in the scratch buffer, copy the
+		// output buffer's own damage to it at the end.
+		struct scene_background_blur *blur = scene_output->background_blur;
+		pixman_region32_copy(scene_background_blur_output_damage(blur), &render_data.damage);
+		pixman_region32_copy(&render_data.damage, scene_background_blur_frame_damage(blur));
+		// Undefined until the frame is submitted whole.
+		scene_background_blur_set_contents_valid(blur, false);
+	}
 
 	pixman_region32_t background;
 	pixman_region32_init(&background);
@@ -3042,7 +3105,7 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 
 	for (int i = list_len - 1; i >= 0; i--) {
 		struct render_list_entry *entry = &list_data[i];
-		if (render_data.background_blur) {
+		if (render_data.background_blur && render_data.blur_recompute) {
 			pixman_region32_t region;
 			pixman_region32_init(&region);
 			scene_entry_blur_region(entry, &render_data, &region);
@@ -3106,7 +3169,10 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 			wlr_damage_ring_add_whole(&scene_output->damage_ring);
 			return false;
 		}
-		scene_background_blur_finish(scene_output->background_blur, render_pass);
+		struct scene_background_blur *blur = scene_output->background_blur;
+		pixman_region32_t *output_damage = scene_background_blur_output_damage(blur);
+		scene_background_blur_finish(blur, render_pass, output_damage);
+		pixman_region32_copy(&render_data.damage, output_damage);
 	}
 
 	wlr_output_add_software_cursors_to_render_pass(output, render_pass, &render_data.damage);
@@ -3119,6 +3185,9 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 		// Trash the damage ring
 		wlr_damage_ring_add_whole(&scene_output->damage_ring);
 		return false;
+	}
+	if (render_data.background_blur) {
+		scene_background_blur_set_contents_valid(scene_output->background_blur, true);
 	}
 
 	wlr_output_state_set_buffer(state, buffer);

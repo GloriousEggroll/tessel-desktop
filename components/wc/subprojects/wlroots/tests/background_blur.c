@@ -12,6 +12,7 @@
 #include <wlr/types/wlr_scene.h>
 #include <wlr/util/log.h>
 #include "render/allocator/shm.h"
+#include "types/scene_background_blur.h"
 
 #ifndef WIDTH
 #define WIDTH 128
@@ -43,6 +44,28 @@ static struct wlr_buffer *image(struct wlr_allocator *allocator, int width, int 
 			if (foreground && x >= 24 && x < 28 && y >= 24 && y < 32) {
 				row[x] = 0xffff0000;
 			}
+		}
+	}
+	wlr_buffer_end_data_ptr_access(buffer);
+	return buffer;
+}
+
+static struct wlr_buffer *solid(struct wlr_allocator *allocator, int size, uint32_t color) {
+	uint64_t modifier = DRM_FORMAT_MOD_LINEAR;
+	struct wlr_drm_format format = {
+		.format = DRM_FORMAT_ARGB8888, .len = 1, .modifiers = &modifier,
+	};
+	struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, size, size, &format);
+	assert(buffer);
+	void *data;
+	uint32_t fourcc;
+	size_t stride;
+	assert(wlr_buffer_begin_data_ptr_access(buffer, WLR_BUFFER_DATA_PTR_ACCESS_WRITE,
+		&data, &fourcc, &stride));
+	for (int y = 0; y < size; y++) {
+		uint32_t *row = (uint32_t *)((char *)data + stride * y);
+		for (int x = 0; x < size; x++) {
+			row[x] = color;
 		}
 	}
 	wlr_buffer_end_data_ptr_access(buffer);
@@ -223,6 +246,66 @@ int main(void) {
 		wlr_output_state_set_transform(&geometry, WL_OUTPUT_TRANSFORM_NORMAL);
 		assert(wlr_output_commit_state(output, &geometry));
 		wlr_output_state_finish(&geometry);
+	}
+
+	// Tessel (issue #105): a buffer committing beyond a blurred region's
+	// reach (a playing video beside a blurred panel) redraws only its damage,
+	// without blurring again; within reach the blur is redone. Every frame
+	// matches a whole redraw.
+	if (WIDTH == 128 && HEIGHT == 96) {
+		pixman_region32_clear(&region);
+		pixman_region32_union_rect(&region, &region, 16, 16, 32, 24);
+		wlr_scene_buffer_set_background_blur(front_node, &region, 2);
+		int reach = scene_background_blur_reach(2);
+		assert(reach > 0 && reach < 40);
+		struct wlr_buffer *frames[] = {
+			solid(source_allocator, 16, 0xff00ff00),
+			solid(source_allocator, 16, 0xff0000ff),
+			solid(source_allocator, 16, 0xffffff00),
+		};
+		struct wlr_scene_buffer *video = wlr_scene_buffer_create(&scene->tree, frames[0]);
+		wlr_scene_node_place_above(&video->node, &back_node->node);
+		const struct { int x, y; bool near; } spots[] = {
+			{ 100, 70, false }, // far from the blurred region
+			{ 16 + 32 + reach - 8, 20, true }, // beside it, within reach
+			{ 20, 20, true }, // behind it
+		};
+		static uint32_t partial[WIDTH * HEIGHT];
+		pixman_region32_t video_damage;
+		pixman_region32_init_rect(&video_damage, 0, 0, 16, 16);
+		for (size_t spot = 0; spot < sizeof(spots) / sizeof(spots[0]); spot++) {
+			wlr_scene_node_set_position(&video->node, spots[spot].x, spots[spot].y);
+			render(scene_output);
+			for (int frame = 1; frame <= 5; frame++) {
+				wlr_scene_buffer_set_buffer_with_damage(video, frames[frame % 3], &video_damage);
+				assert(wlr_scene_output_needs_frame(scene_output));
+				render(scene_output);
+				assert(scene_output->background_blur_active);
+				pixman_box32_t *redrawn = pixman_region32_extents(
+					scene_background_blur_frame_damage(scene_output->background_blur));
+				if (spots[spot].near) {
+					// The blurred region is blurred again.
+					assert(redrawn->x1 <= 16 && redrawn->y1 <= 16 &&
+						redrawn->x2 >= 48 && redrawn->y2 >= 40);
+				} else {
+					assert(redrawn->x1 >= spots[spot].x && redrawn->y1 >= spots[spot].y &&
+						redrawn->x2 <= spots[spot].x + 16 && redrawn->y2 <= spots[spot].y + 16);
+				}
+				memcpy(partial, pixels, sizeof(pixels));
+				wlr_damage_ring_add_whole(&scene_output->damage_ring);
+				render(scene_output);
+				for (int i = 0; i < WIDTH * HEIGHT; i++) {
+					assert((partial[i] & 0xffffff) == (pixels[i] & 0xffffff));
+				}
+			}
+		}
+		pixman_region32_fini(&video_damage);
+		wlr_scene_node_destroy(&video->node);
+		for (size_t i = 0; i < 3; i++) {
+			wlr_buffer_drop(frames[i]);
+		}
+		render(scene_output);
+		puts("background blur: damage beyond a blurred region's reach redraws only itself");
 	}
 
 	if (renderer->features.output_color_transform) {

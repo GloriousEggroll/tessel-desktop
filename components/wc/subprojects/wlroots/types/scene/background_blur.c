@@ -29,6 +29,12 @@ struct scene_background_blur {
 	struct blur_target targets[BLUR_LEVELS + 1];
 	int width, height;
 	bool ready;
+	// Tessel: targets[0] holds the whole previous composition, so a frame
+	// needs to redraw only its damage there.
+	bool contents_valid;
+	// Tessel: what this frame redraws in targets[0], and what it copies to
+	// the output buffer (that buffer's own damage).
+	pixman_region32_t frame_damage, output_damage;
 };
 
 void scene_background_blur_destroy(struct wlr_scene_output *output) {
@@ -47,6 +53,8 @@ void scene_background_blur_destroy(struct wlr_scene_output *output) {
 		}
 	}
 	wlr_color_transform_unref(blur->linear_transform);
+	pixman_region32_fini(&blur->frame_damage);
+	pixman_region32_fini(&blur->output_damage);
 	free(blur);
 }
 
@@ -103,6 +111,8 @@ bool scene_background_blur_prepare(struct wlr_scene_output *output, int width, i
 		return false;
 	}
 	output->background_blur = blur;
+	pixman_region32_init(&blur->frame_damage);
+	pixman_region32_init(&blur->output_damage);
 	blur->output = output;
 	blur->renderer = renderer;
 	blur->allocator = allocator;
@@ -201,6 +211,38 @@ static bool scale_target(struct scene_background_blur *blur, int source, int des
 	return wlr_render_pass_submit(pass);
 }
 
+static int blur_levels(float radius) {
+	radius = fmaxf(1.0f, fminf(1 << BLUR_LEVELS, radius));
+	int levels = fmaxf(1, ceilf(log2f(radius)));
+	return levels > BLUR_LEVELS ? BLUR_LEVELS : levels;
+}
+
+/*
+ * Tessel: how far (in buffer pixels) the blurred image of a region reaches
+ * for its samples. Each level of the pyramid averages 2x2 texels of the one
+ * below and the way back up samples bilinearly, so a blurred pixel depends on
+ * the backdrop within about 3 << levels pixels; 4 << levels leaves a margin.
+ */
+int scene_background_blur_reach(float radius) {
+	return 4 << blur_levels(radius);
+}
+
+bool scene_background_blur_contents_valid(struct scene_background_blur *blur) {
+	return blur->contents_valid;
+}
+
+void scene_background_blur_set_contents_valid(struct scene_background_blur *blur, bool valid) {
+	blur->contents_valid = valid;
+}
+
+pixman_region32_t *scene_background_blur_frame_damage(struct scene_background_blur *blur) {
+	return &blur->frame_damage;
+}
+
+pixman_region32_t *scene_background_blur_output_damage(struct scene_background_blur *blur) {
+	return &blur->output_damage;
+}
+
 struct wlr_render_pass *scene_background_blur_apply(struct scene_background_blur *blur,
 		struct wlr_render_pass *pass, const pixman_region32_t *region, float radius) {
 	// Submit the already composed lower scene before sampling it. These passes
@@ -210,10 +252,7 @@ struct wlr_render_pass *scene_background_blur_apply(struct scene_background_blur
 		return NULL;
 	}
 	radius = fmaxf(1.0f, fminf(1 << BLUR_LEVELS, radius));
-	int levels = fmaxf(1, ceilf(log2f(radius)));
-	if (levels > BLUR_LEVELS) {
-		levels = BLUR_LEVELS;
-	}
+	int levels = blur_levels(radius);
 	// Blend the two neighboring pyramid strengths, avoiding abrupt jumps
 	// when the radius crosses a power of two while reusing the same targets.
 	float strength = radius / (1 << (levels - 1)) - 1;
@@ -236,6 +275,6 @@ struct wlr_render_pass *scene_background_blur_apply(struct scene_background_blur
 }
 
 void scene_background_blur_finish(struct scene_background_blur *blur,
-		struct wlr_render_pass *output_pass) {
-	add_target(blur, output_pass, &blur->targets[0], blur->width, blur->height, NULL, 1.0f);
+		struct wlr_render_pass *output_pass, const pixman_region32_t *clip) {
+	add_target(blur, output_pass, &blur->targets[0], blur->width, blur->height, clip, 1.0f);
 }
