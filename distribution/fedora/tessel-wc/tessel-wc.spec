@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 2661ee697091007abff0fd0abc64bda098dac843}
+%{!?commit:%global commit 0c53e25e3d6c249d6384b8a76c9cff5c9c800c3a}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        18%{?dist}
+Release:        19%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Thu Dec 17 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-19
+- X11 windows (Wine/Proton) get the keyboard back after another X window that was offered focus closes
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-18
 - Optional keep above title bar button and focus stealing prevention (#75)
 - Title bars follow the desktop's style when rc.xml names no theme (#75)
