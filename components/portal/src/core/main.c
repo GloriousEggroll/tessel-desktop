@@ -152,6 +152,12 @@ int main(int argc, char *argv[]) {
 		goto error;
 	}
 
+	ret = xdpw_global_shortcuts_init(&state);
+	if (ret < 0) {
+		logprint(ERROR, "xdpw: failed to initialize global shortcuts: %s", strerror(-ret));
+		goto error;
+	}
+
 	uint64_t flags = SD_BUS_NAME_ALLOW_REPLACEMENT;
 	if (replace) {
 		flags |= SD_BUS_NAME_REPLACE_EXISTING;

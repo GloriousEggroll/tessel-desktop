@@ -38,10 +38,13 @@ Requires:       grim
 # PickColor and interactive Screenshot: tessel-capture-picker --pick-color / --select-area
 Requires:       tessel-capture-picker >= 0.1.0-6
 Requires:       xdg-desktop-portal
+# GlobalShortcuts: the approval window (tessel-global-shortcuts) and the compositor's protocol
+Requires:       tessel-settings >= 0.1.0-68
+Requires:       tessel-wc >= 0.20.2-21
 
 %description
-The screenshot, screencast and remote desktop xdg-desktop-portal interfaces
-for the Tessel desktop (XDG_CURRENT_DESKTOP=Tessel). It is
+The screenshot, screencast, remote desktop, background and global shortcuts
+xdg-desktop-portal interfaces for the Tessel desktop (XDG_CURRENT_DESKTOP=Tessel). It is
 xdg-desktop-portal-wlr with Tessel's additions: output colorimetry for HDR
 capture, the RemoteDesktop portal, the chooser's session context and 8-bit
 frames for consumers that cannot take 10-bit ones. Its bus name is

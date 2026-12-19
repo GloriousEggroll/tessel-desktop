@@ -45,6 +45,7 @@ struct xdpw_session {
 	bool closed;
 	struct xdpw_screencast_session_data screencast_data;
 	struct xdpw_remotedesktop_session_data remotedesktop_data;
+	struct xdpw_shortcuts_session *global_shortcuts; // NULL for other portals
 };
 
 typedef void (*xdpw_event_loop_timer_func_t)(void *data);
@@ -67,6 +68,7 @@ int xdpw_screenshot_init(struct xdpw_state *state);
 int xdpw_screencast_init(struct xdpw_state *state);
 int xdpw_remotedesktop_init(struct xdpw_state *state);
 int xdpw_background_init(struct xdpw_state *state);
+int xdpw_global_shortcuts_init(struct xdpw_state *state);
 
 struct xdpw_request *xdpw_request_create(sd_bus *bus, const char *object_path);
 void xdpw_request_destroy(struct xdpw_request *req);

@@ -1,6 +1,6 @@
 # xdg-desktop-portal-tessel
 
-The Tessel desktop's xdg-desktop-portal backend (ScreenCast, Screenshot, RemoteDesktop, Background). It is
+The Tessel desktop's xdg-desktop-portal backend (ScreenCast, Screenshot, RemoteDesktop, Background, GlobalShortcuts). It is
 [xdg-desktop-portal-wlr](https://github.com/emersion/xdg-desktop-portal-wlr) 0.8.4 (MIT, `LICENSE`)
 plus Tessel's changes.
 
@@ -95,3 +95,26 @@ instead of xdg-desktop-portal-wlr's `slurp` pipelines. `slurp` was never a depen
   or until the application deletes them.
 - `tests/screenshot_test.c` checks the answers for each way a helper can end, the `R G B` parsing,
   the picker program choice and the URI encoding.
+
+## Global shortcuts
+
+`src/global_shortcuts/` implements `org.freedesktop.impl.portal.GlobalShortcuts` version 2: keys an
+application gets while another window has the focus, such as push to talk in a game.
+`contracts/global-shortcuts.md` describes the three parts and the file they share.
+
+- tessel-wc watches the keys (`tessel-global-shortcuts-v1`, a copy of
+  `components/wc/protocols/tessel-global-shortcuts-v1.xml`; keep the two the same) and reports press
+  and release, which become `Activated` and `Deactivated`. Without that protocol `CreateSession`
+  answers 2.
+- `BindShortcuts` answers from `~/.config/tessel/global-shortcuts` when the user decided about every
+  shortcut before. Otherwise, or when the application suggests another key than last time, it runs
+  `tessel-global-shortcuts --approve APP_ID` (package tessel-settings), which asks and writes the
+  file. This backend never writes it. The answer contains only the shortcuts that have a key.
+- The file is watched: a change in Global Settings applies at once, with `ShortcutsChanged`. A
+  shortcut whose key is held then gets its `Deactivated` first.
+- `ConfigureShortcuts` opens Global Settings > Keyboard Shortcuts.
+- An application without an ID is refused, as xdg-desktop-portal does: the answer is kept per
+  application. A program that is not a Flatpak calls `org.freedesktop.host.portal.Registry.Register`
+  with the name of its desktop entry first.
+- `XDPW_SHORTCUTS_PROMPT` and `XDPW_SHORTCUTS_SETTINGS` name other programs, for tests.
+- `tests/shortcut_store_test.c` checks the file format, the triggers and their descriptions.

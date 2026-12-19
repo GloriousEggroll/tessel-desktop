@@ -99,6 +99,8 @@ export CARGO_TARGET_DIR=%{tessel_cargo_target_dir}
 install -d %{buildroot}%{tessel_libdir} %{buildroot}%{_bindir}
 install -m755 "$CARGO_TARGET_DIR/release/tessel-night-light" %{buildroot}%{tessel_libdir}/tessel-night-light
 ln -s ../lib/tessel/tessel-night-light %{buildroot}%{_bindir}/tessel-night-light
+install -m755 "$CARGO_TARGET_DIR/release/tessel-global-shortcuts" %{buildroot}%{tessel_libdir}/tessel-global-shortcuts
+ln -s ../lib/tessel/tessel-global-shortcuts %{buildroot}%{_bindir}/tessel-global-shortcuts
 install -m755 "$CARGO_TARGET_DIR/release/tessel-settings" %{buildroot}%{tessel_libdir}/tessel-settings
 ln -s ../lib/tessel/tessel-settings %{buildroot}%{_bindir}/tessel-settings
 install -d %{buildroot}%{_userunitdir}
@@ -111,6 +113,8 @@ sed -e 's|@LIBDIR@|%{tessel_libdir}|g' -e 's#^\(Exec\|TryExec\)=tessel-#\1=%{tes
 chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %files
+%{tessel_libdir}/tessel-global-shortcuts
+%{_bindir}/tessel-global-shortcuts
 %{tessel_libdir}/tessel-night-light
 %{_bindir}/tessel-night-light
 %{tessel_libdir}/tessel-settings

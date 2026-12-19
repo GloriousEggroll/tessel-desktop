@@ -4,6 +4,7 @@
 #include <string.h>
 #include <assert.h>
 #include "xdpw.h"
+#include "global_shortcuts.h"
 #include "screencast.h"
 #include "remotedesktop.h"
 #include "logger.h"
@@ -74,6 +75,7 @@ void xdpw_session_destroy(struct xdpw_session *sess) {
 	wl_list_remove(&sess->link);
 
 	xdpw_remotedesktop_session_finish(sess);
+	xdpw_global_shortcuts_session_finish(sess);
 
 	struct xdpw_screencast_instance *cast = sess->screencast_data.screencast_instance;
 	sess->screencast_data.screencast_instance = NULL;

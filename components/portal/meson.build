@@ -74,6 +74,8 @@ xdpw_files = files(
 	'src/background/background.c',
 	'src/background/autostart.c',
 	'src/background/app_match.c',
+	'src/global_shortcuts/global_shortcuts.c',
+	'src/global_shortcuts/shortcut_store.c',
 )
 
 executable(
@@ -119,6 +121,17 @@ test('screenshot', executable(
 	'screenshot-test',
 	['tests/screenshot_test.c', 'src/screenshot/screenshot_util.c'],
 	dependencies: [m],
+	include_directories: [inc],
+))
+
+test('shortcut-store', executable(
+	'shortcut-store-test',
+	[
+		'tests/shortcut_store_test.c',
+		'src/global_shortcuts/shortcut_store.c',
+		'src/core/string_util.c',
+	],
+	dependencies: [xkbcommon],
 	include_directories: [inc],
 ))
 
