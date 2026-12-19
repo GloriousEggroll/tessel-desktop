@@ -14,6 +14,7 @@
 #include "config/rcxml.h"
 #include "cycle.h"
 #include "focus-stealing.h"
+#include "global-shortcuts.h"
 #include "idle.h"
 #include "input/ime.h"
 #include "input/key-state.h"
@@ -623,6 +624,18 @@ handle_compositor_keybindings(struct keyboard *keyboard,
 		return LAB_KEY_HANDLED_TRUE;
 	}
 
+	/*
+	 * Shortcuts of applications. The virtual keyboard of an input method
+	 * only repeats keys that were seen here before.
+	 */
+	if (!locked && !input_method_emulates_keyboard(keyboard)
+			&& global_shortcuts_press(wlr_keyboard, event->keycode,
+				event->time_msec,
+				focused_surface_inhibits_shortcuts())) {
+		key_state_store_pressed_key_as_bound(event->keycode);
+		return LAB_KEY_HANDLED_TRUE_NO_REPEAT;
+	}
+
 	return LAB_KEY_HANDLED_FALSE;
 }
 
@@ -739,6 +752,11 @@ handle_key(struct wl_listener *listener, void *data)
 	if (keyboard->wlr_keyboard->finishing
 			&& key_is_held_elsewhere(keyboard, event->keycode)) {
 		return;
+	}
+
+	if (event->state == WL_KEYBOARD_KEY_STATE_RELEASED
+			&& !input_method_emulates_keyboard(keyboard)) {
+		global_shortcuts_release(event->keycode, event->time_msec);
 	}
 
 	enum lab_key_handled handled =

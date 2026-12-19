@@ -106,6 +106,23 @@ if have_xtest_test
   )
   held_keys_run = find_program('held-keys/run.sh')
 
+  # Keys of applications without the focus. See global-shortcuts/run.sh.
+  global_shortcuts_xml = meson.project_source_root() / 'protocols/tessel-global-shortcuts-v1.xml'
+  global_shortcuts_client = executable(
+    'shortcuts-client',
+    sources: [
+      'global-shortcuts/shortcuts-client.c',
+      custom_target('global_shortcuts_c', input: global_shortcuts_xml,
+        output: 'global-shortcuts-protocol.c',
+        command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@']),
+      custom_target('global_shortcuts_h', input: global_shortcuts_xml,
+        output: 'global-shortcuts-client-protocol.h',
+        command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@']),
+    ],
+    dependencies: [xtest_wayland_client, xkbcommon],
+  )
+  global_shortcuts_run = find_program('global-shortcuts/run.sh')
+
   xtest_run = find_program('xtest/run.sh')
   xtest_keybind_run = find_program('xtest/keybind.sh')
 endif

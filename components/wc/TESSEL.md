@@ -186,6 +186,24 @@ clicks, a wheel step and a key reach a native Wayland window; `t/xtest/keybind.s
 `xwayland-xtest-keybind`) that XTEST Alt+Tab, from one X client or two, switches windows, that
 other rc.xml keybindings fire, and that no modifier stays held.
 
+## Keys of applications without the focus (not in upstream labwc)
+
+`src/global-shortcuts.c` implements `tessel-global-shortcuts-v1` (`protocols/`) for
+xdg-desktop-portal-tessel's GlobalShortcuts portal: push to talk and the like. The client names a
+keysym, modifiers and a mode, and gets `pressed` and `released`.
+
+- `pass_through`: the focused window gets the key too, and further held modifiers do not matter
+  (push to talk while Shift is held to run). `exclusive`: exactly these modifiers, the window does
+  not get the key, and nothing happens while the window inhibits shortcuts. A modifier key is always
+  passed through.
+- Key bindings of `rc.xml` win. Nothing is triggered while the session is locked, but a key held
+  before that is still reported as released.
+- The key is looked up in the active layout first, then in the other configured ones.
+- Not offered to sandboxed clients; `<privilegedInterfaces>` can also hide it.
+
+`t/global-shortcuts/run.sh` (meson test `global-shortcuts`, skipped without Xwayland) checks this in
+a headless session with XTEST keys.
+
 ## Moving a window without holding a button
 
 The tiling socket request `move-window <id>` (`id` from the `windows` reply; every reply has

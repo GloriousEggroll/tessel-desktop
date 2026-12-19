@@ -78,6 +78,7 @@
 ## Wave 4 (second half): Global Settings and Welcome
 | Component | Contract | Bus name / files | Unit / launch |
 |---|---|---|---|
+| global shortcuts | [global-shortcuts.md](global-shortcuts.md) | GlobalShortcuts portal: Wayland `tessel-global-shortcuts-v1` (tessel-wc), `~/.config/tessel/global-shortcuts`, `tessel-global-shortcuts --approve APP_ID` | run by xdg-desktop-portal-tessel |
 | tessel-settings | [tessel-settings.md](tessel-settings.md) | GApplication `org.tessel.GlobalSettings` (HANDLES_COMMAND_LINE; `--section`/`--shortcuts`/`--quit`); embeds every applet's Rust page; rc.xml/environment/mimeapps/night-light/tessel-dock config writers | `~/.local/bin/tessel-settings`, `~/.local/bin/tessel-language` (`--section language`), `org.tessel.GlobalSettings.desktop`; Python modules stay (tiling_config imports workspace_config) |
 | welcome | [welcome.md](welcome.md) | GApplication `org.tessel.Welcome` (`--first-run`, `--page`); `$XDG_STATE_HOME/tessel/setup-done`, reads `install-status.json` | `~/.local/bin/tessel-welcome` (first-login autostart, tessel-wc menu) |
 
