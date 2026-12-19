@@ -18,6 +18,11 @@ name = "tessel-night-light"
 path = "src/bin/tessel-night-light.rs"
 required-features = ["pages"]
 
+[[bin]]
+name = "tessel-global-shortcuts"
+path = "src/bin/tessel-global-shortcuts.rs"
+required-features = ["pages"]
+
 [features]
 default = ["pages"]
 # The real pages; `--no-default-features` builds the shell alone (tests with fake pages).

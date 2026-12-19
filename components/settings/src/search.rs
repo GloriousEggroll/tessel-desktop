@@ -252,6 +252,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "shortcuts", key: "shortcuts-reset", title: "Reset shortcuts", detail: "Put one shortcut, or all of them, back to the original keys.", keywords: "keyboard shortcuts reset restore default defaults original revert undo hotkey keybinding keybinds", labels: &["Reset All Shortcuts…"], target: "", subpage: "" },
     Setting { section: "shortcuts", key: "shortcuts-capture", title: "Screenshot and recording keys", detail: "Choose the keys that capture the screen, an area, a window or the workspace, and the key that starts and stops a recording.", keywords: "screenshot screen capture print screen printscreen prtsc prtscn key shortcut hotkey keybinding recording record area window workspace", labels: &["Search shortcuts"], target: "shortcuts-search", subpage: "" },
     Setting { section: "shortcuts", key: "shortcuts-custom", title: "Custom shortcuts", detail: "Add a shortcut that opens an application or runs a command.", keywords: "custom shortcut shortcuts add new own keybinding keybind hotkey hot key launch start open program application app command run", labels: &["Add Shortcut…"], target: "", subpage: "" },
+    Setting { section: "shortcuts", key: "shortcuts-apps", title: "Application shortcuts", detail: "Choose which keys applications may use while other windows are in use.", keywords: "global shortcuts hotkeys hotkey keys background applications apps push to talk ptt mute microphone discord obs game portal permission", labels: &["Keyboard Shortcuts"], target: "", subpage: "" },
     Setting { section: "shortcuts", key: "shortcuts-overview", title: "Shortcut overview", detail: "Press Super + / to show every shortcut at any time.", keywords: "keyboard shortcuts cheat sheet overview help super slash", labels: &["Keyboard Shortcuts"], target: "search", subpage: "" },
     Setting { section: "systeminfo", key: "about-restart", title: "Restart desktop shell", detail: "Restart the dock, desktop shell and notifications without closing applications.", keywords: "restart reload desktop shell dock panel notifications frozen stuck", labels: &["Restart Desktop Shell…"], target: "restart", subpage: "" },
     Setting { section: "users", key: "users-name", title: "Your name", detail: "Change the full name shown for your account.", keywords: "user account full real name display name", labels: &["Full name"], target: "", subpage: "" },
@@ -523,6 +524,10 @@ mod tests {
             assert!(keys(&index, query).contains(&("shortcuts", "shortcuts-custom")), "{query}");
         }
         assert_eq!(keys(&index, "Custom shortcuts")[0], ("shortcuts", "shortcuts-custom"));
+        for query in ["push to talk", "global shortcuts", "application shortcuts", "global hotkey"] {
+            assert!(keys(&index, query).contains(&("shortcuts", "shortcuts-apps")), "{query}");
+        }
+        assert_eq!(keys(&index, "Application shortcuts")[0], ("shortcuts", "shortcuts-apps"));
         for query in ["screenshot", "print screen", "printscreen", "screenshot shortcut", "recording key"] {
             assert!(keys(&index, query).contains(&("shortcuts", "shortcuts-capture")), "{query}");
         }

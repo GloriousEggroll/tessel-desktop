@@ -27,6 +27,8 @@ use gs_system::keyboard_page::{KeyboardPage, OskEmbed};
 use gs_system::mouse_polling::{Polling, PollingState};
 use gs_system::night_light::NightLightStore;
 use gs_system::night_light_page::NightLightPage;
+use gs_system::app_shortcuts::AppShortcutStore;
+use gs_system::app_shortcuts_ui::{parse_requests, ApprovalWindow, ANSWERED, CLOSED};
 use gs_system::shortcuts_model::{ShortcutStore, Shortcuts, TilingBinding};
 use gs_system::shortcuts_page::{CheatSheet, RebindDialog, ShortcutsPage};
 use gs_system::autostart_page::AppChoice as ShortcutApp;
@@ -1106,6 +1108,358 @@ fn rebind_dialog_keeps_compositor_shortcuts_from_firing(app: &gtk::Application) 
     check!(*dialog.key.borrow() == "W-a");
     drop(compositor);
     base.keep(page);
+    Ok(())
+}
+
+// ---- shortcuts of applications -------------------------------------------------
+
+const PTT: &str = "org.example.Voice\tptt\tF9\t1\tF9\tPush to talk";
+const MUTE: &str = "org.example.Voice\tmute\tCTRL+ALT+m\t0\tCTRL+ALT+m\tMute microphone";
+const OTHER: &str = "org.example.Recorder\trecord\tF10\t1\tF10\tStart <b>recording</b>";
+const APP_HEADER: &str = "# tessel-global-shortcuts 1\n";
+
+fn app_store(base: &Base, lines: &[&str]) -> AppShortcutStore {
+    let store = AppShortcutStore::new(&base.root.join("tessel/global-shortcuts"));
+    std::fs::create_dir_all(store.path.parent().unwrap()).unwrap();
+    std::fs::write(&store.path, format!("{APP_HEADER}{}", lines.iter().map(|l| format!("{l}\n")).collect::<String>())).unwrap();
+    store
+}
+
+fn lines(store: &AppShortcutStore) -> Vec<String> {
+    read(&store.path).strip_prefix(APP_HEADER).unwrap_or("no header").lines().map(str::to_owned).collect()
+}
+
+fn shot(name: &str) {
+    if let Some(folder) = std::env::var_os("GS_TEST_SHOTS") {
+        settle(0.6);
+        let _ = std::process::Command::new("grim").arg(Path::new(&folder).join(format!("{name}.png"))).status();
+    }
+}
+
+fn app_shortcuts_page_edits_removes_and_follows_the_store(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "app-shortcuts-page");
+    let rc = base.root.join("rc.xml");
+    std::fs::write(&rc, RC).unwrap();
+    let apps = AppShortcutStore::new(&base.root.join("tessel/global-shortcuts"));
+    std::fs::create_dir_all(apps.path.parent().unwrap()).unwrap();
+    let page = base.show(gs_system::shortcuts_page::build_page_with_apps(Some(store(&rc)), apps.clone()));
+    let c = page.controller::<ShortcutsPage>().unwrap();
+    check!(!c.apps.root.is_visible() && page.search_targets.borrow().contains_key("shortcuts-apps"));
+    // Another program writes the store while the page is open.
+    app_store(&base, &[PTT, MUTE, OTHER]);
+    check!(wait(|| c.apps.rows.borrow().len() == 3 && c.apps.root.is_visible(), 6.0), "the page did not follow the store");
+    check!(texts(&c.apps.root).contains(&"Start <b>recording</b>".to_string()), "{:?}", texts(&c.apps.root));
+    check!(c.apps.apps.borrow().len() == 2);
+    shot("shortcuts-page-apps");
+    // Change a key: desktop shortcuts and the same application's keys are refused, another application's is noted.
+    c.apps.rows.borrow()[0].view.change.emit_clicked();
+    let dialog = c.apps.dialog.borrow().clone().ok_or("no dialog")?;
+    check!(!dialog.check("W-l").0 && !dialog.check("C-A-m").0 && !dialog.check("F9").0 && !dialog.check("C-nonsense").0);
+    check!(dialog.check("F10") == (true, "org.example.Recorder also uses this key.".into(), None), "{:?}", dialog.check("F10"));
+    dialog.set("Control_R", false);
+    check!(dialog.save.is_sensitive(), "{}", dialog.message.text());
+    dialog.apply_key();
+    let changed = "org.example.Voice\tptt\tControl_R\t1\tF9\tPush to talk";
+    check!(lines(&apps) == [changed, MUTE, OTHER], "{:?}", lines(&apps));
+    check!(wait(|| !c.apps.rows.borrow()[0].view.pass.is_sensitive(), 3.0), "a modifier key always reaches the window");
+    // The pass-through switch, then off.
+    let pass = c.apps.rows.borrow()[1].view.pass.clone();
+    check!(!pass.is_active());
+    pass.set_active(true);
+    check!(lines(&apps)[1] == MUTE.replace("\t0\t", "\t1\t"), "{:?}", lines(&apps));
+    settle(0.3);
+    check!(c.apps.rows.borrow()[1].view.pass == pass, "the row was built anew under the user's hand");
+    c.apps.rows.borrow()[1].view.clear.emit_clicked();
+    check!(lines(&apps)[1] == "org.example.Voice\tmute\t\t1\tCTRL+ALT+m\tMute microphone", "{:?}", lines(&apps));
+    check!(wait(|| texts(&c.apps.rows.borrow()[1].view.root).contains(&"Off".to_string()), 3.0));
+    // The search covers them.
+    for (query, expected) in [("voice", 2), ("recording", 1), ("right ctrl", 1), ("zzzz", 0), ("", 3)] {
+        c.search.set_text(query);
+        check!(wait(|| c.apps.rows.borrow().iter().filter(|r| r.view.root.get_visible()).count() == expected, 2.0), "{query:?}");
+        check!(c.apps.root.is_visible() == (expected > 0), "{query:?}");
+    }
+    // The desktop's own dialog notes the application's key and may take it.
+    let lock = c.shortcuts.borrow().iter().find(|s| s.key == "W-l").cloned().unwrap();
+    let own = RebindDialog::with_apps(Some(base.window.upcast_ref()), &lock, &c.shortcuts.borrow(), &c.apps.entries.borrow(), c.apply_callback());
+    check!(own.check("F10").0 && own.check("F10").1.contains("org.example.Recorder"), "{}", own.check("F10").1);
+    own.window.destroy();
+    // Remove: asks first, then the application's lines are gone and the other's stay.
+    let answers = Rc::new(RefCell::new(vec![1, 0]));
+    let a = answers.clone();
+    gs_base::style::set_chooser(Some(Rc::new(move |_, _, _, callback, _, _| callback(a.borrow_mut().pop()))));
+    let remove = |index: usize| { let button = c.apps.apps.borrow()[index].2.clone(); button.emit_clicked() };
+    remove(0);
+    let kept = lines(&apps).len();
+    remove(0);
+    gs_base::style::set_chooser(None);
+    check!(kept == 3 && lines(&apps) == [OTHER], "{:?}", lines(&apps));
+    check!(wait(|| c.apps.rows.borrow().len() == 1, 3.0));
+    std::fs::remove_file(&apps.path).unwrap();
+    check!(wait(|| !c.apps.root.is_visible(), 6.0), "still shown without a store");
+    base.keep(page);
+    Ok(())
+}
+
+fn desktop_shortcuts(base: &Base) -> Result<Vec<gs_system::shortcuts_model::Shortcut>, String> {
+    let rc = base.root.join("rc.xml");
+    std::fs::write(&rc, RC).unwrap();
+    store(&rc).load().map_err(|e| e.to_string())
+}
+
+type Approval = (Rc<ApprovalWindow>, Rc<std::cell::Cell<i32>>);
+
+fn approval(base: &Base, apps: &AppShortcutStore, input: &str) -> Result<Approval, String> {
+    let status = Rc::new(std::cell::Cell::new(-1));
+    let s = status.clone();
+    let window = ApprovalWindow::new("org.example.Voice", &parse_requests(input), desktop_shortcuts(base)?, apps.clone(), move |v| s.set(v))
+        .map_err(|e| e.to_string())?;
+    window.present();
+    settle(0.2);
+    Ok((window, status))
+}
+
+fn approval_window_stores_the_answer(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "approval");
+    let apps = app_store(&base, &[OTHER]);
+    let input = "ptt\tF9\tPush to talk\nmute\tCTRL+ALT+m\tMute <b>microphone</b>\nbad\t<Control>x\t\n";
+    // Closed: nothing is stored.
+    let (window, status) = approval(&base, &apps, input)?;
+    check!(window.heading.text().starts_with("org.example.Voice wants to use these keys"), "{}", window.heading.text());
+    check!(window.allow.is_sensitive() && *window.rows[2].key.borrow() == "" && texts(&window.rows[2].view.root).contains(&"No key set".to_string()));
+    check!(texts(&window.rows[1].view.root).contains(&"Mute <b>microphone</b>".to_string()));
+    window.window.close();
+    check!(status.get() == CLOSED && lines(&apps) == [OTHER]);
+    // Don't Allow: every shortcut is stored as off.
+    let (window, status) = approval(&base, &apps, input)?;
+    window.deny.emit_clicked();
+    check!(status.get() == ANSWERED);
+    check!(lines(&apps)[1] == PTT.replacen("\tF9\t", "\t\t", 1) && lines(&apps).len() == 4, "{:?}", lines(&apps));
+    // Don't Allow keeps what was allowed before: only the new shortcut is off, and the new suggestion is noted.
+    let apps = app_store(&base, &["org.example.Voice\tptt\tF8\t0\tF8\tTalk", "org.example.Voice\tmute\tCTRL+ALT+m\t0\tCTRL+ALT+m\tMute"]);
+    let (window, status) = approval(&base, &apps, "ptt\tF9\tPush to talk\nmute\tCTRL+ALT+m\tMute\nnew\tF7\tNew\n")?;
+    window.deny.emit_clicked();
+    check!(status.get() == ANSWERED);
+    check!(lines(&apps) == ["org.example.Voice\tptt\tF8\t0\tF9\tPush to talk", "org.example.Voice\tmute\tCTRL+ALT+m\t0\tCTRL+ALT+m\tMute",
+                            "org.example.Voice\tnew\t\t1\tF7\tNew"], "{:?}", lines(&apps));
+    // Allow: with another key, the switch, and what another program stored meanwhile.
+    let apps = app_store(&base, &[]);
+    let (window, status) = approval(&base, &apps, input)?;
+    std::fs::write(&apps.path, format!("{APP_HEADER}{OTHER}\n")).unwrap();
+    check!(window.rows[0].view.pass.is_active() && !window.rows[1].view.pass.is_active(), "the defaults of the switch");
+    window.rows[1].view.pass.set_active(true);
+    window.rows[0].view.change.emit_clicked();
+    let dialog = window.dialog.borrow().clone().ok_or("no dialog")?;
+    check!(!dialog.check("W-l").0 && !dialog.check("C-A-m").0 && dialog.check("v").0);
+    dialog.set("v", false);
+    dialog.apply_key();
+    window.allow.emit_clicked();
+    check!(status.get() == ANSWERED);
+    check!(lines(&apps) == [OTHER, "org.example.Voice\tptt\tv\t1\tF9\tPush to talk",
+                            "org.example.Voice\tmute\tCTRL+ALT+m\t1\tCTRL+ALT+m\tMute <b>microphone</b>",
+                            "org.example.Voice\tbad\t\t1\t<Control>x\t"], "{:?}", lines(&apps));
+    Ok(())
+}
+
+fn approval_window_conflicts_and_changed_suggestions(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "approval-conflicts");
+    let apps = app_store(&base, &[OTHER]);
+    // A desktop shortcut, the same key twice, and another application's key.
+    let (window, _) = approval(&base, &apps, "a\tLOGO+l\tOne\nb\tF9\tTwo\nc\tF9\tThree\nd\tF10\tFour\n")?;
+    let message = |index: usize| window.rows[index].view.message.text().to_string();
+    check!(!window.allow.is_sensitive() && message(0) == "Already used by “Lock screen”.", "{}", message(0));
+    check!(message(1) == "Already used by “Three”." && message(2) == "Already used by “Two”.");
+    check!(message(3) == "org.example.Recorder also uses this key.", "{}", message(3));
+    check!(window.status.is_visible(), "no reason is given next to the disabled button");
+    window.rows[0].view.clear.emit_clicked();
+    check!(!window.allow.is_sensitive() && message(0).is_empty());
+    window.set_key(1, "Control_R");
+    check!(window.allow.is_sensitive() && message(2).is_empty() && !window.rows[1].view.pass.is_visible() && !window.status.is_visible());
+    window.window.close();
+    // Stored keys stay; a changed suggestion takes their place, an unusable one does not.
+    let apps = app_store(&base, &["org.example.Voice\tkept\tF7\t0\tF1\tKept", "org.example.Voice\tnew\tF8\t0\tF2\tNew",
+                                  "org.example.Voice\toff\t\t1\tF3\tOff", "org.example.Voice\tbroken\tF6\t0\tF4\tBroken"]);
+    let (window, status) = approval(&base, &apps, "kept\tF1\tKept\nnew\tF12\tNew\noff\tF3\tOff\nbroken\tnonsense\tBroken\n")?;
+    let keys: Vec<String> = window.rows.iter().map(|r| r.key.borrow().clone()).collect();
+    check!(keys == ["F7", "F12", "", "F6"], "{keys:?}");
+    check!(window.rows[1].view.message.text() == "Until now: F8", "{}", window.rows[1].view.message.text());
+    window.allow.emit_clicked();
+    check!(status.get() == ANSWERED);
+    check!(lines(&apps) == ["org.example.Voice\tkept\tF7\t0\tF1\tKept", "org.example.Voice\tnew\tF12\t1\tF12\tNew",
+                            "org.example.Voice\toff\t\t1\tF3\tOff", "org.example.Voice\tbroken\tF6\t0\tnonsense\tBroken"], "{:?}", lines(&apps));
+    Ok(())
+}
+
+/// wtype with its own arguments.
+fn wtype_args(args: &[&str]) {
+    let mut child = std::process::Command::new(wtype()).args(args).spawn().expect("wtype");
+    while child.try_wait().unwrap().is_none() {
+        settle(0.01);
+    }
+}
+
+/// Single keys, also a modifier key alone, for applications; the desktop's own dialog takes no lone modifier.
+fn recording_for_applications_takes_single_keys(app: &gtk::Application) -> Result<(), String> {
+    let _keyboard = Keyboard::plug();
+    let base = Base::new(app, "recording");
+    let apps = app_store(&base, &[]);
+    let markers = base.root.join("fired");
+    std::fs::create_dir_all(&markers).unwrap();
+    let compositor = Compositor::private()?;
+    compositor.load(&bound_rc(&markers));
+    let (window, _) = approval(&base, &apps, "ptt\tF8\tPush to talk\n")?;
+    window.rows[0].view.change.emit_clicked();
+    let dialog = window.dialog.borrow().clone().ok_or("no dialog")?;
+    check!(wait(|| dialog.window.is_active() && inhibited(&dialog.window), 3.0), "the dialog never became active");
+    let record = |args: &[&str], expected: &str| -> Result<(), String> {
+        dialog.set("", false);
+        wtype_args(args);
+        let got = if expected.is_empty() { settle(0.4); dialog.key.borrow().is_empty() } else { wait(|| *dialog.key.borrow() == expected, 1.5) };
+        check!(got, "{args:?}: {:?} instead of {expected:?}", dialog.key.borrow());
+        Ok(())
+    };
+    record(&["-k", "v"], "v")?;
+    record(&["-k", "F9"], "F9")?;
+    record(&["-k", "KP_1"], "KP_1")?;
+    record(&["-k", "XF86AudioMicMute"], "XF86AudioMicMute")?;
+    record(&["-k", "Control_R"], "Control_R")?;
+    record(&["-k", "Alt_L"], "Alt_L")?;
+    record(&["-P", "Control_R", "-k", "F9", "-p", "Control_R"], "F9")?;
+    // Held together with another modifier it is not alone.
+    record(&["-P", "Control_R", "-P", "Alt_L", "-p", "Alt_L", "-p", "Control_R"], "")?;
+    check!(fired(&markers).is_empty(), "a desktop shortcut ran while recording");
+    record(&["-k", "Control_R"], "Control_R")?;
+    check!(dialog.save.is_sensitive());
+    dialog.apply_key();
+    check!(*window.rows[0].key.borrow() == "Control_R" && window.rows[0].view.pass.is_active());
+    window.window.close();
+    let shortcuts = desktop_shortcuts(&base)?;
+    let lock = shortcuts.iter().find(|s| s.key == "W-l").cloned().ok_or("no W-l")?;
+    let own = RebindDialog::new(Some(base.window.upcast_ref()), &lock, &shortcuts, Rc::new(|_, _| {}));
+    own.present();
+    check!(wait(|| own.window.is_active(), 3.0));
+    wtype_args(&["-k", "Control_R"]);
+    settle(0.4);
+    check!(*own.key.borrow() == "W-l", "{:?}", own.key.borrow());
+    own.window.close();
+    drop(compositor);
+    Ok(())
+}
+
+/// `tessel-global-shortcuts` itself: $GS_SHORTCUTS_BIN, or the one built beside this test.
+fn approval_program_answers_with_its_exit_status(app: &gtk::Application) -> Result<(), String> {
+    use std::io::Write;
+    let program = std::env::var_os("GS_SHORTCUTS_BIN").map(PathBuf::from)
+        .or_else(|| Some(std::env::current_exe().ok()?.parent()?.parent()?.join("tessel-global-shortcuts"))).filter(|p| p.exists())
+        .ok_or("tessel-global-shortcuts is not built (cargo build -p tessel-settings, or set GS_SHORTCUTS_BIN)")?;
+    let _keyboard = Keyboard::plug();
+    let base = Base::new(app, "approval-program");
+    let config = base.root.join("config");
+    let apps = AppShortcutStore::new(&config.join("tessel/global-shortcuts"));
+    let start = |arguments: &[&str], input: &str| {
+        let mut child = std::process::Command::new(&program).args(arguments).env("XDG_CONFIG_HOME", &config)
+            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        child
+    };
+    let finish = |mut child: std::process::Child| -> Result<Option<i32>, String> {
+        let end = Instant::now() + Duration::from_secs(5);
+        while child.try_wait().unwrap().is_none() {
+            if Instant::now() > end {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("the program did not end".into());
+            }
+            settle(0.02);
+        }
+        let output = child.wait_with_output().unwrap();
+        check!(output.stdout.is_empty(), "printed {:?}", output.stdout);
+        Ok(output.status.code())
+    };
+    check!(finish(start(&["--approve"], "a\tF9\tA\n"))? == Some(2));
+    check!(finish(start(&["--approve", "org.example.Voice"], ""))? == Some(2));
+    let input = "ptt\tF9\tPush to talk\n";
+    let open = || {
+        let child = start(&["--approve", "org.example.Voice"], input);
+        // Its window takes the focus from this test's.
+        (wait(|| !base.window.is_active(), 5.0), child)
+    };
+    let refocus = || { focus_window(&base); wait(|| base.window.is_active(), 3.0) };
+    base.window.set_title(Some("Approval parent"));
+    check!(wait(|| base.window.is_active(), 3.0));
+    // SIGTERM and Escape: no answer. Enter and Space before Escape answer nothing either.
+    let (shown, child) = open();
+    settle(0.5);
+    // SAFETY: plain kill(2) on the child started above.
+    unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+    check!(shown && finish(child)? == Some(1) && !apps.path.exists());
+    refocus();
+    let (shown, mut child) = open();
+    settle(0.5);
+    for key in ["Return", "space", "KP_Enter"] {
+        wtype_args(&["-k", key]);
+    }
+    settle(0.3);
+    check!(shown && child.try_wait().unwrap().is_none() && !apps.path.exists(), "Enter or Space answered");
+    wtype_args(&["-k", "Escape"]);
+    check!(finish(child)? == Some(1) && !apps.path.exists());
+    refocus();
+    // Only the keyboard: change, clear, the switch, Don't Allow, Allow.
+    for (tabs, stored) in [(4, "org.example.Voice\tptt\t\t1\tF9\tPush to talk"), (5, "org.example.Voice\tptt\tF9\t1\tF9\tPush to talk")] {
+        let _ = std::fs::remove_file(&apps.path);
+        let (shown, child) = open();
+        settle(0.5);
+        for _ in 0..tabs {
+            wtype_args(&["-k", "Tab"]);
+        }
+        wtype_args(&["-k", "Return"]);
+        check!(shown && finish(child)? == Some(0), "{tabs} tabs");
+        check!(lines(&apps) == [stored], "{tabs} tabs: {:?}", lines(&apps));
+        refocus();
+    }
+    Ok(())
+}
+
+fn focus_window(base: &Base) { focus_title(&base.window.title().unwrap_or_default()) }
+
+/// Pictures for a look (GS_TEST_SHOTS): a long list on the private display.
+#[allow(deprecated)] // the light and dark preference, only for the pictures
+fn approval_window_pictures(app: &gtk::Application) -> Result<(), String> {
+    if std::env::var_os("GS_TEST_SHOTS").is_none() {
+        return Ok(());
+    }
+    let base = Base::new(app, "approval-pictures");
+    base.window.set_visible(false);
+    let apps = app_store(&base, &[OTHER, "org.example.Voice\tmute\tF8\t1\tF2\tMute"]);
+    let settings = gtk::Settings::default().unwrap();
+    for (name, dark) in [("light", false), ("dark", true)] {
+        settings.set_gtk_application_prefer_dark_theme(dark);
+        let (window, _) = approval(&base, &apps, "ptt\tControl_R\tPush to talk\nmute\tCTRL+ALT+m\tMute microphone\nrec\tF10\tStart recording\nlock\tLOGO+l\tLeave the channel\nnone\t\tA shortcut whose description is so long that it needs more than one line in the window\n")?;
+        shot(&format!("approval-{name}"));
+        window.rows[0].view.change.emit_clicked();
+        shot(&format!("approval-record-{name}"));
+        window.dialog.borrow().as_ref().unwrap().window.close();
+        let height = window.window.height();
+        window.window.close();
+        let many: String = (0..40).map(|i| format!("id{i}\t\tShortcut number {i}\n")).collect();
+        let (window, _) = approval(&base, &apps, &many)?;
+        shot(&format!("approval-many-{name}"));
+        check!(height < 720 && window.window.height() < 720, "{height}, {}", window.window.height());
+        window.window.close();
+    }
+    settings.set_gtk_application_prefer_dark_theme(false);
+    // A small screen: the whole window fits.
+    let mode = |size: &str| {
+        let _ = std::process::Command::new("/usr/bin/wlr-randr").args(["--output", "HEADLESS-1", "--custom-mode", size]).status();
+        settle(0.5);
+    };
+    mode("480x480");
+    let many: String = (0..40).map(|i| format!("id{i}\tCTRL+ALT+F{}\tShortcut number {i}\n", i % 12 + 1)).collect();
+    let (window, _) = approval(&base, &apps, &many)?;
+    shot("approval-small");
+    let size = (window.window.width(), window.window.height());
+    window.window.close();
+    mode("1280x720");
+    check!(size.0 <= 480 && size.1 <= 480, "{size:?}");
     Ok(())
 }
 
@@ -2276,7 +2630,7 @@ fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<()
     let expected: &[(&str, &[&str])] = &[
         ("keyboard", &["keyboard-layouts", "keyboard-switch", "keyboard-compose", "keyboard-level3", "keyboard-esperanto", "keyboard-repeat-delay", "keyboard-repeat-rate",
                        "keyboard-automatic", "automatic", "layout", "size", "devices"]),
-        ("shortcuts", &["shortcuts-list", "shortcuts-search", "shortcuts-reset", "shortcuts-custom", "search"]),
+        ("shortcuts", &["shortcuts-list", "shortcuts-search", "shortcuts-reset", "shortcuts-custom", "shortcuts-apps", "search"]),
         ("accessibility", &["a11y-text", "a11y-contrast", "a11y-motion", "a11y-cursor-size", "a11y-large-cursor", "a11y-screen-reader"]),
         ("defaultapps", &["default-browser", "default-mail", "default-files", "default-terminal", "default-editor", "default-documents",
                           "default-images", "default-video", "default-music", "default-archives"]),
@@ -2334,6 +2688,12 @@ fn main() {
         ("shortcut_remaps_take_effect_in_the_private_compositor", shortcut_remaps_take_effect_in_the_private_compositor),
         ("cheat_sheet_filters_and_closes", cheat_sheet_filters_and_closes),
         ("rebind_dialog_keeps_compositor_shortcuts_from_firing", rebind_dialog_keeps_compositor_shortcuts_from_firing),
+        ("app_shortcuts_page_edits_removes_and_follows_the_store", app_shortcuts_page_edits_removes_and_follows_the_store),
+        ("approval_window_stores_the_answer", approval_window_stores_the_answer),
+        ("approval_window_conflicts_and_changed_suggestions", approval_window_conflicts_and_changed_suggestions),
+        ("recording_for_applications_takes_single_keys", recording_for_applications_takes_single_keys),
+        ("approval_program_answers_with_its_exit_status", approval_program_answers_with_its_exit_status),
+        ("approval_window_pictures", approval_window_pictures),
         ("about_values_copy_and_restart_command", about_values_copy_and_restart_command),
         ("users_name_and_password_flow", users_name_and_password_flow),
         ("default_apps_set_through_backend", default_apps_set_through_backend),

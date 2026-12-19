@@ -28,6 +28,8 @@ pub mod autostart_page;
 pub mod accessibility_page;
 pub mod keyboard_page;
 pub mod shortcuts_page;
+pub mod app_shortcuts;
+pub mod app_shortcuts_ui;
 pub mod mouse_polling_ui;
 pub mod input_page;
 mod testutil;

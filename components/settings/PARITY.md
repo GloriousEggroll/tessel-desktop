@@ -23,6 +23,7 @@ Legend: ✅ implemented + tested · ☑ implemented, not directly tested · ⚠ 
 | `--section` choices include the Rust-only `printers` section (after `network`); `tests/fixtures/cli_capture.out` was edited to add it to the captured Python texts (only that choice differs) | ✅ | `cli::tests::texts_match_captured_python_output` |
 | `--section` (alias brightness→displays before choices), `--shortcuts` toggle, `--quit` (refused + message + exit 1 while a page is busy), abbreviations, help/usage/error texts byte-identical, local parse before forwarding | ✅ | `cli::tests::*` (captured Python output), singleton check |
 | show(): new window if none/closed, `audio` first time, unminimize, present, `wlrctl toplevel focus` raise (≤4 retries) | ✅/☑ | singleton check (raise uses `suite_gtk::utils::raise_window`, faked wlrctl) |
+| `tessel-global-shortcuts` (Rust-only): approval window for the GlobalShortcuts portal; exit 0 answered, 1 closed or SIGTERM, 2 error | ✅ | gs-system UI `approval_program_answers_with_its_exit_status` |
 | Launchers / .desktop / tessel-night-light.service | ✅ | tools/install.py entry `tessel-settings` (launchers only; tools/test_install.py) |
 
 ## §2 Window

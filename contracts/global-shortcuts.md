@@ -50,10 +50,10 @@ the modifiers must be exactly those of the trigger. Tessel's own shortcuts win o
 Standard input: one line per shortcut the application asks for, `shortcut_id TAB suggested TAB description`,
 escaped as above, until end of file. The portal runs it only when a shortcut is not in the store or its `suggested`
 differs from the stored one. Shortcuts already in the store show their current key, except that a changed suggestion
-replaces it in the window.
+replaces it in the window (one that is empty or not a key does not: the user's key stays).
 
-Exit status: `0` the answer is in the store (also when the user chose "Don't Allow": then the requested shortcuts are
-stored with an empty trigger); `1` closed without an answer, nothing stored, the application may ask again;
+Exit status: `0` the answer is in the store (also when the user chose "Don't Allow": then shortcuts
+that are new are stored with an empty trigger, the others keep their key, and the new suggestion is noted); `1` closed without an answer, nothing stored, the application may ask again;
 `2` error. SIGTERM closes the window with status 1. Nothing is printed on standard output.
 
 `tessel-settings --section shortcuts` is what the portal opens for `ConfigureShortcuts`.

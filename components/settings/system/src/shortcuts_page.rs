@@ -1,5 +1,6 @@
 //! shortcuts_page.py: browse, search and rebind, plus the Super+/ cheat sheet.
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use gs_base::widgets::{label, label_with, status_text, Page, CSS};
@@ -9,6 +10,8 @@ use gtk::{gdk, glib, pango};
 use tessel_core::tr;
 use tessel_gtk::utils::{add_css, headerbar, key_controller, PRIORITY_APPLICATION};
 
+use crate::app_shortcuts::{self, AppShortcut, AppShortcutStore};
+use crate::app_shortcuts_ui::AppShortcutsGroup;
 use crate::autostart_page::{AppChoice, AppChooser, AppSource};
 use crate::labwc_settings::Action;
 use crate::shortcuts_model::{conflicts, display_key, display_key_with, key_from_event, launch_command, move_to_output, normalize, reset_blocker,
@@ -36,12 +39,21 @@ pub fn keycaps(key: &str) -> gtk::Box {
 /// `apply(shortcut, key)` of the rebind dialog.
 pub type Apply = Rc<dyn Fn(&Shortcut, &str)>;
 
+/// Whether a key may be used, and the line and CSS class that explain it.
+pub type KeyCheck = Rc<dyn Fn(&str) -> app_shortcuts::Checked>;
+
 /// Capture a new key combination and explain any conflict before saving.
 pub struct RebindDialog {
     pub window: gtk::Window,
     pub shortcut: Shortcut,
     pub shortcuts: Vec<Shortcut>,
     apply: Apply,
+    check: KeyCheck,
+    /// Any single key is wanted, also a modifier key alone (applications' shortcuts).
+    single_keys: bool,
+    /// The keys held down, and the modifier key pressed while no other was.
+    down: RefCell<HashSet<u32>>,
+    alone: RefCell<Option<(u32, String)>>,
     pub key: RefCell<String>,
     pub preview: gtk::Box,
     pub entry: gtk::Entry,
@@ -53,6 +65,25 @@ pub struct RebindDialog {
 
 impl RebindDialog {
     pub fn new(parent: Option<&gtk::Window>, shortcut: &Shortcut, shortcuts: &[Shortcut], apply: Apply) -> Rc<RebindDialog> {
+        Self::with_apps(parent, shortcut, shortcuts, &[], apply)
+    }
+
+    /// [`RebindDialog::new`] that also says when an application uses the key.
+    pub fn with_apps(parent: Option<&gtk::Window>, shortcut: &Shortcut, shortcuts: &[Shortcut], apps: &[AppShortcut], apply: Apply)
+                     -> Rc<RebindDialog> {
+        let (all, own, apps) = (shortcuts.to_vec(), shortcut.clone(), apps.to_vec());
+        let check: KeyCheck = Rc::new(move |key| check_key(&all, &own, key, &apps));
+        Self::build(parent, shortcut, shortcuts, apply, check, false)
+    }
+
+    /// For an application's shortcut: every single key can be recorded, also a
+    /// modifier key alone (when it is released), and `check` decides.
+    pub fn for_application(parent: Option<&gtk::Window>, shortcut: &Shortcut, apply: Apply, check: KeyCheck) -> Rc<RebindDialog> {
+        Self::build(parent, shortcut, &[], apply, check, true)
+    }
+
+    fn build(parent: Option<&gtk::Window>, shortcut: &Shortcut, shortcuts: &[Shortcut], apply: Apply, check: KeyCheck, single_keys: bool)
+             -> Rc<RebindDialog> {
         let window = gtk::Window::builder().title(tr!("Change Shortcut")).modal(true).build();
         window.set_transient_for(parent);
         window.add_css_class("system-page");
@@ -81,7 +112,8 @@ impl RebindDialog {
         buttons.append(&cancel);
         buttons.append(&save);
         content.append(&buttons);
-        let this = Rc::new(RebindDialog { window, shortcut: shortcut.clone(), shortcuts: shortcuts.to_vec(), apply, key: RefCell::new(String::new()),
+        let this = Rc::new(RebindDialog { window, shortcut: shortcut.clone(), shortcuts: shortcuts.to_vec(), apply, check, single_keys,
+                                          down: Default::default(), alone: Default::default(), key: RefCell::new(String::new()),
                                           preview, entry, message, save, default });
         let weak = Rc::downgrade(&this);
         this.entry.connect_changed(move |entry| if let Some(t) = weak.upgrade() { t.set(crate::compat::strip(&entry.text()), true) });
@@ -92,9 +124,21 @@ impl RebindDialog {
         let weak = Rc::downgrade(&this);
         this.entry.connect_activate(move |_| if let Some(t) = weak.upgrade() { t.apply_key() });
         let weak = Rc::downgrade(&this);
-        key_controller(&this.window, true, move |_, keyval, keycode, state| {
+        let keys = key_controller(&this.window, true, move |_, keyval, keycode, state| {
             weak.upgrade().map(|t| t.key_pressed(keyval, keycode, state)).unwrap_or(glib::Propagation::Proceed)
         });
+        if single_keys {
+            let weak = Rc::downgrade(&this);
+            keys.connect_key_released(move |_, _, keycode, _| if let Some(t) = weak.upgrade() { t.key_released(keycode) });
+            let weak = Rc::downgrade(&this);
+            this.window.connect_is_active_notify(move |_| if let Some(t) = weak.upgrade() {
+                t.down.borrow_mut().clear();
+                t.alone.borrow_mut().take();
+            });
+            // Typed keys go to the recording, not into the entry, until the entry is chosen.
+            content.set_focusable(true);
+            gtk::prelude::GtkWindowExt::set_focus(&this.window, Some(&content));
+        }
         this.window.connect_map(|w| inhibit(w, true));
         this.window.connect_unmap(|w| inhibit(w, false));
         this.set(&shortcut.key, false);
@@ -106,6 +150,12 @@ impl RebindDialog {
     pub fn present(&self) { self.window.present() }
 
     fn key_pressed(&self, keyval: gdk::Key, keycode: u32, state: gdk::ModifierType) -> glib::Propagation {
+        if self.single_keys {
+            self.track_modifier(keyval, keycode);
+            if self.moves_focus(keyval, state) {
+                return glib::Propagation::Proceed;
+            }
+        }
         let plain = !state.intersects(gdk::ModifierType::from_bits_truncate(0x1c00_1fff));
         if keyval == gdk::Key::Escape && plain {
             self.window.close();
@@ -119,11 +169,44 @@ impl RebindDialog {
             self.set("", false);
             return glib::Propagation::Stop;
         }
-        let key = key_from_event(keyval, state, Some(&WidgetExt::display(&self.window)), Some(keycode));
+        let mut key = key_from_event(keyval, state, Some(&WidgetExt::display(&self.window)), Some(keycode));
+        if self.single_keys {
+            key = app_shortcuts::usable_key(&key).unwrap_or(key);
+        }
         if !key.is_empty() {
             self.set(&key, false);
         }
         glib::Propagation::Stop
+    }
+
+    /// Remember a modifier key pressed while no other key is held.
+    fn track_modifier(&self, keyval: gdk::Key, keycode: u32) {
+        let mut down = self.down.borrow_mut();
+        if !down.insert(keycode) {
+            return; // key repeat
+        }
+        // The key's own name: Shift+Alt gives Meta.
+        let name = WidgetExt::display(&self.window).translate_key(keycode, gdk::ModifierType::empty(), 0).map_or(keyval, |(base, ..)| base)
+            .name().map(|n| n.to_string()).unwrap_or_default();
+        *self.alone.borrow_mut() = (down.len() == 1 && app_shortcuts::is_modifier(&name)).then_some((keycode, name));
+    }
+
+    fn key_released(&self, keycode: u32) {
+        self.down.borrow_mut().remove(&keycode);
+        let alone = self.alone.borrow_mut().take_if(|(code, _)| *code == keycode);
+        if let Some((_, name)) = alone {
+            self.set(&name, false);
+        }
+    }
+
+    /// Tab, and Enter and Space on a button, keep working without a pointer (they can be typed into the entry).
+    fn moves_focus(&self, keyval: gdk::Key, state: gdk::ModifierType) -> bool {
+        use gdk::{Key, ModifierType};
+        if state.intersects(ModifierType::SUPER_MASK | ModifierType::CONTROL_MASK | ModifierType::ALT_MASK) {
+            return false;
+        }
+        let button = GtkWindowExt::focus(&self.window).is_some_and(|w| w.is::<gtk::Button>());
+        [Key::Tab, Key::ISO_Left_Tab].contains(&keyval) || (button && [Key::Return, Key::KP_Enter, Key::space].contains(&keyval))
     }
 
     /// The focus sits on the entry's inner text widget, never on the entry itself.
@@ -149,7 +232,7 @@ impl RebindDialog {
         self.save.set_sensitive(allowed);
     }
 
-    pub fn check(&self, key: &str) -> (bool, String, Option<&'static str>) { check_key(&self.shortcuts, &self.shortcut, key) }
+    pub fn check(&self, key: &str) -> (bool, String, Option<&'static str>) { (self.check)(key) }
 
     pub fn apply_key(&self) {
         let key = self.key.borrow().clone();
@@ -160,8 +243,18 @@ impl RebindDialog {
     }
 }
 
-/// Whether `key` may be given to `shortcut`, and the line that explains it.
-pub fn check_key(shortcuts: &[Shortcut], shortcut: &Shortcut, key: &str) -> (bool, String, Option<&'static str>) {
+/// Whether `key` may be given to `shortcut`, and the line that explains it. A
+/// key one of `apps` uses is only noted: the desktop's shortcut gets it.
+pub fn check_key(shortcuts: &[Shortcut], shortcut: &Shortcut, key: &str, apps: &[AppShortcut]) -> (bool, String, Option<&'static str>) {
+    let (allowed, text, css) = check_desktop_key(shortcuts, shortcut, key);
+    let used = apps.iter().find(|app| allowed && app_shortcuts::same_key(&app.key(), key));
+    let Some(app) = used else { return (allowed, text, css) };
+    let note = tr!("“{value1}” uses this key for “{value2}” and would no longer get it.",
+                   value1 = app_shortcuts::app_identity(&app.app).0, value2 = app.name());
+    (true, if css.is_some() { format!("{text} {note}") } else { note }, Some("warning"))
+}
+
+fn check_desktop_key(shortcuts: &[Shortcut], shortcut: &Shortcut, key: &str) -> (bool, String, Option<&'static str>) {
     if key.is_empty() {
         return (false, tr!("Press a key combination."), None);
     }
@@ -245,6 +338,8 @@ pub struct AddShortcutDialog {
     pub message: gtk::Label,
     pub save: gtk::Button,
     pub shortcuts: Vec<Shortcut>,
+    /// Keys that applications use.
+    pub apps: RefCell<Vec<AppShortcut>>,
     applications: AppSource,
     pub chooser: RefCell<Option<Rc<AppChooser>>>,
     pub rebind: RefCell<Option<Rc<RebindDialog>>>,
@@ -305,7 +400,7 @@ impl AddShortcutDialog {
         buttons.append(&save);
         content.append(&buttons);
         let this = Rc::new(AddShortcutDialog { window, kind, command_part, monitor_part, monitor, targets, name, command, choose, set_key, preview,
-                                               key: RefCell::new(String::new()), message, save, shortcuts: shortcuts.to_vec(), applications,
+                                               key: RefCell::new(String::new()), message, save, shortcuts: shortcuts.to_vec(), apps: Default::default(), applications,
                                                chooser: RefCell::new(None), rebind: RefCell::new(None), added });
         let weak = Rc::downgrade(&this);
         this.kind.connect_selected_notify(move |_| if let Some(t) = weak.upgrade() { t.kind_changed() });
@@ -395,7 +490,7 @@ impl AddShortcutDialog {
     pub fn open_rebind(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         let apply: Apply = Rc::new(move |_, key| if let Some(t) = weak.upgrade() { t.set(key) });
-        let dialog = RebindDialog::new(Some(&self.window), &self.draft(), &self.shortcuts, apply);
+        let dialog = RebindDialog::with_apps(Some(&self.window), &self.draft(), &self.shortcuts, &self.apps.borrow(), apply);
         dialog.present();
         *self.rebind.borrow_mut() = Some(dialog);
     }
@@ -409,7 +504,7 @@ impl AddShortcutDialog {
         if !key.is_empty() {
             self.preview.append(&keycaps(key));
         }
-        let (_, text, css) = check_key(&self.shortcuts, &self.draft(), key);
+        let (_, text, css) = check_key(&self.shortcuts, &self.draft(), key, &self.apps.borrow());
         status_text(&self.message, &text, css);
     }
 
@@ -419,7 +514,7 @@ impl AddShortcutDialog {
         let command = crate::compat::strip(&self.command.text()).to_owned();
         let key = self.key.borrow().clone();
         if self.moves_window() {
-            let (allowed, text, _) = check_key(&self.shortcuts, &self.draft(), &key);
+            let (allowed, text, _) = check_key(&self.shortcuts, &self.draft(), &key, &self.apps.borrow());
             if !allowed {
                 status_text(&self.message, &text, Some("error"));
                 return false;
@@ -433,7 +528,7 @@ impl AddShortcutDialog {
         } else if command.is_empty() {
             Some(tr!("Enter a command."))
         } else {
-            let (allowed, text, _) = check_key(&self.shortcuts, &self.draft(), &key);
+            let (allowed, text, _) = check_key(&self.shortcuts, &self.draft(), &key, &self.apps.borrow());
             (!allowed).then_some(text)
         };
         if let Some(problem) = problem {
@@ -626,13 +721,17 @@ pub struct ShortcutsPage {
     pub empty: gtk::Label,
     pub container: gtk::Box,
     pub list: RefCell<Option<ShortcutList>>,
+    /// "Application shortcuts": keys used while another window has the focus.
+    pub apps: Rc<AppShortcutsGroup>,
     /// The applications the add dialog offers (tests replace it).
     pub applications: RefCell<AppSource>,
     pub add_dialog: RefCell<Option<Rc<AddShortcutDialog>>>,
 }
 
 impl ShortcutsPage {
-    pub fn new(store: Option<Rc<dyn Shortcuts>>) -> Rc<ShortcutsPage> {
+    pub fn new(store: Option<Rc<dyn Shortcuts>>) -> Rc<ShortcutsPage> { Self::with_app_store(store, AppShortcutStore::default()) }
+
+    pub fn with_app_store(store: Option<Rc<dyn Shortcuts>>, app_store: AppShortcutStore) -> Rc<ShortcutsPage> {
         let page = Page::new("shortcuts-page", &tr!("Keyboard Shortcuts"),
                              &tr!("Every shortcut available on this desktop. Each one can be changed to any key combination; press Super + / to see this list at any time."),
                              Some("preferences-desktop-keyboard-shortcuts-symbolic"));
@@ -651,10 +750,12 @@ impl ShortcutsPage {
         let empty = label(&tr!("No shortcuts found"), Some("detail"));
         empty.set_visible(false);
         page.content.append(&empty);
+        let apps = AppShortcutsGroup::new(app_store, &status, page.closed_flag());
+        page.content.append(&apps.root);
         let container = gtk::Box::new(gtk::Orientation::Vertical, 10);
         page.content.append(&container);
         let this = Rc::new(ShortcutsPage { page, store: store.unwrap_or_else(|| Rc::new(ShortcutStore::new(None, None))),
-                                           shortcuts: Default::default(), search, add, reset_all, status, empty, container, list: RefCell::new(None),
+                                           shortcuts: Default::default(), search, add, reset_all, status, empty, container, list: RefCell::new(None), apps,
                                            applications: RefCell::new(Rc::new(shortcut_apps)), add_dialog: RefCell::new(None) });
         let weak = Rc::downgrade(&this);
         let edit: Rc<dyn Fn(&Shortcut)> = Rc::new(move |shortcut| if let Some(t) = weak.upgrade() { t.edit(shortcut) });
@@ -669,6 +770,8 @@ impl ShortcutsPage {
         this.reset_all.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.confirm_reset_all() });
         let weak = Rc::downgrade(&this);
         this.search.connect_search_changed(move |_| if let Some(t) = weak.upgrade() { t.filter() });
+        let weak = Rc::downgrade(&this);
+        this.apps.connect_changed(move || if let Some(t) = weak.upgrade() { t.filter() });
         this.reload();
         this
     }
@@ -685,12 +788,15 @@ impl ShortcutsPage {
             list.render(&shortcuts);
         }
         self.reset_all.set_sensitive(shortcuts.iter().any(Shortcut::changed));
+        *self.apps.desktop.borrow_mut() = shortcuts.clone();
         *self.shortcuts.borrow_mut() = shortcuts;
+        self.apps.reload();
         self.filter();
     }
 
     fn filter(&self) {
-        let visible = self.list.borrow().as_ref().map(|l| l.filter(&self.search.text())).unwrap_or(0);
+        let visible = self.list.borrow().as_ref().map(|l| l.filter(&self.search.text())).unwrap_or(0)
+            + self.apps.filter(&self.search.text());
         self.empty.set_visible(visible == 0);
     }
 
@@ -698,7 +804,7 @@ impl ShortcutsPage {
         let weak = Rc::downgrade(self);
         let apply: Apply = Rc::new(move |shortcut, key| if let Some(t) = weak.upgrade() { t.rebind(shortcut, key) });
         let root = self.page.widget.root().and_downcast::<gtk::Window>();
-        RebindDialog::new(root.as_ref(), shortcut, &self.shortcuts.borrow(), apply).present();
+        RebindDialog::with_apps(root.as_ref(), shortcut, &self.shortcuts.borrow(), &self.apps.entries.borrow(), apply).present();
     }
 
     /// The `apply` callback for a RebindDialog (tests build their own dialog).
@@ -736,6 +842,7 @@ impl ShortcutsPage {
         });
         let root = self.page.widget.root().and_downcast::<gtk::Window>();
         let dialog = AddShortcutDialog::new(root.as_ref(), &self.shortcuts.borrow(), self.applications.borrow().clone(), added);
+        *dialog.apps.borrow_mut() = self.apps.entries.borrow().clone();
         dialog.present();
         *self.add_dialog.borrow_mut() = Some(dialog.clone());
         dialog
@@ -1017,8 +1124,10 @@ impl CheatSheet {
     pub fn lists(&self) -> Vec<gtk::Box> { self.0.lists.iter().map(|(c, _)| c.clone()).collect() }
 }
 
-pub fn build_page_with(store: Option<Rc<dyn Shortcuts>>) -> SettingsPage {
-    let controller = ShortcutsPage::new(store);
+pub fn build_page_with(store: Option<Rc<dyn Shortcuts>>) -> SettingsPage { build_page_with_apps(store, AppShortcutStore::default()) }
+
+pub fn build_page_with_apps(store: Option<Rc<dyn Shortcuts>>, app_store: AppShortcutStore) -> SettingsPage {
+    let controller = ShortcutsPage::with_app_store(store, app_store);
     let (close, activate) = (Rc::downgrade(&controller), Rc::downgrade(&controller));
     let page = SettingsPage::new(controller.page.widget.clone())
         .with_close(move || if let Some(c) = close.upgrade() { c.page.close() })
@@ -1027,6 +1136,7 @@ pub fn build_page_with(store: Option<Rc<dyn Shortcuts>>) -> SettingsPage {
     page.add_target("shortcuts-list", &controller.container);
     page.add_target("shortcuts-reset", &controller.reset_all);
     page.add_target("shortcuts-custom", &controller.add);
+    page.add_target("shortcuts-apps", &controller.apps.root);
     // Python: getattr(controller, 'search') for "shortcuts-overview".
     page.add_target("search", &controller.search);
     page.set_controller(controller);

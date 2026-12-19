@@ -204,8 +204,10 @@ const PRETTY: &[(&str, &str)] = &[
     ("XF86AudioMute", "Mute"), ("XF86MonBrightnessUp", "Brightness Up"),
     ("XF86MonBrightnessDown", "Brightness Down"), ("XF86AudioPlay", "Play"), ("XF86AudioNext", "Next Track"),
     ("XF86AudioPrev", "Previous Track"), ("XF86AudioPause", "Pause"), ("XF86AudioStop", "Stop"),
-    ("XF86PowerOff", "Power"),
+    ("XF86PowerOff", "Power"), ("ISO_Level3_Shift", "AltGr"), ("Caps_Lock", "Caps Lock"),
 ];
+/// What is printed on the keypad keys whose names do not say it.
+const KEYPAD_SIGNS: &[(&str, &str)] = &[("Add", "+"), ("Subtract", "−"), ("Multiply", "×"), ("Divide", "÷"), ("Decimal", "."), ("Separator", ",")];
 
 /// `display_key(key)` (identity translation, the Python default).
 pub fn display_key(key: &str) -> String { display_key_with(key, &|v| v.to_owned()) }
@@ -215,6 +217,11 @@ pub fn display_key_with(key: &str, translate: &dyn Fn(&str) -> String) -> String
     let parts: Vec<&str> = key.split('-').collect();
     let mut names: Vec<String> = parts[..parts.len() - 1].iter().map(|p| translate(modifier(p).unwrap_or(p))).collect();
     let symbol = parts.last().copied().unwrap_or(key);
+    if let Some(name) = symbol.strip_prefix("KP_") {
+        let sign = KEYPAD_SIGNS.iter().find(|(k, _)| *k == name).map_or(name, |(_, sign)| sign);
+        names.push(format!("{} {sign}", translate("Numpad")));
+        return names.join(" + ");
+    }
     let pretty = PRETTY.iter().find(|(k, _)| *k == symbol).map(|(_, v)| *v);
     let translated = pretty.is_some_and(|p| p.chars().count() > 1);
     let mut symbol = pretty.unwrap_or(symbol).to_owned();
