@@ -3,11 +3,11 @@
 # repository (xdg-desktop-portal-wlr 0.8.4); see components/portal/TESSEL.md.
 # It shares no file, bus name or configuration with xdg-desktop-portal-wlr, so
 # both can be installed side by side.
-%{!?commit:%global commit fc0b52ffe6f396bfac651f02f4d6d0b859262910}
+%{!?commit:%global commit 349964dc9e1c5d4555db50162e9d4cdd33237409}
 
 Name:           xdg-desktop-portal-tessel
 Version:        0.8.4
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        xdg-desktop-portal backend for the Tessel desktop
 
 License:        MIT
@@ -93,6 +93,9 @@ cd components/portal
 
 
 %changelog
+* Sat Dec 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-6
+- Global shortcuts portal: push to talk and other application keys work in every window
+
 * Thu Dec 17 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-5
 - PickColor and interactive Screenshot use Tessel's own picker instead of slurp (GIMP's screen colour picker)
 - The portal keeps running while a picker is open; cancel answers 1; screenshots go to private files

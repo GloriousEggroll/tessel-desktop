@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 972d61e327d5835ec568eb7b93fb1836a1c5cea1}
+%{!?commit:%global commit 349964dc9e1c5d4555db50162e9d4cdd33237409}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        67%{?dist}
+Release:        68%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -124,6 +124,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Sat Dec 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-68
+- Window to approve or change the keys an application asks for, and Keyboard Shortcuts > Application shortcuts
+
 * Thu Dec 17 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-67
 - Dock/Panel: Application menu position; GNOME (Ubuntu), KDE and Mac layouts open the menu at its button (#101)
 

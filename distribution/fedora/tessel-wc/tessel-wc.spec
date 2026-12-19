@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 7ecba050246f1b003aa2cfaf1f27ddbbfabeb5e3}
+%{!?commit:%global commit 349964dc9e1c5d4555db50162e9d4cdd33237409}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        20%{?dist}
+Release:        21%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Sat Dec 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-21
+- Applications can get the keys the user allowed while another window has the focus (tessel-global-shortcuts-v1)
+
 * Fri Dec 18 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-20
 - Blur behind the dock and panels no longer redraws the whole screen for every frame of a video or other change elsewhere on the screen (#105)
 
