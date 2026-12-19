@@ -112,6 +112,8 @@ application gets while another window has the focus, such as push to talk in a g
   file. This backend never writes it. The answer contains only the shortcuts that have a key.
 - The file is watched: a change in Global Settings applies at once, with `ShortcutsChanged`. A
   shortcut whose key is held then gets its `Deactivated` first.
+- The frontend does not tell applications when this program ends, so held keys get their `Deactivated`
+  on SIGTERM and SIGINT too. After a crash, or a restart, an application needs a new session.
 - `ConfigureShortcuts` opens Global Settings > Keyboard Shortcuts.
 - An application without an ID is refused, as xdg-desktop-portal does: the answer is kept per
   application. A program that is not a Flatpak calls `org.freedesktop.host.portal.Registry.Register`

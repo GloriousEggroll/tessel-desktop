@@ -290,6 +290,56 @@ static int mkdir_parents(char *path) {
 	}
 }
 
+static int stop_pipe[2] = { -1, -1 };
+
+static void handle_stop_signal(int signum) {
+	int error = errno;
+	unsigned char byte = signum;
+	(void)!write(stop_pipe[1], &byte, 1);
+	errno = error;
+}
+
+// The frontend does not tell applications that this program ended, so without
+// this push to talk would keep the microphone open
+static void handle_stop(void *data, int fd, uint32_t mask) {
+	unsigned char signum;
+	if (read(fd, &signum, 1) != 1) {
+		return;
+	}
+	struct xdpw_session *sess;
+	wl_list_for_each(sess, &gs.state->xdpw_sessions, link) {
+		if (sess->global_shortcuts == NULL) {
+			continue;
+		}
+		struct shortcut *shortcut;
+		wl_list_for_each(shortcut, &sess->global_shortcuts->shortcuts, link) {
+			shortcut_unwatch(shortcut);
+		}
+	}
+	sd_bus_flush(gs.state->bus);
+	signal(signum, SIG_DFL);
+	raise(signum);
+}
+
+// Once an application has shortcuts; until then the signals end the program directly
+static void watch_stop(void) {
+	if (stop_pipe[0] >= 0) {
+		return;
+	}
+	if (pipe2(stop_pipe, O_CLOEXEC | O_NONBLOCK) < 0) {
+		logprint(WARN, "global shortcuts: no pipe: %s", strerror(errno));
+		return;
+	}
+	if (pw_loop_add_io(gs.state->pw_loop, stop_pipe[0], SPA_IO_IN, false, handle_stop, NULL) == NULL) {
+		logprint(WARN, "global shortcuts: cannot watch for the end of the program");
+		return;
+	}
+	struct sigaction action = { .sa_handler = handle_stop_signal, .sa_flags = SA_RESTART };
+	sigemptyset(&action.sa_mask);
+	sigaction(SIGTERM, &action, NULL);
+	sigaction(SIGINT, &action, NULL);
+}
+
 // Changes made in Global Settings apply at once. Started when the first
 // application has shortcuts.
 static void watch_store(void) {
@@ -380,6 +430,7 @@ static int finish_bind(struct xdpw_shortcuts_session *session, sd_bus_message *c
 	}
 	session->bound = true;
 	watch_store();
+	watch_stop();
 	logprint(INFO, "global shortcuts: bound %d shortcuts of %s",
 		wl_list_length(&session->shortcuts), session->app_id);
 	return reply_session_shortcuts(call, session);

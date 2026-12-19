@@ -238,6 +238,9 @@ int main(int argc, char *argv[]) {
 		int msec_timeout = usec_timeout == UINT64_MAX ? -1 : (int)((usec_timeout + 999) / 1000);
 
 		ret = poll(pollfds, sizeof(pollfds) / sizeof(pollfds[0]), msec_timeout);
+		if (ret < 0 && errno == EINTR) {
+			continue;
+		}
 		if (ret < 0) {
 			logprint(ERROR, "poll failed: %s", strerror(errno));
 			goto error;
