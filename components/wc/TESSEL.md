@@ -67,6 +67,16 @@ changes still apply.
   (`scene_background_blur_reach()`); the output buffer gets a copy of its own damage.
   `tests/background_blur.c` checks that a buffer committing beyond the reach redraws only itself,
   and that every partly redrawn frame matches a whole redraw (pixman, GLES2 and Vulkan).
+  Issue #105 again, with a video wallpaper (mpvpaper) behind a maximized browser: on an output
+  with blur, buffer damage was not culled to what is visible and every node was drawn whole, so
+  the covered wallpaper redrew the whole output at its frame rate; and each blur drew every
+  pyramid level over the whole output, so a wallpaper showing only under the dock cost as much
+  as a blurred screen. `scene_output_update_blur_needed()` now computes per frame what is drawn of
+  each node (`node->blur_needed`): its visible region plus the backdrop that blurred nodes above
+  it sample (their region expanded by the reach, until an opaque node between covers it);
+  rendering and buffer damage use it, so a covered wallpaper damages nothing. Each pyramid level
+  is drawn only around the blurred region's reach (`level_clip()`), with the same pixels in the
+  blurred region as whole levels. `tests/background_blur.c` checks both at scales 1, 1.5 and 2.
 
 ## Fixes made here (candidates for upstream labwc)
 

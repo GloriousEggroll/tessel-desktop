@@ -80,6 +80,10 @@ struct wlr_scene_node {
 
 	struct {
 		pixman_region32_t visible;
+		// Tessel: on outputs with background blur, the part of the node their
+		// last frame drew: its visible region and the backdrop that blurred
+		// nodes above it sample (layout coordinates).
+		pixman_region32_t blur_needed;
 	} WLR_PRIVATE;
 };
 

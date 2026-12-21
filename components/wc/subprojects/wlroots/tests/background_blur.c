@@ -299,6 +299,97 @@ int main(void) {
 				}
 			}
 		}
+
+		// Tessel (issue #105, a video wallpaper), at output scales 1, 1.5 and 2
+		// and blur radii of one and three pyramid levels: the blurred region
+		// (16,16 32x24) is above an opaque window covering x >= 40 (a maximized
+		// browser), and the video is below the window. Covered by it, also
+		// within the blur's reach, the video's frames damage nothing.
+		const float window_color[] = {0.2f, 0.4f, 0.6f, 1};
+		const struct { float scale; int radius; } setups[] = {
+			{ 1, 2 }, { 1, 6 }, { 1.5f, 2 }, { 2, 6 },
+		};
+		for (size_t setup = 0; setup < sizeof(setups) / sizeof(setups[0]); setup++) {
+			float scale = setups[setup].scale;
+			struct wlr_output_state geometry;
+			wlr_output_state_init(&geometry);
+			wlr_output_state_set_scale(&geometry, scale);
+			assert(wlr_output_commit_state(output, &geometry));
+			wlr_output_state_finish(&geometry);
+			pixman_region32_clear(&region);
+			pixman_region32_union_rect(&region, &region, 16, 16, 32, 24);
+			wlr_scene_buffer_set_background_blur(front_node, &region, setups[setup].radius);
+			int reach = scene_background_blur_reach(setups[setup].radius * scale);
+			int logical_reach = (int)(reach / scale);
+			struct wlr_scene_rect *window = wlr_scene_rect_create(&scene->tree,
+				WIDTH - 40, HEIGHT, window_color);
+			wlr_scene_node_set_position(&window->node, 40, 0);
+			wlr_scene_node_place_below(&window->node, &front_node->node);
+			wlr_scene_node_place_below(&video->node, &window->node);
+			const int covered[][2] = { { 46, 30 }, { 44, 20 } };
+			assert(44 < 16 + 32 + logical_reach);
+			for (size_t spot = 0; spot < 2; spot++) {
+				wlr_scene_node_set_position(&video->node, covered[spot][0], covered[spot][1]);
+				render(scene_output);
+				memcpy(partial, pixels, sizeof(pixels));
+				for (int frame = 1; frame <= 3; frame++) {
+					wlr_scene_buffer_set_buffer_with_damage(video, frames[frame % 3],
+						&video_damage);
+					assert(!wlr_scene_output_needs_frame(scene_output));
+				}
+				// What it shows does not depend on the covered video.
+				wlr_damage_ring_add_whole(&scene_output->damage_ring);
+				render(scene_output);
+				for (int i = 0; i < WIDTH * HEIGHT; i++) {
+					assert((partial[i] & 0xffffff) == (pixels[i] & 0xffffff));
+				}
+			}
+
+			// The video only under the blurred region, the rest of it covered:
+			// its frames blur again, redrawing the blurred region and its reach
+			// only. The pyramid levels drawn around the region give the same
+			// pixels as whole ones. An opaque node above the blurred one
+			// (x >= 40) still lets the blur sample what is below it.
+			wlr_scene_node_place_above(&window->node, &front_node->node);
+			for (size_t spot = 0; spot < 2; spot++) {
+				wlr_scene_node_set_position(&video->node, spot ? 36 : 24, 20);
+				render(scene_output);
+				int px = (int)(38 * scale), py = (int)(26 * scale);
+				uint32_t before = rgb(px, py);
+				for (int frame = 1; frame <= 3; frame++) {
+					wlr_scene_buffer_set_buffer_with_damage(video, frames[frame % 3],
+						&video_damage);
+					assert(wlr_scene_output_needs_frame(scene_output));
+					render(scene_output);
+					assert(scene_output->background_blur_active);
+					pixman_box32_t *redrawn = pixman_region32_extents(
+						scene_background_blur_frame_damage(scene_output->background_blur));
+					assert(redrawn->x1 >= 16 * scale - reach - 2 &&
+						redrawn->y1 >= 16 * scale - reach - 2 &&
+						redrawn->x2 <= 48 * scale + reach + 2 &&
+						redrawn->y2 <= 40 * scale + reach + 2);
+					if (frame == 1) {
+						// A video frame of another color changes the blur.
+						assert(rgb(px, py) != before);
+					}
+					memcpy(partial, pixels, sizeof(pixels));
+					scene_background_blur_set_whole_passes(true);
+					wlr_damage_ring_add_whole(&scene_output->damage_ring);
+					render(scene_output);
+					scene_background_blur_set_whole_passes(false);
+					for (int i = 0; i < WIDTH * HEIGHT; i++) {
+						assert((partial[i] & 0xffffff) == (pixels[i] & 0xffffff));
+					}
+				}
+			}
+			wlr_scene_node_destroy(&window->node);
+		}
+		struct wlr_output_state unscaled;
+		wlr_output_state_init(&unscaled);
+		wlr_output_state_set_scale(&unscaled, 1);
+		assert(wlr_output_commit_state(output, &unscaled));
+		wlr_output_state_finish(&unscaled);
+
 		pixman_region32_fini(&video_damage);
 		wlr_scene_node_destroy(&video->node);
 		for (size_t i = 0; i < 3; i++) {
@@ -306,6 +397,7 @@ int main(void) {
 		}
 		render(scene_output);
 		puts("background blur: damage beyond a blurred region's reach redraws only itself");
+		puts("background blur: covered buffers damage nothing, blur passes stay around the region");
 	}
 
 	if (renderer->features.output_color_transform) {

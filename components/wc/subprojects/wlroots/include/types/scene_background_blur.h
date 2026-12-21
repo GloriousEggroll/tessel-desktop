@@ -13,6 +13,8 @@ struct wlr_render_pass *scene_background_blur_apply(struct scene_background_blur
 /* Copies the composition to the output buffer, within clip (NULL: all of it). */
 void scene_background_blur_finish(struct scene_background_blur *blur,
 	struct wlr_render_pass *output_pass, const pixman_region32_t *clip);
+/* Tessel, for tests: draw every pyramid level whole instead of around the region. */
+void scene_background_blur_set_whole_passes(bool whole);
 /* Tessel: buffer pixels a blurred region samples around itself. */
 int scene_background_blur_reach(float radius);
 /* Tessel: whether the scratch composition holds a whole frame (false when new). */

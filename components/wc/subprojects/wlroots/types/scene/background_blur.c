@@ -8,6 +8,7 @@
 #include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/util/log.h>
+#include <wlr/util/region.h>
 #include "render/drm_format_set.h"
 #include "render/wlr_renderer.h"
 #include "types/scene_background_blur.h"
@@ -197,7 +198,8 @@ static void add_target(struct scene_background_blur *blur, struct wlr_render_pas
 	});
 }
 
-static bool scale_target(struct scene_background_blur *blur, int source, int destination, float alpha) {
+static bool scale_target(struct scene_background_blur *blur, int source, int destination,
+		float alpha, const pixman_region32_t *clip) {
 	struct blur_target *target = &blur->targets[destination];
 	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(blur->renderer,
 		target->buffer, &(struct wlr_buffer_pass_options){
@@ -207,8 +209,45 @@ static bool scale_target(struct scene_background_blur *blur, int source, int des
 		return false;
 	}
 	add_target(blur, pass, &blur->targets[source], target->buffer->width,
-		target->buffer->height, NULL, alpha);
+		target->buffer->height, clip, alpha);
 	return wlr_render_pass_submit(pass);
+}
+
+// Tessel: tests compare the clipped pyramid passes with whole ones.
+static bool whole_passes;
+
+void scene_background_blur_set_whole_passes(bool whole) {
+	whole_passes = whole;
+}
+
+/*
+ * Tessel (issue #105): the part of pyramid level `level` that the blurred
+ * image of a region depends on: the region expanded by its reach (`reached`,
+ * level 0 buffer coordinates), scaled to the level and grown by two texels.
+ * A blurred pixel depends on level i within (3 << levels) >> i texels (the
+ * downscale of each level reads the one below within one texel and twice the
+ * distance, the upscale reads the level above within one texel), less than the
+ * (4 << levels) >> i of the reach, so drawing each level only there gives the
+ * blurred region the same pixels as drawing every level whole. Before, every
+ * level was drawn whole, so a blurred dock cost as much as a blurred screen
+ * whenever a video under it needed it blurred again.
+ */
+static void level_clip(struct scene_background_blur *blur, const pixman_region32_t *reached,
+		int level, pixman_region32_t *clip) {
+	struct wlr_buffer *buffer = blur->targets[level].buffer;
+	double sx = (double)buffer->width / blur->width;
+	double sy = (double)buffer->height / blur->height;
+	pixman_region32_clear(clip);
+	int count;
+	const pixman_box32_t *rects = pixman_region32_rectangles(reached, &count);
+	for (int i = 0; i < count; i++) {
+		int x1 = (int)floor(rects[i].x1 * sx) - 2;
+		int y1 = (int)floor(rects[i].y1 * sy) - 2;
+		int x2 = (int)ceil(rects[i].x2 * sx) + 2;
+		int y2 = (int)ceil(rects[i].y2 * sy) + 2;
+		pixman_region32_union_rect(clip, clip, x1, y1, x2 - x1, y2 - y1);
+	}
+	pixman_region32_intersect_rect(clip, clip, 0, 0, buffer->width, buffer->height);
 }
 
 static int blur_levels(float radius) {
@@ -256,15 +295,29 @@ struct wlr_render_pass *scene_background_blur_apply(struct scene_background_blur
 	// Blend the two neighboring pyramid strengths, avoiding abrupt jumps
 	// when the radius crosses a power of two while reusing the same targets.
 	float strength = radius / (1 << (levels - 1)) - 1;
+	pixman_region32_t reached;
+	pixman_region32_init(&reached);
+	wlr_region_expand(&reached, region, scene_background_blur_reach(radius));
+	pixman_region32_intersect_rect(&reached, &reached, 0, 0, blur->width, blur->height);
+	pixman_region32_t clips[BLUR_LEVELS + 1];
 	for (int i = 1; i <= levels; i++) {
-		if (!scale_target(blur, i - 1, i, 1.0f)) {
-			return NULL;
-		}
+		pixman_region32_init(&clips[i]);
+		level_clip(blur, &reached, i, &clips[i]);
 	}
-	for (int i = levels - 1; i >= 1; i--) {
-		if (!scale_target(blur, i + 1, i, i == levels - 1 ? strength : 1.0f)) {
-			return NULL;
-		}
+	pixman_region32_fini(&reached);
+	bool ok = true;
+	for (int i = 1; i <= levels && ok; i++) {
+		ok = scale_target(blur, i - 1, i, 1.0f, whole_passes ? NULL : &clips[i]);
+	}
+	for (int i = levels - 1; i >= 1 && ok; i--) {
+		ok = scale_target(blur, i + 1, i, i == levels - 1 ? strength : 1.0f,
+			whole_passes ? NULL : &clips[i]);
+	}
+	for (int i = 1; i <= levels; i++) {
+		pixman_region32_fini(&clips[i]);
+	}
+	if (!ok) {
+		return NULL;
 	}
 	pass = scene_background_blur_begin(blur);
 	if (pass) {

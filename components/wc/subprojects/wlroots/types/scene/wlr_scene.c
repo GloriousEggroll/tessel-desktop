@@ -79,6 +79,7 @@ static void scene_node_init(struct wlr_scene_node *node,
 
 	wl_signal_init(&node->events.destroy);
 	pixman_region32_init(&node->visible);
+	pixman_region32_init(&node->blur_needed);
 
 	if (parent != NULL) {
 		wl_list_insert(parent->children.prev, &node->link);
@@ -166,6 +167,7 @@ void wlr_scene_node_destroy(struct wlr_scene_node *node) {
 
 	wl_list_remove(&node->link);
 	pixman_region32_fini(&node->visible);
+	pixman_region32_fini(&node->blur_needed);
 	free(node);
 }
 
@@ -753,6 +755,7 @@ static void scene_node_cleanup_when_disabled(struct wlr_scene_node *node,
 	}
 
 	pixman_region32_clear(&node->visible);
+	pixman_region32_clear(&node->blur_needed);
 	update_node_update_outputs(node, outputs, NULL, NULL);
 
 #if WLR_HAS_XWAYLAND
@@ -1099,15 +1102,21 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
 		wlr_region_expand(&output_damage, &output_damage,
 			dist_x >= dist_y ? dist_x : dist_y);
 
-		if (!scene_output->background_blur_active) {
-			pixman_region32_t cull_region;
-			pixman_region32_init(&cull_region);
-			pixman_region32_copy(&cull_region, &scene_buffer->node.visible);
-			scale_region(&cull_region, output_scale, true);
-			pixman_region32_translate(&cull_region, -lx * output_scale, -ly * output_scale);
-			pixman_region32_intersect(&output_damage, &output_damage, &cull_region);
-			pixman_region32_fini(&cull_region);
+		// Tessel (issue #105): with background blur on the output, cull to
+		// what its last frame drew of the node (blur_needed): its visible
+		// region and the backdrop blurred nodes above it sample. A video
+		// wallpaper covered by a maximized window then damages nothing.
+		pixman_region32_t cull_region;
+		pixman_region32_init(&cull_region);
+		pixman_region32_copy(&cull_region, &scene_buffer->node.visible);
+		if (scene_output->background_blur_active) {
+			pixman_region32_union(&cull_region, &cull_region,
+				&scene_buffer->node.blur_needed);
 		}
+		scale_region(&cull_region, output_scale, true);
+		pixman_region32_translate(&cull_region, -lx * output_scale, -ly * output_scale);
+		pixman_region32_intersect(&output_damage, &output_damage, &cull_region);
+		pixman_region32_fini(&cull_region);
 
 
 		pixman_region32_translate(&output_damage,
@@ -1820,10 +1829,8 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	pixman_region32_t render_region;
 	pixman_region32_init(&render_region);
 	if (data->background_blur) {
-		int width, height;
-		scene_node_get_size(node, &width, &height);
-		pixman_region32_union_rect(&render_region, &render_region,
-			entry->x, entry->y, width, height);
+		// Tessel: the visible region and the backdrop blurred nodes sample
+		pixman_region32_copy(&render_region, &node->blur_needed);
 	} else {
 		pixman_region32_copy(&render_region, &node->visible);
 	}
@@ -2775,6 +2782,79 @@ static void scene_output_blur_frame_damage(struct wlr_scene_output *scene_output
 		&scene_output->pending_commit_damage, damage);
 }
 
+/*
+ * Tessel (issue #105): what a frame with background blur draws of each node
+ * (node->blur_needed), in layout coordinates within the output. That is the
+ * node's visible region, plus the backdrop that blurred nodes above it sample:
+ * walking the render list from the top, a blurred node's region, expanded by
+ * its reach, opens up again what lies below it, until an opaque node between
+ * covers it. Before, every node was drawn whole on such an output and a buffer
+ * committing anywhere damaged all of its extent: a video wallpaper covered by
+ * a maximized window redrew the whole output at the video's frame rate. The
+ * composition at each blurred node is the same as drawing everything: pixels
+ * left out are covered by an opaque node before any blurred node samples them.
+ * The next frames' buffer damage is culled to this region; a scene change
+ * (scene_node_update()) damages the whole output, so this is recomputed then.
+ */
+static void scene_output_update_blur_needed(struct wlr_scene_output *scene_output,
+		const struct render_data *render_data, struct render_list_entry *list_data,
+		int list_len) {
+	const struct wlr_box *box = &render_data->logical;
+	bool calculate_visibility = scene_output->scene->calculate_visibility;
+	pixman_region32_t open;
+	pixman_region32_init_rect(&open, box->x, box->y, box->width, box->height);
+	for (int i = 0; i < list_len; i++) {
+		struct render_list_entry *entry = &list_data[i];
+		struct wlr_scene_node *node = entry->node;
+		int width, height;
+		scene_node_get_size(node, &width, &height);
+		pixman_region32_t needed;
+		pixman_region32_init(&needed);
+		pixman_region32_intersect_rect(&needed, &open, entry->x, entry->y, width, height);
+		// Keep what other outputs computed outside this one
+		pixman_region32_t output_box;
+		pixman_region32_init_rect(&output_box, box->x, box->y, box->width, box->height);
+		pixman_region32_subtract(&node->blur_needed, &node->blur_needed, &output_box);
+		pixman_region32_fini(&output_box);
+		pixman_region32_union(&node->blur_needed, &node->blur_needed, &needed);
+		pixman_region32_fini(&needed);
+
+		pixman_region32_t opaque;
+		pixman_region32_init(&opaque);
+		scene_node_opaque_region(node, entry->x, entry->y, &opaque);
+		if (calculate_visibility) {
+			pixman_region32_subtract(&open, &open, &opaque);
+		}
+
+		if (node->type != WLR_SCENE_NODE_BUFFER) {
+			pixman_region32_fini(&opaque);
+			continue;
+		}
+		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(node);
+		if (buffer->background_blur_radius > 0 && buffer->opacity > 0) {
+			// The region scene_entry_blur_region() blurs, in layout coordinates
+			pixman_region32_t sampled;
+			pixman_region32_init(&sampled);
+			pixman_region32_intersect_rect(&sampled, &buffer->background_blur_region,
+				0, 0, width, height);
+			pixman_region32_translate(&sampled, entry->x, entry->y);
+			pixman_region32_intersect(&sampled, &sampled, &node->visible);
+			pixman_region32_subtract(&sampled, &sampled, &opaque);
+			if (!pixman_region32_empty(&sampled)) {
+				float scale = render_data->scale;
+				int reach = scene_background_blur_reach(buffer->background_blur_radius * scale);
+				wlr_region_expand(&sampled, &sampled, (int)ceilf(reach / scale) + 1);
+				pixman_region32_intersect_rect(&sampled, &sampled,
+					box->x, box->y, box->width, box->height);
+				pixman_region32_union(&open, &open, &sampled);
+			}
+			pixman_region32_fini(&sampled);
+		}
+		pixman_region32_fini(&opaque);
+	}
+	pixman_region32_fini(&open);
+}
+
 bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 		struct wlr_output_state *state, const struct wlr_scene_output_state_options *options) {
 	struct wlr_scene_output_state_options default_options = {0};
@@ -2891,6 +2971,7 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 			construct_render_list_iterator, &list_con);
 		list_data = list_con.render_list->data;
 		list_len = list_con.render_list->size / sizeof(*list_data);
+		scene_output_update_blur_needed(scene_output, &render_data, list_data, list_len);
 		scene_output_blur_frame_damage(scene_output, &render_data, list_data, list_len,
 			resolution_width, resolution_height);
 	}
