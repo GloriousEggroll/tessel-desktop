@@ -383,6 +383,25 @@ impl Process for ProcProcess {
             _ => os_error(&error),
         })
     }
+
+    fn fd_links(&self) -> PsResult<Vec<(i32, String)>> {
+        let dir = self.dir.join("fd");
+        let entries = std::fs::read_dir(&dir).map_err(|e| process_error(&e, self.pid, &self.dir))?;
+        let mut links = Vec::new();
+        for entry in entries.flatten() {
+            let Some(fd) = entry.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
+            // A file closed between listing and reading is simply skipped.
+            if let Ok(target) = std::fs::read_link(entry.path()) {
+                links.push((fd, target.to_string_lossy().into_owned()));
+            }
+        }
+        links.sort();
+        Ok(links)
+    }
+
+    fn fdinfo(&self, fd: i32) -> PsResult<String> {
+        self.read(&format!("fdinfo/{fd}"))
+    }
 }
 
 impl Source for ProcFs {
@@ -643,6 +662,22 @@ impl Source for ProcFs {
 
     fn boot_time(&self) -> PsResult<f64> {
         self.btime()
+    }
+
+    fn inet_sockets(&self) -> PsResult<Vec<crate::netpacket::InetSocket>> {
+        let mut sockets = Vec::new();
+        let mut first_error = None;
+        for (name, proto) in crate::netpacket::PROC_NET_TABLES {
+            match read_text(&self.path(&format!("proc/net/{name}"))) {
+                Ok(text) => sockets.extend(crate::netpacket::parse_proc_net(&text, proto)),
+                // IPv6 may be disabled: a missing table is not an error unless all are.
+                Err(error) => { first_error.get_or_insert(error); }
+            }
+        }
+        match first_error {
+            Some(error) if sockets.is_empty() && error.kind() != io::ErrorKind::NotFound => Err(os_error(&error)),
+            _ => Ok(sockets),
+        }
     }
 }
 

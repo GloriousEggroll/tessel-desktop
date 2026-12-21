@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Wybierz, których klawiszy aplikacje mogą używać, gdy używane są inne okna.",
   "Numpad": "Klawiatura numeryczna",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "Pamięć GPU",
+  "Download": "Pobieranie",
+  "Upload": "Wysyłanie",
+  "Per-process network use is unavailable: {error}": "Użycie sieci przez procesy jest niedostępne: {error}"
 }

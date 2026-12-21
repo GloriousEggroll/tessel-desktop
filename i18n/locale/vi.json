@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Chọn các phím mà ứng dụng được dùng khi cửa sổ khác đang được sử dụng.",
   "Numpad": "Bàn phím số",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "Bộ nhớ GPU",
+  "Download": "Tải xuống",
+  "Upload": "Tải lên",
+  "Per-process network use is unavailable: {error}": "Không có dữ liệu sử dụng mạng theo tiến trình: {error}"
 }

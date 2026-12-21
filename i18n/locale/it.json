@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Scegli quali tasti possono usare le applicazioni mentre sono in uso altre finestre.",
   "Numpad": "Tastierino numerico",
   "AltGr": "AltGr",
-  "Caps Lock": "Bloc Maiusc"
+  "Caps Lock": "Bloc Maiusc",
+  "GPU": "GPU",
+  "GPU memory": "Memoria GPU",
+  "Download": "Download",
+  "Upload": "Upload",
+  "Per-process network use is unavailable: {error}": "L'uso della rete per processo non è disponibile: {error}"
 }

@@ -34,8 +34,8 @@ window.tessel-system-monitor { font-size: 10pt; }
 .monitor-storage-row progressbar trough, .monitor-storage-row progressbar progress { min-height: 4px; }
 .monitor-metric { font-feature-settings: "tnum"; }
 columnview { background: transparent; }
-columnview cell { padding: 7px 10px; }
-columnview header button { padding: 9px 10px; font-weight: 650; }
+columnview cell { padding: 7px 6px; }
+columnview header button { padding: 9px 6px; font-weight: 650; }
 .monitor-error { color: #dc6a73; }
 "#;
 
@@ -340,6 +340,8 @@ pub struct Inner {
     css: gtk::CssProvider,
     theme: tessel_gtk::theme::WindowTheme,
     pub sampler: Option<Arc<Mutex<Sampler>>>,
+    /// Per-process network measurement: running only while the Processes page is shown.
+    pub net_capture: Option<Arc<crate::netcapture::NetCapture>>,
     pub backend: RefCell<Arc<dyn ProcessBackend>>,
     pub prompt: RefCell<Option<PromptHook>>,
     /// Python tests replace `run_worker` with a synchronous call.
@@ -386,7 +388,8 @@ impl MonitorWindow {
     /// `sampler=None` is the Python tests' `sampler=object(), autostart=False`.
     pub fn new(application: &gtk::Application, sampler: Option<Sampler>, autostart: bool) -> Self {
         let window = gtk::ApplicationWindow::builder().application(application).title(tr!("System Monitor")).build();
-        window.set_default_size(1120, 760);
+        // 1280 (Python: 1120) so the twelve process columns fit; GTK clamps it to smaller screens.
+        window.set_default_size(1280, 760);
         window.set_size_request(820, 540);
         window.add_css_class("tessel-system-monitor");
         // Above the palette stylesheet (APPLICATION + 30) so the chrome rules win.
@@ -476,19 +479,24 @@ impl MonitorWindow {
         let table = gtk::ColumnView::builder().model(&selection).show_row_separators(true).show_column_separators(false).build();
         accessible(&table, &tr!("Processes"));
         let mut columns = HashMap::new();
-        let column_specs: [(&str, &'static str, fn(&Value) -> String, bool); 8] = [
+        let column_specs: [(&str, &'static str, fn(&Value) -> String, bool); 12] = [
             ("Name", "name", format::display, true), ("PID", "pid", format::display, false),
             ("CPU", "cpu_percent", |v| percent(v.as_f64()), false), ("Memory", "rss", |v| size(v.as_f64()), false),
+            ("GPU", "gpu_percent", |v| percent(v.as_f64()), false), ("GPU memory", "gpu_memory", |v| size(v.as_f64()), false),
             ("Disk read", "read_bytes_per_sec", |v| rate(v.as_f64()), false),
             ("Disk write", "write_bytes_per_sec", |v| rate(v.as_f64()), false),
+            ("Download", "net_recv_bytes_per_sec", |v| rate(v.as_f64()), false),
+            ("Upload", "net_sent_bytes_per_sec", |v| rate(v.as_f64()), false),
             ("User", "user", format::display, false), ("Status", "status", format::display, false)];
         for (title, key, formatter, expand) in column_specs {
             let factory = gtk::SignalListItemFactory::new();
             factory.connect_setup(move |_, item| {
                 let item = item.downcast_ref::<gtk::ListItem>().unwrap();
                 let text = matches!(key, "name" | "user" | "status");
-                let child = gtk::Label::builder().xalign(if text { 0.0 } else { 1.0 }).ellipsize(pango::EllipsizeMode::End)
-                    .max_width_chars(if key == "name" { 34 } else { 20 }).build();
+                // Numbers are never cut short; only text ellipsizes (narrow windows scroll sideways).
+                let ellipsize = if text { pango::EllipsizeMode::End } else { pango::EllipsizeMode::None };
+                let child = gtk::Label::builder().xalign(if text { 0.0 } else { 1.0 }).ellipsize(ellipsize)
+                    .max_width_chars(if key == "name" { 34 } else { 20 }).width_chars(if key == "name" { 14 } else { -1 }).build();
                 child.add_css_class("monitor-metric");
                 unsafe { child.set_data("list-item", item.downgrade()) };
                 item.set_child(Some(&child));
@@ -598,6 +606,7 @@ impl MonitorWindow {
         root.append(&footer);
 
         let process_model = gio::Menu::new();
+        let net_capture = sampler.as_ref().and_then(Sampler::net_capture);
         let sampler = sampler.map(|s| Arc::new(Mutex::new(s)));
         let inner = Rc::new(Inner {
             window, header, navigation, page_rows, stack, metrics, search, all_users, details_button, end_button, store,
@@ -605,7 +614,7 @@ impl MonitorWindow {
             core_labels: RefCell::new(Vec::new()), info_boxes, status, interval, pause, process_model,
             menu_button: RefCell::new(None), context_menu: RefCell::new(None), snapshot: RefCell::new(None),
             row_map: RefCell::new(HashMap::new()), closed: Cell::new(false), paused: Cell::new(false), busy: Cell::new(false),
-            timer: RefCell::new(None), worker_pending: Cell::new(false), current_user, css, theme, sampler,
+            timer: RefCell::new(None), worker_pending: Cell::new(false), current_user, css, theme, sampler, net_capture,
             backend: RefCell::new(Arc::new(LiveBackend::default())), prompt: RefCell::new(None),
             synchronous: Cell::new(false), sample_requests: Cell::new(0), reset_samples: Cell::new(false),
         });
@@ -656,6 +665,7 @@ impl MonitorWindow {
             let key: &'static str = unsafe { *row.data::<&'static str>("page-key").unwrap().as_ref() };
             Self::with(&w, |m| {
                 m.stack.set_visible_child_name(key);
+                m.update_net_capture();
                 if m.snapshot.borrow().is_some() {
                     m.render_information(key);
                 }
@@ -820,6 +830,14 @@ impl MonitorWindow {
     pub fn show_page(&self, page: &str) {
         if let Some(row) = self.page_rows.get(page) {
             self.navigation.select_row(Some(row));
+        }
+    }
+
+    /// The network helper runs while the Processes page is shown in an open window.
+    pub fn update_net_capture(&self) {
+        if let Some(capture) = &self.net_capture {
+            let wanted = !self.closed.get() && self.stack.visible_child_name().as_deref() == Some("processes");
+            capture.set_wanted(wanted);
         }
     }
 
@@ -1343,6 +1361,7 @@ impl MonitorWindow {
         if let Some(timer) = self.timer.take() {
             timer.remove();
         }
+        self.update_net_capture();
         self.theme.close();
         tessel_gtk::utils::remove_css(&WidgetExt::display(&self.window), &self.css);
     }

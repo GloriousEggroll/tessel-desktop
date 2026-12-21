@@ -62,6 +62,9 @@ cargo build --release --offline --locked -p tessel-system-monitor
 export CARGO_TARGET_DIR=%{tessel_cargo_target_dir}
 install -d %{buildroot}%{tessel_libdir} %{buildroot}%{_bindir}
 install -m755 "$CARGO_TARGET_DIR/release/tessel-system-monitor" %{buildroot}%{tessel_libdir}/tessel-system-monitor
+# Per-process network use (Processes page): opens one packet socket, then drops every
+# capability; reports only the caller's own sockets (see contracts/tessel-system-monitor.md).
+install -m755 "$CARGO_TARGET_DIR/release/tessel-system-monitor-net" %{buildroot}%{tessel_libdir}/tessel-system-monitor-net
 ln -s ../lib/tessel/tessel-system-monitor %{buildroot}%{_bindir}/tessel-system-monitor
 install -d %{buildroot}%{_datadir}/applications
 sed -e 's|@LIBDIR@|%{tessel_libdir}|g' -e 's#^\(Exec\|TryExec\)=tessel-#\1=%{tessel_libdir}/tessel-#' data/applications/org.tessel.SystemMonitor.desktop > %{buildroot}%{_datadir}/applications/org.tessel.SystemMonitor.desktop
@@ -69,6 +72,7 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.SystemMonitor.desktop
 
 %files
 %{tessel_libdir}/tessel-system-monitor
+%caps(cap_net_raw=ep) %{tessel_libdir}/tessel-system-monitor-net
 %{_bindir}/tessel-system-monitor
 %{_datadir}/applications/org.tessel.SystemMonitor.desktop
 

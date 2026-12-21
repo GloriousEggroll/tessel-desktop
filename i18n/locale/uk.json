@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Виберіть, які клавіші можуть використовувати застосунки, поки ви працюєте в інших вікнах.",
   "Numpad": "Цифровий блок",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "Пам’ять GPU",
+  "Download": "Завантаження",
+  "Upload": "Вивантаження",
+  "Per-process network use is unavailable: {error}": "Використання мережі процесами недоступне: {error}"
 }

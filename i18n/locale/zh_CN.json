@@ -3292,5 +3292,10 @@
   "Choose which keys applications may use while other windows are in use.": "选择应用程序可在您使用其他窗口时使用的按键。",
   "Numpad": "数字键盘",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU 显存",
+  "Download": "下载",
+  "Upload": "上传",
+  "Per-process network use is unavailable: {error}": "按进程的网络使用情况不可用：{error}"
 }

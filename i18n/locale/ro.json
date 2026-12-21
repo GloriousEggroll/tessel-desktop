@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Alegeți ce taste pot folosi aplicațiile în timp ce sunt folosite alte ferestre.",
   "Numpad": "Tastatură numerică",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "Memorie GPU",
+  "Download": "Descărcare",
+  "Upload": "Încărcare",
+  "Per-process network use is unavailable: {error}": "Utilizarea rețelei per proces nu este disponibilă: {error}"
 }

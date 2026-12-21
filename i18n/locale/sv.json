@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Välj vilka tangenter program får använda medan andra fönster används.",
   "Numpad": "Numeriskt tangentbord",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU-minne",
+  "Download": "Nedladdning",
+  "Upload": "Uppladdning",
+  "Per-process network use is unavailable: {error}": "Nätverksanvändning per process är inte tillgänglig: {error}"
 }

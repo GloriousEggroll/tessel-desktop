@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Vyberte, ktoré klávesy môžu aplikácie používať, keď pracujete v iných oknách.",
   "Numpad": "Numerická klávesnica",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "Pamäť GPU",
+  "Download": "Sťahovanie",
+  "Upload": "Odosielanie",
+  "Per-process network use is unavailable: {error}": "Využitie siete podľa procesov nie je dostupné: {error}"
 }

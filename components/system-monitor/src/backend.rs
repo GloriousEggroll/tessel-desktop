@@ -6,16 +6,28 @@
 //! the first observation, including newly created processes and newly added
 //! devices. Unavailable metrics are `null` rather than invented measurements.
 //! Command lines and environments are never read by the sampler.
+//!
+//! Per process it also lists `/proc/<pid>/fd` links (never opening the files):
+//! DRM device fds give GPU use from their fdinfo (crate::drm), socket inodes give
+//! network use from the `tessel-system-monitor-net` helper's totals
+//! (crate::netcapture) while that is running. `nvidia-smi pmon` runs on its own
+//! thread, so it never delays a sample.
 
+use crate::drm::{self, DrmClient, EngineBaseline, PmonProcess};
+use crate::netcapture::{NetCapture, Status};
+use crate::netpacket::{best_socket, Endpoint, InetSocket};
 use crate::source::{PsError, PsResult, Source};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tessel_core::tr;
 
 pub const GPU_TIMEOUT: Duration = Duration::from_millis(750);
 pub const GPU_INTERVAL: f64 = 3.0;
+/// `nvidia-smi pmon -c 1` samples for about a second before it prints.
+pub const PMON_TIMEOUT: Duration = Duration::from_secs(4);
 pub const REMOTE_FILESYSTEMS: &[&str] = &["nfs", "nfs4", "cifs", "smbfs", "sshfs", "fuse.sshfs", "9p", "ceph",
     "glusterfs", "fuse.glusterfs", "afs", "davfs", "fuse.davfs"];
 
@@ -63,7 +75,7 @@ pub struct RunOutput {
 }
 
 /// `(argv, timeout) -> output | error text` (OSError / TimeoutExpired / SubprocessError).
-pub type GpuRunner = Box<dyn Fn(&[String], Duration) -> Result<RunOutput, String> + Send>;
+pub type GpuRunner = Arc<dyn Fn(&[String], Duration) -> Result<RunOutput, String> + Send + Sync>;
 pub type Clock = Box<dyn Fn() -> f64 + Send>;
 
 fn python_list_repr(argv: &[String]) -> String {
@@ -115,6 +127,8 @@ pub struct Options {
     pub include_addresses: bool,
     /// `platform` facts; injectable for tests.
     pub system_info: Option<Map<String, Value>>,
+    /// Per-process network use; `None` = never measured (values `null`).
+    pub net_capture: Option<Arc<NetCapture>>,
 }
 
 impl Default for Options {
@@ -125,11 +139,12 @@ impl Default for Options {
             clock: Box::new(move || start.elapsed().as_secs_f64()),
             wall_clock: Box::new(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs_f64()).unwrap_or(0.0)),
-            gpu_runner: Box::new(run_command),
+            gpu_runner: Arc::new(run_command),
             gpu_command: tessel_core::shell::which("nvidia-smi"),
             drm_root: Some(PathBuf::from("/sys/class/drm")),
             include_addresses: false,
             system_info: None,
+            net_capture: Some(NetCapture::new(crate::netcapture::default_helper())),
         }
     }
 }
@@ -140,6 +155,15 @@ struct ProcessBaseline {
     cpu_time: Option<f64>,
     read_bytes: Option<f64>,
     write_bytes: Option<f64>,
+    gpu_engines: EngineBaseline,
+}
+
+/// The asynchronous `nvidia-smi pmon` query.
+#[derive(Default)]
+struct PmonState {
+    pending: bool,
+    started: Option<f64>,
+    result: Option<Result<BTreeMap<i64, PmonProcess>, String>>,
 }
 
 /// Stateful sampler; one instance supplies an independent rate baseline.
@@ -164,6 +188,19 @@ pub struct Sampler {
     partitions: Vec<Value>,
     partition_warnings: Vec<String>,
     system_info: Map<String, Value>,
+    /// A card is bound to NVIDIA's `nvidia` module (re-read with the GPU list).
+    nvidia_module: bool,
+    pmon: Arc<(Mutex<PmonState>, std::sync::Condvar)>,
+    net_capture: Option<Arc<NetCapture>>,
+    /// Helper generation and its totals at the previous sample.
+    net_previous: (u64, HashMap<Endpoint, (u64, u64)>),
+}
+
+/// What one process's fd scan found.
+struct ProcessFds {
+    /// `None`: the fd list could not be read (another user's process).
+    drm: Option<Vec<DrmClient>>,
+    sockets: Vec<u64>,
 }
 
 fn os_name(root: &Path) -> String {
@@ -211,6 +248,7 @@ fn opt_f(value: Option<f64>) -> Value {
 
 impl Sampler {
     pub fn new(options: Options) -> Self {
+        let nvidia_module = options.drm_root.as_deref().is_some_and(drm::has_nvidia_module_card);
         Self {
             ps: options.source, clock: options.clock, wall_clock: options.wall_clock, gpu_runner: options.gpu_runner,
             gpu_command: options.gpu_command, drm_root: options.drm_root, include_addresses: options.include_addresses,
@@ -218,7 +256,27 @@ impl Sampler {
             disk_previous: BTreeMap::new(), network_previous: BTreeMap::new(), gpu_time: None, gpus: Vec::new(),
             gpu_warnings: Vec::new(), partition_time: None, partitions: Vec::new(), partition_warnings: Vec::new(),
             system_info: options.system_info.unwrap_or_else(system_info),
+            nvidia_module,
+            pmon: Arc::default(), net_capture: options.net_capture, net_previous: (0, HashMap::new()),
         }
+    }
+
+    /// The handle the UI uses to start/stop per-process network measurement.
+    pub fn net_capture(&self) -> Option<Arc<NetCapture>> {
+        self.net_capture.clone()
+    }
+
+    /// Whether per-process extras that cost more (nvidia-smi pmon) are wanted:
+    /// while the Processes page is shown, or always without a capture handle.
+    fn processes_wanted(&self) -> bool {
+        self.net_capture.as_ref().map(|c| c.wanted()).unwrap_or(true)
+    }
+
+    /// Wait (bounded) until a running `nvidia-smi pmon` query has finished (tests, dumps).
+    pub fn wait_gpu_processes(&self, timeout: Duration) {
+        let (lock, ready) = &*self.pmon;
+        let state = lock.lock().unwrap();
+        let _ = ready.wait_timeout_while(state, timeout, |s| s.pending);
     }
 
     /// Number of process rate baselines kept (Python `_process_previous`).
@@ -235,6 +293,7 @@ impl Sampler {
         let cpu = self.sample_cpu(logical, &mut warnings);
         let memory = self.sample_memory(&mut warnings);
         let total = memory.get("total").and_then(Value::as_f64);
+        self.start_pmon(now);
         let processes = self.sample_processes(now, logical as f64, total, &mut warnings);
         let disks = self.sample_disks(now, interval, &mut warnings);
         let network = self.sample_network(interval, &mut warnings);
@@ -319,11 +378,14 @@ impl Sampler {
     fn sample_processes(&mut self, now: f64, logical: f64, memory_total: Option<f64>, warnings: &mut Vec<String>) -> Vec<Value> {
         let mut rows = Vec::new();
         let mut previous = HashMap::new();
+        let pmon = self.pmon_result(warnings);
+        let mut sockets = Vec::new();
         match self.ps.pids() {
             Ok(pids) => {
                 for pid in pids {
-                    if let Some((row, key, baseline)) = self.sample_process(pid, now, logical, memory_total) {
+                    if let Some((row, key, baseline, fds)) = self.sample_process(pid, now, logical, memory_total, pmon.as_ref()) {
                         rows.push(row);
+                        sockets.push((fds.drm.is_some(), fds.sockets, self.process_previous.get(&key).map(|o| now - o.time)));
                         previous.insert(key, baseline);
                     }
                 }
@@ -331,11 +393,196 @@ impl Sampler {
             Err(error) => warnings.push(tr!("Some processes could not be inspected: {error}", error = error.to_string())),
         }
         self.process_previous = previous;
+        self.attribute_network(&mut rows, &sockets, warnings);
         rows
     }
 
-    fn sample_process(&self, pid: i64, now: f64, logical: f64, memory_total: Option<f64>)
-                      -> Option<(Value, (i64, u64), ProcessBaseline)> {
+    /// Per-process download/upload rates from the helper's per-endpoint totals.
+    /// `processes[i]` = (fd list readable, socket inodes, elapsed since its baseline).
+    fn attribute_network(&mut self, rows: &mut [Value], processes: &[(bool, Vec<u64>, Option<f64>)], warnings: &mut Vec<String>) {
+        let deltas = match self.net_capture.as_ref().map(|c| c.status()) {
+            None | Some(Status::Off) => {
+                self.net_previous = (0, HashMap::new());
+                return;
+            }
+            Some(Status::Failed(error)) => {
+                self.net_previous = (0, HashMap::new());
+                warnings.push(tr!("Per-process network use is unavailable: {error}", error = error));
+                return;
+            }
+            Some(Status::Running { generation, totals }) => {
+                let totals = totals.unwrap_or_default();
+                let (old_generation, old) = std::mem::take(&mut self.net_previous);
+                let fresh = old_generation != generation;
+                let deltas: Vec<(Endpoint, u64, u64)> = totals.iter().map(|(endpoint, (rx, tx))| {
+                    match old.get(endpoint) {
+                        // A pruned and recreated endpoint restarts at 0.
+                        Some((orx, otx)) if !fresh && rx >= orx && tx >= otx => (*endpoint, rx - orx, tx - otx),
+                        _ => (*endpoint, *rx, *tx),
+                    }
+                }).filter(|(_, rx, tx)| *rx > 0 || *tx > 0).collect();
+                self.net_previous = (generation, totals);
+                deltas
+            }
+        };
+        let table: Vec<InetSocket> = if deltas.is_empty() {
+            Vec::new()
+        } else {
+            match self.ps.inet_sockets() {
+                Ok(table) => table.into_iter().filter(|s| s.inode != 0).collect(),
+                Err(error) => {
+                    warnings.push(tr!("Per-process network use is unavailable: {error}", error = error.to_string()));
+                    return;
+                }
+            }
+        };
+        let mut owner: HashMap<u64, usize> = HashMap::new();
+        for (index, (_, inodes, _)) in processes.iter().enumerate() {
+            for inode in inodes {
+                owner.entry(*inode).or_insert(index);
+            }
+        }
+        let mut bytes = vec![(0u64, 0u64); rows.len()];
+        for (endpoint, rx, tx) in deltas {
+            if let Some(index) = best_socket(&table, &endpoint).and_then(|s| owner.get(&s.inode)) {
+                bytes[*index].0 += rx;
+                bytes[*index].1 += tx;
+            }
+        }
+        for (index, row) in rows.iter_mut().enumerate() {
+            let (readable, _, elapsed) = &processes[index];
+            if !readable {
+                continue;
+            }
+            let per_second = |value: u64| match elapsed {
+                Some(elapsed) if *elapsed > 0.0 => value as f64 / elapsed,
+                _ => 0.0,
+            };
+            row["net_recv_bytes_per_sec"] = json!(per_second(bytes[index].0));
+            row["net_sent_bytes_per_sec"] = json!(per_second(bytes[index].1));
+        }
+    }
+
+    /// One process's fd links: DRM clients (deduplicated) and socket inodes.
+    fn process_fds(process: &dyn crate::source::Process) -> ProcessFds {
+        let Ok(links) = process.fd_links() else { return ProcessFds { drm: None, sockets: Vec::new() } };
+        let mut clients = Vec::new();
+        let mut sockets = Vec::new();
+        for (fd, target) in links {
+            if drm::is_drm_node(&target) {
+                if let Some(client) = process.fdinfo(fd).ok().and_then(|text| drm::parse_fdinfo(&text, fd)) {
+                    clients.push(client);
+                }
+            } else if let Some(inode) = target.strip_prefix("socket:[").and_then(|t| t.strip_suffix(']')).and_then(|t| t.parse().ok()) {
+                sockets.push(inode);
+            }
+        }
+        ProcessFds { drm: Some(drm::dedupe(clients)), sockets }
+    }
+
+    /// `(gpu_percent, gpu_memory)` of one process (see crate::drm for the definitions).
+    fn process_gpu(clients: Option<&[DrmClient]>, old: Option<&EngineBaseline>, elapsed: f64,
+                   pmon: Option<&Result<BTreeMap<i64, PmonProcess>, String>>, nvidia_module: bool, pid: i64) -> (Option<f64>, Option<u64>) {
+        // NVIDIA module: known when pmon succeeded (a pid it does not list uses none).
+        let nvidia: Option<PmonProcess> = match pmon {
+            Some(Ok(map)) => Some(map.get(&pid).copied().unwrap_or(PmonProcess { sm_percent: Some(0.0), fb_bytes: Some(0) })),
+            _ => None,
+        };
+        let Some(clients) = clients else {
+            // Another user's process: only nvidia-smi can see it, and only on an NVIDIA-only system.
+            return match (nvidia, pmon) {
+                (Some(entry), Some(Ok(map))) if map.contains_key(&pid) => (entry.sm_percent, entry.fb_bytes),
+                _ => (None, None),
+            };
+        };
+        let others: Vec<DrmClient> = clients.iter().filter(|c| !c.is_nvidia()).cloned().collect();
+        let uses_nvidia = clients.iter().any(DrmClient::is_nvidia)
+            || matches!(pmon, Some(Ok(map)) if map.contains_key(&pid));
+        let (mut usage, mut memory): (Vec<f64>, Vec<u64>) = (Vec::new(), Vec::new());
+        let (mut usage_unknown, mut memory_unknown) = (false, false);
+        if !others.is_empty() {
+            match drm::usage_percent(&others, old, elapsed) {
+                Some(value) => usage.push(value),
+                None => usage_unknown = true,
+            }
+            for client in &others {
+                match client.memory {
+                    Some(bytes) => memory.push(bytes),
+                    None => memory_unknown = true,
+                }
+            }
+        }
+        if uses_nvidia || nvidia_module {
+            match nvidia {
+                Some(entry) => {
+                    match entry.sm_percent { Some(v) => usage.push(v), None => usage_unknown |= uses_nvidia }
+                    match entry.fb_bytes { Some(v) => memory.push(v), None => memory_unknown |= uses_nvidia }
+                }
+                None => {
+                    usage_unknown |= uses_nvidia;
+                    memory_unknown |= uses_nvidia;
+                }
+            }
+        }
+        let usage = if !usage.is_empty() { Some(percent(usage.iter().fold(0.0f64, |a, b| a.max(*b)))) }
+                    else if usage_unknown { None } else { Some(0.0) };
+        let memory = if !memory.is_empty() { Some(memory.iter().sum()) } else if memory_unknown { None } else { Some(0) };
+        (usage, memory)
+    }
+
+    fn start_pmon(&mut self, now: f64) {
+        let Some(command) = self.gpu_command.clone() else { return };
+        if !self.nvidia_module || !self.processes_wanted() {
+            return;
+        }
+        let (lock, _) = &*self.pmon;
+        let mut state = lock.lock().unwrap();
+        if state.pending || state.started.is_some_and(|t| now - t < GPU_INTERVAL) {
+            return;
+        }
+        state.pending = true;
+        state.started = Some(now);
+        drop(state);
+        let runner = self.gpu_runner.clone();
+        let shared = self.pmon.clone();
+        let argv = vec![command.to_string_lossy().into_owned(), "pmon".into(), "-c".into(), "1".into(), "-s".into(), "um".into()];
+        let work = move || {
+            let result = runner(&argv, PMON_TIMEOUT).and_then(|output| {
+                if output.returncode != 0 {
+                    let text = if output.stderr.trim().is_empty() { output.stdout.trim() } else { output.stderr.trim() };
+                    return Err(if text.is_empty() { "nvidia-smi pmon failed".to_owned() } else { text.chars().take(240).collect() });
+                }
+                if output.stdout.len() > 1024 * 1024 {
+                    return Err("nvidia-smi returned an unexpectedly large response".into());
+                }
+                drm::parse_pmon(&output.stdout)
+            });
+            let (lock, ready) = &*shared;
+            let mut state = lock.lock().unwrap();
+            state.pending = false;
+            state.result = Some(result);
+            ready.notify_all();
+        };
+        if std::thread::Builder::new().name("nvidia-pmon".into()).spawn(work).is_err() {
+            lock.lock().unwrap().pending = false;
+        }
+    }
+
+    /// The latest finished pmon result; None when pmon does not apply or has not finished yet.
+    fn pmon_result(&self, warnings: &mut Vec<String>) -> Option<Result<BTreeMap<i64, PmonProcess>, String>> {
+        if self.gpu_command.is_none() || !self.nvidia_module {
+            return None;
+        }
+        let result = self.pmon.0.lock().unwrap().result.clone();
+        if let Some(Err(error)) = &result {
+            warnings.push(format!("NVIDIA per-process GPU information is unavailable: {error}"));
+        }
+        result
+    }
+
+    fn sample_process(&self, pid: i64, now: f64, logical: f64, memory_total: Option<f64>,
+                      pmon: Option<&Result<BTreeMap<i64, PmonProcess>, String>>)
+                      -> Option<(Value, (i64, u64), ProcessBaseline, ProcessFds)> {
         // Fresh objects avoid stale caches after PID reuse.
         let process = self.ps.process(pid).ok()?;
         let created = process.create_time().ok()?;
@@ -366,17 +613,25 @@ impl Sampler {
             (Some(rss), Some(total)) if total != 0.0 => Some(percent(rss as f64 / total * 100.0)),
             _ => None,
         };
+        // The fd scan (~2–3 µs per fd) only runs while the Processes page can show its results.
+        let fds = if self.processes_wanted() { Self::process_fds(process.as_ref()) }
+                  else { ProcessFds { drm: None, sockets: Vec::new() } };
+        let (gpu_percent, gpu_memory) = Self::process_gpu(fds.drm.as_deref(), old.as_ref().map(|o| &o.gpu_engines), elapsed,
+                                                           pmon, self.nvidia_module, process.pid());
+        let gpu_engines = fds.drm.as_deref().map(drm::engine_baseline).unwrap_or_default();
         let row = json!({
             "pid": process.pid(), "name": name, "user": user, "status": status, "cpu_percent": cpu_percent,
             "memory_percent": memory_percent, "rss": rss, "threads": threads,
             "read_bytes_per_sec": read_bytes.map(|r| rate(Some(r), old.as_ref().and_then(|o| o.read_bytes), elapsed)),
             "write_bytes_per_sec": write_bytes.map(|w| rate(Some(w), old.as_ref().and_then(|o| o.write_bytes), elapsed)),
+            "gpu_percent": gpu_percent, "gpu_memory": gpu_memory,
+            "net_recv_bytes_per_sec": null, "net_sent_bytes_per_sec": null,
             "create_time": created, "executable": executable,
         });
         if !process.is_running() {
             return None;
         }
-        Some((row, key, ProcessBaseline { time: now, cpu_time, read_bytes, write_bytes }))
+        Some((row, key, ProcessBaseline { time: now, cpu_time, read_bytes, write_bytes, gpu_engines }, fds))
     }
 
     fn sample_disks(&mut self, now: f64, interval: f64, warnings: &mut Vec<String>) -> Value {
@@ -521,7 +776,10 @@ impl Sampler {
     fn sample_gpus(&mut self, now: f64, warnings: &mut Vec<String>) -> Value {
         if self.gpu_time.is_none_or(|t| now - t >= GPU_INTERVAL) {
             let (mut rows, mut errors) = (Vec::new(), Vec::new());
-            if let Some(command) = &self.gpu_command {
+            // nvidia-smi only for cards bound to the `nvidia` module; nouveau and nova
+            // cards are read from the kernel's DRM interfaces like AMD and Intel.
+            self.nvidia_module = self.drm_root.as_deref().is_some_and(drm::has_nvidia_module_card);
+            if let Some(command) = self.gpu_command.as_ref().filter(|_| self.nvidia_module) {
                 match self.nvidia_gpus(command) {
                     Ok(found) => rows = found,
                     Err(error) => errors.push(format!("NVIDIA GPU information is unavailable: {error}")),
@@ -622,22 +880,16 @@ fn read_trimmed(path: &Path) -> Option<String> {
     std::fs::read(path).ok().and_then(|b| String::from_utf8(b).ok()).map(|s| s.trim().to_owned())
 }
 
-/// `_drm_gpus`: AMD/Intel sysfs telemetry.
-pub fn drm_gpus(root: &Path, skip_nvidia: bool) -> Vec<Value> {
-    let mut cards: Vec<PathBuf> = std::fs::read_dir(root).map(|d| d.flatten().map(|e| e.path())
-        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("card")
-            && n[4..].chars().next().is_some_and(|c| c.is_ascii_digit())))
-        .collect()).unwrap_or_default();
-    cards.sort();
+/// `_drm_gpus`: sysfs telemetry of AMD, Intel and NVIDIA-on-nouveau/nova cards.
+/// `skip_nvidia_module`: nvidia-smi already listed the cards bound to `nvidia`
+/// (Python skipped every 0x10de card; a nouveau/nova card is never nvidia-smi's).
+pub fn drm_gpus(root: &Path, skip_nvidia_module: bool) -> Vec<Value> {
     let mut rows = Vec::new();
-    for card in cards {
+    for card in drm::cards(root) {
         let name = card.file_name().unwrap().to_string_lossy().into_owned();
-        if !name[4..].chars().all(|c| c.is_ascii_digit()) {
-            continue;
-        }
         let device = card.join("device");
         let vendor = read_trimmed(&device.join("vendor"));
-        if vendor.as_deref() == Some("0x10de") && skip_nvidia {
+        if skip_nvidia_module && drm::card_driver(&card).as_deref() == Some("nvidia") {
             continue;
         }
         let number = |file: &str| read_trimmed(&device.join(file)).and_then(|t| number_text(&t));

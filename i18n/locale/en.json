@@ -1263,5 +1263,10 @@
   "Choose which keys applications may use while other windows are in use.": "Choose which keys applications may use while other windows are in use.",
   "Numpad": "Numpad",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU memory",
+  "Download": "Download",
+  "Upload": "Upload",
+  "Per-process network use is unavailable: {error}": "Per-process network use is unavailable: {error}"
 }

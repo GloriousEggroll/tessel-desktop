@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "اختر المفاتيح التي يجوز للتطبيقات استخدامها أثناء استخدام نوافذ أخرى.",
   "Numpad": "لوحة الأرقام",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "ذاكرة GPU",
+  "Download": "التنزيل",
+  "Upload": "الرفع",
+  "Per-process network use is unavailable: {error}": "استخدام الشبكة لكل عملية غير متاح: {error}"
 }

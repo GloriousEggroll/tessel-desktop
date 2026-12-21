@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Velg hvilke taster programmer kan bruke mens andre vinduer er i bruk.",
   "Numpad": "Talltastatur",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU-minne",
+  "Download": "Nedlasting",
+  "Upload": "Opplasting",
+  "Per-process network use is unavailable: {error}": "Nettverksbruk per prosess er ikke tilgjengelig: {error}"
 }

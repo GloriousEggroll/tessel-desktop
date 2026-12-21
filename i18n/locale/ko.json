@@ -3292,5 +3292,10 @@
   "Choose which keys applications may use while other windows are in use.": "다른 창을 사용하는 동안 애플리케이션이 사용할 수 있는 키를 선택합니다.",
   "Numpad": "숫자 키패드",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU 메모리",
+  "Download": "다운로드",
+  "Upload": "업로드",
+  "Per-process network use is unavailable: {error}": "프로세스별 네트워크 사용량을 사용할 수 없음: {error}"
 }

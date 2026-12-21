@@ -12,17 +12,22 @@ printf '<labwc_config/>\n' > "$R/cfg/rc.xml"
 # No standard service dirs: the private bus must never D-Bus-activate a real portal, gvfs or other session service.
 sed -e "s|<listen>.*</listen>|<listen>unix:tmpdir=$R</listen>|" -e "/<standard_session_servicedirs/d" /usr/share/dbus-1/session.conf > "$R/d.conf"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-(cd "$ROOT" && TMPDIR=/run/user/1000/cbt/rust-$AGENT cargo build -q -p tessel-system-monitor --bin tessel-system-monitor)
-BIN=$(cd "$ROOT" && TMPDIR=/run/user/1000/cbt/rust-$AGENT cargo test -p tessel-system-monitor --test ui_headless --no-run --message-format=json 2>/dev/null \
-      | jq -r 'select(.reason == "compiler-artifact" and .target.name == "ui_headless" and .executable) | .executable')
+# BIN (ui_headless test executable) and APP (tessel-system-monitor) may be given prebuilt,
+# e.g. built in a mock chroot; otherwise they are built here.
+if [ -z "${BIN:-}" ]; then
+  (cd "$ROOT" && TMPDIR=/run/user/1000/cbt/rust-$AGENT cargo build -q -p tessel-system-monitor --bins)
+  BIN=$(cd "$ROOT" && TMPDIR=/run/user/1000/cbt/rust-$AGENT cargo test -p tessel-system-monitor --test ui_headless --no-run --message-format=json 2>/dev/null \
+        | jq -r 'select(.reason == "compiler-artifact" and .target.name == "ui_headless" and .executable) | .executable')
+fi
+APP=${APP:-$ROOT/target/debug/tessel-system-monitor}
 rm -f "$R/result"
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
 case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
-DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" TESSEL_DOCK_TEST_ISOLATED=1 SYSTEM_MONITOR_BIN="$ROOT/target/debug/tessel-system-monitor" \
+DBUS_SYSTEM_BUS_ADDRESS="\$DBUS_SESSION_BUS_ADDRESS" TESSEL_DOCK_TEST_ISOLATED=1 SYSTEM_MONITOR_BIN="$APP" \
 GDK_BACKEND=wayland NO_AT_BRIDGE=1 GTK_A11Y=none GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GTK_USE_PORTAL=0 \
 TMPDIR="$R/tmp" XDG_CONFIG_HOME="$R/xdg/config" XDG_CACHE_HOME="$R/xdg/cache" XDG_DATA_HOME="$R/xdg/data" \
-XDG_STATE_HOME="$R/xdg/state" XDG_CONFIG_DIRS="$R/none" ${MONITOR_TEST_SCREENSHOT:+MONITOR_TEST_SCREENSHOT=$MONITOR_TEST_SCREENSHOT} \
+XDG_STATE_HOME="$R/xdg/state" XDG_CONFIG_DIRS="$R/none" ${MONITOR_TEST_SCREENSHOT:+MONITOR_TEST_SCREENSHOT=$MONITOR_TEST_SCREENSHOT} ${MONITOR_TEST_SHOTS:+MONITOR_TEST_SHOTS=$MONITOR_TEST_SHOTS} \
 timeout 120 "$BIN" > "$R/log" 2>&1; echo \$? > "$R/result"
 tessel-wc --exit
 RUN

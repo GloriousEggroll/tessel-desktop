@@ -3443,5 +3443,10 @@
   "Choose which keys applications may use while other windows are in use.": "Elija qué teclas pueden usar las aplicaciones mientras se utilizan otras ventanas.",
   "Numpad": "Teclado numérico",
   "AltGr": "AltGr",
-  "Caps Lock": "Bloq Mayús"
+  "Caps Lock": "Bloq Mayús",
+  "GPU": "GPU",
+  "GPU memory": "Memoria de GPU",
+  "Download": "Descarga",
+  "Upload": "Subida",
+  "Per-process network use is unavailable: {error}": "El uso de red por proceso no está disponible: {error}"
 }

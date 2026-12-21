@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Pilih tombol yang boleh digunakan aplikasi saat jendela lain sedang digunakan.",
   "Numpad": "Papan angka",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "Memori GPU",
+  "Download": "Unduh",
+  "Upload": "Unggah",
+  "Per-process network use is unavailable: {error}": "Penggunaan jaringan per proses tidak tersedia: {error}"
 }

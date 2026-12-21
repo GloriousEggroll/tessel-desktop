@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "בחירת המקשים שיישומים רשאים להשתמש בהם בזמן שחלונות אחרים בשימוש.",
   "Numpad": "מקלדת נומרית",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "זיכרון GPU",
+  "Download": "הורדה",
+  "Upload": "העלאה",
+  "Per-process network use is unavailable: {error}": "שימוש ברשת לפי תהליך אינו זמין: {error}"
 }

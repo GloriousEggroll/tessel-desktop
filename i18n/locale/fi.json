@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Valitse, mitä näppäimiä sovellukset saavat käyttää muiden ikkunoiden ollessa käytössä.",
   "Numpad": "Numeronäppäimistö",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU-muisti",
+  "Download": "Lataus",
+  "Upload": "Lähetys",
+  "Per-process network use is unavailable: {error}": "Prosessikohtainen verkon käyttö ei ole käytettävissä: {error}"
 }

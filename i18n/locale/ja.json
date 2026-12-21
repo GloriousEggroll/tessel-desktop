@@ -3292,5 +3292,10 @@
   "Choose which keys applications may use while other windows are in use.": "ほかのウィンドウの使用中にアプリケーションが使えるキーを選びます。",
   "Numpad": "テンキー",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU メモリ",
+  "Download": "ダウンロード",
+  "Upload": "アップロード",
+  "Per-process network use is unavailable: {error}": "プロセスごとのネットワーク使用量を取得できません: {error}"
 }

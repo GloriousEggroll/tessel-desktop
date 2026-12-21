@@ -28,7 +28,9 @@ fn sample() -> Value {
     let gib = 1024f64.powi(3);
     let processes: Vec<Value> = [(5100, 10.0, "Browser", 15.0), (5101, 11.0, "Text Editor", 2.0)].iter().map(|(pid, created, name, cpu)| json!({
         "pid": pid, "create_time": created, "name": name, "user": "tester", "status": "running", "cpu_percent": cpu,
-        "rss": gib, "read_bytes_per_sec": 1024, "write_bytes_per_sec": 2048})).collect();
+        "rss": gib, "read_bytes_per_sec": 1024, "write_bytes_per_sec": 2048,
+        "gpu_percent": cpu * 2.0, "gpu_memory": 256.0 * 1024.0 * 1024.0 * cpu,
+        "net_recv_bytes_per_sec": 1_572_864.0 / cpu, "net_sent_bytes_per_sec": 40_960.0 * cpu})).collect();
     json!({
         "cpu": {"percent": 24, "per_core": [20, 28], "logical_cores": 2, "physical_cores": 2, "frequency": {"current": 3400}},
         "memory": {"total": 32.0 * gib, "used": 12.0 * gib, "available": 20.0 * gib, "percent": 37.5},
@@ -237,6 +239,95 @@ fn unavailable_metrics_sort_and_display_without_inventing_values() {
     assert_eq!(win.metrics["network"].label(), "—");
     assert_eq!(win.metrics["disk"].label(), "—");
     println!("ok unavailable_metrics_sort_and_display_without_inventing_values");
+}
+
+fn gpu_and_network_columns_sort_and_show_unavailable() {
+    if let Some(dir) = std::env::var_os("MONITOR_TEST_SHOTS") {
+        // What a user sees first: default size (clamped by the 1280x720 output), CPU sort.
+        let fresh = Case::new();
+        settle(0.2);
+        let _ = std::process::Command::new("grim").arg(std::path::Path::new(&dir).join("processes-default.png")).status();
+        drop(fresh);
+    }
+    let case = Case::new();
+    let win = &case.win;
+    let titles: Vec<String> = (0..win.table.columns().n_items())
+        .filter_map(|i| win.table.columns().item(i).and_downcast::<gtk::ColumnViewColumn>()).filter_map(|c| c.title())
+        .map(|t| t.to_string()).collect();
+    assert_eq!(titles, ["Name", "PID", "CPU", "Memory", "GPU", "GPU memory", "Disk read", "Disk write", "Download", "Upload", "User", "Status"]);
+    for (key, first) in [("gpu_percent", "Browser"), ("gpu_memory", "Browser"), ("net_recv_bytes_per_sec", "Text Editor"),
+                         ("net_sent_bytes_per_sec", "Browser")] {
+        win.table.sort_by_column(Some(&win.columns[key]), gtk::SortType::Descending);
+        settle(0.05);
+        assert_eq!(name_at(win, 0), first, "{key}");
+    }
+    win.table.sort_by_column(Some(&win.columns["gpu_percent"]), gtk::SortType::Descending);
+    settle(0.1);
+    let texts = |win: &MonitorWindow| {
+        let mut all = Vec::new();
+        descendants(win.table.upcast_ref(), &mut all);
+        all.iter().filter_map(|w| w.downcast_ref::<gtk::Label>()).filter(|l| l.is_mapped())
+            .map(|l| (l.label().to_string(), l.tooltip_text().map(|t| t.to_string()))).collect::<Vec<_>>()
+    };
+    let shown = texts(win);
+    for expected in ["30.0%", "3.8 GiB", "102.4 KiB/s", "600.0 KiB/s", "4.0%", "512.0 MiB", "768.0 KiB/s", "80.0 KiB/s"] {
+        assert!(shown.iter().any(|(t, _)| t == expected), "{expected} not shown in {shown:?}");
+    }
+    // Unknown values are "—" with an "Unavailable" tooltip, never a faked 0; they sort as 0.
+    let mut data = sample();
+    for key in ["gpu_percent", "gpu_memory", "net_recv_bytes_per_sec", "net_sent_bytes_per_sec"] {
+        data["processes"][0][key] = Value::Null;
+    }
+    win.render_snapshot(data);
+    settle(0.1);
+    assert_eq!(name_at(win, 0), "Text Editor");
+    let shown = texts(win);
+    let dashes = shown.iter().filter(|(t, tip)| t == "—" && tip.as_deref() == Some("Unavailable")).count();
+    assert!(dashes >= 4, "{shown:?}");
+    if let Some(dir) = std::env::var_os("MONITOR_TEST_SHOTS") {
+        let _ = std::process::Command::new("grim").arg(std::path::Path::new(&dir).join("processes-unavailable.png")).status();
+    }
+    println!("ok gpu_and_network_columns_sort_and_show_unavailable");
+}
+
+/// The network helper runs only while the Processes page is shown and stops with the window.
+fn network_helper_follows_the_processes_page() {
+    use std::os::unix::fs::PermissionsExt;
+    use tessel_system_monitor::netcapture::{NetCapture, Status};
+    let dir = std::env::temp_dir().join("monitor-net-helper");
+    std::fs::create_dir_all(&dir).unwrap();
+    let helper = dir.join("fake-helper");
+    std::fs::write(&helper, "#!/bin/sh\necho 'V 1'\necho 'S'\ncat >/dev/null\n").unwrap();
+    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let capture = NetCapture::new(Some(helper));
+    let source = tessel_system_monitor::procfs::ProcFs::new(dir.join("no-proc"));
+    let sampler = tessel_system_monitor::backend::Sampler::new(tessel_system_monitor::backend::Options {
+        source: Box::new(source), gpu_command: None, drm_root: None, net_capture: Some(capture.clone()),
+        system_info: Some(Map::new()), ..Default::default() });
+    let sequence = SEQUENCE.with(|s| { s.set(s.get() + 1); s.get() });
+    let app = gtk::Application::new(Some(&format!("org.tessel.MonitorTest{sequence}")), gio::ApplicationFlags::NON_UNIQUE);
+    app.register(gio::Cancellable::NONE).unwrap();
+    let win = MonitorWindow::new(&app, Some(sampler), false);
+    win.window.present();
+    settle(0.2);
+    let first = capture.helper_pid().expect("started for the Processes page");
+    assert!(matches!(capture.status(), Status::Running { .. }));
+    win.show_page("performance");
+    settle(0.1);
+    assert!(capture.helper_pid().is_none() && !std::path::Path::new(&format!("/proc/{first}")).exists(), "stopped and reaped");
+    win.show_page("processes");
+    settle(0.1);
+    let second = capture.helper_pid().expect("restarted");
+    win.close();
+    settle(0.2);
+    assert!(capture.helper_pid().is_none() && !std::path::Path::new(&format!("/proc/{second}")).exists(), "stopped with the window");
+    for window in app.windows() {
+        window.destroy();
+    }
+    settle(0.1);
+    app.quit();
+    let _ = std::fs::remove_dir_all(&dir);
+    println!("ok network_helper_follows_the_processes_page");
 }
 
 fn monitor_windows(client: &mut tessel_wayland::client::Client) -> Vec<u64> {
@@ -472,7 +563,7 @@ fn window_contract() {
     assert_eq!(win.window.title().as_deref(), Some("System Monitor"));
     // Before mapping (the 1280x720 headless output clamps a mapped window).
     let fresh = MonitorWindow::new(&case.app, None, false);
-    assert_eq!(fresh.window.default_size(), (1120, 760));
+    assert_eq!(fresh.window.default_size(), (1280, 760));
     fresh.window.destroy();
     assert_eq!(win.window.size_request(), (820, 540));
     assert_eq!(win.interval.selected(), 1);
@@ -496,6 +587,8 @@ fn main() {
     storage_hides_virtual_devices_and_sorts_naturally();
     paused_sample_does_not_replace_displayed_values();
     unavailable_metrics_sort_and_display_without_inventing_values();
+    gpu_and_network_columns_sort_and_show_unavailable();
+    network_helper_follows_the_processes_page();
     launcher_reuses_existing_window_and_exits_cleanly();
     details_and_process_controls_capture_exact_selection();
     late_confirmation_after_close_never_submits_process_action();

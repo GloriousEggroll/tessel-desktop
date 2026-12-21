@@ -3443,5 +3443,10 @@
   "Choose which keys applications may use while other windows are in use.": "Legen Sie fest, welche Tasten Anwendungen verwenden dürfen, während andere Fenster benutzt werden.",
   "Numpad": "Ziffernblock",
   "AltGr": "AltGr",
-  "Caps Lock": "Feststelltaste"
+  "Caps Lock": "Feststelltaste",
+  "GPU": "GPU",
+  "GPU memory": "GPU-Speicher",
+  "Download": "Download",
+  "Upload": "Upload",
+  "Per-process network use is unavailable: {error}": "Netzwerknutzung pro Prozess ist nicht verfügbar: {error}"
 }

@@ -156,6 +156,17 @@ pub trait Process {
     fn suspend(&self) -> PsResult<()>;
     fn resume(&self) -> PsResult<()>;
     fn set_nice(&self, value: i32) -> PsResult<()>;
+    /// `/proc/<pid>/fd` entries as `(fd, link target)`. Denied → AccessDenied.
+    /// Read every sample: DRM device nodes (GPU use) and `socket:[inode]` links
+    /// (network use). Never opens the files themselves.
+    fn fd_links(&self) -> PsResult<Vec<(i32, String)>> {
+        Err(PsError::Os("open files are not available".into()))
+    }
+    /// `/proc/<pid>/fdinfo/<fd>` text (only read for DRM device fds).
+    fn fdinfo(&self, fd: i32) -> PsResult<String> {
+        let _ = fd;
+        Err(PsError::Os("fdinfo is not available".into()))
+    }
 }
 
 pub trait Source: Send {
@@ -176,4 +187,9 @@ pub trait Source: Send {
     fn net_if_stats(&self) -> PsResult<Vec<(String, NetStats)>>;
     fn net_if_addrs(&self) -> PsResult<Vec<(String, Vec<NetAddress>)>>;
     fn boot_time(&self) -> PsResult<f64>;
+    /// `/proc/net/{tcp,tcp6,udp,udp6}` of the monitor's network namespace
+    /// (only read while per-process network use is being measured).
+    fn inet_sockets(&self) -> PsResult<Vec<crate::netpacket::InetSocket>> {
+        Err(PsError::Os("socket tables are not available".into()))
+    }
 }

@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Başka pencereler kullanılırken uygulamaların hangi tuşları kullanabileceğini seçin.",
   "Numpad": "Sayısal tuş takımı",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU belleği",
+  "Download": "İndirme",
+  "Upload": "Yükleme",
+  "Per-process network use is unavailable: {error}": "İşlem başına ağ kullanımı kullanılamıyor: {error}"
 }

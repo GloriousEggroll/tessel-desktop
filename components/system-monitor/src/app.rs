@@ -36,9 +36,39 @@ fn raise_window(window: &glib::WeakRef<MonitorWindowHandle>) {
 
 type MonitorWindowHandle = gtk::ApplicationWindow;
 
+/// Hidden `--dump-samples [N]` (1–100, default 2): N live samples, one compact
+/// JSON object per line, about a second apart, after a baseline sample that is
+/// not printed. No GTK. Per-process network use is measured while it runs (the
+/// helper is started as for the Processes page). Read-only.
+pub fn dump_samples(count: usize) -> Vec<String> {
+    let mut sampler = Sampler::new(Options::default());
+    if let Some(capture) = sampler.net_capture() {
+        capture.set_wanted(true);
+    }
+    sampler.sample();
+    sampler.wait_gpu_processes(std::time::Duration::from_secs(5));
+    let mut lines = Vec::new();
+    for _ in 0..count {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        sampler.wait_gpu_processes(std::time::Duration::from_secs(5));
+        lines.push(serde_json::to_string(&sampler.sample()).unwrap_or_default());
+    }
+    if let Some(capture) = sampler.net_capture() {
+        capture.set_wanted(false);
+    }
+    lines
+}
+
 pub fn run() -> glib::ExitCode {
     let argv: Vec<String> = std::env::args().collect();
     let prog = args::prog(argv.first().map(String::as_str).unwrap_or("tessel-system-monitor"));
+    if argv.get(1).map(String::as_str) == Some("--dump-samples") {
+        let count = argv.get(2).and_then(|n| n.parse::<usize>().ok()).unwrap_or(2).clamp(1, 100);
+        for line in dump_samples(count) {
+            println!("{line}");
+        }
+        return glib::ExitCode::SUCCESS;
+    }
     let parsed = match args::parse(argv.get(1..).unwrap_or(&[])) {
         Outcome::Run(parsed) => parsed,
         Outcome::Help => {

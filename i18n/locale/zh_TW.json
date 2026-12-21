@@ -3292,5 +3292,10 @@
   "Choose which keys applications may use while other windows are in use.": "選擇應用程式可在您使用其他視窗時使用的按鍵。",
   "Numpad": "數字鍵盤",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU 記憶體",
+  "Download": "下載",
+  "Upload": "上傳",
+  "Per-process network use is unavailable: {error}": "無法取得各處理程序的網路使用量：{error}"
 }

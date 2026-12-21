@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "चुनें कि अन्य विंडो के उपयोग में होने पर ऐप्लिकेशन किन कुंजियों का उपयोग कर सकते हैं।",
   "Numpad": "न्यूमपैड",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU मेमोरी",
+  "Download": "डाउनलोड",
+  "Upload": "अपलोड",
+  "Per-process network use is unavailable: {error}": "प्रति-प्रक्रिया नेटवर्क उपयोग उपलब्ध नहीं है: {error}"
 }

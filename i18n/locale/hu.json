@@ -3113,5 +3113,10 @@
   "Choose which keys applications may use while other windows are in use.": "Válassza ki, mely billentyűket használhatják az alkalmazások más ablakok használata közben.",
   "Numpad": "Számbillentyűzet",
   "AltGr": "AltGr",
-  "Caps Lock": "Caps Lock"
+  "Caps Lock": "Caps Lock",
+  "GPU": "GPU",
+  "GPU memory": "GPU-memória",
+  "Download": "Letöltés",
+  "Upload": "Feltöltés",
+  "Per-process network use is unavailable: {error}": "A folyamatonkénti hálózathasználat nem érhető el: {error}"
 }
