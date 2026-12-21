@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 349964dc9e1c5d4555db50162e9d4cdd33237409}
+%{!?commit:%global commit a068fb026c5fbacd2f9c4021a30fff5aa283dc3d}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        21%{?dist}
+Release:        22%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Dec 21 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-22
+- Covered video wallpapers no longer keep a blurred output redrawing; blur only around blurred surfaces
+
 * Sat Dec 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-21
 - Applications can get the keys the user allowed while another window has the focus (tessel-global-shortcuts-v1)
 
