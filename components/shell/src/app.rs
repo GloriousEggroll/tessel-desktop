@@ -383,12 +383,21 @@ fn install_log_filter() {
 
 /// Run the daemon GApplication with `argv` (program name first).
 pub fn run(argv: Vec<String>) -> i32 {
+    // GTK 4.24 binds the background-effect manager while opening the display.
+    // Keep its client out of the way only until that initialization completes;
+    // child applications must inherit the user's original environment.
+    let graphics = Rc::new(RefCell::new(tessel_core::startup::GraphicsOverride::new()));
     install_log_filter();
     let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
     let state = Rc::new(DesktopApp::default());
     *state.app.borrow_mut() = Some(app.clone());
     let s = state.clone();
+    let startup_graphics = graphics.clone();
     app.connect_startup(move |app| {
+        // GApplication::startup is G_SIGNAL_RUN_FIRST. GtkApplication's class
+        // handler has therefore called gtk_init and sampled the disable list
+        // before this callback; restore before creating windows or children.
+        startup_graphics.borrow_mut().restore();
         let _ = (&s, app);
         #[cfg(feature = "desktop")]
         {
@@ -405,5 +414,8 @@ pub fn run(argv: Vec<String>) -> i32 {
     let s = state.clone();
     app.connect_shutdown(move |_| s.shutdown());
     let code = app.run_with_args(&argv);
+    // Also cover registration failures and command-line-only invocations that
+    // never emit startup. The guard's Drop is a final fallback on unwinding.
+    graphics.borrow_mut().restore();
     i32::from(code)
 }
