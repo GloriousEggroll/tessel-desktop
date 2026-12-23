@@ -557,11 +557,6 @@ impl NetworkPopup {
         if !device.active_ids.is_empty() && connected.is_empty() {
             self.device_connections(body, device, enabled, true);
         }
-        let established = device.state == 100 || device.active_ids.iter()
-            .any(|p| state.active.get(p).is_some_and(|a| a.kind == "wifi" && a.state == 2));
-        if established {
-            return;
-        }
         body.append(&label(&tr!("Available networks ({value1})", value1 = available.len()), Some("muted")));
         let listing = gtk::Box::new(gtk::Orientation::Vertical, 9);
         for network in &available {
