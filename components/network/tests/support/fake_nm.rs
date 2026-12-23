@@ -179,6 +179,11 @@ impl FakeNm {
         self.connection.emit_signal(None, "/org/freedesktop", "org.freedesktop.DBus.ObjectManager", signal, Some(&params)).unwrap();
     }
 
+    fn property_changed(&self, path: &str, interface: &str, items: Vec<(&str, Variant)>) {
+        self.connection.emit_signal(None, path, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+            Some(&tuple(&[interface.to_variant(), dict(items), Vec::<String>::new().to_variant()]))).unwrap();
+    }
+
     fn lists(&self, device: bool, active: bool) {
         let mut devices = vec!["/org/freedesktop/NetworkManager/Devices/10", "/org/freedesktop/NetworkManager/Devices/11"];
         let mut actives = vec!["/org/freedesktop/NetworkManager/ActiveConnection/10", "/org/freedesktop/NetworkManager/ActiveConnection/1"];
@@ -200,6 +205,34 @@ impl FakeNm {
             ("Devices", ao(&[TUN_DEVICE])), ("State", 2u32.to_variant()),
             ("StateFlags", (if external { 0x80u32 } else { 0 }).to_variant()), ("Vpn", false.to_variant())])));
         self.lists(true, true);
+    }
+
+    /// Switch the fixture from its wired connection to the Wi-Fi AP, leaving a
+    /// second AP available for the connected-popup regression test.
+    pub fn switch_to_wifi(&self) {
+        const DEVICE: &str = "/org/freedesktop/NetworkManager/Devices/11";
+        const WIRED: &str = "/org/freedesktop/NetworkManager/Devices/10";
+        const ACTIVE: &str = "/org/freedesktop/NetworkManager/ActiveConnection/12";
+        const AP: &str = "/org/freedesktop/NetworkManager/AccessPoint/1";
+        const OTHER_AP: &str = "/org/freedesktop/NetworkManager/AccessPoint/2";
+        let added = |path: &str, iface: &str, props: Variant| tuple(&[o(path), Variant::array_from_iter_with_type(
+            glib::VariantTy::new("{sa{sv}}").unwrap(), [Variant::from_dict_entry(&iface.to_variant(), &props)])]);
+        self.object_manager("InterfacesAdded", added(ACTIVE, "org.freedesktop.NetworkManager.Connection.Active", dict(vec![
+            ("Id", "Home Wi-Fi".to_variant()), ("Uuid", "22222222-2222-4222-8222-222222222222".to_variant()),
+            ("Type", "802-11-wireless".to_variant()), ("Devices", ao(&[DEVICE])), ("State", 2u32.to_variant()),
+            ("StateFlags", 0u32.to_variant()), ("Default", true.to_variant()), ("Default6", true.to_variant()),
+            ("Vpn", false.to_variant()), ("SpecificObject", o(AP))])));
+        self.object_manager("InterfacesAdded", added(OTHER_AP, "org.freedesktop.NetworkManager.AccessPoint", dict(vec![
+            ("Ssid", b"Coffee Shop".to_vec().to_variant()), ("Strength", 70u8.to_variant()), ("Frequency", 2412u32.to_variant()),
+            ("HwAddress", "02:00:00:00:00:98".to_variant()), ("Flags", 1u32.to_variant()), ("WpaFlags", 0u32.to_variant()),
+            ("RsnFlags", 0x100u32.to_variant()), ("Mode", 2u32.to_variant())])));
+        self.property_changed(WIRED, "org.freedesktop.NetworkManager.Device", vec![
+            ("State", 30u32.to_variant()), ("ActiveConnection", o("/"))]);
+        self.property_changed(DEVICE, "org.freedesktop.NetworkManager.Device", vec![
+            ("State", 100u32.to_variant()), ("ActiveConnection", o(ACTIVE))]);
+        self.property_changed(DEVICE, "org.freedesktop.NetworkManager.Device.Wireless", vec![
+            ("ActiveAccessPoint", o(AP)), ("AccessPoints", ao(&[AP, OTHER_AP]))]);
+        self.root_changed("ActiveConnections", ao(&["/org/freedesktop/NetworkManager/ActiveConnection/1", ACTIVE]));
     }
 
     /// `tun0` goes down: DEACTIVATED, reason DEVICE_DISCONNECTED.

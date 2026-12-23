@@ -217,6 +217,16 @@ fn manager_agent_and_status_stream_on_private_bus() {
     let connected = lines.borrow().last().unwrap().clone();
     assert!(connected.starts_with("{\"text\": \"\\udb80\\ude00\", \"tooltip\": \"Connected: Wired connection\\nenp4s0: Connected\\nwlan0: Disconnected\\n"),
             "{connected}");
+
+    // Switching SSIDs must replace the status, not leave the old primary active.
+    nm.switch_to_wifi();
+    wait_for("Wi-Fi SSID status", Duration::from_secs(5), || {
+        collect(&lines);
+        lines.borrow().last().is_some_and(|l| l.contains("Connected: Home Wi-Fi"))
+    });
+    let switched = lines.borrow().last().unwrap().clone();
+    assert!(!switched.contains("Connected: Wired connection"), "{switched}");
+
     *nm.networking.borrow_mut() = false;
     nm.root_changed("NetworkingEnabled", false.to_variant());
     wait_for("disabled status", Duration::from_secs(5), || {
@@ -235,6 +245,8 @@ fn manager_agent_and_status_stream_on_private_bus() {
     }
 
     // A connection going away: one "Network disconnected" notification.
+    pump(Duration::from_millis(300));
+    world.borrow_mut().notifications.clear();
     nm.root_changed("ActiveConnections", Variant::array_from_iter_with_type(glib::VariantTy::OBJECT_PATH, Vec::<Variant>::new()));
     wait_for("disconnected notification", Duration::from_secs(5),
              || world.borrow().notifications.iter().any(|n| n.starts_with("Network disconnected|")));

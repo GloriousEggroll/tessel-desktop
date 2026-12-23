@@ -313,6 +313,16 @@ fn main() {
         results.push(("invalid structured rows are rejected before apply", page.prepare().is_err()));
     }
 
+    // A connected adapter still offers other networks to the user.
+    nm.switch_to_wifi();
+    wait("Wi-Fi connected fixture", || backend.state().devices.values()
+        .any(|d| d.interface == "wlan0" && d.state == 100));
+    gui.show_popup("bottom", 76);
+    pump(Duration::from_millis(600));
+    let connected_text = popup_text();
+    results.push(("connected popup keeps available networks", ["Available networks (1)", "Home Wi-Fi", "Coffee Shop"]
+        .iter().all(|t| connected_text.iter().any(|x| x == t))));
+
     // Escape dismisses the popup.
     gui.show_popup("bottom", 76);
     pump(Duration::from_millis(500));
