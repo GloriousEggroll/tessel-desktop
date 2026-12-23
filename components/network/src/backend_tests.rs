@@ -1020,3 +1020,23 @@ fn failed_wireguard_stays_although_its_interface_is_removed() {
     h.publish(&[]);
     assert_eq!(banner(&h, &app), "");
 }
+
+#[test]
+fn activating_specific_object_marks_target_wifi_network_active_before_association() {
+    let mut world = World::new();
+    world.device("/wifi1", "wlan0", 2);
+    world.set("/wifi1", DEVICE_IFACE, vec![("State", 40u32.to_variant()), ("ActiveConnection", o("/active/target"))]);
+    world.set("/wifi1", WIRELESS_IFACE, vec![("ActiveAccessPoint", o("/"))]);
+    world.ap("/wifi1", "/ap1", b"Home", 85, KEY_MGMT_PSK);
+    world.ap("/wifi1", "/ap2", b"Coffee Shop", 70, KEY_MGMT_PSK);
+    world.active("/active/target", "coffee-uuid", "802-11-wireless", &["/wifi1"], false, 0);
+    world.set("/active/target", ACTIVE_IFACE, vec![
+        ("Id", "Coffee Shop".to_variant()), ("State", 1u32.to_variant()), ("SpecificObject", o("/ap2")),
+    ]);
+    let h = Harness::new(world);
+    let s = h.backend.state();
+    let active: Vec<&str> = s.networks.values().filter(|n| n.active).map(|n| n.label.as_str()).collect();
+    let available: Vec<&str> = s.networks.values().filter(|n| !n.active).map(|n| n.label.as_str()).collect();
+    assert_eq!(active, ["Coffee Shop"]);
+    assert_eq!(available, ["Home"]);
+}
