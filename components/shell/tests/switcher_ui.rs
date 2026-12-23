@@ -396,10 +396,18 @@ struct RealDaemon {
 
 impl RealDaemon {
     fn spawn(ui: &Ui) -> Self {
+        Self::spawn_with(ui, &["First window", "Second window", "Third window"], false)
+    }
+
+    fn spawn_desktop(ui: &Ui) -> Self {
+        Self::spawn_with(ui, &[], true)
+    }
+
+    fn spawn_with(ui: &Ui, titles: &[&str], solid_desktop: bool) -> Self {
         let mut windows = Vec::new();
-        for title in ["First window", "Second window", "Third window"] {
-            let window = gtk::ApplicationWindow::builder().application(&ui.app).title(title).default_width(360).default_height(220).build();
-            window.set_child(Some(&gtk::Label::new(Some(title))));
+        for title in titles {
+            let window = gtk::ApplicationWindow::builder().application(&ui.app).title(*title).default_width(360).default_height(220).build();
+            window.set_child(Some(&gtk::Label::new(Some(*title))));
             window.present();
             windows.push(window);
             settle(0.12);
@@ -407,7 +415,8 @@ impl RealDaemon {
         let monitor = ui.monitors[0].clone();
         let geometry = monitor.geometry();
         let monitor_name = monitor.connector().unwrap().to_string();
-        let home = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap()).join(format!("real-daemon-blur-{}", std::process::id()));
+        let flavor = if solid_desktop { "-desktop" } else { "" };
+        let home = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap()).join(format!("real-daemon-blur-{}{flavor}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         for directory in ["Desktop", "config", "data", "state"] {
             std::fs::create_dir_all(home.join(directory)).unwrap();
@@ -424,6 +433,20 @@ impl RealDaemon {
             }]
         });
         std::fs::write(&palette_path, palette.to_string()).unwrap();
+        if solid_desktop {
+            // Do not depend on a distribution default wallpaper being installed:
+            // an unpainted layer never maps and cannot receive the right-click.
+            let mut config = serde_json::Map::new();
+            for monitor in &ui.monitors {
+                config.insert(monitor.connector().unwrap().to_string(), serde_json::json!({
+                    "file_path": null, "mode": "Color Only", "color": "#121923"
+                }));
+            }
+            config.insert("_view_prefs".into(), serde_json::json!({"show_trash": false}));
+            let path = home.join("config/tessel/shell/wallpapers.json");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, Value::Object(config).to_string()).unwrap();
+        }
         let socket = std::path::PathBuf::from(std::env::var("XDG_RUNTIME_DIR").unwrap()).join("tessel-shell.sock");
         let _ = std::fs::remove_file(&socket);
         let log = std::fs::File::create(home.join("daemon.log")).unwrap();
@@ -451,6 +474,18 @@ impl RealDaemon {
         self.log().matches("get_background_effect").count()
     }
 
+    fn desktop_mapped(&self) -> bool {
+        let log = self.log();
+        let namespace = format!("\"desktop-grid-{}\"", self.monitor);
+        let Some(line) = log.lines().find(|line| {
+            line.contains(".get_layer_surface(new id") && line.contains(&namespace)
+        }) else { return false };
+        let Some(id) = line.split("wl_surface#").nth(1)
+            .and_then(|tail| tail.split(|c: char| !c.is_ascii_digit()).next())
+            .filter(|id| !id.is_empty()) else { return false };
+        log.contains(&format!("wl_surface#{id}.attach(wl_buffer"))
+    }
+
     fn status(&self) -> Option<Value> {
         let (code, out, _) = run_cli(&self.cli, &["switcher-status"]);
         (code == 0).then(|| serde_json::from_str(&out).ok()).flatten()
@@ -472,7 +507,11 @@ impl RealDaemon {
     }
 
     fn wait_ready(&self) {
-        let status = self.wait_status(|s| s["ready"] == Value::Bool(true) && s["windows"] == serde_json::json!(3), 8.0);
+        self.wait_ready_for(3);
+    }
+
+    fn wait_ready_for(&self, windows: usize) {
+        let status = self.wait_status(|s| s["ready"] == Value::Bool(true) && s["windows"] == serde_json::json!(windows), 8.0);
         check!(status["can_activate"] == Value::Bool(true), "{status}");
     }
 
@@ -614,6 +653,59 @@ fn real_daemon_frosted_blur_survives_repeated_shell_cycles(ui: &mut Ui) {
     let lower = log.to_lowercase();
     check!(!lower.contains("protocol error") && !lower.contains("background_effect_exists")
         && !lower.contains("already has a background effect") && !lower.contains("error 71") && !lower.contains("panicked"), "{}", daemon.log_tail());
+}
+
+fn real_daemon_desktop_context_menu_blur_survives_open_and_dismiss(ui: &mut Ui) {
+    let mut daemon = RealDaemon::spawn_desktop(ui);
+    daemon.wait_ready_for(0);
+    let mapped = until(|| daemon.desktop_mapped(), 8.0);
+    check!(mapped, "desktop layer for {} did not map: {}", daemon.monitor, daemon.log_tail());
+    let geometry = ui.monitors[0].geometry();
+    let point = |x: i32, y: i32| {
+        wlrctl(&["pointer", "move", "-100000", "-100000"]);
+        wlrctl(&["pointer", "move", &x.to_string(), &y.to_string()]);
+        settle(0.08);
+    };
+    let popup_count = |daemon: &RealDaemon| daemon.log().matches("get_popup(new id xdg_popup").count();
+    let destroy_count = |daemon: &RealDaemon| daemon.log().lines().filter(|line| {
+        line.contains("xdg_popup#") && line.contains(".destroy()")
+    }).count();
+    let clean = |daemon: &RealDaemon| {
+        let lower = daemon.log().to_lowercase();
+        !lower.contains("protocol error") && !lower.contains("background_effect_exists")
+            && !lower.contains("already has a background effect") && !lower.contains("error 71")
+            && !lower.contains("panicked")
+    };
+
+    let effects = daemon.effect_count();
+    let popups = popup_count(&daemon);
+    point(geometry.x() + geometry.width() / 2, geometry.y() + geometry.height() / 2);
+    wlrctl(&["pointer", "click", "right"]);
+    let opened = until(|| popup_count(&daemon) > popups && daemon.effect_count() > effects, 3.0);
+    check!(opened, "right-click did not open and blur a desktop menu: {}", daemon.log_tail());
+    // Allow GTK's own realization and the delayed blur commits to finish. The
+    // menu must remain alive until we explicitly dismiss it below.
+    settle(0.5);
+    check!(clean(&daemon), "desktop context menu broke the Wayland connection: {}", daemon.log_tail());
+    check!(daemon.process.try_wait().unwrap().is_none(), "daemon exited during desktop context menu: {}", daemon.log_tail());
+    check!(daemon.effect_count() == effects + 1, "expected one new popup effect owner: {}", daemon.log_tail());
+    let binds = daemon.log().lines().filter(|line| {
+        line.contains("-> wl_registry#") && line.contains(".bind(") && line.contains("\"ext_background_effect_manager_v1\"")
+    }).count();
+    check!(binds == 1, "expected one effect-manager owner, got {binds}: {}", daemon.log_tail());
+    let destroys = destroy_count(&daemon);
+    check!(destroys == 0, "desktop menu dismissed itself: {}", daemon.log_tail());
+
+    // An ordinary outside click dismisses the popup; this is not a crash or a
+    // grab/focus failure. The private desktop has no icons at this corner.
+    point(geometry.x() + 10, geometry.y() + 10);
+    wlrctl(&["pointer", "click"]);
+    let closed = until(|| destroy_count(&daemon) > destroys, 3.0);
+    check!(closed, "outside click did not dismiss the desktop menu: {}", daemon.log_tail());
+    check!(clean(&daemon), "dismissing the desktop menu broke the Wayland connection: {}", daemon.log_tail());
+    check!(daemon.process.try_wait().unwrap().is_none(), "daemon exited while dismissing the desktop menu: {}", daemon.log_tail());
+    daemon.stop();
+    println!("real_daemon_context_menu_effects={}", daemon.effect_count());
 }
 
 /// test_shell_integration: the real daemon in a private HOME, driven by both
@@ -1217,6 +1309,7 @@ fn main() {
         ("overview_visual_layout", overview_visual_layout),
         ("real_daemon_starts_switcher_and_forwards_socket_commands", real_daemon_starts_switcher_and_forwards_socket_commands),
         ("real_daemon_frosted_blur_survives_repeated_shell_cycles", real_daemon_frosted_blur_survives_repeated_shell_cycles),
+        ("real_daemon_desktop_context_menu_blur_survives_open_and_dismiss", real_daemon_desktop_context_menu_blur_survives_open_and_dismiss),
         ("unknown_app_ids_get_steam_names_and_new_entries_appear", unknown_app_ids_get_steam_names_and_new_entries_appear),
         ("dragging_a_preview_to_the_other_display_sends_it_there", dragging_a_preview_to_the_other_display_sends_it_there),
         ("a_click_still_picks_and_escape_cancels_a_drag", a_click_still_picks_and_escape_cancels_a_drag),
