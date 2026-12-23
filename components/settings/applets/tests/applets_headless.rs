@@ -21,7 +21,7 @@ use gs_base::{Host, PageHost, SettingsPage};
 use gtk::prelude::*;
 use serde_json::{json, Map, Value};
 
-#[path = "support/fake_nm.rs"]
+#[path = "../../../network/tests/support/fake_nm.rs"]
 mod fake_nm;
 
 // ------------------------------------------------------------------ helpers

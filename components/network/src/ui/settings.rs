@@ -1,11 +1,11 @@
 //! `network_settings.py`: saved NetworkManager connections with live state.
 
 use crate::app::App;
-use crate::backend::NetworkBackend;
+use crate::backend::{NetworkBackend, State};
 use crate::gui::Gui;
 use crate::model::Profile;
 use crate::ui::info::local_time;
-use crate::ui::style::{accessible_label, expand, icon, install_style, label, margins, remove_style, style};
+use crate::ui::style::{accessible_label, expand, icon, label, margins, style};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -52,7 +52,11 @@ pub fn last_used(timestamp: u64) -> String {
 
 /// `profile_busy(profile)`.
 pub fn profile_busy(backend: &NetworkBackend, profile: &Profile) -> bool {
-    let busy = &backend.state().busy;
+    profile_busy_in(&backend.state(), profile)
+}
+
+fn profile_busy_in(state: &State, profile: &Profile) -> bool {
+    let busy = &state.busy;
     busy.contains(&format!("activate:{}", profile.id)) || busy.contains(&format!("delete:{}", profile.id))
         || profile.active_ids.iter().any(|a| busy.contains(&format!("deactivate:{a}")))
         || profile.device_ids.iter().any(|d| busy.contains(&format!("disconnect:{d}")))
@@ -101,7 +105,6 @@ pub struct NetworkSettingsWindow {
     pub listbox: gtk::ListBox,
     empty_label: gtk::Label,
     pub status_label: gtk::Label,
-    css: gtk::CssProvider,
     weak: RefCell<Weak<NetworkSettingsWindow>>,
     /// `_settings_host`: the Global Settings window embedding these controls.
     pub settings_host: RefCell<Option<gtk::Window>>,
@@ -114,8 +117,7 @@ impl NetworkSettingsWindow {
         window.set_title(Some(&tr!("Network Settings")));
         window.set_default_size(820, 620);
         window.set_size_request(700, 420);
-        style(&window, &["networkmanager"]);
-        let css = install_style(&window);
+        gui.ensure_style(&window);
         let header = gtk::HeaderBar::new();
         header.set_show_title_buttons(true);
         header.set_title_widget(Some(&gtk::Label::new(Some(&tr!("Network Settings")))));
@@ -181,7 +183,7 @@ impl NetworkSettingsWindow {
             window: window.clone(), gui: gui.weak(), backend: backend.clone(), rows: RefCell::default(), destroyed: Cell::new(false),
             error: RefCell::default(), dialogs: RefCell::default(), order: RefCell::default(), add_button: add_button.clone(),
             search_entry: search_entry.clone(), type_combo: type_combo.clone(), count_label, stack, listbox: listbox.clone(),
-            empty_label, status_label, css, weak: RefCell::new(Weak::new()), settings_host: RefCell::new(None),
+            empty_label, status_label, weak: RefCell::new(Weak::new()), settings_host: RefCell::new(None),
         });
         settings.weak.replace(Rc::downgrade(&settings));
         let g = gui.weak();
@@ -289,8 +291,7 @@ impl NetworkSettingsWindow {
                                 info_button, edit_button, remove_button })
     }
 
-    fn refresh_row(&self, row: &ConnectionRow, profile: &Profile) {
-        let state = self.backend.state().clone();
+    fn refresh_row(&self, state: &State, row: &ConnectionRow, profile: &Profile) {
         let active: Vec<_> = profile.active_ids.iter().filter_map(|a| state.active.get(a)).filter(|a| a.state != 3 && a.state != 4).collect();
         row.name_label.set_text(&profile.name);
         row.name_label.set_tooltip_text(Some(&profile.name));
@@ -317,7 +318,7 @@ impl NetworkSettingsWindow {
         row.active_badge.set_visible(!active.is_empty());
         row.active_badge.set_text(&if !active.is_empty() && active.iter().all(|a| a.state == 1) { tr!("Connecting") }
                                    else if active.len() > 1 { tr!("{value1} active", value1 = active.len()) } else { tr!("Active") });
-        let busy = profile_busy(&self.backend, profile);
+        let busy = profile_busy_in(state, profile);
         row.connect_button.set_label(&if busy { tr!("Working…") } else if !active.is_empty() { tr!("Disconnect") } else { tr!("Connect") });
         row.connect_button.set_sensitive(state.ready && !busy);
         row.edit_button.set_sensitive(state.ready && !busy);
@@ -352,9 +353,12 @@ impl NetworkSettingsWindow {
 
     fn info_clicked(&self, uuid: &str) {
         let Some(profile) = self.current(uuid) else { return };
-        let state = self.backend.state().clone();
-        let active = profile.active_ids.iter().find(|a| state.active.contains_key(*a)).cloned();
-        let device = profile.device_ids.iter().find(|d| state.devices.contains_key(*d)).cloned();
+        let (active, device) = {
+            let state = self.backend.state();
+            let active = profile.active_ids.iter().find(|a| state.active.contains_key(*a)).cloned();
+            let device = profile.device_ids.iter().find(|d| state.devices.contains_key(*d)).cloned();
+            (active, device)
+        };
         if let Some(gui) = self.gui.upgrade() {
             gui.show_info(Some(&profile.id), active.as_deref(), device.as_deref());
         }
@@ -364,50 +368,53 @@ impl NetworkSettingsWindow {
         if self.destroyed.get() {
             return;
         }
-        let state = self.backend.state().clone();
-        let stale: Vec<String> = self.rows.borrow().keys().filter(|k| !state.profiles.contains_key(k.as_str())).cloned().collect();
-        for uuid in stale {
-            if let Some(row) = self.rows.borrow_mut().remove(&uuid) {
-                self.listbox.remove(&row.row);
+        let (ready, backend_error) = {
+            let state = self.backend.state();
+            let stale: Vec<String> = self.rows.borrow().keys().filter(|k| !state.profiles.contains_key(k.as_str())).cloned().collect();
+            for uuid in stale {
+                if let Some(row) = self.rows.borrow_mut().remove(&uuid) {
+                    self.listbox.remove(&row.row);
+                }
             }
-        }
-        for (uuid, profile) in state.profiles.iter() {
-            let existing = self.rows.borrow().get(uuid).cloned();
-            let row = existing.unwrap_or_else(|| {
-                let row = self.connection_row(profile);
-                self.listbox.append(&row.row);
-                row.row.set_visible(true);
-                self.rows.borrow_mut().insert(uuid.clone(), row.clone());
-                row
+            for (uuid, profile) in state.profiles.iter() {
+                let existing = self.rows.borrow().get(uuid).cloned();
+                let row = existing.unwrap_or_else(|| {
+                    let row = self.connection_row(profile);
+                    self.listbox.append(&row.row);
+                    row.row.set_visible(true);
+                    self.rows.borrow_mut().insert(uuid.clone(), row.clone());
+                    row
+                });
+                self.refresh_row(&state, &row, profile);
+            }
+            let mut order: Vec<String> = state.profiles.keys().cloned().collect();
+            order.sort_by_key(|uuid| {
+                let p = state.profiles.get(uuid).unwrap();
+                (p.active_ids.is_empty(), casefold(&type_name(&p.kind)), casefold(&p.name), uuid.clone())
             });
-            self.refresh_row(&row, profile);
-        }
-        let mut order: Vec<String> = state.profiles.keys().cloned().collect();
-        order.sort_by_key(|uuid| {
-            let p = state.profiles.get(uuid).unwrap();
-            (p.active_ids.is_empty(), casefold(&type_name(&p.kind)), casefold(&p.name), uuid.clone())
-        });
-        if *self.order.borrow() != order {
-            self.order.replace(order.clone());
-            let positions: HashMap<String, usize> = order.iter().enumerate().map(|(i, u)| (u.clone(), i)).collect();
-            let total = positions.len();
-            self.listbox.set_sort_func(move |a, b| {
-                let key = |row: &gtk::ListBoxRow| unsafe { row.data::<String>("profile-id").map(|p| p.as_ref().clone()) }
-                    .and_then(|id| positions.get(&id).copied()).unwrap_or(total);
-                key(a).cmp(&key(b)).into()
-            });
-            self.listbox.invalidate_sort();
-        }
-        self.add_button.set_sensitive(state.ready);
+            if *self.order.borrow() != order {
+                self.order.replace(order.clone());
+                let positions: HashMap<String, usize> = order.iter().enumerate().map(|(i, u)| (u.clone(), i)).collect();
+                let total = positions.len();
+                self.listbox.set_sort_func(move |a, b| {
+                    let key = |row: &gtk::ListBoxRow| unsafe { row.data::<String>("profile-id").map(|p| p.as_ref().clone()) }
+                        .and_then(|id| positions.get(&id).copied()).unwrap_or(total);
+                    key(a).cmp(&key(b)).into()
+                });
+                self.listbox.invalidate_sort();
+            }
+            (state.ready, state.error.clone())
+        };
+        self.add_button.set_sensitive(ready);
         self.filter_rows();
         let error = self.error.borrow().clone();
-        let mut message = if error.is_empty() { state.error.clone() } else { error.clone() };
-        if message.is_empty() && !state.ready {
+        let mut message = if error.is_empty() { backend_error.clone() } else { error.clone() };
+        if message.is_empty() && !ready {
             message = tr!("Connecting to NetworkManager…");
         }
         self.status_label.set_text(&message);
         self.status_label.set_visible(!message.is_empty());
-        if !error.is_empty() || !state.error.is_empty() {
+        if !error.is_empty() || !backend_error.is_empty() {
             self.status_label.add_css_class("error");
         } else {
             self.status_label.remove_css_class("error");
@@ -518,13 +525,11 @@ impl NetworkSettingsWindow {
 
     /// `_on_destroy(window)` (also called by an embedding page).
     pub fn on_destroy(&self) {
-        if self.destroyed.get() {
+        if self.destroyed.replace(true) {
             return;
         }
-        self.destroyed.set(true);
         for dialog in self.dialogs.take() {
             dialog.destroy();
         }
-        remove_style(&self.window, &self.css);
     }
 }

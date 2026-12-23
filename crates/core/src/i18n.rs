@@ -7,7 +7,6 @@
 
 use crate::lang;
 use crate::pyfmt::{self, Arg};
-use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::env;
@@ -227,9 +226,60 @@ pub fn format_fields(message: &str) -> std::collections::BTreeSet<String> {
     pyfmt::format_fields(message).unwrap_or_default()
 }
 
-static PERCENT_FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"%(?:\([^)]+\))?[#0+\-]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsa%]").unwrap()
-});
+/// Match `%(name)...[diouxXeEfFgGcrsa%]` printf placeholders without pulling
+/// in the `regex` crate (~1.1 MB) into every status streamer and daemon.
+fn percent_fields(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'%' {
+            i += 1;
+            continue;
+        }
+        let mut p = i + 1;
+        if p < bytes.len() && bytes[p] == b'(' {
+            if let Some(rel) = bytes[p + 1..].iter().position(|&b| b == b')') {
+                if rel > 0 {
+                    p += 1 + rel + 1;
+                }
+            }
+        }
+        while p < bytes.len() && matches!(bytes[p], b'#' | b'0' | b'+' | b'-') {
+            p += 1;
+        }
+        if p < bytes.len() && bytes[p] == b'*' {
+            p += 1;
+        } else {
+            while p < bytes.len() && bytes[p].is_ascii_digit() {
+                p += 1;
+            }
+        }
+        if p + 1 < bytes.len() && bytes[p] == b'.' {
+            if bytes[p + 1] == b'*' {
+                p += 2;
+            } else if bytes[p + 1].is_ascii_digit() {
+                p += 2;
+                while p < bytes.len() && bytes[p].is_ascii_digit() {
+                    p += 1;
+                }
+            }
+        }
+        if p < bytes.len() && matches!(bytes[p], b'h' | b'l' | b'L') {
+            p += 1;
+        }
+        if p < bytes.len()
+            && matches!(bytes[p], b'd' | b'i' | b'o' | b'u' | b'x' | b'X' | b'e' | b'E' | b'f' | b'F'
+                                  | b'g' | b'G' | b'c' | b'r' | b's' | b'a' | b'%')
+        {
+            found.push(&text[i..p + 1]);
+            i = p + 1;
+        } else {
+            i += 1;
+        }
+    }
+    found
+}
 
 /// Reject damaged catalogs without dropping user-visible values: `{}` fields
 /// (name, spec, conversion) and `%` placeholders must match as multisets.
@@ -242,11 +292,11 @@ pub fn same_placeholders(source: &str, translated: &str) -> bool {
         fields.sort();
         Some(fields)
     };
-    let percents = |text: &str| {
-        let mut found: Vec<&str> = PERCENT_FIELD.find_iter(text).map(|m| m.as_str()).collect();
+    fn percents(text: &str) -> Vec<&str> {
+        let mut found = percent_fields(text);
         found.sort_unstable();
-        found.into_iter().map(str::to_owned).collect::<Vec<_>>()
-    };
+        found
+    }
     match (fields(source), fields(translated)) {
         (Some(first), Some(second)) => first == second && percents(source) == percents(translated),
         _ => false,
@@ -379,6 +429,8 @@ mod tests {
         assert_eq!(translate_in(&catalog, "Connected to %s", &[]), "Connected to %s");
         let source = "0% is opaque; 100% is fully transparent. Icons stay opaque.";
         assert!(same_placeholders(source, "0 % est opaque ; 100 % est transparent."));
+        assert_eq!(percent_fields("%(name)-10.2f %05d %*.*ld %% %()s %.s %(unclosed %s"),
+                   vec!["%(name)-10.2f", "%05d", "%*.*ld", "%%", "%s"]);
     }
 
     #[test]

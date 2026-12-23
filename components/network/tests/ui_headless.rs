@@ -313,6 +313,37 @@ fn main() {
         results.push(("invalid structured rows are rejected before apply", page.prepare().is_err()));
     }
 
+    // A connected adapter still offers other networks to the user, updates RSSI
+    // ticks in place without rebuilding rows, and hides the empty "Available
+    // networks (0)" placeholder when no other APs are in range.
+    nm.switch_to_wifi();
+    let wifi_ready = wait("Wi-Fi connected fixture", || {
+        let s = backend.state();
+        s.devices.values().any(|d| d.interface == "wlan0" && d.state == 100) && s.networks.len() == 2
+    });
+    gui.show_popup("bottom", 76);
+    pump(Duration::from_millis(600));
+    let connected_text = popup_text();
+    let buttons_ok = toplevels("Network").first().is_some_and(|w| {
+        find_button(w.upcast_ref(), "Disconnect").is_some_and(|b| b.is_sensitive())
+            && find_button(w.upcast_ref(), "Connect").is_some_and(|b| b.is_sensitive())
+    });
+    results.push(("connected popup keeps available networks", wifi_ready && buttons_ok
+        && ["Available networks (1)", "Home Wi-Fi", "Coffee Shop"].iter().all(|t| connected_text.iter().any(|x| x == t))));
+    let coffee_button_before = toplevels("Network").first().and_then(|w| find_button(w.upcast_ref(), "Connect"));
+    nm.set_other_ap_strength(64);
+    let rssi_updated = wait("RSSI tick applied in place", || popup_text().iter().any(|x| x.ends_with("· 64%")));
+    let coffee_button_after = toplevels("Network").first().and_then(|w| find_button(w.upcast_ref(), "Connect"));
+    results.push(("RSSI updates preserve existing Connect button in place",
+        rssi_updated && coffee_button_before.is_some() && coffee_button_before == coffee_button_after));
+    nm.remove_other_ap();
+    let only_connected = wait("single connected AP", || backend.state().networks.len() == 1);
+    pump(Duration::from_millis(150));
+    let single_text = popup_text();
+    results.push(("sole connected network omits misleading empty-scan prompt",
+        only_connected && single_text.iter().any(|x| x == "Home Wi-Fi")
+            && !single_text.iter().any(|x| x.starts_with("Available networks") || x.contains("No networks found"))));
+
     // Escape dismisses the popup.
     gui.show_popup("bottom", 76);
     pump(Duration::from_millis(500));

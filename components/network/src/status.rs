@@ -15,7 +15,9 @@ pub fn status(backend: &State) -> Value {
         (text, description, classes) = ("󰤭".into(), tr!("Networking is off"), vec!["disabled".into()]);
     } else if let Some(primary) = primary {
         text = if primary.kind == "wifi" {
-            let strength = backend.networks.values().filter(|n| n.active).map(|n| n.strength).max().unwrap_or(0);
+            let strength = backend.networks.values()
+                .filter(|n| n.active && (primary.device_ids.is_empty() || primary.device_ids.contains(&n.device_id)))
+                .map(|n| n.strength).max().unwrap_or(0);
             if strength < 25 { "󰤟" } else if strength < 50 { "󰤢" } else if strength < 75 { "󰤥" } else { "󰤨" }
         } else if primary.kind == "mobile" { "󰒧" } else { "󰈀" }.into();
         description = tr!("Connected: {value1}", value1 = primary.name.as_str());
@@ -95,5 +97,28 @@ mod tests {
         state.active.insert("/a/1", pending);
         assert_eq!(status(&state)["text"], "󰈀");
         assert_eq!(status(&state)["class"], serde_json::json!(["connected", "wired"]));
+    }
+
+    #[test]
+    fn primary_wifi_strength_ignores_stronger_secondary_adapter() {
+        let mut state = State::new();
+        state.ready = true;
+        state.networking_enabled = true;
+        let mut primary = ActiveConnection::new("/a/1", "u1", "Primary Wi-Fi", "wifi");
+        primary.state = 2;
+        primary.default = true;
+        primary.device_ids = vec!["/d/1".into()];
+        state.active.insert("/a/1", primary);
+        let mut secondary = ActiveConnection::new("/a/2", "u2", "Secondary Wi-Fi", "wifi");
+        secondary.state = 2;
+        secondary.device_ids = vec!["/d/2".into()];
+        state.active.insert("/a/2", secondary);
+        let mut weak = WifiNetwork::new("n1", "/d/1", b"Primary Wi-Fi", "Primary Wi-Fi", "wpa-personal", 35, "/ap1");
+        weak.active = true;
+        state.networks.insert("n1", weak);
+        let mut strong = WifiNetwork::new("n2", "/d/2", b"Secondary Wi-Fi", "Secondary Wi-Fi", "wpa-personal", 95, "/ap2");
+        strong.active = true;
+        state.networks.insert("n2", strong);
+        assert_eq!(status(&state)["text"], "󰤢");
     }
 }

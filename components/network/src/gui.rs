@@ -133,8 +133,12 @@ impl Gui {
         for window in windows {
             window.destroy();
         }
-        self.editors.borrow_mut().clear();
-        self.infos.borrow_mut().clear();
+        // Release the RefMut before dropping Rcs whose GtkWindow::destroy
+        // handlers re-enter `forget()`.
+        let editors = std::mem::take(&mut *self.editors.borrow_mut());
+        drop(editors);
+        let infos = std::mem::take(&mut *self.infos.borrow_mut());
+        drop(infos);
         if let Some(css) = self.css.take() {
             if let Some(display) = gtk::gdk::Display::default() {
                 gtk::style_context_remove_provider_for_display(&display, &css);
@@ -469,7 +473,7 @@ impl Surfaces for Gui {
         let position = (edge.to_owned(), offset);
         let current = self.popup.borrow().clone();
         if let Some(popup) = &current {
-            if self.position.borrow().as_ref() != Some(&position) {
+            if popup.destroyed() || !window_open(&popup.window) || self.position.borrow().as_ref() != Some(&position) {
                 popup.destroy();
                 self.popup.replace(None);
             }
@@ -529,16 +533,23 @@ impl Surfaces for Gui {
         if let Some(popup) = popup {
             popup.destroy();
         }
-        let windows: Vec<gtk::Window> = self.children.borrow().clone();
+        let windows: Vec<gtk::Window> = self.children.take();
         for window in windows {
             window.destroy();
         }
-        let editors: Vec<Rc<ConnectionWizard>> = self.editors.borrow_mut().drain().map(|(_, e)| e).collect();
+        let editors: Vec<Rc<ConnectionWizard>> = std::mem::take(&mut *self.editors.borrow_mut()).into_values().collect();
         for editor in editors {
             editor.close();
         }
+        let infos = std::mem::take(&mut *self.infos.borrow_mut());
+        drop(infos);
         if let Some(settings) = self.settings.take() {
             settings.window.destroy();
+        }
+        if let Some(css) = self.css.take() {
+            if let Some(display) = gtk::gdk::Display::default() {
+                gtk::style_context_remove_provider_for_display(&display, &css);
+            }
         }
     }
 }

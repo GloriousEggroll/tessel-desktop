@@ -72,8 +72,8 @@ power all, battery 18, calendar 27, language 11).
 
 - The network facade GtkApplication is registered once per process and reused by rebuilt pages (GApplication exports
   one object per id; Python relied on the old facade being finalized). Same id/flags; `activate` presents the latest host.
-- Network tests use the real `NetworkBackend` against a fake NetworkManager on the private bus (copied
-  `tests/support/fake_nm.rs`, plus a recorded `RequestScan`), not Python's in-memory `FakeNetworkBackend`; the fake
+- Network tests use the real `NetworkBackend` against a fake NetworkManager on the private bus (shared from
+  `components/network/tests/support/fake_nm.rs`, including recorded `RequestScan`), not Python's in-memory `FakeNetworkBackend`; the fake
   has one Wi-Fi adapter and no VPN profile, so the VPN-row and USB-adapter toggle checks became the Wi-Fi profile
   activation and per-adapter scan. The wizard draft (`hidden`, `mode=ap`, `ipv4.method=shared`) is not inspected
   (the Rust Gui keeps those wizards only as windows); title and transient parent are checked instead.
@@ -82,8 +82,7 @@ power all, battery 18, calendar 27, language 11).
 - Printers has no Python original. The runner (tests/headless.sh) sets `CUPS_SERVER` to a socket that does not
   exist, so pages built with the real backend (shell_headless `every_real_section_builds_in_one_window`) show
   "The printing service is not running." instead of reaching the system's cupsd.
-- Known, not caused by the Printers page: `network_overview_scans_toggles_and_native_wifi_wizards` aborts in its
-  teardown ("RefCell already borrowed" at components/network/src/gui.rs:205, also when run alone);
+- Known, not caused by the Printers page:
   `capture_remote_…` needs `OUTPUTS=2`; `passwords_…` needs a built `tessel-keyring` binary.
 - Battery parity uses a Rust fake (`BatterySource`), no Python comparison (no file is written).
 - Power/notifications/tessel-keep-awake/audio/language write no files from the page (resident services or fakes), so they

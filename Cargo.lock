@@ -2466,7 +2466,6 @@ dependencies = [
  "glib",
  "glib-unix",
  "libc",
- "regex",
  "roxmltree 0.20.0",
  "serde_json",
 ]

@@ -1023,7 +1023,18 @@ impl NetworkBackend {
                     lock_detail(&mut details, "Link speed", format!("{} Mb/s", compat::format_g(bitrate as f64 / 1000.0)));
                 }
                 let current = prop_path(&objects, path, WIRELESS_IFACE, "ActiveAccessPoint")
-                    .filter(|ap| objects.get(ap).is_some_and(|o| o.contains_key(AP_IFACE)));
+                    .filter(|ap| objects.get(ap).is_some_and(|o| o.contains_key(AP_IFACE)))
+                    .or_else(|| {
+                        // Before 802.11 association completes (PREPARE/CONFIG), ActiveAccessPoint
+                        // can still be "/" while the active connection already names its target AP.
+                        [1u32, 2].into_iter().find_map(|wanted| {
+                            active_paths.iter().find(|a| {
+                                prop_u32(&objects, a, ACTIVE_IFACE, "State") == wanted
+                                    && prop_paths(&objects, a, ACTIVE_IFACE, "Devices").iter().any(|d| d == path)
+                            }).and_then(|a| prop_path(&objects, a, ACTIVE_IFACE, "SpecificObject"))
+                              .filter(|ap| objects.get(ap).is_some_and(|o| o.contains_key(AP_IFACE)))
+                        })
+                    });
                 if let Some(ap) = &current {
                     lock_detail(&mut details, "Network", ssid_label(&prop_bytes(&objects, ap, AP_IFACE, "Ssid")));
                     lock_detail(&mut details, "Access point", prop_str(&objects, ap, AP_IFACE, "HwAddress"));

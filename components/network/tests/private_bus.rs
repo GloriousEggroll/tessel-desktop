@@ -217,6 +217,25 @@ fn manager_agent_and_status_stream_on_private_bus() {
     let connected = lines.borrow().last().unwrap().clone();
     assert!(connected.starts_with("{\"text\": \"\\udb80\\ude00\", \"tooltip\": \"Connected: Wired connection\\nenp4s0: Connected\\nwlan0: Disconnected\\n"),
             "{connected}");
+
+    // Switching from wired to Wi-Fi, then directly from one Wi-Fi SSID to another,
+    // must replace the primary status each time without leaving stale primaries.
+    nm.switch_to_wifi();
+    wait_for("Wi-Fi status", Duration::from_secs(5), || {
+        collect(&lines);
+        lines.borrow().last().is_some_and(|l| l.contains("Connected: Home Wi-Fi"))
+    });
+    let on_home = lines.borrow().last().unwrap().clone();
+    assert!(!on_home.contains("Connected: Wired connection"), "{on_home}");
+
+    nm.switch_wifi_ssid();
+    wait_for("Wi-Fi SSID switch status", Duration::from_secs(5), || {
+        collect(&lines);
+        lines.borrow().last().is_some_and(|l| l.contains("Connected: Coffee Shop"))
+    });
+    let switched = lines.borrow().last().unwrap().clone();
+    assert!(!switched.contains("Connected: Home Wi-Fi") && !switched.contains("Connected: Wired connection"), "{switched}");
+
     *nm.networking.borrow_mut() = false;
     nm.root_changed("NetworkingEnabled", false.to_variant());
     wait_for("disabled status", Duration::from_secs(5), || {
@@ -235,6 +254,9 @@ fn manager_agent_and_status_stream_on_private_bus() {
     }
 
     // A connection going away: one "Network disconnected" notification.
+    wait_for("prior switch notifications", Duration::from_secs(5),
+             || world.borrow().notifications.iter().filter(|n| n.starts_with("Network connected|")).count() >= 2);
+    world.borrow_mut().notifications.clear();
     nm.root_changed("ActiveConnections", Variant::array_from_iter_with_type(glib::VariantTy::OBJECT_PATH, Vec::<Variant>::new()));
     wait_for("disconnected notification", Duration::from_secs(5),
              || world.borrow().notifications.iter().any(|n| n.starts_with("Network disconnected|")));
