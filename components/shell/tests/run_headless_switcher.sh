@@ -23,6 +23,12 @@ for line in sys.stdin:
     if m.get("reason")=="compiler-artifact" and m["target"]["name"]=="switcher_ui" and m.get("executable"): print(m["executable"])')
 REL="$ROOT/target/release"
 DAEMONCMD="$REL/tessel-shell"; KEYCLI="$REL/tessel-shell-cli"
+cat > "$R/cfg/rc.xml" <<XML
+<labwc_config><keyboard><default/>
+<keybind key="A-Tab"><action name="Execute" command="$KEYCLI switch-window"/></keybind>
+<keybind key="A-S-Tab"><action name="Execute" command="$KEYCLI switch-window --reverse"/></keybind>
+</keyboard></labwc_config>
+XML
 cat > "$R/run.sh" <<RUN
 #!/bin/sh
 case "\$XDG_RUNTIME_DIR:\$WAYLAND_DISPLAY" in /run/user/1000:*|*:) tessel-wc --exit; exit 1;; esac
