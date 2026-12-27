@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 972d61e327d5835ec568eb7b93fb1836a1c5cea1}
+%{!?commit:%global commit 43d4f5446e1b3eb4aa7fb24310d95524c40c2bab}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        53%{?dist}
+Release:        54%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Sat Dec 26 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-54
+- Files dropped on an application button open with that application, the button is highlighted while the drop would be accepted, and resting a drag on a running application brings its window forward (#67)
+
 * Thu Dec 17 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-53
 - Application menu position: centred, or at the menu button like a classic Start menu (#101)
 

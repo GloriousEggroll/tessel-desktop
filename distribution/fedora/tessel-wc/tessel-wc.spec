@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit a068fb026c5fbacd2f9c4021a30fff5aa283dc3d}
+%{!?commit:%global commit 43d4f5446e1b3eb4aa7fb24310d95524c40c2bab}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        22%{?dist}
+Release:        23%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Sat Dec 26 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-23
+- Alt+Tab and window activation work while dragging and dropping; the window switcher no longer stays on screen and the drag goes on into the chosen window (#67)
+
 * Mon Dec 21 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-22
 - Covered video wallpapers no longer keep a blurred output redrawing; blur only around blurred surfaces
 
