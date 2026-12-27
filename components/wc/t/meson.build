@@ -229,3 +229,29 @@ if have_windows_test
     )
   endif
 endif
+
+# Issue #67: Alt+Tab while a button holds a drag and drop. See dnd-switch/run.sh.
+dnd_switch_wayland_client = dependency('wayland-client', required: false)
+have_dnd_switch_test = dnd_switch_wayland_client.found()
+if have_dnd_switch_test
+  dnd_switch_protocols = []
+  foreach name, xml : {
+    'xdg-shell': wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
+    'layer-shell': meson.project_source_root() / 'protocols/wlr-layer-shell-unstable-v1.xml',
+    'virtual-pointer': meson.current_source_dir() / 'mirror/wlr-virtual-pointer-unstable-v1.xml',
+    'virtual-keyboard': meson.current_source_dir() / 'held-keys/virtual-keyboard-unstable-v1.xml',
+    'foreign-toplevel': meson.current_source_dir() / 'dnd-switch/wlr-foreign-toplevel-management-unstable-v1.xml',
+  }
+    dnd_switch_protocols += custom_target('dnd_switch_@0@_c'.format(name), input: xml,
+      output: 'dnd-switch-@BASENAME@-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    dnd_switch_protocols += custom_target('dnd_switch_@0@_h'.format(name), input: xml,
+      output: 'dnd-switch-@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  dnd_switch_client = executable(
+    'dnd-switch-client',
+    sources: ['dnd-switch/client.c'] + dnd_switch_protocols,
+    dependencies: [dnd_switch_wayland_client],
+  )
+endif

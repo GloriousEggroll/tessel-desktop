@@ -282,6 +282,13 @@ if dep_cmocka.found() and have_windows_test
     is_parallel: false, timeout: 120)
 endif
 
+# Alt+Tab while a drag and drop is held (issue #67). See t/dnd-switch/run.sh.
+if dep_cmocka.found() and have_dnd_switch_test
+  test('dnd-switch', find_program('t/dnd-switch/run.sh'),
+    args: [labwc_exe, dnd_switch_client],
+    is_parallel: false, timeout: 120)
+endif
+
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry
 # and xdg-desktop-portal-tessel provide them.
 

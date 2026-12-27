@@ -56,6 +56,18 @@ changes still apply.
   going to the Wayland window focused before (a Wine/Proton winex11 window such as the Battle.net
   login, after any other X client's window was offered focus and closed). Present in wlroots
   0.20.2 and master.
+- `types/data_device/wlr_drag.c`: during a drag and drop the keyboard works as it does without
+  one: the keyboard focus can change, and the focused client gets keys and modifiers (issue #67).
+  Upstream's drag keyboard grab drops all of these, so with a button holding a drag, Alt+Tab
+  showed tessel-shell's window switcher (an overlay layer surface that wants the keyboard), but
+  the switcher never got the keyboard, never saw Alt go up and stayed on screen until a click; the
+  drop then landed on the switcher and was lost. A window activated during a drag (the switcher,
+  the dock's spring-loading, labwc's own window cycling) was raised but not focused or
+  activated. KDE and GNOME allow both. The pointer side was already right: the drag enters
+  whatever surface is under the pointer after a raise or an unmap, without a motion. Test:
+  `t/dnd-switch/run.sh` (meson test `dnd-switch`): a drag held across an Alt+Tab overlay that
+  chooses through wlr-foreign-toplevel, across `NextWindow`, with a key pressed, and onto a panel
+  of the top layer.
 - Background blur (`types/scene/wlr_scene.c` `scene_output_blur_frame_damage()`,
   `types/scene/background_blur.c`; the blur itself comes from the Nobara patches): with a
   blurred surface on an output (the dock, panels and their popups), every frame redrew the whole

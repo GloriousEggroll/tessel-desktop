@@ -357,26 +357,34 @@ static const struct wlr_touch_grab_interface
 	.clear_focus = drag_handle_clear_focus,
 };
 
+/*
+ * Tessel: the keyboard works as without a drag (issue #67). Upstream gives
+ * nothing the keyboard focus during a drag, so a window switcher that is a
+ * client (a layer surface that wants the keyboard) never saw Alt go up and
+ * stayed on screen, and the window it chose did not get the focus. As on
+ * KDE and GNOME, the focus can change, the focused client gets keys and
+ * modifiers (a drag source can cancel on Escape), and the drag goes on.
+ */
 static void drag_handle_keyboard_enter(struct wlr_seat_keyboard_grab *grab,
 		struct wlr_surface *surface, const uint32_t keycodes[], size_t num_keycodes,
 		const struct wlr_keyboard_modifiers *modifiers) {
-	// nothing has keyboard focus during drags
+	wlr_seat_keyboard_enter(grab->seat, surface, keycodes, num_keycodes, modifiers);
 }
 
 static void drag_handle_keyboard_clear_focus(struct wlr_seat_keyboard_grab *grab) {
-	// nothing has keyboard focus during drags
+	wlr_seat_keyboard_clear_focus(grab->seat);
 }
 
 static void drag_handle_keyboard_key(struct wlr_seat_keyboard_grab *grab,
 		uint32_t time, uint32_t key, uint32_t state) {
-	// no keyboard input during drags
+	wlr_seat_keyboard_send_key(grab->seat, time, key, state);
 }
 
 static void drag_handle_keyboard_modifiers(struct wlr_seat_keyboard_grab *grab,
 		const struct wlr_keyboard_modifiers *modifiers) {
-	//struct wlr_keyboard *keyboard = grab->seat->keyboard_state.keyboard;
 	// TODO change the dnd action based on what modifier is pressed on the
 	// keyboard
+	wlr_seat_keyboard_send_modifiers(grab->seat, modifiers);
 }
 
 static void drag_handle_keyboard_cancel(struct wlr_seat_keyboard_grab *grab) {
