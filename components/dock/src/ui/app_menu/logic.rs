@@ -411,6 +411,101 @@ pub fn dropped_desktop_ids(value: &DropValue, catalog: &AppCatalog) -> Vec<Strin
     result
 }
 
+/// Which dropped items a desktop entry's `Exec` line can take: `%f`/`%F`
+/// (local files) and `%u`/`%U` (URIs, any scheme). `%%` is a literal percent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExecArgs {
+    pub files: bool,
+    pub uris: bool,
+}
+
+impl ExecArgs {
+    pub fn any(self) -> bool {
+        self.files || self.uris
+    }
+}
+
+/// Read the field codes of an `Exec` line (Desktop Entry spec, "The Exec key").
+pub fn exec_args(exec: &str) -> ExecArgs {
+    let mut args = ExecArgs::default();
+    let mut chars = exec.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '%' {
+            continue;
+        }
+        match chars.next() {
+            Some('f' | 'F') => args.files = true,
+            Some('u' | 'U') => args.uris = true,
+            _ => {}
+        }
+    }
+    args
+}
+
+/// The URIs of a dropped value, in order: local files of a file list as
+/// `file://` URIs, or the URI lines of text (`text/uri-list`, or one dragged
+/// link). Text that is not a URI gives nothing.
+pub fn dropped_uris(value: &DropValue) -> Vec<String> {
+    match value {
+        DropValue::Files(files) => files
+            .iter()
+            .flatten()
+            .filter_map(|path| glib::filename_to_uri(path, None).ok().map(|uri| uri.to_string()))
+            .collect(),
+        DropValue::Text(text) if text.starts_with(DRAG_PREFIX) => Vec::new(),
+        DropValue::Text(text) => py_splitlines(text)
+            .into_iter()
+            .map(py_strip)
+            .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.chars().any(char::is_whitespace))
+            .filter(|line| glib::Uri::parse_scheme(line).is_some_and(|scheme| scheme.len() > 1))
+            .map(str::to_owned)
+            .collect(),
+    }
+}
+
+/// An application button a drag is over: its desktop ID (empty without an
+/// entry) and the entry's `Exec` line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DropButtonTarget<'a> {
+    pub desktop_id: &'a str,
+    pub exec: Option<&'a str>,
+}
+
+/// What a drop on the dock does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DropPlan {
+    /// Pin (or move) these desktop IDs: dock or menu icons, `.desktop` files.
+    Pin(Vec<String>),
+    /// Open the URIs with the application of the button under the pointer.
+    Open { desktop_id: String, uris: Vec<String> },
+    /// Nothing to do here: the drop is refused.
+    Refuse,
+}
+
+/// Decide a drop: launchers pin wherever they land (today's behaviour);
+/// other files open with the application button under the pointer when its
+/// `Exec` takes them (`%f`/`%F` local files only, `%u`/`%U` any URI);
+/// anything else is refused.
+pub fn plan_drop(value: &DropValue, catalog: &AppCatalog, button: Option<DropButtonTarget>) -> DropPlan {
+    let identities = dropped_desktop_ids(value, catalog);
+    if !identities.is_empty() {
+        return DropPlan::Pin(identities);
+    }
+    let Some(button) = button.filter(|b| !b.desktop_id.is_empty()) else { return DropPlan::Refuse };
+    let args = exec_args(button.exec.unwrap_or(""));
+    if !args.any() {
+        return DropPlan::Refuse;
+    }
+    let uris: Vec<String> = dropped_uris(value)
+        .into_iter()
+        .filter(|uri| args.uris || glib::Uri::parse_scheme(uri).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file")))
+        .collect();
+    if uris.is_empty() {
+        return DropPlan::Refuse;
+    }
+    DropPlan::Open { desktop_id: button.desktop_id.to_owned(), uris }
+}
+
 /// `pin_drop_index(x, y)`: `buttons` are the visible pinned buttons as
 /// (start coordinate in the panel along the dock, extent); a button whose
 /// translation failed is `None` and does not count.
@@ -600,6 +695,76 @@ mod tests {
         assert_eq!(dropped_desktop_ids(&files, &catalog), vec!["terminal.desktop", "files.desktop"]);
         // Percent-encoded URIs decode like Gio.File.
         assert_eq!(dropped_desktop_ids(&text("  file:///usr/share/applications/%66iles.desktop  "), &catalog), vec!["files.desktop"]);
+    }
+
+    #[test]
+    fn exec_field_codes_say_what_an_entry_takes() {
+        let both = ExecArgs { files: true, uris: true };
+        assert_eq!(exec_args("gedit %U"), ExecArgs { files: false, uris: true });
+        assert_eq!(exec_args("gimp-2.10 %u"), ExecArgs { files: false, uris: true });
+        assert_eq!(exec_args("vlc --started-from-file %F"), ExecArgs { files: true, uris: false });
+        assert_eq!(exec_args("mousepad %f"), ExecArgs { files: true, uris: false });
+        assert_eq!(exec_args("odd %f --url=%U"), both);
+        assert!(!exec_args("tessel-calculator").any());
+        assert!(!exec_args("").any());
+        // %% is a literal percent sign, never a field code.
+        assert!(!exec_args("printf 100%%f").any());
+        assert_eq!(exec_args("sh -c 'echo %%' %F"), ExecArgs { files: true, uris: false });
+        // Deprecated and other codes take nothing; a lone % at the end too.
+        assert!(!exec_args("app %i %c %k %d %D %n %N %v %m %").any());
+        assert!(!exec_args("steam steam://rungameid/570").any());
+    }
+
+    #[test]
+    fn dropped_uris_come_from_file_lists_and_uri_lines() {
+        let files = DropValue::Files(vec![Some("/home/u/a b.txt".into()), None, Some("/tmp/x.png".into())]);
+        assert_eq!(dropped_uris(&files), vec!["file:///home/u/a%20b.txt", "file:///tmp/x.png"]);
+        let text = |s: &str| DropValue::Text(s.into());
+        assert_eq!(
+            dropped_uris(&text("# comment\r\nfile:///tmp/one.txt\r\n\r\nhttps://example.org/page\r\n")),
+            vec!["file:///tmp/one.txt", "https://example.org/page"]
+        );
+        assert!(dropped_uris(&text("plain text")).is_empty());
+        assert!(dropped_uris(&text("two words: here")).is_empty());
+        assert!(dropped_uris(&text("C:\\stuff")).is_empty());
+        assert!(dropped_uris(&text("tessel-dock-app:files.desktop")).is_empty());
+    }
+
+    #[test]
+    fn drop_plans_pin_launchers_and_open_files_with_the_button_app() {
+        let catalog = catalog();
+        let text = |s: &str| DropValue::Text(s.into());
+        let button = |id: &'static str, exec: Option<&'static str>| Some(DropButtonTarget { desktop_id: id, exec });
+        let editor = button("browser.desktop", Some("editor %U"));
+        let paths = button("browser.desktop", Some("viewer %F"));
+        let bare = button("browser.desktop", Some("calculator"));
+        let file = DropValue::Files(vec![Some("/tmp/notes.txt".into())]);
+
+        // Dock/menu icons and .desktop files pin wherever they land, buttons included.
+        for target in [None, editor, bare] {
+            assert_eq!(plan_drop(&text("tessel-dock-app:files.desktop"), &catalog, target), DropPlan::Pin(vec!["files.desktop".into()]));
+            let launcher = DropValue::Files(vec![Some("/usr/share/applications/files.desktop".into())]);
+            assert_eq!(plan_drop(&launcher, &catalog, target), DropPlan::Pin(vec!["files.desktop".into()]));
+        }
+        // Files open with the button's app when its Exec takes them.
+        let open = |uris: &[&str]| DropPlan::Open { desktop_id: "browser.desktop".into(), uris: uris.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(plan_drop(&file, &catalog, editor), open(&["file:///tmp/notes.txt"]));
+        assert_eq!(plan_drop(&file, &catalog, paths), open(&["file:///tmp/notes.txt"]));
+        assert_eq!(plan_drop(&text("file:///tmp/a.txt\nfile:///tmp/b.txt"), &catalog, paths), open(&["file:///tmp/a.txt", "file:///tmp/b.txt"]));
+        // An entry that takes no files refuses; so does the panel outside buttons.
+        assert_eq!(plan_drop(&file, &catalog, bare), DropPlan::Refuse);
+        assert_eq!(plan_drop(&file, &catalog, button("browser.desktop", None)), DropPlan::Refuse);
+        assert_eq!(plan_drop(&file, &catalog, None), DropPlan::Refuse);
+        // A running window without a desktop entry has nothing to launch.
+        assert_eq!(plan_drop(&file, &catalog, button("", Some("editor %U"))), DropPlan::Refuse);
+        // Web links only go to entries that take URIs; %f/%F take local files only.
+        let link = text("https://example.org/page");
+        assert_eq!(plan_drop(&link, &catalog, editor), open(&["https://example.org/page"]));
+        assert_eq!(plan_drop(&link, &catalog, paths), DropPlan::Refuse);
+        assert_eq!(plan_drop(&text("file:///tmp/a.txt\nhttps://example.org/"), &catalog, paths), open(&["file:///tmp/a.txt"]));
+        // Plain text is never opened.
+        assert_eq!(plan_drop(&text("plain text"), &catalog, editor), DropPlan::Refuse);
+        assert_eq!(plan_drop(&DropValue::Files(vec![None]), &catalog, editor), DropPlan::Refuse);
     }
 
     #[test]

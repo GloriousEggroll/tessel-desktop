@@ -209,6 +209,8 @@ struct Fake {
     workspaces: RefCell<Vec<String>>,
     /// `(connector, title)` Move to Monitor offers (empty: no such entry).
     monitors: RefCell<Vec<(String, String)>>,
+    /// `Exec` lines of pinned buttons for drops (desktop ID → Exec).
+    drop_execs: RefCell<IndexMap<String, String>>,
 }
 
 /// A scripted compositor control socket: replies are answered on the next
@@ -316,6 +318,7 @@ impl Fake {
             workspaces: RefCell::new(Vec::new()),
             monitors: RefCell::new(Vec::new()),
             activation_focuses: Cell::new(false),
+            drop_execs: RefCell::new(IndexMap::new()),
         });
         let host: Rc<dyn MenuHost> = fake.clone();
         *fake.menu.borrow_mut() = Some(AppMenu::new(Rc::downgrade(&host)));
@@ -624,6 +627,23 @@ impl DropHost for Fake {
     }
     fn leave(&self, zone: &str) {
         PopupHost::leave(self, zone)
+    }
+    fn button_at(&self, x: f64, y: f64) -> Option<drag::DropButton> {
+        let mut widget = self.pinned_box.pick(x, y, gtk::PickFlags::DEFAULT);
+        while let Some(current) = widget {
+            if current.parent().as_ref() == Some(self.pinned_box.upcast_ref()) {
+                let id = current.widget_name().to_string();
+                return Some(drag::DropButton {
+                    widget: current, item_id: id.clone(), desktop_id: id.clone(), exec: self.drop_execs.borrow().get(&id).cloned(),
+                    has_windows: false,
+                });
+            }
+            widget = current.parent();
+        }
+        None
+    }
+    fn open_with(&self, desktop_id: &str, uris: &[String]) {
+        self.record("open-with", &format!("{desktop_id}|{}", uris.join(",")));
     }
 }
 
@@ -1400,6 +1420,37 @@ fn drag_hides_backdrops_and_drop_pins(monitor: &gdk::Monitor) -> Result<(), Stri
     let host: Rc<dyn DropHost> = fake.clone();
     let target = drag::install_drop_target(&fake.pinned_box, Rc::downgrade(&host));
     ensure!(target.types().len() == 2, "file lists and strings");
+    Ok(())
+}
+
+/// Files dropped on an application button open with it when its Exec takes
+/// files (issue #67); launchers still pin wherever they land.
+fn drop_on_button_opens_files_with_its_app(monitor: &gdk::Monitor) -> Result<(), String> {
+    let fake = fake(monitor, base_catalog());
+    fake.drop_execs.borrow_mut().insert("browser.desktop".into(), "browser --new %U".into());
+    fake.drop_execs.borrow_mut().insert("terminal.desktop".into(), "terminal".into());
+    settle(0.1);
+    let panel = fake.pinned_box.clone().upcast::<gtk::Widget>();
+    let middle = |index: usize| -> Result<(f64, f64), String> {
+        let button = children(&fake.pinned_box)[index].clone();
+        let (x, y) = translate(&button, &panel, 0.0, 0.0).ok_or("translate")?;
+        Ok((x + button.width() as f64 / 2.0, y + button.height() as f64 / 2.0))
+    };
+    let names: Vec<String> = children(&fake.pinned_box).iter().map(|b| b.widget_name().to_string()).collect();
+    ensure!(names == ["browser.desktop", "terminal.desktop"], "{names:?}");
+    let file = DropValue::Files(vec![Some("/tmp/notes one.txt".into())]);
+    let (bx, by) = middle(0)?;
+    ensure!(fake.button_at(bx, by).is_some_and(|b| b.desktop_id == "browser.desktop"), "hit test");
+    ensure!(drag::dropped(&*fake, &panel, &file, bx, by), "file drop on browser");
+    ensure!(fake.last() == Some(("open-with".into(), "browser.desktop|file:///tmp/notes%20one.txt".into())), "{:?}", fake.last());
+    let count = fake.history.borrow().len();
+    let (tx, ty) = middle(1)?;
+    ensure!(!drag::dropped(&*fake, &panel, &file, tx, ty), "the terminal entry takes no files");
+    ensure!(fake.history.borrow().len() == count, "nothing happened");
+    ensure!(!drag::dropped(&*fake, &panel, &file, -1000.0, -1000.0), "off the buttons files are refused");
+    let launcher = DropValue::Files(vec![Some("/usr/share/applications/files.desktop".into())]);
+    ensure!(drag::dropped(&*fake, &panel, &launcher, bx, by), "launcher drop on a button");
+    ensure!(fake.last().is_some_and(|(what, value)| what == "place-pin" && value.starts_with("files.desktop|")), "{:?}", fake.last());
     Ok(())
 }
 
@@ -2426,6 +2477,7 @@ fn main() {
         ("start_menu_layout_search_and_keyboard", Box::new({ let m = m.clone(); move || start_menu_layout_search_and_keyboard(&m) })),
         ("search_flyout_finds_apps_settings_and_files", Box::new({ let (m, ms) = (m.clone(), ms.clone()); move || search_flyout_finds_apps_settings_and_files(&m, &ms) })),
         ("drag_hides_backdrops_and_drop_pins", Box::new({ let m = m.clone(); move || drag_hides_backdrops_and_drop_pins(&m) })),
+        ("drop_on_button_opens_files_with_its_app", Box::new({ let m = m.clone(); move || drop_on_button_opens_files_with_its_app(&m) })),
         ("drop_index_uses_visible_middle", Box::new({ let m = m.clone(); move || drop_index_uses_visible_middle(&m) })),
         ("menu_reuses_icon_paintables", Box::new({ let m = m.clone(); move || menu_reuses_icon_paintables(&m) })),
         ("preview_activates_exact_window", Box::new({ let m = m.clone(); move || preview_activates_exact_window(&m) })),

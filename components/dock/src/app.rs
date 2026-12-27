@@ -886,6 +886,26 @@ impl App {
         launch(&catalog, &self.launcher, history.as_deref(), desktop_id, context, show_error);
     }
 
+    /// Open dropped files or links with an application (its `Exec` field codes
+    /// decide how they are passed). A started launch counts in the history.
+    pub fn launch_with_uris(&self, desktop_id: &str, uris: &[String], context: Option<Rc<dyn LaunchContext>>) {
+        let weak = self.weak();
+        let done: crate::core::app_catalog::DoneFn = Box::new(move |error| {
+            if let (Some(error), Some(app)) = (error, weak.upgrade()) {
+                app.show_error(&error);
+            }
+        });
+        let result = self.catalog.borrow().launch_uris(&self.launcher, desktop_id, uris, context, Some(done));
+        match result {
+            Err(error) => self.show_error(&error.to_string()),
+            Ok(()) => {
+                if let Some(history) = self.launch_history() {
+                    history.borrow_mut().record(desktop_id);
+                }
+            }
+        }
+    }
+
     pub fn save_config(self: &Rc<Self>, config: DockConfig, rebuild: bool) -> bool {
         let result = self.store.borrow_mut().save(&config);
         match result {

@@ -9,6 +9,8 @@ window.tessel-dock-surface { color: #23262d; }
 .tessel-dock-panel button:hover, .tessel-dock-popup button:hover { background: rgba(0,0,0,0.08); }
 .tessel-dock-panel button:active, .tessel-dock-popup button:active { background: rgba(36,112,210,0.20); }
 .tessel-dock-panel button.focused, .tessel-dock-popup button.focused { background: rgba(36,112,210,0.12); }
+/* The application a drag would open its files with. */
+.tessel-dock-panel button.tessel-dock-drop-target { background: rgba(36,112,210,0.20); box-shadow: inset 0 0 0 2px rgba(36,112,210,0.75); }
 .tessel-dock-count { background: #dce2ed; color: #23262d; }
 .tessel-dock-indicator { background: #687382; }
 .tessel-dock-indicator.focused { background: #2470d2; }

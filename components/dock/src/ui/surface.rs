@@ -1235,6 +1235,45 @@ impl DropHost for DockSurface {
     }
     fn enter(&self, zone: &str) { DockSurface::enter(self, zone) }
     fn leave(&self, zone: &str) { DockSurface::leave(self, zone) }
+    fn button_at(&self, x: f64, y: f64) -> Option<super::app_menu::drag::DropButton> {
+        let mut widget = self.panel.pick(x, y, gtk::PickFlags::DEFAULT);
+        let buttons = self.buttons.borrow();
+        while let Some(current) = widget.filter(|w| *w != self.panel) {
+            if let Some(entry) = buttons.values().find(|b| b.button.upcast_ref::<gtk::Widget>() == &current) {
+                let item = entry.dock_item.borrow().clone()?;
+                let exec = item.app.as_ref().and_then(|app| app.info.as_ref()).and_then(|info| info.commandline());
+                return Some(super::app_menu::drag::DropButton {
+                    widget: current,
+                    item_id: item.id.clone(),
+                    desktop_id: item.app.as_ref().map(|app| app.id.clone()).unwrap_or_default(),
+                    exec: exec.map(|path| path.to_string_lossy().into_owned()),
+                    has_windows: !item.windows.is_empty(),
+                });
+            }
+            widget = current.parent();
+        }
+        None
+    }
+    fn open_with(&self, desktop_id: &str, uris: &[String]) {
+        if let Some(app) = self.app() {
+            app.launch_with_uris(desktop_id, uris, Some(self.launch_context()));
+        }
+    }
+    fn spring_activate(&self, item_id: &str) {
+        let Some(item) = self.find_item(item_id).filter(|item| !item.windows.is_empty()) else { return };
+        let window = if item.windows.len() == 1 {
+            Some(item.windows[0].id.clone())
+        } else {
+            self.app().and_then(|app| app.last_used_window(&item.windows))
+        };
+        let Some(window) = window else { return };
+        self.close_preview();
+        // Like a click, but a focused window stays: a click would minimize it.
+        let actions = <Self as PreviewHost<Window>>::actions(self);
+        if !actions.window(&window).is_some_and(|w| w.activated && !w.minimized) {
+            actions.activate(&window);
+        }
+    }
 }
 
 impl PreviewHost<Window> for DockSurface {

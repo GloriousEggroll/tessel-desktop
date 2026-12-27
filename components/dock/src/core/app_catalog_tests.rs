@@ -78,6 +78,23 @@ fn launch_uses_only_known_gio_info_in_separate_service() {
 }
 
 #[test]
+fn launch_uris_passes_dropped_files_to_the_helper_in_a_separate_service() {
+    let catalog = AppCatalog::from_infos(vec![info("app.desktop", "App")]);
+    let spawner = FakeSpawner::new();
+    let mut launcher = Launcher::new(Rc::new(spawner.clone()));
+    launcher.base_environment = Box::new(Vec::new);
+    launcher.helper = vec!["/helper".into()];
+    let uris = s(&["file:///tmp/a%20b.txt", "https://example.org/"]);
+    catalog.launch_uris(&launcher, "app.desktop", &uris, None, None).unwrap();
+    let argv = spawner.last_argv();
+    assert_eq!(argv[argv.len() - 5..], ["/helper", "--launch-desktop-uris", "app.desktop", "file:///tmp/a%20b.txt", "https://example.org/"]);
+    assert!(argv.contains(&"--service-type=forking".to_string()));
+    let error = catalog.launch_uris(&launcher, "gone.desktop", &uris, None, None).unwrap_err();
+    assert_eq!(error.to_string(), "That application is no longer installed.");
+    assert_eq!(spawner.count(), 1);
+}
+
+#[test]
 fn search_prefers_name_matches_over_metadata_and_preserves_alphabetical_ties() {
     let mut infos = vec![
         info("game.desktop", "Clair Obscur Expedition 33"),
@@ -573,6 +590,11 @@ fn helper_missing_desktop_or_invalid_mode_fails_without_launch() {
     assert_eq!(launch_helper("--launch-file", "/nonexistent/tessel-dock.desktop", None).unwrap_err(), "That application is no longer installed.");
     assert_eq!(launch_helper("--invalid", "anything", None).unwrap_err(), "Unknown launch operation.");
     assert_eq!(launch_helper_main(&s(&["only-one"])), 1);
+    assert_eq!(
+        launch_helper_with_uris("--launch-desktop-uris", "tessel-dock-no-such-app-for-tests.desktop", &s(&["file:///tmp/x"]), None).unwrap_err(),
+        "That application is no longer installed."
+    );
+    assert_eq!(launch_helper_main(&s(&["--launch-desktop-uris", "tessel-dock-no-such-app-for-tests.desktop", "file:///tmp/x"])), 1);
 }
 
 /// Child half of `helper_launches_synthetic_desktop_file_with_token`: runs

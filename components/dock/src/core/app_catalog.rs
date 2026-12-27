@@ -742,6 +742,22 @@ impl AppCatalog {
         };
         launcher.launch_separately("--launch-new-window", &entry.id, entry.info.as_ref(), context, on_done).map_err(LaunchError::Glib)
     }
+
+    /// [`Self::launch`] with files or links (dropped on the dock): Gio passes
+    /// them as the entry's `Exec` field codes say.
+    pub fn launch_uris(
+        &self,
+        launcher: &Launcher,
+        desktop_id: &str,
+        uris: &[String],
+        context: Option<Rc<dyn LaunchContext>>,
+        on_done: Option<DoneFn>,
+    ) -> Result<(), LaunchError> {
+        let Some(entry) = self.get(desktop_id) else {
+            return Err(LaunchError::Value("That application is no longer installed.".into()));
+        };
+        launcher.launch_with_uris(&entry.id, uris, entry.info.as_ref(), context, on_done).map_err(LaunchError::Glib)
+    }
 }
 
 impl super::config::PinCatalog for AppCatalog {
@@ -980,10 +996,37 @@ impl Launcher {
         on_done: Option<DoneFn>,
     ) -> Result<(), glib::Error> {
         let files = if mode == "--open-uri" { vec![gio::File::for_uri(target)] } else { Vec::new() };
+        self.launch_helper_service(&[mode, target], &files, info, context, on_done)
+    }
+
+    /// `tessel-dock-launch --launch-desktop-uris <desktop-id> <uri>...` in a
+    /// separate service: the entry opens the URIs.
+    pub fn launch_with_uris(
+        &self,
+        desktop_id: &str,
+        uris: &[String],
+        info: Option<&gio::AppInfo>,
+        context: Option<Rc<dyn LaunchContext>>,
+        on_done: Option<DoneFn>,
+    ) -> Result<(), glib::Error> {
+        let files: Vec<gio::File> = uris.iter().map(|uri| gio::File::for_uri(uri)).collect();
+        let mut arguments = vec!["--launch-desktop-uris", desktop_id];
+        arguments.extend(uris.iter().map(String::as_str));
+        self.launch_helper_service(&arguments, &files, info, context, on_done)
+    }
+
+    fn launch_helper_service(
+        &self,
+        arguments: &[&str],
+        files: &[gio::File],
+        info: Option<&gio::AppInfo>,
+        context: Option<Rc<dyn LaunchContext>>,
+        on_done: Option<DoneFn>,
+    ) -> Result<(), glib::Error> {
         let base = if context.is_none() { (self.base_environment)() } else { Vec::new() };
-        let (environment, token) = launch_environment(context.as_deref(), info, &files, &base);
+        let (environment, token) = launch_environment(context.as_deref(), info, files, &base);
         let mut helper = self.helper.clone();
-        helper.extend([mode.to_owned(), target.to_owned()]);
+        helper.extend(arguments.iter().map(|a| a.to_string()));
         let command = launch_command(&helper, environment.keys(), None, "forking", None);
         let (failed_context, failed_token) = (context.clone(), token.clone());
         let complete: DoneFn = Box::new(move |error| {
@@ -1131,6 +1174,11 @@ pub fn transferred_context(token: Option<&str>) -> gio::AppLaunchContext {
 /// `_run_launch_helper(mode, target)` with an explicit startup token: launch
 /// and wait for Gio's async result. `Err` is the Python exception text.
 pub fn launch_helper(mode: &str, target: &str, token: Option<&str>) -> Result<(), String> {
+    launch_helper_with_uris(mode, target, &[], token)
+}
+
+/// [`launch_helper`] with the URIs of `--launch-desktop-uris`.
+pub fn launch_helper_with_uris(mode: &str, target: &str, uris: &[String], token: Option<&str>) -> Result<(), String> {
     let context = transferred::new(token);
     let main_context = glib::MainContext::new();
     let failure: Rc<RefCell<Option<Option<String>>>> = Rc::new(RefCell::new(None));
@@ -1151,6 +1199,13 @@ pub fn launch_helper(mode: &str, target: &str, token: Option<&str>) -> Result<()
                         return Err("That application is no longer installed.".into());
                     };
                     info.launch_uris_async(&[], Some(&context), None::<&gio::Cancellable>, finished);
+                }
+                "--launch-desktop-uris" => {
+                    let Some(info) = desktop_info(target) else {
+                        return Err("That application is no longer installed.".into());
+                    };
+                    let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
+                    info.launch_uris_async(&uris, Some(&context), None::<&gio::Cancellable>, finished);
                 }
                 "--launch-new-window" => {
                     let Some(info) = desktop_info(target) else {
@@ -1190,9 +1245,13 @@ pub fn launch_helper(mode: &str, target: &str, token: Option<&str>) -> Result<()
 /// `TESSEL_DOCK_LAUNCH_STARTUP_ID` (removing it from the environment), prints
 /// `Tessel Dock launch: <error>` on failure. Returns the exit status.
 pub fn run_launch_helper(mode: &str, target: &str) -> i32 {
+    run_launch_helper_with_uris(mode, target, &[])
+}
+
+fn run_launch_helper_with_uris(mode: &str, target: &str, uris: &[String]) -> i32 {
     let token = std::env::var("TESSEL_DOCK_LAUNCH_STARTUP_ID").ok();
     std::env::remove_var("TESSEL_DOCK_LAUNCH_STARTUP_ID");
-    match launch_helper(mode, target, token.as_deref()) {
+    match launch_helper_with_uris(mode, target, uris, token.as_deref()) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("Tessel Dock launch: {error}");
@@ -1201,9 +1260,13 @@ pub fn run_launch_helper(mode: &str, target: &str) -> i32 {
     }
 }
 
-/// `tessel-dock-launch <mode> <target>` argument handling (`args`
+/// `tessel-dock-launch <mode> <target>` (or `--launch-desktop-uris <desktop-id>
+/// <uri>...`) argument handling (`args`
 /// excludes the program name).
 pub fn launch_helper_main(args: &[String]) -> i32 {
+    if args.len() >= 3 && args[0] == "--launch-desktop-uris" {
+        return run_launch_helper_with_uris(&args[0], &args[1], &args[2..]);
+    }
     if args.len() != 2 {
         eprintln!("Tessel Dock launch: Expected a launch operation and its target.");
         return 1;
