@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
+%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-language
 Version:        0.1.0
-Release:        6%{?dist}
+Release:        7%{?dist}
 Summary:        Tessel language settings
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -69,6 +69,9 @@ ln -s ../lib/tessel/tessel-language %{buildroot}%{_bindir}/tessel-language
 %{_bindir}/tessel-language
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
+- Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
 - LC_CTYPE is written, so compose sequences follow the language or region (#98)
 

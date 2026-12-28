@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
+%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        55%{?dist}
+Release:        56%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-56
+- Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-55
 - Dock placement and hot corners follow the monitor when its connector name changes (#109)
 

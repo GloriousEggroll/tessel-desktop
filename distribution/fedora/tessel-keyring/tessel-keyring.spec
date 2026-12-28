@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit fe6385c6389312eac8016e206e3b54855c4401e2}
-%{!?vendorlock:%global vendorlock ef624b77cd3b}
+%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
+%{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-keyring
 Version:        0.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Tessel saved passwords (Secret Service)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -104,6 +104,9 @@ fi
 %{_libdir}/security/pam_tessel_keyring.so
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
+- Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
+
 * Tue Dec 08 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
 - Browser sign-ins survive switching between Tessel, KDE and GNOME: browser keys are kept in step with KDE's wallet and GNOME's keyring
 - KDE wallets can actually be read (KWallet's own SHA-1 variant)

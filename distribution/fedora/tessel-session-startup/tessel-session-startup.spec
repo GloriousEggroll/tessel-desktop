@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 545aa3dc0626326c52169cf5dda22fbfb5ea6ca6}
+%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        26%{?dist}
+Release:        27%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -52,6 +52,8 @@ Requires:       glib2
 Requires:       systemd
 # The session makes the user folders (Documents, Pictures, ...) at sign-in.
 Requires:       xdg-user-dirs
+# GTK 3 apps follow the light/dark style through adw-gtk3 / adw-gtk3-dark.
+Requires:       adw-gtk3-theme
 Recommends:     playerctl
 Recommends:     brightnessctl
 Recommends:     tessel-meta
@@ -133,6 +135,9 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-27
+- Fixes a leftover GTK 3 theme (such as Breeze from KDE) at login so GTK 3 apps follow the light/dark style; requires adw-gtk3-theme (#109)
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-26
 - graphical-session.target ends at logout, so services it wants start at the next sign-in (#79)
 - User folders are made at every sign-in in the session's language (#91)

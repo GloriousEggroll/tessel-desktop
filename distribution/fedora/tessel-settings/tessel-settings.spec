@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 349964dc9e1c5d4555db50162e9d4cdd33237409}
+%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        68%{?dist}
+Release:        69%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -124,6 +124,11 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-69
+- Keyboard: new Caps Lock behavior and Ctrl position options, e.g. swap Esc and Caps Lock (#110)
+- GTK 3 apps such as Lutris follow the light/dark style: Light/Dark sets adw-gtk3 / adw-gtk3-dark unless you picked another installed GTK theme (#109)
+- Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
+
 * Sat Dec 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-68
 - Window to approve or change the keys an application asks for, and Keyboard Shortcuts > Application shortcuts
 
