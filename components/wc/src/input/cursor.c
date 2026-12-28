@@ -318,36 +318,70 @@ process_cursor_move(uint32_t time)
 	overlay_update(&server.seat);
 }
 
+static uint32_t
+now_msec(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint32_t)(now.tv_sec * 1000 + now.tv_nsec / 1000000);
+}
+
+/*
+ * Interactive resizes send at most one configure per output refresh; a
+ * motion in between is kept (view_resize_paced()) and sent when the
+ * refresh interval is over, so the last one is never lost.
+ */
+static uint32_t last_resize_time;
+static struct view *last_resize_view;
+static struct wl_event_source *resize_rate_timer;
+
+static uint32_t
+resize_interval_msec(struct view *view)
+{
+	int32_t refresh = 0;
+	if (output_is_usable(view->output)) {
+		refresh = view->output->wlr_output->refresh;
+	}
+	/* Limit to 250Hz if refresh rate is not available */
+	if (refresh <= 0) {
+		refresh = 250000;
+	}
+	return 1000000 / (uint32_t)refresh;
+}
+
+static int
+handle_resize_rate_timer(void *data)
+{
+	/* Removed after each use, so none is left when the server ends */
+	wl_event_source_remove(resize_rate_timer);
+	resize_rate_timer = NULL;
+
+	struct view *view = server.grabbed_view;
+	if (view && view == last_resize_view
+			&& server.input_mode == LAB_INPUT_STATE_RESIZE
+			&& view->interactive_resize.queued) {
+		last_resize_time = now_msec();
+		view_resize_flush(view);
+	}
+	return 0;
+}
+
 static void
 process_cursor_resize(uint32_t time)
 {
-	/* Rate-limit resize events respecting monitor refresh rate */
-	static uint32_t last_resize_time = 0;
-	static struct view *last_resize_view = NULL;
-
 	assert(server.grabbed_view);
-	if (server.grabbed_view == last_resize_view) {
-		int32_t refresh = 0;
-		if (output_is_usable(last_resize_view->output)) {
-			refresh = last_resize_view->output->wlr_output->refresh;
-		}
-		/* Limit to 250Hz if refresh rate is not available */
-		if (refresh <= 0) {
-			refresh = 250000;
-		}
+	struct view *view = server.grabbed_view;
+	uint32_t now = now_msec();
+	bool too_soon = false;
+	uint32_t interval = resize_interval_msec(view);
+	if (view == last_resize_view) {
 		/* Not caring overflow, but it won't be observable */
-		if (time - last_resize_time < 1000000 / (uint32_t)refresh) {
-			return;
-		}
+		too_soon = now - last_resize_time < interval;
 	}
-
-	last_resize_time = time;
-	last_resize_view = server.grabbed_view;
 
 	double dx = server.seat.cursor->x - server.grab_x;
 	double dy = server.seat.cursor->y - server.grab_y;
 
-	struct view *view = server.grabbed_view;
 	if (tiling_resize_motion(view, dx, dy)) {
 		return;
 	}
@@ -384,11 +418,31 @@ process_cursor_resize(uint32_t time)
 			server.grab_box.width - new_view_geo.width;
 	}
 
-	if (rc.resize_draw_contents) {
-		view_move_resize(view, new_view_geo);
-	} else {
-		resize_outlines_update(view, new_view_geo);
+	if (!rc.resize_draw_contents) {
+		if (!too_soon) {
+			last_resize_time = now;
+			last_resize_view = view;
+			resize_outlines_update(view, new_view_geo);
+		}
+		return;
 	}
+
+	if (too_soon) {
+		/* Kept, and sent when the interval is over */
+		view->interactive_resize.queued = true;
+		view->interactive_resize.queued_geo = new_view_geo;
+		if (!resize_rate_timer) {
+			resize_rate_timer = wl_event_loop_add_timer(
+				server.wl_event_loop, handle_resize_rate_timer, NULL);
+		}
+		uint32_t left = interval - (now - last_resize_time);
+		wl_event_source_timer_update(resize_rate_timer, left > 0 ? left : 1);
+		return;
+	}
+	last_resize_time = now;
+	last_resize_view = view;
+	/* At most one configure in flight: the client paces the resize */
+	view_resize_paced(view, new_view_geo);
 }
 
 void

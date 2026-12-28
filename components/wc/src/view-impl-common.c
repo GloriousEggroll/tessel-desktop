@@ -74,9 +74,15 @@ view_impl_unmap(struct view *view)
 static bool
 resizing_edge(struct view *view, enum lab_edge edge)
 {
-	return server.input_mode == LAB_INPUT_STATE_RESIZE
-		&& server.grabbed_view == view
-		&& (server.resize_edges & edge);
+	/*
+	 * view->interactive_resize stays active after the button is
+	 * released until the client has answered the last configure, so
+	 * late commits keep the opposite edge anchored too.
+	 */
+	return view_interactive_resize_edge(view, edge)
+		|| (server.input_mode == LAB_INPUT_STATE_RESIZE
+			&& server.grabbed_view == view
+			&& (server.resize_edges & edge));
 }
 
 void

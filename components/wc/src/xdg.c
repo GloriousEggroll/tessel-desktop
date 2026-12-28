@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 #include <assert.h>
+#include <time.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_scene.h>
@@ -30,6 +31,12 @@
 
 #define LAB_XDG_SHELL_VERSION 6
 #define CONFIGURE_TIMEOUT_MS 100
+/*
+ * During an interactive resize the next size waits for the client's answer
+ * (view_resize_paced()), so a slow client (Electron, Zed: 100-150 ms a
+ * frame while resizing) gets longer before the compositor stops waiting.
+ */
+#define RESIZE_CONFIGURE_TIMEOUT_MS 250
 
 static struct view *xdg_toplevel_view_get_root(struct view *view);
 
@@ -286,9 +293,15 @@ handle_commit(struct wl_listener *listener, void *data)
 	 * size of the client area. As a workaround, we try to detect
 	 * this case and ignore the out-of-date window geometry.
 	 */
-	if (size.width != view->pending.width
-			|| size.height != view->pending.height) {
+	if ((size.width != view->pending.width
+			|| size.height != view->pending.height)
+			&& !view_interactive_resize_active(view)) {
 		/*
+		 * Not during an interactive resize: there the window
+		 * geometry is always right (it is the one acked), and a
+		 * client with shadows (CSD) whose surface extent happens to
+		 * have the size asked for would be placed by its extent.
+		 *
 		 * Not using wlr_surface_get_extend() since Thunderbird
 		 * sometimes resizes the window geometry and the toplevel
 		 * surface size, but not the subsurface size (see #2183).
@@ -312,12 +325,14 @@ handle_commit(struct wl_listener *listener, void *data)
 	}
 
 	uint32_t serial = view->pending_configure_serial;
+	bool configure_done = false;
 	if (serial > 0 && serial == xdg_surface->current.configure_serial) {
 		assert(view->pending_configure_timeout);
 		wl_event_source_remove(view->pending_configure_timeout);
 		view->pending_configure_serial = 0;
 		view->pending_configure_timeout = NULL;
 		update_required = true;
+		configure_done = true;
 	}
 
 	if (update_required) {
@@ -361,6 +376,19 @@ handle_commit(struct wl_listener *listener, void *data)
 			toplevel->scheduled.height = view->current.height;
 		}
 	}
+
+	/* An interactive resize sends the next size now */
+	if (configure_done) {
+		view_configure_done(view);
+	}
+}
+
+static uint32_t
+now_msec(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint32_t)(now.tv_sec * 1000 + now.tv_nsec / 1000000);
 }
 
 static int
@@ -370,9 +398,7 @@ handle_configure_timeout(void *data)
 	assert(view->pending_configure_serial > 0);
 	assert(view->pending_configure_timeout);
 
-	wlr_log(WLR_INFO, "client (%s) did not respond to configure request "
-		"in %d ms", view->app_id, CONFIGURE_TIMEOUT_MS);
-
+	uint32_t serial = view->pending_configure_serial;
 	wl_event_source_remove(view->pending_configure_timeout);
 	view->pending_configure_serial = 0;
 	view->pending_configure_timeout = NULL;
@@ -384,6 +410,37 @@ handle_configure_timeout(void *data)
 	if (!view->mapped) {
 		return 0; /* ignored per wl_event_loop docs */
 	}
+
+	if (view_interactive_resize_active(view)) {
+		/*
+		 * A configure sent just before the resize began (activation)
+		 * gets the longer timeout of a resize too.
+		 */
+		uint32_t waited = now_msec() - view->pending_configure_msec;
+		if (waited < RESIZE_CONFIGURE_TIMEOUT_MS) {
+			view->pending_configure_serial = serial;
+			view->pending_configure_timeout =
+				wl_event_loop_add_timer(server.wl_event_loop,
+					handle_configure_timeout, view);
+			wl_event_source_timer_update(view->pending_configure_timeout,
+				RESIZE_CONFIGURE_TIMEOUT_MS - waited);
+			return 0;
+		}
+		/*
+		 * Never move the origin of an interactive resize without
+		 * the size: with the old size that moves the opposite edge
+		 * (issue #131). view->pending keeps the geometry sent, which
+		 * anchors the commit that comes late; the newest geometry
+		 * goes out now.
+		 */
+		wlr_log(WLR_INFO, "client (%s) did not respond to configure "
+			"request in %d ms", view->app_id, RESIZE_CONFIGURE_TIMEOUT_MS);
+		view_configure_done(view);
+		return 0;
+	}
+
+	wlr_log(WLR_INFO, "client (%s) did not respond to configure request "
+		"in %d ms", view->app_id, CONFIGURE_TIMEOUT_MS);
 
 	bool empty_pending = wlr_box_empty(&view->pending);
 	if (empty_pending || view->pending.x != view->current.x
@@ -437,13 +494,15 @@ static void
 set_pending_configure_serial(struct view *view, uint32_t serial)
 {
 	view->pending_configure_serial = serial;
+	view->pending_configure_msec = now_msec();
 	if (!view->pending_configure_timeout) {
 		view->pending_configure_timeout =
 			wl_event_loop_add_timer(server.wl_event_loop,
 				handle_configure_timeout, view);
 	}
 	wl_event_source_timer_update(view->pending_configure_timeout,
-		CONFIGURE_TIMEOUT_MS);
+		view_interactive_resize_active(view)
+			? RESIZE_CONFIGURE_TIMEOUT_MS : CONFIGURE_TIMEOUT_MS);
 }
 
 static void
@@ -668,6 +727,12 @@ xdg_toplevel_view_configure(struct view *view, struct wlr_box geo)
 		center_fullscreen_if_needed(view);
 		view_moved(view);
 	}
+}
+
+static bool
+xdg_toplevel_view_configure_in_flight(struct view *view)
+{
+	return view->pending_configure_serial > 0;
 }
 
 static void
@@ -929,6 +994,7 @@ xdg_view_get_pid(struct view *view)
 
 static const struct view_impl xdg_toplevel_view_impl = {
 	.configure = xdg_toplevel_view_configure,
+	.configure_in_flight = xdg_toplevel_view_configure_in_flight,
 	.close = xdg_toplevel_view_close,
 	.set_activated = xdg_toplevel_view_set_activated,
 	.set_fullscreen = xdg_toplevel_view_set_fullscreen,

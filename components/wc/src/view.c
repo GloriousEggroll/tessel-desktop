@@ -636,10 +636,114 @@ view_moved(struct view *view)
 	}
 }
 
+static bool in_paced_resize;
+
+static bool
+grab_resizing(struct view *view)
+{
+	return server.input_mode == LAB_INPUT_STATE_RESIZE
+		&& server.grabbed_view == view;
+}
+
+static bool
+configure_in_flight(struct view *view)
+{
+	return view->impl->configure_in_flight
+		&& view->impl->configure_in_flight(view);
+}
+
+/* The resize is over once the grab ended and nothing is left to send */
+static void
+interactive_resize_settle(struct view *view)
+{
+	if (view->interactive_resize.active && !grab_resizing(view)
+			&& !view->interactive_resize.queued
+			&& !configure_in_flight(view)) {
+		view->interactive_resize.active = false;
+		view->interactive_resize.edges = LAB_EDGE_NONE;
+	}
+}
+
+void
+view_interactive_resize_begin(struct view *view, enum lab_edge edges)
+{
+	assert(view);
+	view->interactive_resize.active = true;
+	view->interactive_resize.edges = edges;
+	view->interactive_resize.queued = false;
+}
+
+void
+view_interactive_resize_end(struct view *view)
+{
+	assert(view);
+	interactive_resize_settle(view);
+}
+
+void
+view_resize_paced(struct view *view, struct wlr_box geo)
+{
+	assert(view);
+	if (configure_in_flight(view)) {
+		/* The client has not answered yet: send it the newest later */
+		view->interactive_resize.queued = true;
+		view->interactive_resize.queued_geo = geo;
+		return;
+	}
+	view->interactive_resize.queued = false;
+	in_paced_resize = true;
+	view_move_resize(view, geo);
+	in_paced_resize = false;
+}
+
+void
+view_resize_flush(struct view *view)
+{
+	assert(view);
+	if (view->interactive_resize.queued && !configure_in_flight(view)) {
+		view_resize_paced(view, view->interactive_resize.queued_geo);
+	}
+}
+
+void
+view_configure_done(struct view *view)
+{
+	assert(view);
+	if (!view->interactive_resize.active) {
+		return;
+	}
+	view_resize_flush(view);
+	interactive_resize_settle(view);
+}
+
+bool
+view_interactive_resize_active(struct view *view)
+{
+	return view->interactive_resize.active;
+}
+
+bool
+view_interactive_resize_edge(struct view *view, enum lab_edge edge)
+{
+	return view->interactive_resize.active
+		&& (view->interactive_resize.edges & edge);
+}
+
 void
 view_move_resize(struct view *view, struct wlr_box geo)
 {
 	assert(view);
+	if (!in_paced_resize) {
+		/*
+		 * Any other move or resize replaces what an interactive
+		 * resize kept for later, and one after the grab ends it.
+		 */
+		view->interactive_resize.queued = false;
+		if (!grab_resizing(view)) {
+			view->interactive_resize.active = false;
+			view->interactive_resize.edges = LAB_EDGE_NONE;
+		}
+	}
 	if (view->impl->configure) {
 		view->impl->configure(view, geo);
 	}

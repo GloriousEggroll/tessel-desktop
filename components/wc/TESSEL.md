@@ -119,6 +119,16 @@ changes still apply.
   status' `hdr_supported` is what turning HDR on checks (`output_supports_hdr()`), not PQ alone, and
   `hdr_unsupported_reason` says what is missing. Test: `drm-connectors` (`-Dwlroots:drm-tests=true`).
 
+- `xwayland/xwm.c`, `_NET_WM_SYNC_REQUEST` (issue #131): X11 windows that list `_NET_WM_SYNC_REQUEST`
+  and publish `_NET_WM_SYNC_REQUEST_COUNTER` (GTK, Chromium/CEF/Steam, Electron) get a sync request
+  before each configure that changes their size; the extended counter is preferred when two are
+  listed, as Mutter does; one XSync alarm per counter reports each increase (xcb-sync, part of
+  libxcb). New in `wlr_xwayland_surface`: `sync_supported`, `sync_pending`, `sync_serial` and
+  `events.sync_done` (`struct wlr_xwayland_sync_done_event`, with `timed_out`): it comes when the
+  client has drawn at the new size, or after 200 ms anyway; after three unanswered requests in a row
+  sync is off for that window, as KWin does for unresponsive clients. Unmap and a destroyed counter
+  end a pending request. Interactive resize waits on it (below). Test: `t/xsync/run.sh`.
+
 ## Fixes made here (candidates for upstream labwc)
 
 - `src/seat.c`: a keyboard joining the keyboard group no longer leaves the group keyboard (the
@@ -147,6 +157,22 @@ every other surface of the background layer whenever another surface is created 
 New layer surfaces stack over older ones, so a video wallpaper (mpvpaper) that mapped after the grid
 covered the icons and took their clicks. Checked in a nested session with mpvpaper started 2.5 s late
 and the 0.1.0-25 shell: covered before, icons shown after (3 of 3).
+
+## Interactive resize pacing (issue #131; not in upstream labwc)
+
+`src/input/cursor.c`, `src/view.c` `view_resize_paced()`, `src/xdg.c`, `src/xwayland.c`: a resize keeps
+at most one configure in flight per window. The newest geometry the pointer asks for waits until the
+client has answered (xdg-shell acked and committed; X11 committed the new size and, with
+`_NET_WM_SYNC_REQUEST`, set its counter), or 250 ms pass. The per-refresh limit no longer drops the
+last motion. During a resize a configure that times out never moves the window's origin with the
+old size (upstream's 100 ms timeout shifted slow clients up or left and they snapped back at the late
+commit, so the bottom or right edge jumped). Commits stay anchored to the opposite edge until the last
+configure is answered, also after the button is released, and the Qt surface-extent fallback is
+skipped mid-resize. At a fractional XWayland scale a resized X11 window gets X11 coordinates whose
+both ends are rounded from layout units, with a size that maps back to the layout size, so the
+anchored edge stays on its X11 pixel and the window is drawn 1:1. Test: `t/resize-pacing/run.sh`
+(meson test `resize-pacing`): slow Wayland (also CSD with shadows) and X11 (also XSync) clients
+resized from the top and left edges at scales 1 and 1.125, measured on every frame shown.
 
 ## Frame timing (not in upstream wlroots)
 

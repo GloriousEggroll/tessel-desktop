@@ -134,6 +134,13 @@ struct view_impl {
 		enum lab_window_type window_type);
 	/* returns the client pid that this view belongs to */
 	pid_t (*get_pid)(struct view *view);
+	/*
+	 * Optional: true while a configure has been sent that the client has
+	 * not answered yet (xdg-shell: not acked and committed; X11: the new
+	 * size not committed, or a _NET_WM_SYNC_REQUEST not answered). An
+	 * interactive resize waits for it, see view_resize_paced().
+	 */
+	bool (*configure_in_flight)(struct view *view);
 };
 
 struct view {
@@ -246,9 +253,26 @@ struct view {
 	/* Set temporarily when moving view due to layout change */
 	bool adjusting_for_layout_change;
 
+	/*
+	 * An interactive resize (issue #131). It keeps at most one configure
+	 * in flight: the newest geometry the pointer asks for waits in
+	 * queued_geo until the client has answered the one before (or a
+	 * timeout passes). Active from the start of the resize until its
+	 * last configure is done, which can be after the button is released;
+	 * edges are the ones being dragged, the opposite ones stay anchored.
+	 */
+	struct {
+		bool active;
+		enum lab_edge edges;
+		bool queued;
+		struct wlr_box queued_geo;
+	} interactive_resize;
+
 	/* used by xdg-shell views */
 	uint32_t pending_configure_serial;
 	struct wl_event_source *pending_configure_timeout;
+	/* When pending_configure_serial was sent (CLOCK_MONOTONIC ms) */
+	uint32_t pending_configure_msec;
 
 	struct ssd *ssd;
 	struct csd_shadow *csd_shadow;
@@ -495,6 +519,24 @@ void view_close(struct view *view);
  * For move only, use view_move()
  */
 void view_move_resize(struct view *view, struct wlr_box geo);
+
+/*
+ * Interactive resize pacing (see view->interactive_resize):
+ * view_interactive_resize_begin() when the grab starts,
+ * view_interactive_resize_end() when it ends; view_resize_paced() moves and
+ * resizes the view, or keeps geo for later while a configure is in flight;
+ * view_resize_flush() sends what was kept if nothing is in flight;
+ * view_configure_done() is called by the view implementations when a
+ * configure is answered or timed out.
+ */
+void view_interactive_resize_begin(struct view *view, enum lab_edge edges);
+void view_interactive_resize_end(struct view *view);
+void view_resize_paced(struct view *view, struct wlr_box geo);
+void view_resize_flush(struct view *view);
+void view_configure_done(struct view *view);
+bool view_interactive_resize_active(struct view *view);
+/* True while the edge is dragged in an (active) interactive resize */
+bool view_interactive_resize_edge(struct view *view, enum lab_edge edge);
 void view_resize_relative(struct view *view,
 	int left, int right, int top, int bottom);
 void view_move_relative(struct view *view, int x, int y);

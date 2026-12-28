@@ -51,6 +51,20 @@ struct xwayland_view {
 	/* The last configure request, in X11 units (XWayland native scaling) */
 	struct wlr_box x_requested;
 
+	/*
+	 * A configure with a new size that the window has not shown yet
+	 * (interactive resize pacing, issue #131; see view_resize_paced()):
+	 * the size in X11 units, whether a commit of that size came, whether
+	 * a _NET_WM_SYNC_REQUEST for it is unanswered, and a timeout.
+	 */
+	struct {
+		bool in_flight;
+		int width, height;
+		bool committed;
+		bool sync_waiting;
+		struct wl_event_source *timeout;
+	} configure;
+
 	/* Events unique to XWayland views */
 	struct wl_listener associate;
 	struct wl_listener dissociate;
@@ -65,6 +79,7 @@ struct xwayland_view {
 	struct wl_listener set_window_type;
 	struct wl_listener set_icon;
 	struct wl_listener focus_in;
+	struct wl_listener sync_done;
 
 	/* Not (yet) implemented */
 /*	struct wl_listener set_role; */

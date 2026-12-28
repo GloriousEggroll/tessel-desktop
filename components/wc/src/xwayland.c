@@ -59,6 +59,21 @@ xwayland_from_x(int x_value)
 	return xwl_scale == 1.0 ? x_value : (int)lround(x_value / xwl_scale);
 }
 
+/*
+ * ---- X11 _NET_WM_SYNC_REQUEST (issue #131) ----
+ * With TESSEL_XWAYLAND_SYNC, an interactive resize also waits for the
+ * client's sync counter (wlr_xwayland_surface.sync_supported and
+ * events.sync_done of the bundled wlroots, xwayland/xwm.c). Set it to 0 to
+ * build against a wlroots without them: a commit of the new size then ends
+ * a configure on its own.
+ */
+#ifndef TESSEL_XWAYLAND_SYNC
+#define TESSEL_XWAYLAND_SYNC 1
+#endif
+
+/* How long an interactive resize waits for an X11 window's answer */
+#define X11_CONFIGURE_TIMEOUT_MS 250
+
 /* A positive size hint stays positive */
 static int
 hint_from_x(int x_value)
@@ -322,6 +337,51 @@ ensure_initial_geometry_and_output(struct view *view)
 	}
 }
 
+/* The window has shown the size sent (or will not): the next one may go */
+static void
+configure_done(struct xwayland_view *xwayland_view)
+{
+	xwayland_view->configure.in_flight = false;
+	xwayland_view->configure.committed = false;
+	xwayland_view->configure.sync_waiting = false;
+	if (xwayland_view->configure.timeout) {
+		wl_event_source_timer_update(xwayland_view->configure.timeout, 0);
+	}
+	view_configure_done(&xwayland_view->base);
+}
+
+static int
+handle_configure_timeout(void *data)
+{
+	struct xwayland_view *xwayland_view = data;
+	if (xwayland_view->configure.in_flight) {
+		wlr_log(WLR_DEBUG, "X11 window (%s) did not show %dx%d in %d ms",
+			xwayland_view->base.app_id, xwayland_view->configure.width,
+			xwayland_view->configure.height, X11_CONFIGURE_TIMEOUT_MS);
+		configure_done(xwayland_view);
+	}
+	return 0;
+}
+
+#if TESSEL_XWAYLAND_SYNC
+/* ---- X11 _NET_WM_SYNC_REQUEST: the client has drawn at the new size ---- */
+static void
+handle_sync_done(struct wl_listener *listener, void *data)
+{
+	struct xwayland_view *xwayland_view =
+		wl_container_of(listener, xwayland_view, sync_done);
+	struct wlr_xwayland_sync_done_event *event = data;
+	if (!xwayland_view->configure.sync_waiting) {
+		return;
+	}
+	xwayland_view->configure.sync_waiting = false;
+	/* Its commit may come shortly before or after; not if it timed out */
+	if (xwayland_view->configure.committed || event->timed_out) {
+		configure_done(xwayland_view);
+	}
+}
+#endif
+
 static void
 handle_commit(struct wl_listener *listener, void *data)
 {
@@ -349,6 +409,16 @@ handle_commit(struct wl_listener *listener, void *data)
 	if (current->width != width || current->height != height) {
 		view_impl_apply_geometry(view, width, height);
 		view_moved(view);
+	}
+
+	struct xwayland_view *xwayland_view = xwayland_view_from_view(view);
+	if (xwayland_view->configure.in_flight
+			&& state->width == xwayland_view->configure.width
+			&& state->height == xwayland_view->configure.height) {
+		xwayland_view->configure.committed = true;
+		if (!xwayland_view->configure.sync_waiting) {
+			configure_done(xwayland_view);
+		}
 	}
 }
 
@@ -483,6 +553,15 @@ handle_destroy(struct wl_listener *listener, void *data)
 	wl_list_remove(&xwayland_view->set_window_type.link);
 	wl_list_remove(&xwayland_view->set_icon.link);
 	wl_list_remove(&xwayland_view->focus_in.link);
+#if TESSEL_XWAYLAND_SYNC
+	/* ---- X11 _NET_WM_SYNC_REQUEST ---- */
+	wl_list_remove(&xwayland_view->sync_done.link);
+#endif
+	if (xwayland_view->configure.timeout) {
+		wl_event_source_remove(xwayland_view->configure.timeout);
+		xwayland_view->configure.timeout = NULL;
+	}
+	xwayland_view->configure.in_flight = false;
 
 	wl_list_remove(&xwayland_view->on_view.always_on_top.link);
 
@@ -509,18 +588,99 @@ to_x_keeping(int layout_value, int requested, int current)
 	return xwayland_to_x(layout_value);
 }
 
+/*
+ * One axis of an interactive resize at a fractional XWayland scale: X11
+ * coordinates for the layout span [*start, *start + *size) where both ends
+ * are rounded from layout units and the X11 size gives back the layout size
+ * (what the commit handler and the scene compute). The anchored end then
+ * stays on the same X11 pixel on every configure, and the window is drawn
+ * pixel for pixel, never stretched by one. The dragged end may move by up
+ * to 3 layout units to get there. Returns false if no such span is near.
+ */
+static bool
+fit_resized_span(int *start, int *size, bool start_moves, int *x_start, int *x_size)
+{
+	int lo = *start, hi = *start + *size;
+	for (int step = 0; step <= 6; step++) {
+		int delta = (step + 1) / 2 * (step % 2 ? 1 : -1);
+		int new_lo = start_moves ? lo + delta : lo;
+		int new_hi = start_moves ? hi : hi + delta;
+		if (new_hi - new_lo < 1) {
+			continue;
+		}
+		int xs = xwayland_to_x(new_lo);
+		int xn = xwayland_to_x(new_hi) - xs;
+		if (xwayland_from_x(xn) == new_hi - new_lo) {
+			*start = new_lo;
+			*size = new_hi - new_lo;
+			*x_start = xs;
+			*x_size = xn;
+			return true;
+		}
+	}
+	return false;
+}
+
 static void
 xwayland_view_configure(struct view *view, struct wlr_box geo)
 {
-	view->pending = geo;
 	struct xwayland_view *xwayland_view = xwayland_view_from_view(view);
 	struct wlr_xwayland_surface *xsurface = xwayland_surface_from_view(view);
 	struct wlr_box *req = &xwayland_view->x_requested;
-	wlr_xwayland_surface_configure(xsurface,
-		to_x_keeping(geo.x, req->x, xsurface->x),
-		to_x_keeping(geo.y, req->y, xsurface->y),
-		to_x_keeping(geo.width, req->width, xsurface->width),
-		to_x_keeping(geo.height, req->height, xsurface->height));
+	int x = to_x_keeping(geo.x, req->x, xsurface->x);
+	int y = to_x_keeping(geo.y, req->y, xsurface->y);
+	int width = to_x_keeping(geo.width, req->width, xsurface->width);
+	int height = to_x_keeping(geo.height, req->height, xsurface->height);
+
+	/*
+	 * Rounding the position and the size each on their own moves the
+	 * anchored edge of an interactive resize by a pixel now and then at
+	 * a fractional scale (issue #131).
+	 */
+	if (xwl_scale != 1.0 && view_interactive_resize_active(view)) {
+		if (view_interactive_resize_edge(view, LAB_EDGES_TOP_BOTTOM)) {
+			fit_resized_span(&geo.y, &geo.height,
+				view_interactive_resize_edge(view, LAB_EDGE_TOP),
+				&y, &height);
+		}
+		if (view_interactive_resize_edge(view, LAB_EDGES_LEFT_RIGHT)) {
+			fit_resized_span(&geo.x, &geo.width,
+				view_interactive_resize_edge(view, LAB_EDGE_LEFT),
+				&x, &width);
+		}
+	}
+	view->pending = geo;
+	wlr_xwayland_surface_configure(xsurface, x, y, width, height);
+
+	/*
+	 * A new size is in flight until the window commits it (and, with
+	 * _NET_WM_SYNC_REQUEST, has drawn it); see view_resize_paced().
+	 */
+	struct wlr_surface *surface = view->surface;
+	if (surface && xsurface->surface == surface
+			&& (surface->current.width != width
+				|| surface->current.height != height)) {
+		xwayland_view->configure.in_flight = true;
+		xwayland_view->configure.width = width;
+		xwayland_view->configure.height = height;
+		xwayland_view->configure.committed = false;
+		xwayland_view->configure.sync_waiting = false;
+#if TESSEL_XWAYLAND_SYNC
+		xwayland_view->configure.sync_waiting = xsurface->sync_pending;
+#endif
+		if (!xwayland_view->configure.timeout) {
+			xwayland_view->configure.timeout = wl_event_loop_add_timer(
+				server.wl_event_loop, handle_configure_timeout,
+				xwayland_view);
+		}
+		wl_event_source_timer_update(xwayland_view->configure.timeout,
+			X11_CONFIGURE_TIMEOUT_MS);
+	} else if (xwayland_view->configure.in_flight) {
+		/* Back to the size shown: nothing to wait for */
+		xwayland_view->configure.in_flight = false;
+		xwayland_view->configure.sync_waiting = false;
+		wl_event_source_timer_update(xwayland_view->configure.timeout, 0);
+	}
 
 	/*
 	 * For unknown reasons, XWayland surfaces that are completely
@@ -1093,8 +1253,15 @@ xwayland_view_get_pid(struct view *view)
 	return xwayland_surface->pid;
 }
 
+static bool
+xwayland_view_configure_in_flight(struct view *view)
+{
+	return xwayland_view_from_view(view)->configure.in_flight;
+}
+
 static const struct view_impl xwayland_view_impl = {
 	.configure = xwayland_view_configure,
+	.configure_in_flight = xwayland_view_configure_in_flight,
 	.close = xwayland_view_close,
 	.set_activated = xwayland_view_set_activated,
 	.set_fullscreen = xwayland_view_set_fullscreen,
@@ -1170,6 +1337,10 @@ xwayland_view_create(struct wlr_xwayland_surface *xsurface, bool mapped)
 	CONNECT_SIGNAL(xsurface, xwayland_view, set_window_type);
 	CONNECT_SIGNAL(xsurface, xwayland_view, set_icon);
 	CONNECT_SIGNAL(xsurface, xwayland_view, focus_in);
+#if TESSEL_XWAYLAND_SYNC
+	/* ---- X11 _NET_WM_SYNC_REQUEST ---- */
+	CONNECT_SIGNAL(xsurface, xwayland_view, sync_done);
+#endif
 
 	/* Events from the view itself */
 	CONNECT_SIGNAL(view, &xwayland_view->on_view, always_on_top);

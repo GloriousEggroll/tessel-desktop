@@ -303,11 +303,25 @@ if dep_cmocka.found() and have_x11_focus_test
     is_parallel: false, timeout: 240)
 endif
 
+# _NET_WM_SYNC_REQUEST of X11 windows (issue #131). See t/xsync/run.sh.
+if dep_cmocka.found() and have_xsync_test
+  test('xsync', find_program('t/xsync/run.sh'),
+    args: [labwc_exe, dnd_switch_client, xsync_client],
+    is_parallel: false, timeout: 200)
+endif
+
 # GTK 4.24 and Tessel's blur client on one surface. See t/blur-twice/run.sh.
 if dep_cmocka.found() and have_blur_twice_test
   test('blur-twice', find_program('t/blur-twice/run.sh'),
     args: [labwc_exe, blur_twice_client],
     is_parallel: false, timeout: 60)
+endif
+
+# Interactive resizes of slow clients (issue #131). See t/resize-pacing/run.sh.
+if dep_cmocka.found() and have_resize_pacing_test
+  test('resize-pacing', find_program('t/resize-pacing/run.sh'),
+    args: [labwc_exe, resize_pacing_args],
+    is_parallel: false, timeout: 320)
 endif
 
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry

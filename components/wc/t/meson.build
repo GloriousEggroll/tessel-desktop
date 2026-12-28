@@ -285,3 +285,45 @@ if have_x11_focus_test
     dependencies: [x11_focus_x11],
   )
 endif
+
+# Issue #131: _NET_WM_SYNC_REQUEST of X11 windows. See xsync/run.sh.
+xsync_xext = dependency('xext', required: false)
+have_xsync_test = have_x11_focus_test and xsync_xext.found()
+if have_xsync_test
+  xsync_client = executable('xsync-client', sources: 'xsync/xsync-client.c',
+    c_args: ['-D_POSIX_C_SOURCE=200809L'],
+    dependencies: [x11_focus_x11, xsync_xext])
+endif
+
+# Issue #131: interactive resizes of slow Wayland and X11 clients from the top
+# and left edges. See resize-pacing/run.sh.
+resize_pacing_wayland_client = dependency('wayland-client', required: false)
+resize_pacing_x11 = dependency('x11', required: false)
+have_resize_pacing_test = resize_pacing_wayland_client.found()
+if have_resize_pacing_test
+  resize_pacing_protocols = []
+  foreach name, xml : {
+    'xdg-shell': wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
+    'virtual-pointer': meson.current_source_dir() / 'mirror/wlr-virtual-pointer-unstable-v1.xml',
+  }
+    resize_pacing_protocols += custom_target('resize_pacing_@0@_c'.format(name), input: xml,
+      output: 'resize-pacing-@BASENAME@-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    resize_pacing_protocols += custom_target('resize_pacing_@0@_h'.format(name), input: xml,
+      output: 'resize-pacing-@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  resize_pacing_args = [executable(
+    'resize-pacing-client',
+    sources: ['resize-pacing/client.c'] + resize_pacing_protocols,
+    dependencies: [resize_pacing_wayland_client],
+  )]
+  resize_pacing_xext = dependency('xext', required: false)
+  if have_xwayland and resize_pacing_x11.found() and resize_pacing_xext.found()
+    resize_pacing_args += executable(
+      'resize-pacing-x11-client',
+      sources: 'resize-pacing/x11-client.c',
+      dependencies: [resize_pacing_x11, resize_pacing_xext],
+    )
+  endif
+endif

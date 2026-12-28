@@ -225,6 +225,9 @@ interactive_begin(struct view *view, enum input_mode mode, enum lab_edge edges)
 
 	seat_focus_override_begin(seat, mode, cursor_shape);
 	seat->sticky_move = sticky;
+	if (mode == LAB_INPUT_STATE_RESIZE) {
+		view_interactive_resize_begin(view, server.resize_edges);
+	}
 
 	/*
 	 * Un-tile maximized/tiled view immediately if <unSnapThreshold> is
@@ -527,6 +530,9 @@ interactive_cancel(struct view *view)
 
 	/* Restore keyboard/pointer focus */
 	seat_focus_override_end(&server.seat, /*restore_focus*/ true);
+
+	/* A resize goes on until the client has answered its last configure */
+	view_interactive_resize_end(view);
 }
 
 static struct output *
