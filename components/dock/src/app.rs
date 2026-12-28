@@ -685,6 +685,7 @@ impl App {
 
     pub fn rebuild_docks(self: &Rc<Self>) {
         let entries = self.monitor_entries();
+        let _ = self.follow_monitors(&entries);
         for (monitor, handler) in self.workarea_monitor_signals.borrow_mut().drain(..) {
             monitor.disconnect(handler);
         }
@@ -759,8 +760,10 @@ impl App {
         if let Some(guard) = self.guard.borrow().clone() {
             guard.windows_changed();
         }
-        let signature: Vec<String> = self.monitor_entries().into_iter().map(|e| e.0).collect();
-        if Some(&signature) != self.monitor_signature.borrow().as_ref() {
+        let entries = self.monitor_entries();
+        let signature: Vec<String> = entries.iter().map(|e| e.0.clone()).collect();
+        // A monitor's description can arrive after its name: settings that follow it rebuild too.
+        if Some(&signature) != self.monitor_signature.borrow().as_ref() || self.follow_monitors(&entries) {
             self.rebuild_docks();
         } else {
             for dock in self.docks() {
@@ -902,6 +905,33 @@ impl App {
                 if let Some(history) = self.launch_history() {
                     history.borrow_mut().record(desktop_id);
                 }
+            }
+        }
+    }
+
+    /// Issue #109: per-monitor settings saved under a connector name follow
+    /// their monitor when it comes back under another one (DRM connector
+    /// numbers change with driver load order). Saved at once, so the
+    /// settings windows show the same; nothing is written when nothing moved.
+    fn follow_monitors(&self, entries: &[(String, String, gdk::Monitor)]) -> bool {
+        let outputs: Vec<(String, String)> = self.backend()
+            .map(|b| b.outputs().values().map(|o| (o.name.clone(), o.description.clone())).collect())
+            .unwrap_or_default();
+        let screens: Vec<(String, Option<String>)> = entries.iter().map(|(name, _, _)| {
+            let identity = outputs.iter().find(|(output, _)| output == name)
+                .and_then(|(output, description)| tessel_core::display_identity::identity_of(description, output)).map(str::to_owned);
+            (name.clone(), identity)
+        }).collect();
+        let Some(updated) = self.config().follow_monitors(&screens) else { return false };
+        let result = self.store.borrow_mut().save(&updated);
+        match result {
+            Ok(saved) => {
+                self.config.replace(Rc::new(saved));
+                true
+            }
+            Err(error) => {
+                eprintln!("tessel-dock: could not move monitor settings to the current connectors: {error}");
+                false
             }
         }
     }

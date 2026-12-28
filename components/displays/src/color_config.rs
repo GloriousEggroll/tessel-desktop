@@ -419,14 +419,18 @@ pub fn write_colors(path: &Path, changes: &BTreeMap<String, ColorSettings>) -> R
         None => BTreeMap::new(),
     };
     managed.extend(changes.iter().map(|(k, v)| (k.clone(), v.clone())));
+    // The monitor saved with each entry, so it can follow a connector change (issue #109).
+    let identities = crate::identity::saved_identities(&text, &crate::identity::COLOR);
     let section = if managed.is_empty() {
         "<colorManagement />".to_owned()
     } else {
         let mut section = String::from("<colorManagement>");
         for (name, value) in &managed {
-            section.push_str(&format!("\n  <output name=\"{}\" profile=\"{}\" calibration=\"{}\" sdrBitDepth=\"{}\" />",
+            let line = format!("<output name=\"{}\" profile=\"{}\" calibration=\"{}\" sdrBitDepth=\"{}\" />",
                 escape_attribute(name), escape_attribute(&value.profile),
-                if value.calibration { "true" } else { "false" }, value.sdr_bit_depth));
+                if value.calibration { "true" } else { "false" }, value.sdr_bit_depth);
+            let line = crate::identity::with_identities(vec![line], &identities).remove(0);
+            section.push_str(&format!("\n  {line}"));
         }
         section.push_str("\n</colorManagement>");
         section

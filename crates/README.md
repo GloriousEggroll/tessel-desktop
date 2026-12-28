@@ -168,6 +168,14 @@ bool), `int` (`type(v) is int`), `is_true`/`is_false` (`v is True/False`),
 `truthy`, `text` (`str(v or "")`), `py_eq` (`1 == 1.0 == True`, missing = None),
 `int_in`.
 
+### `display_identity` (issue #109; Tessel only)
+Which saved per-display entry belongs to which connected screen when connector names change. `identity_of(description,
+connector)` → the monitor part of a wlroots description (`None` without EDID or for another connector);
+`split_description`, `is_connector_name`; `assign(&[Saved{key, identity}], &[Screen{connector, identity}])` → entry index
+per screen; `plan(..)` → `(entry, Change::Set{key, identity} | Change::Drop)` to rename, stamp, park or drop; keys stay
+connector names. Rules: contracts/INDEX.md "Display identity". Used by tessel-displays (daemon + rc.xml blocks),
+tessel-dock, tessel-shell.
+
 ### `pyjson` (Python value semantics on `serde_json::Value`)
 `truthy`, `first_truthy`, `py_int(Option<&Value>)` (`int()`: `" -1_0 "` → -10),
 `py_float` (`float()`, inf/nan), `py_str` (`str(v)`), `py_str_or_empty`

@@ -9,6 +9,7 @@ pub mod clock;
 pub mod cursor_theme;
 pub mod desktop_entry;
 pub mod device_copy;
+pub mod display_identity;
 pub mod executable;
 pub mod fsutil;
 pub mod glib_compat;

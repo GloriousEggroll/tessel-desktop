@@ -106,6 +106,8 @@ pub struct ManagedBlock<'a> {
     pub element: &'a str,
     /// `<output … />` lines without indentation.
     pub outputs: Vec<String>,
+    /// Keep the `display` identity saved with each output name (issue #109).
+    pub keep_identities: bool,
 }
 
 impl ManagedBlock<'_> {
@@ -149,7 +151,14 @@ pub fn write_managed_block_with(path: &Path, block: &ManagedBlock, create: bool,
             ("<?xml version=\"1.0\"?>\n<labwc_config>\n</labwc_config>\n".to_owned(), 0o600),
         Err(error) => return Err(fsx::read_error(&error, path)),
     };
-    let block_text = block.text();
+    let block_text = if block.keep_identities {
+        let identities = crate::identity::saved_identities(&text, &crate::identity::Block {
+            begin: block.begin, end: block.end, attribute: crate::identity::DISPLAY_ATTRIBUTE, stamp: true,
+        });
+        ManagedBlock { outputs: crate::identity::with_identities(block.outputs.clone(), &identities), ..*block }.text()
+    } else {
+        block.text()
+    };
     let mut updated = if block.pattern.is_match(&text) {
         block.pattern.replacen(&text, 1, regex::NoExpand(block_text.trim())).into_owned()
     } else {
@@ -184,7 +193,7 @@ pub fn write_labwc_hdr_overrides_with(path: &Path, overrides: &BTreeMap<String, 
     let outputs = overrides.iter()
         .map(|(name, enabled)| format!("<output name=\"{}\" enabled=\"{}\" />", html_escape(name), if *enabled { "yes" } else { "no" }))
         .collect();
-    let block = ManagedBlock { begin: LABWC_HDR_BEGIN, end: LABWC_HDR_END, pattern: &HDR_PATTERN, element: "hdrOutputs", outputs };
+    let block = ManagedBlock { begin: LABWC_HDR_BEGIN, end: LABWC_HDR_END, pattern: &HDR_PATTERN, element: "hdrOutputs", outputs, keep_identities: true };
     match write_managed_block_with(path, &block, true, replace) {
         Ok(_) => (true, None),
         Err(error) => (false, Some(error)),
@@ -196,7 +205,7 @@ pub fn adaptive_sync_block(modes: &BTreeMap<String, VrrMode>) -> ManagedBlock<'s
     let outputs = modes.iter()
         .map(|(name, mode)| format!("<output name=\"{}\" mode=\"{}\" />", html_escape(name), mode.labwc()))
         .collect();
-    ManagedBlock { begin: LABWC_VRR_BEGIN, end: LABWC_VRR_END, pattern: &VRR_PATTERN, element: "adaptiveSyncOutputs", outputs }
+    ManagedBlock { begin: LABWC_VRR_BEGIN, end: LABWC_VRR_END, pattern: &VRR_PATTERN, element: "adaptiveSyncOutputs", outputs, keep_identities: false }
 }
 
 /// Per-screen adaptive sync from the managed block of rc.xml text.

@@ -453,3 +453,22 @@ fn argparse_texts_match_python() {
     assert_eq!(parse(&args(&["--bogus"])), Outcome::Error("unrecognized arguments: --bogus".into()));
     assert_eq!(parse(&args(&["--out=DP-1", "--sdr"])), Outcome::Run(Args { output: Some("DP-1".into()), sdr_editing: true, smoke_test: false }));
 }
+
+/// Issue #109: profiles saved while the monitor was on another connector
+/// are offered again; identical monitors are told apart by connector.
+#[test]
+fn saved_profiles_follow_the_display_id_across_connectors() {
+    let old = with(&profile(), json!({"connector": "HDMI-A-2"}));
+    let other = with(&profile(), json!({"connector": "HDMI-A-2", "displayId": "fedcba9876543210"}));
+    let status: Status = [("compositor".to_owned(), section(&[("pid", "1")])), ("HDMI-A-1".to_owned(), monitor())].into_iter().collect();
+    let found = c::profiles_for(vec![old.clone(), other], &status, Some("HDMI-A-1"), Some("0123456789abcdef"));
+    assert_eq!(found, vec![old.clone()]);
+    // One per mode and preset: the one under this connector wins over a newer copy elsewhere.
+    let here = with(&profile(), json!({"connector": "HDMI-A-1", "black": 0.1}));
+    let found = c::profiles_for(vec![here.clone(), old.clone()], &status, Some("HDMI-A-1"), Some("0123456789abcdef"));
+    assert_eq!(found, vec![here]);
+    // Two connected screens with the same displayId: only this connector's.
+    let twins: Status = [("HDMI-A-1".to_owned(), monitor()), ("DP-1".to_owned(), monitor())].into_iter().collect();
+    assert!(c::profiles_for(vec![old.clone()], &twins, Some("HDMI-A-1"), Some("0123456789abcdef")).is_empty());
+    assert!(c::profiles_for(vec![old], &status, Some("HDMI-A-1"), None).is_empty());
+}

@@ -468,9 +468,7 @@ impl Window {
         self.method.set_selected(0);
         self.instrument.set_text("");
         let identity = self.monitor_identity.borrow().clone();
-        let profiles: Vec<Profile> = self.backend().read_profiles()?.into_iter().filter(|p| {
-            p.get("displayId").and_then(Value::as_str) == identity.as_deref() && p.get("connector").and_then(Value::as_str) == connector.as_deref()
-        }).collect();
+        let profiles = calibration::profiles_for(self.backend().read_profiles()?, &status, connector.as_deref(), identity.as_deref());
         let mut names = vec![tr!("New setup")];
         names.extend(profiles.iter().map(|p| format!("{} — {}", p.get("mode").and_then(Value::as_str).unwrap_or(""),
             tr!(calibration::preset_label(p.get("preset").and_then(Value::as_str).unwrap_or("custom"))))));

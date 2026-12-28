@@ -89,3 +89,25 @@ Each contract has a **Threat model** section. Shared code: `crates/locking` (loc
 | tessel-lock | [tessel-lock.md](tessel-lock.md) | GApplication `org.tessel.LockScreen` / `org.tessel.LockPreview` (NON_UNIQUE; `--preview`, `--check`); ext-session-lock-v1 via Gtk4SessionLock; `tessel-lock-pam` helper (pipes: type byte + BE u32 length; PAM services `tessel-lock`, `tessel-lock-password`, `tessel-lock-fingerprint`); reads UPower, `org.tessel.Notifications1`, fprintd, logind, DisplayManager; `$XDG_CONFIG_HOME/tessel/tessel-lock.json` | `tessel-lock.service` (Type=notify, READY after `locked`, exit 75 = already locked); `tessel-shell-lock`, `screenlock.sh` |
 | tessel-login | [tessel-login.md](tessel-login.md) | greetd IPC over `$GREETD_SOCK` (native-endian u32 + JSON); runs as `greetd`; root `tessel-login-helper` (pkexec, writes only `/etc/tessel-login/appearance.json` 0644) | `tessel-login.service` → greetd `/etc/tessel-login/greetd.toml` → `/usr/local/lib/tessel-login/start-greeter` (root-owned) |
 | home-assistant-screen | [home-assistant-screen.md](home-assistant-screen.md) | GApplication (luna-clock `--show/--hide/--status/--next-wallpaper/--quit/--panel/--close-panel/--volume/--brightness`); admin panel WebKit restricted to `http://127.0.0.1:8765`; Kasumi scheduler socket; `~/.config/kasumi-screen/levels.json`; voice log (read only) | `luna-clock.service` on the Kasumi device (`~/makima/screensaver/`); shims at `luna_clock.py`, `voice_controls.py` |
+
+## Display identity (issue #109, shared rule set)
+DRM connector names change between boots (two GPUs, driver load order) and when a cable moves. Every per-display setting
+keeps the **connector name as its key** (what tessel-wc, xrandr and the other readers understand) and records the
+monitor's **identity** beside it; the file's owner moves the entry when the same monitor appears under another
+connector. Rules and code: `tessel_core::display_identity` (`identity_of`, `assign`, `plan`; crates/README.md).
+- Identity = the wlroots output description without `" (<connector>)"` (make, model, serial, e.g.
+  `Iiyama North America PL2792Q 1144`); none for `(null) (null)` / `Unknown` (no EDID). HDR calibration uses
+  tessel-wc's EDID fingerprint `displayId` instead.
+- An identity counts only when one connected screen has it (identical monitors without serials stay keyed by connector).
+- A screen takes the entry with its identity (the one under its own connector first, else the last), otherwise the
+  entry under its connector unless that entry's identity is another connected screen's. Entries without identity are
+  stamped with the identity of the screen they apply to (migration on read); a moved entry displaces the entry already
+  under that name: one with an identity is parked as `"<identity> (<old connector>)"` (no output has that name) and
+  returns with its monitor, one without is dropped.
+- Where: tessel-displays cfg.yaml (way-displays descriptions, matched in the daemon, tessel-displays.md §2); rc.xml
+  `<hdrOutputs>` / `<colorManagement>` `display="…"` and `<hdrCalibration>` `displayId` (moved by the tessel-displays
+  daemon, tessel-displays.md §3); tessel-dock `monitor_displays` for `monitor`, `monitor_overrides`, `hot_corners`
+  (tessel-dock.md); tessel-shell `wallpapers.json` `"display"` (tessel-shell.md); tessel-hdr-calibration profiles by
+  `displayId` (tessel-hdr-calibration.md).
+- Not covered yet: the XWayland primary output (xinitrc / environment / CALLBACK_CMD blocks name a connector),
+  snap layouts and saved window positions per output (Global Settings / tessel-wc), the login screen's displays.json.

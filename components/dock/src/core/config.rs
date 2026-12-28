@@ -191,6 +191,11 @@ pub struct DockConfig {
     pub monitor: String,
     /// monitor name → `{"edge"?: …, "alignment"?: …}`.
     pub monitor_overrides: OrderedMap<OrderedMap<String>>,
+    /// Tessel addition (issue #109): monitor name (connector) → the monitor's
+    /// identity (make, model and serial of its output description) for the
+    /// names used by `monitor`, `monitor_overrides` and `hot_corners`, so
+    /// they follow the monitor to another connector ([`DockConfig::follow_monitors`]).
+    pub monitor_displays: OrderedMap<String>,
     pub icon_size: i64,
     pub gap: i64,
     pub hover_scale: f64,
@@ -279,7 +284,7 @@ const FIELD_NAMES: &[&str] = &[
     "app_dock_float_mode", "app_dock_rounded_corners", "app_dock_transparency", "app_dock_transparency_enabled",
     "app_dock_frosted", "app_dock_frost_strength", "app_dock_match_wallpaper", "app_dock_background_color",
     "app_dock_auto_hide", "app_dock_shine", "app_dock_shadow", "app_dock_group_layout", "application_display", "always_show_tray",
-    "always_visible_apps", "tray_icon_size", "workspace_indicator", "utility_items", "group_layouts", "edge", "alignment", "monitor", "monitor_overrides", "icon_size", "gap",
+    "always_visible_apps", "tray_icon_size", "workspace_indicator", "utility_items", "group_layouts", "edge", "alignment", "monitor", "monitor_overrides", "monitor_displays", "icon_size", "gap",
     "hover_scale", "magnification", "compact_bar", "bar_height", "icon_size_follows_bar", "bar_islands", "notch_avoidance", "transparency", "transparency_enabled", "frosted", "frost_strength",
     "apps_transparency", "apps_transparency_enabled", "apps_frosted", "apps_frost_strength", "apps_rounded_corners",
     "window_buttons_left", "colored_window_buttons", "window_shadows", "match_wallpaper", "background_color",
@@ -331,6 +336,7 @@ impl Default for DockConfig {
             alignment: "center".into(),
             monitor: "all".into(),
             monitor_overrides: OrderedMap::new(),
+            monitor_displays: OrderedMap::new(),
             icon_size: 40,
             gap: 8,
             hover_scale: 1.0,
@@ -577,6 +583,65 @@ impl DockConfig {
         config
     }
 
+    /// The monitor names this configuration uses: `monitor` (unless `all` or
+    /// `primary`), then `monitor_overrides`, then `hot_corners`, each once.
+    fn monitor_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        let single = (!["all", "primary"].contains(&self.monitor.as_str())).then(|| self.monitor.clone());
+        for name in single.into_iter().chain(self.monitor_overrides.keys().map(str::to_owned)).chain(self.hot_corners.keys().map(str::to_owned)) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// Issue #109: the same settings with every monitor name moved to the
+    /// connector its monitor is on now and each name used by a connected
+    /// monitor stamped with its identity, by the rules of
+    /// `tessel_core::display_identity`. `screens` = (connector, identity) of
+    /// every connected monitor. `None` when nothing changes.
+    pub fn follow_monitors(&self, screens: &[(String, Option<String>)]) -> Option<DockConfig> {
+        use tessel_core::display_identity::{plan, Change, Saved, Screen};
+        let names = self.monitor_names();
+        let saved: Vec<Saved> = names.iter().map(|name| Saved { key: name, identity: self.monitor_displays.get(name).map(String::as_str) }).collect();
+        let screens: Vec<Screen> = screens.iter().map(|(connector, identity)| Screen { connector, identity: identity.as_deref() }).collect();
+        let changes = plan(&saved, &screens);
+        // Identities of names no longer used are dropped too.
+        let stale = self.monitor_displays.keys().any(|key| !names.iter().any(|name| name == key));
+        if changes.is_empty() && !stale {
+            return None;
+        }
+        // old name → new name (None: removed), new name → identity
+        let mut renamed: std::collections::HashMap<&str, Option<String>> = std::collections::HashMap::new();
+        let mut identities: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        for (index, name) in names.iter().enumerate() {
+            let change = changes.iter().find(|(i, _)| *i == index).map(|(_, change)| change);
+            let (new, identity) = match change {
+                None => (Some(name.clone()), None),
+                Some(Change::Drop) => (None, None),
+                Some(Change::Set { key, identity }) => (Some(key.clone()), identity.clone()),
+            };
+            if let Some(new) = &new {
+                if let Some(identity) = identity.or_else(|| self.monitor_displays.get(name).cloned()) {
+                    identities.insert(new.clone(), identity);
+                }
+            }
+            renamed.insert(name, new);
+        }
+        let new_name = |name: &str| renamed.get(name).cloned().unwrap_or_else(|| Some(name.to_owned()));
+        let mut config = self.clone();
+        if let Some(name) = names.first().filter(|name| **name == self.monitor) {
+            // A selected monitor that cannot be named any more stays selected by its old name.
+            config.monitor = new_name(name).unwrap_or_else(|| name.clone());
+        }
+        config.monitor_overrides = self.monitor_overrides.iter().filter_map(|(name, value)| Some((new_name(name)?, value.clone()))).collect();
+        config.hot_corners = self.hot_corners.iter().filter_map(|(name, value)| Some((new_name(name)?, value.clone()))).collect();
+        let used = config.monitor_names();
+        config.monitor_displays = used.iter().filter_map(|name| Some((name.clone(), identities.get(name)?.clone()))).collect();
+        (config != *self).then_some(config)
+    }
+
     /// `asdict(config)`: every field in dataclass order.
     pub fn to_value(&self) -> Value {
         let mut map = Map::new();
@@ -622,6 +687,10 @@ impl DockConfig {
                     })
                     .collect(),
             ),
+        );
+        put(
+            "monitor_displays",
+            Value::Object(self.monitor_displays.iter().map(|(k, v)| (k.to_owned(), Value::from(v.clone()))).collect()),
         );
         put("icon_size", Value::from(self.icon_size));
         put("gap", Value::from(self.gap));
@@ -809,6 +878,11 @@ impl DockConfig {
             }
             monitor_overrides.insert(name.clone(), override_.iter().map(|(k, v)| (k.clone(), text(v))).collect::<OrderedMap<String>>());
         }
+        // Identities are only a hint: anything unusable is left out, never an error.
+        let monitor_displays: OrderedMap<String> = c["monitor_displays"].as_object().map(|map| map.iter()
+            .filter_map(|(name, identity)| Some((name.clone(), identity.as_str().filter(|i| valid_monitor_name(i))?.to_owned())))
+            .filter(|(name, _)| valid_monitor_name(name))
+            .collect()).unwrap_or_default();
         let Some(corners_map) = c["hot_corners"].as_object() else {
             return Err("Hot corners must map monitor names to enabled corners.".into());
         };
@@ -1012,6 +1086,7 @@ impl DockConfig {
             alignment: text(&c["alignment"]),
             monitor: text(&c["monitor"]),
             monitor_overrides,
+            monitor_displays,
             icon_size: int("icon_size"),
             gap: int("gap"),
             hover_scale,

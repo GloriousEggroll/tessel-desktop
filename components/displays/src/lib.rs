@@ -6,6 +6,7 @@ pub mod color_controls;
 pub mod compat;
 pub mod compositor;
 pub mod daemon;
+pub mod identity;
 pub mod ipc;
 pub mod labwc;
 pub mod layout;

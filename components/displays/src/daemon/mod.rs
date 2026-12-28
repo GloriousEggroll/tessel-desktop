@@ -328,16 +328,45 @@ impl Daemon {
         }
         let modes = layout::vrr_modes(&self.cfg, &self.heads);
         let path = crate::labwc::labwc_config_path();
+        let moved = self.sync_identities(&path);
         match crate::labwc::sync_adaptive_sync_with(&path, &modes, &crate::compat::fsx::os_replace, &reconfigure_labwc) {
             Ok(crate::labwc::BlockWrite::NoFile) => {
                 self.note(Level::Debug, &format!("No {}: adaptive sync is left to the compositor.", path.display()));
             }
-            Ok(crate::labwc::BlockWrite::Unchanged) => {}
+            Ok(crate::labwc::BlockWrite::Unchanged) => {
+                if moved {
+                    if let (false, error) = reconfigure_labwc() {
+                        self.note(Level::Warning, &format!("tessel-wc did not reload rc.xml: {}", error.unwrap_or_default()));
+                    }
+                }
+            }
             Ok(crate::labwc::BlockWrite::Written) => {
                 let list: Vec<String> = modes.iter().map(|(name, mode)| format!("{name} {}", mode.labwc())).collect();
                 self.note(Level::Info, &format!("Adaptive sync in {}: {}", path.display(), list.join(", ")));
             }
             Err(error) => self.note(Level::Warning, &format!("Could not set adaptive sync in {}: {error}", path.display())),
+        }
+    }
+
+    /// Move rc.xml's HDR, colour and HDR calibration entries to the connector
+    /// their monitor is on now (issue #109). True when rc.xml was written.
+    fn sync_identities(&mut self, path: &Path) -> bool {
+        let connectors: Vec<String> = self.heads.iter().map(|head| head.name.clone()).filter(|name| !name.is_empty()).collect();
+        let heads = &self.heads;
+        let description = |connector: &str| heads.iter().find(|head| head.name == connector).and_then(layout::head_identity).map(str::to_owned);
+        let status = crate::color_config::read_status();
+        let display_id = |connector: &str| status.get(connector).and_then(|section| section.get("display_id"))
+            .filter(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()) && id.bytes().any(|b| b != b'0')).cloned();
+        match crate::identity::rekey_rc(path, &connectors, &description, &display_id, &crate::compat::fsx::os_replace) {
+            Ok(true) => {
+                self.note(Level::Info, &format!("Per-display HDR and colour settings in {} follow their monitors: {}", path.display(), connectors.join(", ")));
+                true
+            }
+            Ok(false) => false,
+            Err(error) => {
+                self.note(Level::Warning, &format!("Could not update per-display settings in {}: {error}", path.display()));
+                false
+            }
         }
     }
 

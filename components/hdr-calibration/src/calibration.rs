@@ -256,6 +256,33 @@ fn identity_of(profile: &Profile) -> (String, String, String, String) {
     (get("displayId"), get("connector"), get("mode"), field(profile, "preset").unwrap_or("custom").to_owned())
 }
 
+/// The saved profiles for the monitor on `connector`: those with its
+/// `displayId`, also when they were saved while it was on another connector
+/// (connector names change between boots, issue #109), unless another
+/// connected screen has the same `displayId` (identical monitors without
+/// serials are told apart by connector). One per picture mode and preset:
+/// the one saved under this connector, else the newest.
+pub fn profiles_for(profiles: Vec<Profile>, status: &Status, connector: Option<&str>, identity: Option<&str>) -> Vec<Profile> {
+    let Some(identity) = identity else { return Vec::new() };
+    let shared = status.iter().filter(|(name, section)| *name != "compositor" && section.get("display_id").map(String::as_str) == Some(identity)).count() > 1;
+    let of = |p: &Profile, key: &str| p.get(key).and_then(Value::as_str).map(str::to_owned);
+    let mine: Vec<Profile> = profiles.into_iter()
+        .filter(|p| of(p, "displayId").as_deref() == Some(identity) && (!shared || of(p, "connector").as_deref() == connector))
+        .collect();
+    let mut chosen: Vec<Profile> = Vec::new();
+    for profile in &mine {
+        let same = |other: &Profile| of(other, "mode") == of(profile, "mode") && of(other, "preset") == of(profile, "preset");
+        let here = of(profile, "connector").as_deref() == connector;
+        match chosen.iter().position(|other| same(other)) {
+            None => chosen.push(profile.clone()),
+            // Later entries are newer; one under this connector stays.
+            Some(index) if here || of(&chosen[index], "connector").as_deref() != connector => chosen[index] = profile.clone(),
+            Some(_) => {}
+        }
+    }
+    chosen
+}
+
 pub fn save_profile(profile: &Profile) -> Result<(), CalError> {
     let profile = validate(profile)?;
     let path = profiles_path();

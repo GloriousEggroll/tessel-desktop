@@ -37,7 +37,7 @@ pub const APPEARANCE_FIELDS: &[&str] = &["transparency", "transparency_enabled",
     "apps_transparency", "apps_transparency_enabled", "apps_frosted", "apps_frost_strength", "apps_rounded_corners",
     "window_buttons_left", "colored_window_buttons", "window_shadows", "accent_color", "apps_background_color"];
 pub const BORDER_FIELDS: &[&str] = &["bar_border_enabled", "bar_border_sides", "bar_border_color"];
-const DOCK_BASE_FIELDS: &[&str] = &["mode", "application_display", "monitor", "monitor_overrides", "icon_size", "gap", "transparency",
+const DOCK_BASE_FIELDS: &[&str] = &["mode", "application_display", "monitor", "monitor_overrides", "monitor_displays", "icon_size", "gap", "transparency",
     "transparency_enabled", "match_wallpaper", "background_color", "frosted", "frost_strength", "rounded_corners", "float_mode",
     "bar_rounded_corners", "bar_float_mode", "group_visibility", "group_layouts", "hide_on_fullscreen", "auto_hide",
     "always_show_tray", "always_visible_apps", "tray_icon_size", "workspace_indicator", "utility_items", "app_menu_session", "app_menu_style", "app_menu_position", "middle_click", "magnification", "hover_scale", "compact_bar", "bar_height", "icon_size_follows_bar", "bar_islands", "notch_avoidance",

@@ -87,23 +87,7 @@ pub fn matches(head: &Head, name_desc: &str) -> bool {
     matches_exact(head, name_desc) || matches_regex(head, name_desc) || matches_fuzzy(head, name_desc)
 }
 
-/// Whether `text` looks like a connector name: one to three groups that start
-/// with a letter and hold only letters and digits, joined by dashes, then a
-/// dash and a number of up to five digits (`DP-2`, `HDMI-A-1`, `eDP-1`,
-/// `DVI-D-1`, `USB-C-1`, `Virtual-1`, `HEADLESS-1`, `X11-1`).
-pub fn is_connector_name(text: &str) -> bool {
-    let Some((kind, number)) = text.rsplit_once('-') else { return false };
-    let groups: Vec<&str> = kind.split('-').collect();
-    (1..=5).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit()) && groups.len() <= 3
-        && groups.iter().all(|group| group.bytes().next().is_some_and(|b| b.is_ascii_alphabetic()) && group.bytes().all(|b| b.is_ascii_alphanumeric()))
-}
-
-/// `"<identity> (<connector>)"` split in two, the form of a wlroots output
-/// description. `None` for anything else.
-pub fn split_description(text: &str) -> Option<(&str, &str)> {
-    let (identity, connector) = text.strip_suffix(')')?.rsplit_once(" (")?;
-    (!identity.trim().is_empty() && is_connector_name(connector)).then_some((identity, connector))
-}
+pub use tessel_core::display_identity::{is_connector_name, split_description};
 
 /// What wlroots prints for an output without a make or model (no EDID).
 const NO_IDENTITY: [&str; 3] = ["", "Unknown", "(null)"];

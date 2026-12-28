@@ -706,7 +706,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 80);
+    assert_eq!(field_names().len(), 81);
 }
 
 #[test]
@@ -1074,4 +1074,44 @@ fn untouched_tessel_and_win_bars_take_the_new_size_on_load() {
     store.save(&migrated).unwrap();
     let text = std::fs::read_to_string(dir.join("config.json")).unwrap();
     assert!(text.contains("\"bar_height\": 40") && text.contains("\"icon_size_follows_bar\": true"), "{text}");
+}
+
+/// Issue #109: the NVIDIA card came up as card1 instead of card2, DP-2
+/// became DP-1, and the second monitor's dock fell back from left to bottom.
+#[test]
+fn monitor_settings_follow_the_monitor_to_a_new_connector() {
+    let saved = from(json!({"monitor": "DP-2", "monitor_overrides": {"DP-2": {"edge": "left"}, "HDMI-A-2": {"edge": "top"}},
+                            "hot_corners": {"DP-2": ["top_left"]}}));
+    // First run with identities known: entries of connected monitors are stamped.
+    let before = vec![("DP-2".to_owned(), Some("iiyama PL2792Q 1144".to_owned())), ("HDMI-A-2".to_owned(), Some("DENON AVR".to_owned()))];
+    let stamped = saved.follow_monitors(&before).unwrap();
+    assert_eq!(stamped.monitor_displays.get("DP-2").map(String::as_str), Some("iiyama PL2792Q 1144"));
+    assert_eq!(stamped.monitor_displays.get("HDMI-A-2").map(String::as_str), Some("DENON AVR"));
+    assert_eq!(stamped.follow_monitors(&before), None, "nothing left to do");
+    // Survives a save and load.
+    let reloaded = from(stamped.to_saved_value());
+    assert_eq!(reloaded.monitor_displays, stamped.monitor_displays);
+    // The next boot names them DP-1 and HDMI-A-1.
+    let after = vec![("DP-1".to_owned(), Some("iiyama PL2792Q 1144".to_owned())), ("HDMI-A-1".to_owned(), Some("DENON AVR".to_owned()))];
+    let moved = reloaded.follow_monitors(&after).unwrap();
+    assert_eq!(moved.monitor, "DP-1");
+    assert_eq!(moved.for_monitor("DP-1").edge, "left");
+    assert_eq!(moved.for_monitor("HDMI-A-1").edge, "top");
+    assert_eq!(moved.hot_corners.get("DP-1"), Some(&vec!["top_left".to_owned()]));
+    assert!(moved.monitor_overrides.get("DP-2").is_none() && moved.hot_corners.get("DP-2").is_none());
+    assert_eq!(moved.monitor_displays.get("DP-1").map(String::as_str), Some("iiyama PL2792Q 1144"));
+    assert_eq!(moved.follow_monitors(&after), None);
+}
+
+#[test]
+fn monitor_settings_without_identities_stay_by_connector() {
+    let saved = from(json!({"monitor_overrides": {"DP-1": {"edge": "left"}}}));
+    // No descriptions yet (or no EDID): nothing moves, nothing is written.
+    assert_eq!(saved.follow_monitors(&[("DP-1".into(), None), ("DP-2".into(), None)]), None);
+    // Two identical monitors without serials: connectors decide.
+    let twins = saved.follow_monitors(&[("DP-1".into(), Some("Twin".into())), ("DP-2".into(), Some("Twin".into()))]);
+    assert_eq!(twins, None);
+    // Unusable identities in the file are ignored, never an error.
+    let odd = from(json!({"monitor_displays": {"DP-1": 5, "": "x", "DP-2": "Fine"}}));
+    assert_eq!(odd.monitor_displays.len(), 1);
 }
