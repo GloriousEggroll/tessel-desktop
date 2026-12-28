@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 590574c932f380c8860e41b601eaa0a1ebec870d}
+%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        27%{?dist}
+Release:        28%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-owne
 %{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-28
+- "Show in folder" from a browser starts Files when needed and selects the file (#111)
+
 * Thu Dec 17 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-27
 - Network: a host opens at its shares and asks for the user name and password, instead of Network again in a new tab (#102)
 - Require gvfs-smb, so Network shows and opens Windows and Samba shares (#102)

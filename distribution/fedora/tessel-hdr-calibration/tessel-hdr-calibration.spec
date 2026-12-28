@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 2661ee697091007abff0fd0abc64bda098dac843}
+%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-hdr-calibration
 Version:        0.1.0
-Release:        9%{?dist}
+Release:        10%{?dist}
 Summary:        Tessel HDR calibration
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -77,6 +77,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.HDRCalibration.desktop
 %{_datadir}/applications/org.tessel.HDRCalibration.desktop
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
+- Saved calibrations follow the monitor when its connector name changes (#109)
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-9
 - Plain instructions, advanced parts folded (#75)
 

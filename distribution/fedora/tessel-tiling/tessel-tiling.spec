@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 84b95a2cac140b3650f158b8416f4bed2a5cf66f}
+%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-tiling
 Version:        0.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Tessel window tiling
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -77,6 +77,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Tiling.desktop
 %{_datadir}/applications/org.tessel.Tiling.desktop
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
+- Popups no longer leave invisible click-away layers on screen when they are hidden or fail to show, which could block the Super key and other shortcuts (#128)
+
 * Wed Dec 09 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
 - Changed tiling shortcuts are kept across toggling tiling and signing in (#53)
 

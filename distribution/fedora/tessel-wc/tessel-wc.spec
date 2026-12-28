@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 0799c12c1f8729ac166e5224b8f72c07c7fcb875}
+%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        24%{?dist}
+Release:        25%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,12 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-25
+- Keyboard focus follows Wine/Proton windows again after Alt+Tab, clicks and long sessions (#107, #122)
+- A fullscreen game no longer freezes when direct scan-out of its frame fails, as on a laptop external monitor driven by the other GPU (#130)
+- HDR can be turned on for panels whose EDID lists PQ without BT.2020 colorimetry, such as many laptop panels (#108)
+- Desktop icons stay above video wallpapers (#118)
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-24
 - A second blur request for a window takes over from the first instead of closing the program; with GTK 4.24 the desktop, dock and blurred popups no longer crash (#120)
 

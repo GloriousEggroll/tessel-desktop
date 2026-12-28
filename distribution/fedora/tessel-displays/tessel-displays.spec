@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit b8149d1165a10ad070147cf211d85a7c9d1ec470}
+%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-displays
 Version:        0.1.0
-Release:        20%{?dist}
+Release:        21%{?dist}
 Summary:        Tessel display settings and layout daemon
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -86,6 +86,9 @@ install -Dm644 packaging/defaults/etc/tessel/displays/cfg.yaml %{buildroot}%{_sy
 %{_datadir}/applications/org.tessel.Displays.desktop
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-21
+- Per-display settings and the XWayland primary output follow the monitor when its connector name changes, and the primary is restored when the monitor is plugged in later (#109)
+
 * Tue Dec 15 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-20
 - Mirror another display (#85)
 - Displays without a saved resolution use the one they prefer at its highest refresh rate (#87)

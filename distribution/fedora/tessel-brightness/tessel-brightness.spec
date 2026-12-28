@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 9c7a14e51b044fbc529eff00868ebe87821f19c0}
+%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-brightness
 Version:        0.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Tessel monitor brightness and automatic dimming
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -85,6 +85,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.BrightnessManager.desk
 %{_datadir}/applications/org.tessel.BrightnessManager.desktop
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
+- Popups no longer leave invisible click-away layers on screen when they are hidden or fail to show, which could block the Super key and other shortcuts (#128)
+
 * Fri Dec 18 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
 - The display popup is titled Brightness & Contrast and no longer shows scaling (set in Global Settings > Displays)
 - Its settings button opens Global Settings > Displays instead of the removed display manager

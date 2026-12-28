@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 6e81e49d7ee41c54de917b036333df66b546bb28}
-%{!?vendorlock:%global vendorlock 68775739a8e3}
+%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
+%{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-battery
 Version:        0.1.0
-Release:        5%{?dist}
+Release:        6%{?dist}
 Summary:        Tessel battery status and charging controls
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -83,6 +83,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.BatteryManager.desktop
 %{_datadir}/applications/org.tessel.BatteryManager.desktop
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-6
+- Popups no longer leave invisible click-away layers on screen when they are hidden or fail to show, which could block the Super key and other shortcuts (#128)
+
 * Mon Nov 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-5
 - The tray status says when there is no battery at all (the computer's own or a device's), so the panel can hide the applet
 
