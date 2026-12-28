@@ -31,7 +31,12 @@ struct Inner {
     monitors: gio::ListModel,
     monitor_handler: RefCell<Option<glib::SignalHandlerId>>,
     raise_window: RefCell<Option<Rc<dyn Fn(&gtk::Window)>>>,
+    map_watch: RefCell<Option<glib::SourceId>>,
 }
+
+/// How long a presented popup may take to be mapped and sized by the
+/// compositor before its click-away backdrops are taken down again.
+const MAP_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Places `window` as an OVERLAY layer popup (namespace `desktop-applet`) and
 /// dismisses it on Escape, close-request, a click on the per-monitor
@@ -59,6 +64,7 @@ impl PopupController {
             layer_shell: gtk4_layer_shell::is_supported(), backdrops: RefCell::new(Vec::new()),
             focus_check: RefCell::new(None), children: RefCell::new(Vec::new()), backdrop_css: RefCell::new(None),
             monitors, monitor_handler: RefCell::new(None), raise_window: RefCell::new(None),
+            map_watch: RefCell::new(None),
         }));
         window.set_decorated(false);
         window.set_resizable(false);
@@ -85,6 +91,11 @@ impl PopupController {
             if let Some(this) = upgrade(&weak) { this.dismiss() }
             glib::Propagation::Stop
         });
+        // The backdrops exist only for a shown popup: however the popup gets
+        // hidden (dismiss, an owner's set_visible(false), a compositor close),
+        // the full-screen input catchers go with it.
+        let weak = controller.downgrade();
+        window.connect_unmap(move |_| if let Some(this) = upgrade(&weak) { this.hide_backdrops() });
         let weak = controller.downgrade();
         window.connect_unrealize(move |_| if let Some(this) = upgrade(&weak) { this.on_destroy(true) });
         controller.watch_monitors();
@@ -235,12 +246,54 @@ impl PopupController {
 
     fn show_now(&self) {
         self.0.requested_generation.set(-1);
+        // Backdrops are mapped just before the popup so the popup is the
+        // newer, upper surface of the overlay layer (map order is stacking
+        // order). If the popup then never maps, the watch below removes them.
         self.ensure_backdrops();
         for backdrop in self.backdrops() {
             backdrop.set_visible(true);
         }
         (self.0.apply_state)();
         self.0.window.present();
+        self.watch_map();
+    }
+
+    /// True once the compositor has configured the popup's surface: GTK has
+    /// mapped it and it has a real size.
+    pub fn popup_mapped(&self) -> bool {
+        let window = &self.0.window;
+        window.is_mapped() && window.surface().is_some_and(|s| s.is_mapped() && s.width() > 0 && s.height() > 0)
+    }
+
+    fn watch_map(&self) {
+        self.cancel_map_watch();
+        if !self.0.layer_shell {
+            return;
+        }
+        let generation = self.0.show_generation.get();
+        let weak = self.downgrade();
+        let id = glib::timeout_add_local_once(MAP_TIMEOUT, move || {
+            let Some(this) = upgrade(&weak) else { return };
+            this.0.map_watch.replace(None);
+            if generation == this.0.show_generation.get() && !this.popup_mapped() {
+                eprintln!("tessel popup: the popup surface was not mapped within {}s; removing its click-away backdrops",
+                          MAP_TIMEOUT.as_secs());
+                this.dismiss();
+            }
+        });
+        self.0.map_watch.replace(Some(id));
+    }
+
+    fn cancel_map_watch(&self) {
+        if let Some(id) = self.0.map_watch.take() {
+            id.remove();
+        }
+    }
+
+    fn hide_backdrops(&self) {
+        for backdrop in self.backdrops() {
+            backdrop.set_visible(false);
+        }
     }
 
     /// Tray click: raise a suspended child window, else toggle the popup.
@@ -278,10 +331,9 @@ impl PopupController {
             probe.cancel();
         }
         self.cancel_focus_check();
+        self.cancel_map_watch();
         self.0.window.set_visible(false);
-        for backdrop in self.backdrops() {
-            backdrop.set_visible(false);
-        }
+        self.hide_backdrops();
     }
 
     /// Hide while `window` (a dialog opened from the popup) is open; `activate`
@@ -335,6 +387,7 @@ impl PopupController {
             probe.cancel();
         }
         self.cancel_focus_check();
+        self.cancel_map_watch();
         if let Some(id) = self.0.monitor_handler.take() {
             self.0.monitors.disconnect(id);
         }

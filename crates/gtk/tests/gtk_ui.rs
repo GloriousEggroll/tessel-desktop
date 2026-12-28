@@ -141,6 +141,16 @@ fn popup_controller() {
     assert_eq!(applied.get(), 1);
     assert!(controller.backdrops().iter().all(|b| b.is_visible()));
     assert_eq!(controller.backdrops().len() as u32, gdk::Display::default().unwrap().monitors().n_items());
+    assert!(controller.popup_mapped(), "the compositor configured the popup surface");
+    // The map watch leaves a popup that did map alone.
+    settle(3.5);
+    assert!(window.is_visible() && controller.backdrops().iter().all(|b| b.is_visible()));
+    // An owner hiding the popup directly takes the click-away backdrops with it (#128).
+    window.set_visible(false);
+    assert!(controller.backdrops().iter().all(|b| !b.is_visible()), "backdrops never outlive the popup");
+    controller.show();
+    settle(1.5);
+    assert!(window.is_visible() && controller.backdrops().iter().all(|b| b.is_visible()));
     controller.activate();
     assert!(!window.is_visible(), "activate toggles a visible popup off");
     // A re-show right after a hide is not mistaken for a close by owners.
