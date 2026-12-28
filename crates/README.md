@@ -21,6 +21,21 @@ from `suite_core::glib_compat` (no direct `glib-unix` dependency needed).
 Startup order in every `main`: `suite_core::i18n::initialize();` **before**
 `gtk::init()` / `Application::run` (GTK calls setlocale too).
 
+GTK 4.24 creates a background effect for every new Wayland surface when it
+binds `ext_background_effect_manager_v1`; Tessel's blur client must be the sole
+owner or the compositor rejects the second request with
+`background_effect_exists`. A component using Tessel's blur client can scope a
+temporary `GDK_WAYLAND_DISABLE` edit with
+`tessel_core::startup::GraphicsOverride`: create it before GTK opens the display,
+then restore it immediately afterwards. The guard preserves the exact original
+value (including non-UTF-8 bytes on Unix), is idempotent, and restores on drop.
+`tessel-shell` restores at the start of its `GtkApplication` startup callback,
+after GTK's `G_SIGNAL_RUN_FIRST` class handler has initialized GTK and before
+shell windows or child processes are created; an early-return restore covers
+invocations that never emit startup. This is not a session-wide disable for
+unrelated GTK applications, and other components must opt in only after
+auditing their own blur use.
+
 Link order: `tessel-gtk`'s build script links `-lgtk4-layer-shell` before
 `-lwayland-client` (layer shell interposes `wl_*`; Python achieves this by
 loading it `RTLD_GLOBAL` first). Do not add your own earlier

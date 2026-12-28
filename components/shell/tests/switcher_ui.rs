@@ -8,7 +8,7 @@ use gtk::{gdk, gio};
 use gtk4_layer_shell::{KeyboardMode, LayerShell};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tessel_shell::switcher::overview::{CaptureFrame, OverviewCapture};
@@ -23,6 +23,17 @@ fn settle(seconds: f64) {
         }
         std::thread::sleep(Duration::from_millis(2));
     }
+}
+
+fn until(mut predicate: impl FnMut() -> bool, seconds: f64) -> bool {
+    let end = Instant::now() + Duration::from_secs_f64(seconds);
+    while Instant::now() < end {
+        settle(0.015);
+        if predicate() {
+            return true;
+        }
+    }
+    false
 }
 
 macro_rules! check {
@@ -368,6 +379,333 @@ fn overview_visual_layout(ui: &mut Ui) {
 fn run_cli(cli: &[String], args: &[&str]) -> (i32, String, String) {
     let out = Command::new(&cli[0]).args(&cli[1..]).args(args).stdin(Stdio::null()).output().unwrap();
     (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+/// The production daemon with ordinary client windows and a frosted palette in
+/// its private cache. This exercises `app::run`'s startup guard and the real
+/// compositor keybinding/socket path rather than an in-process switcher.
+struct RealDaemon {
+    windows: Vec<gtk::ApplicationWindow>,
+    process: Child,
+    home: std::path::PathBuf,
+    monitor: String,
+    cli: Vec<String>,
+    keys: RefCell<Vec<Child>>,
+    stopped: bool,
+}
+
+impl RealDaemon {
+    fn spawn(ui: &Ui) -> Self {
+        Self::spawn_with(ui, &["First window", "Second window", "Third window"], false)
+    }
+
+    fn spawn_desktop(ui: &Ui) -> Self {
+        Self::spawn_with(ui, &[], true)
+    }
+
+    fn spawn_with(ui: &Ui, titles: &[&str], solid_desktop: bool) -> Self {
+        let mut windows = Vec::new();
+        for title in titles {
+            let window = gtk::ApplicationWindow::builder().application(&ui.app).title(*title).default_width(360).default_height(220).build();
+            window.set_child(Some(&gtk::Label::new(Some(*title))));
+            window.present();
+            windows.push(window);
+            settle(0.12);
+        }
+        let monitor = ui.monitors[0].clone();
+        let geometry = monitor.geometry();
+        let monitor_name = monitor.connector().unwrap().to_string();
+        let flavor = if solid_desktop { "-desktop" } else { "" };
+        let home = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap()).join(format!("real-daemon-blur-{}{flavor}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        for directory in ["Desktop", "config", "data", "state"] {
+            std::fs::create_dir_all(home.join(directory)).unwrap();
+        }
+        let cache = home.join("cache");
+        let palette_path = cache.join("tessel/dock/palette.json");
+        std::fs::create_dir_all(palette_path.parent().unwrap()).unwrap();
+        let palette = serde_json::json!({
+            "version": 1, "is_dark": true, "apps_frosted": true, "apps_frost_strength": 50,
+            "apps_rounded_corners": true, "apps_transparency_enabled": false,
+            "monitors": [{
+                "name": monitor_name, "geometry": [geometry.x(), geometry.y(), geometry.width(), geometry.height()],
+                "background": [18, 25, 35], "foreground": [222, 228, 240], "accent": [105, 167, 255]
+            }]
+        });
+        std::fs::write(&palette_path, palette.to_string()).unwrap();
+        if solid_desktop {
+            // Do not depend on a distribution default wallpaper being installed:
+            // an unpainted layer never maps and cannot receive the right-click.
+            let mut config = serde_json::Map::new();
+            for monitor in &ui.monitors {
+                config.insert(monitor.connector().unwrap().to_string(), serde_json::json!({
+                    "file_path": null, "mode": "Color Only", "color": "#121923"
+                }));
+            }
+            config.insert("_view_prefs".into(), serde_json::json!({"show_trash": false}));
+            let path = home.join("config/tessel/shell/wallpapers.json");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, Value::Object(config).to_string()).unwrap();
+        }
+        let socket = std::path::PathBuf::from(std::env::var("XDG_RUNTIME_DIR").unwrap()).join("tessel-shell.sock");
+        let _ = std::fs::remove_file(&socket);
+        let log = std::fs::File::create(home.join("daemon.log")).unwrap();
+        let words = |v: &str| std::env::var(v).unwrap().split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        let daemon = words("TESSEL_SHELL_DAEMON");
+        let process = Command::new(&daemon[0]).args(&daemon[1..])
+            .env("HOME", &home).env("XDG_CONFIG_HOME", home.join("config")).env("XDG_CACHE_HOME", &cache)
+            .env("XDG_DATA_HOME", home.join("data")).env("XDG_STATE_HOME", home.join("state"))
+            .env("WAYLAND_DEBUG", "1").env_remove("GDK_WAYLAND_DISABLE")
+            .stdout(log.try_clone().unwrap()).stderr(log).spawn().unwrap();
+        Self { windows, process, home, monitor: monitor_name, cli: words("TESSEL_SHELL_KEY_CLI"), keys: RefCell::default(), stopped: false }
+    }
+
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.home.join("daemon.log")).unwrap_or_default()
+    }
+
+    fn log_tail(&self) -> String {
+        let log = self.log();
+        let lines: Vec<&str> = log.lines().collect();
+        lines[lines.len().saturating_sub(40)..].join("\n")
+    }
+
+    fn effect_count(&self) -> usize {
+        self.log().matches("get_background_effect").count()
+    }
+
+    fn desktop_mapped(&self) -> bool {
+        let log = self.log();
+        let namespace = format!("\"desktop-grid-{}\"", self.monitor);
+        let Some(line) = log.lines().find(|line| {
+            line.contains(".get_layer_surface(new id") && line.contains(&namespace)
+        }) else { return false };
+        let Some(id) = line.split("wl_surface#").nth(1)
+            .and_then(|tail| tail.split(|c: char| !c.is_ascii_digit()).next())
+            .filter(|id| !id.is_empty()) else { return false };
+        log.contains(&format!("wl_surface#{id}.attach(wl_buffer"))
+    }
+
+    fn status(&self) -> Option<Value> {
+        let (code, out, _) = run_cli(&self.cli, &["switcher-status"]);
+        (code == 0).then(|| serde_json::from_str(&out).ok()).flatten()
+    }
+
+    fn wait_status(&self, predicate: impl Fn(&Value) -> bool, seconds: f64) -> Value {
+        let mut last = Value::Null;
+        let found = until(|| {
+            if let Some(status) = self.status() {
+                last = status;
+                if predicate(&last) {
+                    return true;
+                }
+            }
+            false
+        }, seconds);
+        check!(found, "timed out waiting for daemon status; last={last} log={}", self.log_tail());
+        last
+    }
+
+    fn wait_ready(&self) {
+        self.wait_ready_for(3);
+    }
+
+    fn wait_ready_for(&self, windows: usize) {
+        let status = self.wait_status(|s| s["ready"] == Value::Bool(true) && s["windows"] == serde_json::json!(windows), 8.0);
+        check!(status["can_activate"] == Value::Bool(true), "{status}");
+    }
+
+    fn type_async(&self, args: &[&str]) -> usize {
+        let child = Command::new("wtype").args(args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        self.keys.borrow_mut().push(child);
+        self.keys.borrow().len() - 1
+    }
+
+    fn done(&self, index: usize) -> bool {
+        self.keys.borrow_mut()[index].try_wait().ok().flatten().is_some()
+    }
+
+    fn compositor_request(command: &str) -> Option<serde_json::Map<String, Value>> {
+        let runtime = std::path::PathBuf::from(std::env::var("XDG_RUNTIME_DIR").unwrap());
+        let display = std::env::var("WAYLAND_DISPLAY").unwrap();
+        let target = tessel_shell::switcher::compositor::socket_path(&runtime, &display)?;
+        tessel_shell::switcher::compositor::request_at(&runtime, &target, command).ok()
+    }
+
+    fn active_title() -> Option<String> {
+        let reply = Self::compositor_request("windows")?;
+        let active = reply.get("windows")?.as_array()?.iter().find(|window| window.get("active") == Some(&Value::Bool(true)))?;
+        active.get("title")?.as_str().map(str::to_string)
+    }
+
+    fn wait_active(&self, title: &str) {
+        let found = until(|| Self::active_title().as_deref() == Some(title), 3.0);
+        let actual = Self::active_title();
+        check!(found, "active window did not become {title:?}; actual={actual:?}; log={}", self.log_tail());
+    }
+
+    fn activate(&self, title: &str) {
+        let reply = Self::compositor_request("windows").unwrap();
+        let window = reply["windows"].as_array().unwrap().iter().find(|window| window["title"] == title).unwrap();
+        let id = window["id"].as_i64().unwrap();
+        let workspace = window["workspace"].as_str().filter(|name| !name.is_empty()).unwrap_or("1");
+        let command = format!("send-window {id} {workspace}");
+        check!(Self::compositor_request(&command).is_some(), "could not activate {title:?} with {command:?}");
+        self.wait_active(title);
+        // Let the daemon's foreign-toplevel backend observe this MRU change
+        // before the next activation or gesture.
+        settle(0.1);
+    }
+
+    fn alt_tab(&mut self, reverse: bool, expected: &str) {
+        // Virtual keyboards trigger the compositor keybinding but do not join
+        // its modifier group, so the shell completes the gesture immediately.
+        // Check the real focus result and blur lifecycle instead of pretending
+        // that a synthetic Alt can hold the overlay open.
+        let before = self.effect_count();
+        let args: &[&str] = if reverse {
+            &["-M", "alt", "-M", "shift", "-k", "Tab", "-m", "shift", "-m", "alt"]
+        } else {
+            &["-M", "alt", "-k", "Tab", "-m", "alt"]
+        };
+        let keyboard = self.type_async(args);
+        check!(until(|| self.done(keyboard), 3.0));
+        self.wait_status(|s| s["visible"] == Value::Bool(false) && s["mode"] == "hidden", 3.0);
+        self.wait_active(expected);
+        check!(self.effect_count() > before, "Alt+Tab created no background effect; log={}", self.log_tail());
+        check!(self.process.try_wait().unwrap().is_none(), "daemon exited during Alt+Tab: {}", self.log_tail());
+    }
+
+    fn overview(&mut self, expected: &str) {
+        let before = self.effect_count();
+        let (code, out, err) = run_cli(&self.cli, &["show-activities", "--monitor", self.monitor.as_str()]);
+        check!(code == 0, "show-activities: {out}{err} log={}", self.log_tail());
+        self.wait_status(|s| s["visible"] == Value::Bool(true) && s["mode"] == "activities", 3.0);
+        // Mode changes just before the layer surface maps. Repeat Escape until
+        // the mapped overview receives it instead of racing a fixed sleep.
+        let deadline = Instant::now() + Duration::from_secs(4);
+        loop {
+            let escape = self.type_async(&["-k", "Escape"]);
+            let _ = until(|| self.done(escape), 0.5);
+            if self.status().is_some_and(|s| s["visible"] == Value::Bool(false) && s["mode"] == "hidden") {
+                break;
+            }
+            check!(Instant::now() < deadline, "overview did not dismiss; log={}", self.log_tail());
+            settle(0.05);
+        }
+        self.wait_active(expected);
+        check!(self.effect_count() > before, "overview created no background effect; log={}", self.log_tail());
+        check!(self.process.try_wait().unwrap().is_none(), "daemon exited during overview: {}", self.log_tail());
+    }
+
+    fn stop(&mut self) {
+        if self.stopped {
+            return;
+        }
+        if self.process.try_wait().unwrap().is_none() {
+            unsafe { libc::kill(self.process.id() as i32, libc::SIGTERM) };
+        }
+        let _ = self.process.wait();
+        self.stopped = true;
+    }
+}
+
+impl Drop for RealDaemon {
+    fn drop(&mut self) {
+        for child in self.keys.borrow_mut().iter_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.stop();
+        for window in &self.windows {
+            window.destroy();
+        }
+        settle(0.05);
+        let socket = std::path::PathBuf::from(std::env::var("XDG_RUNTIME_DIR").unwrap()).join("tessel-shell.sock");
+        let _ = std::fs::remove_file(socket);
+    }
+}
+
+fn real_daemon_frosted_blur_survives_repeated_shell_cycles(ui: &mut Ui) {
+    let mut daemon = RealDaemon::spawn(ui);
+    daemon.wait_ready();
+    for cycle in 0..6 {
+        // Rebuild a known MRU order: Third, Second, First. Activation order in
+        // the compositor's initial window list is not a test assumption.
+        for title in ["First window", "Second window", "Third window"] {
+            daemon.activate(title);
+        }
+        daemon.alt_tab(false, "Second window");
+        daemon.activate("Third window");
+        // Virtual Alt never reaches the seat, so use the public Activities
+        // path to reset the shell's held-gesture latch between synthetic Alt+Tab
+        // gestures. This is also independent overview blur-lifecycle coverage.
+        daemon.overview("Third window");
+        daemon.alt_tab(true, "First window");
+        daemon.overview("First window");
+        println!("real_daemon_blur_cycle={} ok", cycle + 1);
+    }
+    daemon.stop();
+    let log = daemon.log();
+    let effects = log.matches("get_background_effect").count();
+    println!("real_daemon_blur_effects={effects}");
+    check!(effects >= 24, "expected a background effect for every forward/reverse/overview cycle: {}", daemon.log_tail());
+    let lower = log.to_lowercase();
+    check!(!lower.contains("protocol error") && !lower.contains("background_effect_exists")
+        && !lower.contains("already has a background effect") && !lower.contains("error 71") && !lower.contains("panicked"), "{}", daemon.log_tail());
+}
+
+fn real_daemon_desktop_context_menu_blur_survives_open_and_dismiss(ui: &mut Ui) {
+    let mut daemon = RealDaemon::spawn_desktop(ui);
+    daemon.wait_ready_for(0);
+    let mapped = until(|| daemon.desktop_mapped(), 8.0);
+    check!(mapped, "desktop layer for {} did not map: {}", daemon.monitor, daemon.log_tail());
+    let geometry = ui.monitors[0].geometry();
+    let point = |x: i32, y: i32| {
+        wlrctl(&["pointer", "move", "-100000", "-100000"]);
+        wlrctl(&["pointer", "move", &x.to_string(), &y.to_string()]);
+        settle(0.08);
+    };
+    let popup_count = |daemon: &RealDaemon| daemon.log().matches("get_popup(new id xdg_popup").count();
+    let destroy_count = |daemon: &RealDaemon| daemon.log().lines().filter(|line| {
+        line.contains("xdg_popup#") && line.contains(".destroy()")
+    }).count();
+    let clean = |daemon: &RealDaemon| {
+        let lower = daemon.log().to_lowercase();
+        !lower.contains("protocol error") && !lower.contains("background_effect_exists")
+            && !lower.contains("already has a background effect") && !lower.contains("error 71")
+            && !lower.contains("panicked")
+    };
+
+    let effects = daemon.effect_count();
+    let popups = popup_count(&daemon);
+    point(geometry.x() + geometry.width() / 2, geometry.y() + geometry.height() / 2);
+    wlrctl(&["pointer", "click", "right"]);
+    let opened = until(|| popup_count(&daemon) > popups && daemon.effect_count() > effects, 3.0);
+    check!(opened, "right-click did not open and blur a desktop menu: {}", daemon.log_tail());
+    // Allow GTK's own realization and the delayed blur commits to finish. The
+    // menu must remain alive until we explicitly dismiss it below.
+    settle(0.5);
+    check!(clean(&daemon), "desktop context menu broke the Wayland connection: {}", daemon.log_tail());
+    check!(daemon.process.try_wait().unwrap().is_none(), "daemon exited during desktop context menu: {}", daemon.log_tail());
+    check!(daemon.effect_count() == effects + 1, "expected one new popup effect owner: {}", daemon.log_tail());
+    let binds = daemon.log().lines().filter(|line| {
+        line.contains("-> wl_registry#") && line.contains(".bind(") && line.contains("\"ext_background_effect_manager_v1\"")
+    }).count();
+    check!(binds == 1, "expected one effect-manager owner, got {binds}: {}", daemon.log_tail());
+    let destroys = destroy_count(&daemon);
+    check!(destroys == 0, "desktop menu dismissed itself: {}", daemon.log_tail());
+
+    // An ordinary outside click dismisses the popup; this is not a crash or a
+    // grab/focus failure. The private desktop has no icons at this corner.
+    point(geometry.x() + 10, geometry.y() + 10);
+    wlrctl(&["pointer", "click"]);
+    let closed = until(|| destroy_count(&daemon) > destroys, 3.0);
+    check!(closed, "outside click did not dismiss the desktop menu: {}", daemon.log_tail());
+    check!(clean(&daemon), "dismissing the desktop menu broke the Wayland connection: {}", daemon.log_tail());
+    check!(daemon.process.try_wait().unwrap().is_none(), "daemon exited while dismissing the desktop menu: {}", daemon.log_tail());
+    daemon.stop();
+    println!("real_daemon_context_menu_effects={}", daemon.effect_count());
 }
 
 /// test_shell_integration: the real daemon in a private HOME, driven by both
@@ -970,6 +1308,8 @@ fn main() {
         ("real_window_capture_and_overview_cleanup", real_window_capture_and_overview_cleanup),
         ("overview_visual_layout", overview_visual_layout),
         ("real_daemon_starts_switcher_and_forwards_socket_commands", real_daemon_starts_switcher_and_forwards_socket_commands),
+        ("real_daemon_frosted_blur_survives_repeated_shell_cycles", real_daemon_frosted_blur_survives_repeated_shell_cycles),
+        ("real_daemon_desktop_context_menu_blur_survives_open_and_dismiss", real_daemon_desktop_context_menu_blur_survives_open_and_dismiss),
         ("unknown_app_ids_get_steam_names_and_new_entries_appear", unknown_app_ids_get_steam_names_and_new_entries_appear),
         ("dragging_a_preview_to_the_other_display_sends_it_there", dragging_a_preview_to_the_other_display_sends_it_there),
         ("a_click_still_picks_and_escape_cancels_a_drag", a_click_still_picks_and_escape_cancels_a_drag),
