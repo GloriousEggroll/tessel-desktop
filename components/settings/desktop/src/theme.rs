@@ -61,17 +61,31 @@ pub struct GioColorSettings {
     settings: gio::Settings,
     handlers: RefCell<Vec<(u64, glib::SignalHandlerId)>>,
     next: Cell<u64>,
+    /// Where the GTK 3 theme that follows a Light/Dark style is written
+    /// (`None` = leave GTK 3 alone).
+    gtk3: Option<tessel_core::gtk_theme::Gtk3Paths>,
 }
 
 impl GioColorSettings {
+    /// The session's settings; a Light/Dark style also sets the GTK 3 theme.
     pub fn new(settings: gio::Settings) -> Self {
-        Self { settings, handlers: RefCell::new(Vec::new()), next: Cell::new(1) }
+        Self::with_gtk3(settings, Some(tessel_core::gtk_theme::Gtk3Paths::from_session()))
+    }
+
+    pub fn with_gtk3(settings: gio::Settings, gtk3: Option<tessel_core::gtk_theme::Gtk3Paths>) -> Self {
+        Self { settings, handlers: RefCell::new(Vec::new()), next: Cell::new(1), gtk3 }
     }
 }
 
 impl ColorSettings for GioColorSettings {
     fn get_string(&self, key: &str) -> String { self.settings.string(key).to_string() }
-    fn set_string(&self, key: &str, value: &str) -> bool { self.settings.set_string(key, value).is_ok() }
+    fn set_string(&self, key: &str, value: &str) -> bool {
+        let ok = self.settings.set_string(key, value).is_ok();
+        if ok && key == "color-scheme" {
+            follow_gtk3(&self.settings, self.gtk3.as_ref(), value);
+        }
+        ok
+    }
     fn connect_changed(&self, key: &str, handler: Rc<dyn Fn()>) -> u64 {
         let id = self.settings.connect_changed(Some(key), move |_, _| handler());
         let number = self.next.get();
@@ -85,6 +99,20 @@ impl ColorSettings for GioColorSettings {
             let (_, handler) = handlers.remove(index);
             self.settings.disconnect(handler);
         }
+    }
+}
+
+/// GTK 3 ignores `color-scheme`: a Light/Dark style also sets its theme
+/// (adw-gtk3 / adw-gtk3-dark), unless the user chose another installed one.
+fn follow_gtk3(settings: &gio::Settings, paths: Option<&tessel_core::gtk_theme::Gtk3Paths>, scheme: &str) {
+    use tessel_core::gtk_theme::{self as gtk3, GioThemeSetting, Outcome, ThemeSetting};
+    let Some(paths) = paths else { return };
+    let has_key = settings.settings_schema().is_some_and(|schema| schema.has_key(gtk3::GSETTINGS_KEY));
+    let setting = has_key.then(|| GioThemeSetting(settings.clone()));
+    if let Some(Outcome::Set { to, result: Err(error), .. }) =
+        gtk3::follow_scheme(setting.as_ref().map(|s| s as &dyn ThemeSetting), paths, scheme, true)
+    {
+        eprintln!("GTK 3 theme: could not switch to {to}: {error}");
     }
 }
 
@@ -1410,3 +1438,44 @@ pub fn build_theme_page(host: &Host, options: ThemeOptions) -> Result<SettingsPa
     Ok(page)
 }
 
+
+#[cfg(test)]
+mod gtk3_tests {
+    use super::*;
+
+    /// A Light/Dark style set through the real Gio settings (memory backend,
+    /// temp files) also switches a stale GTK 3 theme; Automatic leaves it.
+    #[test]
+    fn style_changes_set_the_gtk3_theme_on_a_memory_backend() {
+        let Some(schema) = gio::SettingsSchemaSource::default().and_then(|s| s.lookup(INTERFACE_SCHEMA, true)) else {
+            return; // gsettings-desktop-schemas missing
+        };
+        let root = std::env::temp_dir().join(format!("gs-theme-gtk3-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for theme in ["adw-gtk3", "adw-gtk3-dark"] {
+            std::fs::create_dir_all(root.join("themes").join(theme).join("gtk-3.0")).unwrap();
+            std::fs::write(root.join("themes").join(theme).join("gtk-3.0/gtk.css"), "").unwrap();
+        }
+        let paths = tessel_core::gtk_theme::Gtk3Paths { theme_dirs: vec![root.join("themes")], config_home: root.join("config") };
+        let settings = gio::Settings::new_full(&schema, Some(&gio::memory_settings_backend_new()), None);
+        settings.set_string("gtk-theme", "Breeze").unwrap();
+        let colors = GioColorSettings::with_gtk3(settings.clone(), Some(paths.clone()));
+        assert!(colors.set_string("color-scheme", "default"));
+        assert_eq!(settings.string("gtk-theme"), "Breeze");
+        assert!(!paths.ini().exists());
+        assert!(colors.set_string("color-scheme", "prefer-dark"));
+        assert_eq!(settings.string("gtk-theme"), "adw-gtk3-dark");
+        assert_eq!(std::fs::read_to_string(paths.ini()).unwrap(),
+                   "[Settings]\ngtk-theme-name=adw-gtk3-dark\ngtk-application-prefer-dark-theme=1\n");
+        assert!(colors.set_string("color-scheme", "prefer-light"));
+        assert_eq!(settings.string("gtk-theme"), "adw-gtk3");
+        // Other keys never touch the GTK 3 theme; no paths = GTK 3 left alone.
+        settings.set_string("gtk-theme", "Breeze").unwrap();
+        assert!(colors.set_string("icon-theme", "Papirus-Dark"));
+        assert_eq!(settings.string("gtk-theme"), "Breeze");
+        let untouched = GioColorSettings::with_gtk3(settings.clone(), None);
+        assert!(untouched.set_string("color-scheme", "prefer-dark"));
+        assert_eq!(settings.string("gtk-theme"), "Breeze");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

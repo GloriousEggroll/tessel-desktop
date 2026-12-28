@@ -8,6 +8,7 @@ pub mod compositor;
 pub mod difflib;
 pub mod failed;
 pub mod fsops;
+pub mod gtk3_theme;
 pub mod icon_theme;
 pub mod migrate;
 pub mod pystr;

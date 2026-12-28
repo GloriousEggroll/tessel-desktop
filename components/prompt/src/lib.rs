@@ -42,6 +42,7 @@ pub fn run(argv0: &str, args: &[String]) -> i32 {
     {
         let (result, theme, window) = (result.clone(), theme.clone(), window.clone());
         app.connect_activate(move |app| {
+            if let Some(display) = gtk::gdk::Display::default() { tessel_gtk::utils::keep_builtin_gtk_theme(&display) }
             theme.replace(Some(TesselShellTheme::new(None)));
             let (result, quit_app) = (result.clone(), app.clone());
             let prompt = PromptWindow::new(app, options.clone(), move |code| {

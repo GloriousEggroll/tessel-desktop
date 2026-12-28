@@ -13,6 +13,7 @@ pub mod display_identity;
 pub mod executable;
 pub mod fsutil;
 pub mod glib_compat;
+pub mod gtk_theme;
 pub mod i18n;
 pub mod labwc_hdr;
 pub mod launcher_icons;

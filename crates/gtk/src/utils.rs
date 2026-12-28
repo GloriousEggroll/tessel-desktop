@@ -14,8 +14,30 @@ thread_local! {
     static DISPLAY_CSS: RefCell<HashMap<(gdk::Display, &'static str), gtk::CssProvider>> = RefCell::new(HashMap::new());
 }
 
+/// GTK 4's built-in theme name. With a dark preference GTK loads its dark variant.
+pub const BUILTIN_GTK_THEME: &str = "Default";
+
+/// Keep Tessel's own apps on GTK 4's built-in theme on `display`, whatever
+/// `gtk-theme` the system sets. Tessel sets that key to adw-gtk3 / adw-gtk3-dark
+/// for GTK 3 apps, and adw-gtk3 also ships a GTK 4 stylesheet that would restyle
+/// Tessel's windows. A value set by the application outranks the one GTK reads
+/// from the settings portal, so later system changes do not undo it. Idempotent.
+pub fn keep_builtin_gtk_theme(display: &gdk::Display) {
+    // SAFETY: the key only ever stores a bool.
+    if unsafe { display.data::<bool>("tessel-builtin-gtk-theme") }.is_some() {
+        return;
+    }
+    unsafe { display.set_data("tessel-builtin-gtk-theme", true) };
+    let settings = gtk::Settings::for_display(display);
+    if settings.gtk_theme_name().as_deref() != Some(BUILTIN_GTK_THEME) {
+        settings.set_gtk_theme_name(Some(BUILTIN_GTK_THEME));
+    }
+}
+
 /// Install `css` once per display under `key`; later calls return the same provider.
+/// Also keeps the display on GTK 4's built-in theme ([`keep_builtin_gtk_theme`]).
 pub fn css_once(display: &gdk::Display, key: &'static str, css: &str, priority: u32) -> gtk::CssProvider {
+    keep_builtin_gtk_theme(display);
     if let Some(provider) = DISPLAY_CSS.with(|map| map.borrow().get(&(display.clone(), key)).cloned()) {
         return provider;
     }

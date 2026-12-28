@@ -453,6 +453,29 @@ fn plain_scale_checks() {
     println!("ok plain scale");
 }
 
+fn builtin_theme_kept() {
+    let display = gdk::Display::default().unwrap();
+    let settings = gtk::Settings::for_display(&display);
+    // A system theme with a GTK 4 stylesheet (adw-gtk3 ships one) as GTK would read it.
+    settings.set_gtk_theme_name(Some("adw-gtk3-dark"));
+    tessel_gtk::utils::add_css("label {}", Some(&display), tessel_gtk::utils::PRIORITY_APPLICATION);
+    assert_eq!(settings.gtk_theme_name().as_deref(), Some(tessel_gtk::utils::BUILTIN_GTK_THEME), "Tessel apps keep GTK's built-in theme");
+    // The built-in theme still follows the dark preference.
+    settings.set_gtk_application_prefer_dark_theme(true);
+    let window = gtk::Window::new();
+    let label = gtk::Label::new(Some("x"));
+    window.set_child(Some(&label));
+    window.present();
+    settle(0.3);
+    let dark = label.color();
+    settings.set_gtk_application_prefer_dark_theme(false);
+    settle(0.3);
+    let light = label.color();
+    window.close();
+    assert!(dark.red() > 0.6 && light.red() < 0.4, "dark {dark:?} light {light:?}");
+    println!("ok builtin theme kept");
+}
+
 fn main() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
     if runtime == "/run/user/1000" || std::env::var_os("WAYLAND_DISPLAY").is_none() || std::env::var_os("SUITE_GTK_UI").is_none() {
@@ -461,6 +484,7 @@ fn main() {
     }
     let cache = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap()).join("cache");
     gtk::init().expect("display");
+    builtin_theme_kept();
     widgets();
     generated_css_parses();
     anchors();

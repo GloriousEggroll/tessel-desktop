@@ -47,6 +47,7 @@ impl GlobalSettingsApplication {
             cheat_factory: cheat_factory.unwrap_or_else(|| Rc::new(crate::default_cheat_sheet)),
         };
         let handle = this.clone();
+        app.connect_startup(|_| if let Some(display) = gtk::gdk::Display::default() { tessel_gtk::utils::keep_builtin_gtk_theme(&display) });
         app.connect_activate(move |_| handle.show(None));
         let handle = this.clone();
         app.connect_command_line(move |_app, command_line| {

@@ -824,6 +824,7 @@ const THEME_KEY: &str = "tessel-dock-companion-theme";
 /// `client` defaults to the process-wide palette watcher.
 pub fn attach(window: &impl IsA<gtk::Window>, client: Option<&PaletteClient>) -> WindowTheme {
     let window = window.upcast_ref::<gtk::Window>();
+    crate::utils::keep_builtin_gtk_theme(&WidgetExt::display(window));
     // SAFETY: THEME_KEY only ever stores a WindowTheme.
     if let Some(existing) = unsafe { window.data::<WindowTheme>(THEME_KEY) } {
         let existing = unsafe { existing.as_ref() }.clone();

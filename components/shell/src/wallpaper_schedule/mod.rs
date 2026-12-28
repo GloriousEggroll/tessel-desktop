@@ -446,6 +446,8 @@ pub fn set_color_scheme(value: &str) {
         }
         gio::Settings::sync();
     }
+    // GTK 3 apps ignore color-scheme and follow only their theme name.
+    tessel_core::gtk_theme::follow_scheme_in_session(value);
 }
 
 #[cfg(test)]

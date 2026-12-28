@@ -230,13 +230,21 @@ pub fn read_gtk_ini(path: &Path) -> Option<String> {
 /// replacing the file atomically and keeping its mode; a symlinked file is
 /// written through to its target. Unchanged files are not rewritten.
 pub fn write_gtk_ini(path: &Path, theme: &str) -> std::io::Result<()> {
+    write_ini_values(path, INI_SECTION, &[(INI_KEY, theme)])
+}
+
+/// Set several `key=value` pairs in `[section]` of one key file, the same
+/// way as [`write_gtk_ini`] (atomic, mode kept, symlinks written through,
+/// unchanged files not rewritten).
+pub fn write_ini_values(path: &Path, section: &str, values: &[(&str, &str)]) -> std::io::Result<()> {
     let target = if path.is_symlink() { std::fs::canonicalize(path)? } else { path.to_path_buf() };
     let current = match std::fs::read_to_string(&target) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    let text = ini_set(current.as_deref().unwrap_or(""), INI_SECTION, INI_KEY, theme);
+    let text = values.iter().fold(current.clone().unwrap_or_default(),
+                                  |text, (key, value)| ini_set(&text, section, key, value));
     if current.as_deref() == Some(text.as_str()) {
         return Ok(());
     }

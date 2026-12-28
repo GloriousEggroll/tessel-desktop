@@ -25,6 +25,7 @@ impl WelcomeApplication {
             WelcomeWindow::new(app, Options { first_run, ..Options::default() })
         }));
         let this = WelcomeApplication { app: app.clone(), window: Rc::default(), factory };
+        app.connect_startup(|_| if let Some(display) = gtk::gdk::Display::default() { tessel_gtk::utils::keep_builtin_gtk_theme(&display) });
         let handle = this.clone();
         app.connect_command_line(move |_app, line| {
             let arguments: Vec<String> = line.arguments().iter().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();

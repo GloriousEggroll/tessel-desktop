@@ -129,7 +129,9 @@ pub fn parser(prog: &str) -> Parser {
         help: format!("usage: {prog} [-h] [--check]
 
 Use the icon theme chosen in Global Settings, else the default ({DEFAULT}), when
-the configured one is not installed or is another desktop's default.
+the configured one is not installed or is another desktop's default. Then
+match the GTK 3 theme to the Light/Dark style (adw-gtk3 / adw-gtk3-dark) when
+the current one is Adwaita, adw-gtk3, unset or not installed.
 
 options:
   -h, --help  show this help message and exit

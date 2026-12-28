@@ -26,6 +26,7 @@ pub fn run() -> glib::ExitCode {
     };
     let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::NON_UNIQUE);
     app.connect_activate(move |application| {
+        if let Some(display) = gtk::gdk::Display::default() { tessel_gtk::utils::keep_builtin_gtk_theme(&display) }
         let window = Window::new(application, parsed.output.clone(), Arc::new(LiveBackend(RealHost)));
         window.window.present();
         if parsed.sdr_editing {
