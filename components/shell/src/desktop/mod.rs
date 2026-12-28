@@ -27,6 +27,10 @@ use crate::wallpaper_slideshow::{self, Slideshow};
 use view::DesktopView;
 use workarea::{Areas, WorkareaClient, WorkareaSource};
 
+/// Milliseconds after starting mpvpaper at which the desktop grids are raised
+/// over its surface again (besides once on idle), see `start_mpvpaper`.
+pub const VIDEO_RAISE_DELAYS_MS: [u64; 7] = [120, 300, 700, 1500, 3000, 6000, 10000];
+
 pub struct Desktops {
     inner: Rc<DesktopsInner>,
 }
@@ -207,6 +211,7 @@ impl DesktopsInner {
             return;
         }
         self.use_icon_size(config::load_icon_size());
+        self.follow_monitors();
         for (index, (_, monitor)) in self.monitors().into_iter().enumerate() {
             self.make_grid_window(&monitor, index as u32);
         }
@@ -298,6 +303,20 @@ impl DesktopsInner {
         view
     }
 
+    /// Issue #109: wallpapers saved for a monitor under another connector
+    /// name move to the one it has now (before anything reads them).
+    pub fn follow_monitors(&self) {
+        let screens: Vec<(String, Option<String>)> = self.monitors().into_iter().filter_map(|(_, monitor)| {
+            let connector = monitor.connector()?.to_string();
+            let identity = monitor.description()
+                .and_then(|description| tessel_core::display_identity::identity_of(&description, &connector).map(str::to_owned));
+            Some((connector, identity))
+        }).collect();
+        if let Err(error) = config::follow_monitors_in_file(&screens) {
+            eprintln!("Failed to move wallpapers to the current connectors: {error}");
+        }
+    }
+
     pub fn rebuild_desktops(&self) {
         let views = self.views.borrow().clone();
         for view in views {
@@ -307,6 +326,7 @@ impl DesktopsInner {
                 view.hide_all_ghosts();
             }
         }
+        self.follow_monitors();
         let views = self.views.borrow().clone();
         for view in views {
             view.destroy();
@@ -352,10 +372,15 @@ impl DesktopsInner {
         let result = self.mpv.borrow_mut().start(mon_key, connector, path, mode, &environment);
         match result {
             Ok(()) => {
-                // Raise the grids over the video a few times to beat mapping races.
+                // mpvpaper's background surface is stacked over every older
+                // one in that layer, and it creates it whenever its EGL and
+                // output setup is done: ~150 ms on an idle machine, seconds at
+                // a busy sign-in. Raise the grids over it again until well
+                // after that, or the video hides the icons and takes their
+                // clicks (#118).
                 let weak = self.weak();
                 glib::idle_add_local_once(move || if let Some(d) = weak.upgrade() { d.raise_grids_over_wallpaper() });
-                for ms in [120u64, 300] {
+                for ms in VIDEO_RAISE_DELAYS_MS {
                     let weak = self.weak();
                     glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || if let Some(d) = weak.upgrade() { d.raise_grids_over_wallpaper() });
                 }
@@ -753,6 +778,7 @@ impl DesktopsInner {
 
     fn check_monitor_changes(&self) {
         self.watch_monitor_geometry();
+        self.follow_monitors();
         let snapshot = self.snapshot_monitors();
         if snapshot != *self.monitor_snapshot.borrow() {
             self.monitor_snapshot.replace(snapshot);

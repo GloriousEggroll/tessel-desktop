@@ -369,7 +369,11 @@ pub fn apply_wallpaper_settings(view: &Rc<DesktopView>) {
         }
         let rgba = entry.color.rgba();
         target.set_monitor_wallpaper(&entry.monitor, path.as_deref(), Some(&mode), &rgba);
-        new.insert(entry.key.clone(), config::wallpaper_entry(path.as_deref(), &mode, &rgba.to_str()));
+        let mut saved = config::wallpaper_entry(path.as_deref(), &mode, &rgba.to_str());
+        if let Some(display) = old_entry.and_then(|o| o.get(config::DISPLAY)).filter(|d| d.is_string()) {
+            saved[config::DISPLAY] = display.clone();
+        }
+        new.insert(entry.key.clone(), saved);
         entry.file_path.replace(path.clone());
         entry.selected_path.replace(None);
         update_media_button(&entry.chooser, path.as_deref());

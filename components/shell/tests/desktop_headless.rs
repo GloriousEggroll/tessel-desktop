@@ -323,7 +323,12 @@ fn wallpapers_and_mpvpaper(env: &Env, desktops: &Rc<Desktops>, monitors: &[gdk::
     let before = desktops.layer_bounces.get();
     desktops.apply_wallpaper_to_keys(&[conn.clone()], Some("/videos/loop.webm"), "Fit", &rgba);
     assert!(desktops.wallpaper_paintable(&conn).is_none());
+    // #118: mpvpaper can create its surface seconds after it starts, so the
+    // raises go on well past the first few hundred milliseconds.
     assert!(wait_until(|| desktops.layer_bounces.get() == before + 3, 2.0), "idle, +120 ms and +300 ms bounces");
+    let expected = before + 1 + tessel_shell::desktop::VIDEO_RAISE_DELAYS_MS.len() as u32;
+    assert!(*tessel_shell::desktop::VIDEO_RAISE_DELAYS_MS.last().unwrap() >= 10_000);
+    assert!(wait_until(|| desktops.layer_bounces.get() == expected, 12.0), "raises continue until 10 s after the start");
     settle(0.05);
     assert_eq!(view.window.layer(), Layer::Background, "the bounce ends on BACKGROUND");
     assert!(wait_until(|| log.exists(), 3.0));

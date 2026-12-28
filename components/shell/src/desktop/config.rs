@@ -110,9 +110,70 @@ pub fn merge_wallpapers(keys: &[String], file_path: Option<&str>, mode: &str, co
     };
     let persist = if mode == "Color Only" { None } else { file_path };
     for key in keys {
-        data.insert(key.clone(), wallpaper_entry(persist, mode, color));
+        let mut entry = wallpaper_entry(persist, mode, color);
+        // The monitor saved with the entry stays with it (issue #109).
+        if let Some(display) = data.get(key).and_then(|old| old.get(DISPLAY)).filter(|d| d.is_string()) {
+            entry[DISPLAY] = display.clone();
+        }
+        data.insert(key.clone(), entry);
     }
     write_cfg(&data)
+}
+
+/// The key inside a monitor's entry with that monitor's identity (make,
+/// model and serial from its output description), so the entry follows it
+/// when its connector name changes. Readers that look up entries by
+/// connector name need not know it.
+pub const DISPLAY: &str = "display";
+
+/// Issue #109: move every monitor's entry to the connector it is on now,
+/// by the shared rules of `tessel_core::display_identity`, and stamp entries
+/// of connected monitors with their identity. `screens` = (connector,
+/// identity) of every connected monitor. True when `data` changed.
+pub fn follow_monitors(data: &mut Map<String, Value>, screens: &[(String, Option<String>)]) -> bool {
+    use tessel_core::display_identity::{plan, Change, Saved, Screen};
+    let keys: Vec<String> = data.iter().filter(|(key, value)| !key.starts_with('_') && value.is_object()).map(|(key, _)| key.clone()).collect();
+    let identities: Vec<Option<String>> = keys.iter().map(|key| data[key].get(DISPLAY).and_then(Value::as_str).map(str::to_owned)).collect();
+    let saved: Vec<Saved> = keys.iter().zip(&identities).map(|(key, identity)| Saved { key, identity: identity.as_deref() }).collect();
+    let screens: Vec<Screen> = screens.iter().map(|(connector, identity)| Screen { connector, identity: identity.as_deref() }).collect();
+    let changes = plan(&saved, &screens);
+    if changes.is_empty() {
+        return false;
+    }
+    let mut moved: Map<String, Value> = Map::new();
+    let mut replaced: Map<String, Value> = Map::new();
+    for (index, change) in &changes {
+        let Some(mut entry) = data.remove(&keys[*index]) else { continue };
+        if let Change::Set { key, identity } = change {
+            if let Some(identity) = identity {
+                entry[DISPLAY] = Value::String(identity.clone());
+            }
+            moved.insert(key.clone(), entry);
+        }
+    }
+    // Keep the file's order: entries in place where their key was, new keys at the end.
+    for (key, value) in std::mem::take(data) {
+        replaced.insert(key, value);
+    }
+    replaced.extend(moved);
+    *data = replaced;
+    true
+}
+
+/// [`follow_monitors`] on the file: written only when something moved.
+pub fn follow_monitors_in_file(screens: &[(String, Option<String>)]) -> std::io::Result<bool> {
+    let mut data = match std::fs::read(config_file()) {
+        Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
+            Ok(Value::Object(map)) => map,
+            // A file nobody can read is left for its user to see.
+            _ => return Ok(false),
+        },
+        Err(_) => return Ok(false),
+    };
+    if !follow_monitors(&mut data, screens) {
+        return Ok(false);
+    }
+    write_cfg(&data).map(|()| true)
 }
 
 /// (hide_icons, show_hidden) from `_view_prefs` (Python `bool()` of values).
@@ -258,6 +319,28 @@ pub fn load_legacy_positions() -> Positions {
 
 #[cfg(test)]
 mod tests {
+    /// Issue #109: wallpapers follow their monitor to another connector name.
+    #[test]
+    fn wallpapers_follow_the_monitor_to_a_new_connector() {
+        let mut data = match serde_json::json!({
+            "DP-2": {"file_path": "/a.png", "mode": "Fill", "color": "rgb(0,0,0)"},
+            "HDMI-A-2": {"file_path": "/b.png", "mode": "Fit", "color": "rgb(0,0,0)", "display": "DENON AVR"},
+            "_view_prefs": {"show_trash": true},
+        }) { serde_json::Value::Object(map) => map, _ => unreachable!() };
+        // Seen on its old connector first: stamped.
+        assert!(super::follow_monitors(&mut data, &[("DP-2".into(), Some("iiyama 1144".into()))]));
+        assert_eq!(data["DP-2"]["display"], "iiyama 1144");
+        let screens = [("DP-1".to_owned(), Some("iiyama 1144".to_owned())), ("HDMI-A-1".to_owned(), Some("DENON AVR".to_owned()))];
+        assert!(super::follow_monitors(&mut data, &screens));
+        assert_eq!(data["DP-1"]["file_path"], "/a.png");
+        assert_eq!(data["HDMI-A-1"]["file_path"], "/b.png");
+        assert!(!data.contains_key("DP-2") && !data.contains_key("HDMI-A-2"));
+        assert_eq!(data["_view_prefs"]["show_trash"], true);
+        assert!(!super::follow_monitors(&mut data, &screens), "nothing left to do");
+        // No identity known: nothing changes.
+        assert!(!super::follow_monitors(&mut data, &[("DP-1".into(), None)]));
+    }
+
     #[test]
     fn desktop_folder_follows_user_dirs() {
         let home = std::path::Path::new("/home/u");
