@@ -140,6 +140,14 @@ blur, which Tessel does not use. tessel-shell additionally keeps GTK from bindin
 manager at all (`tessel_core::startup::GraphicsOverride`), which also covers other
 compositors. Test: `t/blur-twice/run.sh` (meson test `blur-twice`).
 
+## Desktop icons above wallpaper players (issue #118; not in upstream labwc)
+
+`src/layers.c`: the shell's desktop icon grids (namespace `desktop-grid-<output>`) are raised above
+every other surface of the background layer whenever another surface is created in or moved into it.
+New layer surfaces stack over older ones, so a video wallpaper (mpvpaper) that mapped after the grid
+covered the icons and took their clicks. Checked in a nested session with mpvpaper started 2.5 s late
+and the 0.1.0-25 shell: covered before, icons shown after (3 of 3).
+
 ## Frame timing (not in upstream wlroots)
 
 tessel-wc implements the three protocols a Vulkan program needs to present frames at chosen times

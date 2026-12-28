@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 #include <strings.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
@@ -25,6 +26,9 @@
 #include "output.h"
 
 #define LAB_LAYERSHELL_VERSION 4
+
+static void keep_desktop_grids_on_top(struct output *output,
+	struct wlr_layer_surface_v1 *layer_surface);
 
 static void
 apply_override(struct output *output, struct wlr_box *usable_area)
@@ -268,6 +272,7 @@ handle_surface_commit(struct wl_listener *listener, void *data)
 	if (committed & WLR_LAYER_SURFACE_V1_STATE_LAYER) {
 		wlr_scene_node_reparent(&layer->scene_layer_surface->tree->node,
 			output->layer_tree[layer_surface->current.layer]);
+		keep_desktop_grids_on_top(output, layer_surface);
 	}
 	/* Process keyboard-interactivity change */
 	if (committed & WLR_LAYER_SURFACE_V1_STATE_KEYBOARD_INTERACTIVITY) {
@@ -656,6 +661,53 @@ handle_new_popup(struct wl_listener *listener, void *data)
 	}
 }
 
+/*
+ * Tessel: the shell's desktop icon grids ("desktop-grid-<output>") stay above
+ * every other background surface. A new surface in a layer is stacked over the
+ * older ones, so a video wallpaper (mpvpaper) that maps after the grid covered
+ * the icons and took their clicks (issue #118).
+ */
+static bool
+is_desktop_grid(struct wlr_layer_surface_v1 *layer_surface)
+{
+	return layer_surface->namespace
+		&& !strncmp(layer_surface->namespace, "desktop-grid-",
+			strlen("desktop-grid-"));
+}
+
+static void
+raise_desktop_grids(struct wlr_scene_tree *tree)
+{
+	struct wlr_scene_node *node, *tmp;
+	/* Collect first: raising reorders the list being walked. */
+	int count = 0;
+	struct wlr_scene_node *found[16];
+	wl_list_for_each_safe(node, tmp, &tree->children, link) {
+		struct node_descriptor *desc = node->data;
+		if (!desc || desc->type != LAB_NODE_LAYER_SURFACE || count >= 16) {
+			continue;
+		}
+		struct lab_layer_surface *surface = desc->data;
+		if (surface && is_desktop_grid(surface->layer_surface)) {
+			found[count++] = node;
+		}
+	}
+	for (int i = 0; i < count; i++) {
+		wlr_scene_node_raise_to_top(found[i]);
+	}
+}
+
+static void
+keep_desktop_grids_on_top(struct output *output,
+		struct wlr_layer_surface_v1 *layer_surface)
+{
+	if (layer_surface->current.layer != ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND
+			|| is_desktop_grid(layer_surface)) {
+		return;
+	}
+	raise_desktop_grids(output->layer_tree[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND]);
+}
+
 static void
 handle_new_layer_surface(struct wl_listener *listener, void *data)
 {
@@ -699,6 +751,7 @@ handle_new_layer_surface(struct wl_listener *listener, void *data)
 
 	node_descriptor_create(&surface->scene_layer_surface->tree->node,
 		LAB_NODE_LAYER_SURFACE, /*view*/ NULL, surface);
+	keep_desktop_grids_on_top(output, layer_surface);
 
 	surface->scene_layer_surface->layer_surface = layer_surface;
 
