@@ -360,6 +360,14 @@ struct wlr_xwayland_surface *wlr_xwayland_surface_try_from_wlr_surface(
  */
 void wlr_xwayland_surface_offer_focus(struct wlr_xwayland_surface *xsurface);
 
+/**
+ * Tessel: withdraw a focus offer that was not answered yet, for when the
+ * compositor gave the keyboard to a surface that is not an X11 one. A later
+ * answer to the offer is then refused like any other attempt of a client to
+ * take the focus.
+ */
+void wlr_xwayland_cancel_focus_offer(struct wlr_xwayland *xwayland);
+
 void wlr_xwayland_surface_ping(struct wlr_xwayland_surface *surface);
 
 /**

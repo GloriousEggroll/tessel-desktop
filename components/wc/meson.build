@@ -275,6 +275,13 @@ if dep_cmocka.found() and have_mirror_test
     is_parallel: false, timeout: 180)
 endif
 
+# A direct scan-out commit that fails (issue #130). See t/scanout-fail/run.sh.
+if dep_cmocka.found() and have_mirror_test
+  test('scanout-fail', find_program('t/scanout-fail/run.sh'),
+    args: [labwc_exe, mirror_client],
+    is_parallel: false, timeout: 120)
+endif
+
 # Title bar buttons, middle click, snapping, focus stealing. See t/windows/run.sh.
 if dep_cmocka.found() and have_windows_test
   test('windows', find_program('t/windows/run.sh'),
@@ -287,6 +294,13 @@ if dep_cmocka.found() and have_dnd_switch_test
   test('dnd-switch', find_program('t/dnd-switch/run.sh'),
     args: [labwc_exe, dnd_switch_client],
     is_parallel: false, timeout: 120)
+endif
+
+# The keyboard and a Wine-like X11 window (issues #107, #122). See t/x11-focus/run.sh.
+if dep_cmocka.found() and have_x11_focus_test
+  test('x11-focus', find_program('t/x11-focus/run.sh'),
+    args: [labwc_exe, dnd_switch_client, x11_focus_wine_window],
+    is_parallel: false, timeout: 240)
 endif
 
 # GTK 4.24 and Tessel's blur client on one surface. See t/blur-twice/run.sh.

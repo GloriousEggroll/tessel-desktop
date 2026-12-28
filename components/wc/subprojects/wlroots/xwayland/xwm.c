@@ -474,7 +474,29 @@ void wlr_xwayland_surface_offer_focus(struct wlr_xwayland_surface *xsurface) {
 	message_data.data32[1] = XCB_TIME_CURRENT_TIME;
 	xwm_send_wm_message(xsurface, &message_data, XCB_EVENT_MASK_NO_EVENT);
 
+	// Tessel: the X focus may be on this window already: its client set it
+	// while the compositor could not give it the keyboard (an overlay that
+	// wants all keys, such as a window switcher, had it). The client's
+	// answer then changes nothing, so no FocusIn comes and the keyboard
+	// never followed (Wine games: the mouse worked, keys went to the
+	// previous window).
+	xcb_get_input_focus_reply_t *reply = xcb_get_input_focus_reply(
+		xwm->xcb_conn, xcb_get_input_focus(xwm->xcb_conn), NULL);
+	bool has_focus = reply && reply->focus == xsurface->window_id;
+	free(reply);
+	if (has_focus) {
+		xwm_set_focused_window(xwm, xsurface);
+		wl_signal_emit_mutable(&xsurface->events.focus_in, NULL);
+	}
+
 	xcb_flush(xwm->xcb_conn);
+}
+
+void wlr_xwayland_cancel_focus_offer(struct wlr_xwayland *xwayland) {
+	struct wlr_xwm *xwm = xwayland->xwm;
+	if (xwm) {
+		xwm->offered_focus = xwm->focus_surface;
+	}
 }
 
 static void xwm_surface_activate(struct wlr_xwm *xwm,
@@ -1926,14 +1948,13 @@ static void xwm_handle_client_message(struct wlr_xwm *xwm,
 	}
 }
 
-static bool validate_focus_serial(uint16_t last_focus_seq, uint16_t event_seq) {
-	uint16_t rev_dist = event_seq - last_focus_seq;
-	if (rev_dist >= UINT16_MAX / 2) {
-		// Probably overflow or too old
-		return false;
-	}
-
-	return true;
+// Tessel: full 32-bit sequence numbers (xcb widens those of events). The
+// 16-bit sequence of the event took every FocusIn for older than the last
+// SetInputFocus of the window manager once its connection had sent 32768
+// requests more (one per property change of any window), until 32768 later:
+// for that long, no X11 window could take the focus by itself.
+static bool validate_focus_serial(uint32_t last_focus_seq, uint32_t event_seq) {
+	return (int32_t)(event_seq - last_focus_seq) >= 0;
 }
 
 static void xwm_handle_focus_in(struct wlr_xwm *xwm,
@@ -1961,7 +1982,8 @@ static void xwm_handle_focus_in(struct wlr_xwm *xwm,
 	// Ignore any out-of-date FocusIn event (older than the last
 	// known WM-initiated focus change) to avoid race conditions.
 	// https://github.com/swaywm/wlroots/issues/2324
-	if (!validate_focus_serial(xwm->last_focus_seq, ev->sequence)) {
+	if (!validate_focus_serial(xwm->last_focus_seq,
+			((xcb_generic_event_t *)ev)->full_sequence)) {
 		return;
 	}
 

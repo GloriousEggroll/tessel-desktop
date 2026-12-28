@@ -90,6 +90,35 @@ changes still apply.
   is drawn only around the blurred region's reach (`level_clip()`), with the same pixels in the
   blurred region as whole levels. `tests/background_blur.c` checks both at scales 1, 1.5 and 2.
 
+- `xwayland/xwm.c`, keyboard focus of X11 windows that take the focus themselves (globally active,
+  `WM_TAKE_FOCUS`, as Wine/Proton windows do; issues #107, #122): `validate_focus_serial()` compares
+  full 32-bit sequence numbers; the 16-bit comparison treated every FocusIn as stale once the window
+  manager's connection had sent 32768 requests since its last `SetInputFocus` (each property change
+  of any window costs one), so for the next 32768 requests no such window could take the keyboard.
+  `wlr_xwayland_surface_offer_focus()` asks the server for the X focus and focuses the window at once
+  when it already has it (its client set it while the Alt+Tab overlay held the keyboard; no FocusIn
+  would come). New `wlr_xwayland_cancel_focus_offer()`, called by `handle_focus_change()` in
+  src/seat.c when the keyboard goes to a surface that is not X11: a late answer to an earlier offer is
+  refused instead of taking the keyboard back from the window just chosen. Present in wlroots 0.20.2
+  and master. Test: `t/x11-focus/run.sh` (meson test `x11-focus`).
+- `types/scene/wlr_scene.c` `wlr_scene_output_direct_scanout_failed()`, `src/common/scene-helpers.c`: a direct
+  scan-out that passed its test commit but whose real commit failed left the output showing its last frame while
+  the program kept drawing: frame callbacks were still sent, every new buffer tried the scan-out again and failed
+  again. The DRM backend never tests a commit on a secondary GPU (the copy to it happens only in the real commit),
+  so a fullscreen game on a laptop's external monitor froze until the pointer showed up on it again (issue #130;
+  `WLR_SCENE_DISABLE_DIRECT_SCANOUT=1` avoided it). The frame is now built again from the state before the failed
+  build and composited; that buffer node is composited on that output for 5 s before scan-out is tried again; the
+  first failure is logged as an error. wlroots' `wlr_scene_output_commit()` does the same. Headless backend:
+  `WLR_HEADLESS_REFUSE_SCANOUT=<name>` makes real commits of buffers the output did not render fail while tests
+  pass. Test: `t/scanout-fail/run.sh` (meson test `scanout-fail`).
+- `backend/drm/util.c` `parse_edid()`: BT.2020 primaries, which HDR needs, came only from an EDID Colorimetry Data
+  Block listing BT.2020. Built-in panels often have none and only list PQ in their HDR Static Metadata block, so HDR
+  could not be turned on for them (issue #108, an NVIDIA laptop's eDP panel that Plasma drives in HDR). HDR10 is PQ
+  in a BT.2020 container: BT.2020 is now offered when the EDID has BT.2020 colorimetry or PQ and the connector's
+  Colorspace property lists BT2020_RGB (before: any Colorspace property). `src/color-management.c`: the colour
+  status' `hdr_supported` is what turning HDR on checks (`output_supports_hdr()`), not PQ alone, and
+  `hdr_unsupported_reason` says what is missing. Test: `drm-connectors` (`-Dwlroots:drm-tests=true`).
+
 ## Fixes made here (candidates for upstream labwc)
 
 - `src/seat.c`: a keyboard joining the keyboard group no longer leaves the group keyboard (the

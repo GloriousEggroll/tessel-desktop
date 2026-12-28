@@ -700,6 +700,19 @@ handle_focus_change(struct wl_listener *listener, void *data)
 	struct wlr_surface *surface = event->new_surface;
 	struct view *view = surface ? view_from_wlr_surface(surface) : NULL;
 
+#if HAVE_XWAYLAND
+	/*
+	 * The keyboard went to a Wayland surface (a window, the Alt+Tab
+	 * switcher): an X11 window that was offered the focus and has not
+	 * answered yet must not take it any more. Wine games answer late when
+	 * busy, and took the keyboard back from the window chosen meanwhile.
+	 */
+	if (surface && server.xwayland
+			&& !wlr_xwayland_surface_try_from_wlr_surface(surface)) {
+		wlr_xwayland_cancel_focus_offer(server.xwayland);
+	}
+#endif
+
 	/*
 	 * Prevent focus switch to non-view surface (e.g. layer-shell
 	 * or xwayland-unmanaged) from updating view state

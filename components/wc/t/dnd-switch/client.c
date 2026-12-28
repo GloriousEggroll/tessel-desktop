@@ -3,7 +3,8 @@
  * A Wayland client for t/dnd-switch/run.sh (issue #67: Alt+Tab while a
  * drag and drop is held). It prints what it gets, one line each, and does
  * what it reads on stdin (one command per line):
- *   client window APP_ID SHADE    a maximized toplevel. Prints
+ *   client window APP_ID SHADE [float]    a maximized toplevel (400x300
+ *       with "float"). Prints
  *       "key-enter", "key-leave", "mods DEPRESSED", "key CODE STATE",
  *       "activated 1|0" (its xdg_toplevel state),
  *       "dnd-enter", "dnd-leave", "dropped DATA" (a drop it took),
@@ -457,7 +458,9 @@ main(int argc, char *argv[])
 			xdg_toplevel_add_listener(toplevel, &toplevel_listener, NULL);
 			xdg_toplevel_set_app_id(toplevel, argv[2]);
 			xdg_toplevel_set_title(toplevel, argv[2]);
-			xdg_toplevel_set_maximized(toplevel);
+			if (argc < 5 || strcmp(argv[4], "float")) {
+				xdg_toplevel_set_maximized(toplevel);
+			}
 		} else if (!strcmp(role, "panel") || !strcmp(role, "overlay")) {
 			bool overlay = !strcmp(role, "overlay");
 			layer = zwlr_layer_shell_v1_get_layer_surface(layer_shell, surface,

@@ -273,3 +273,15 @@ if have_blur_twice_test
     dependencies: [dnd_switch_wayland_client],
   )
 endif
+
+# Issues #107 and #122: the keyboard and an X11 window that takes the focus as
+# Wine does. See x11-focus/run.sh.
+x11_focus_x11 = dependency('x11', required: false)
+have_x11_focus_test = have_dnd_switch_test and have_xwayland and x11_focus_x11.found()
+if have_x11_focus_test
+  x11_focus_wine_window = executable(
+    'wine-window',
+    sources: 'x11-focus/wine-window.c',
+    dependencies: [x11_focus_x11],
+  )
+endif
