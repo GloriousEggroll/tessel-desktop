@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 43d4f5446e1b3eb4aa7fb24310d95524c40c2bab}
+%{!?commit:%global commit 0799c12c1f8729ac166e5224b8f72c07c7fcb875}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        23%{?dist}
+Release:        24%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -138,6 +138,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-24
+- A second blur request for a window takes over from the first instead of closing the program; with GTK 4.24 the desktop, dock and blurred popups no longer crash (#120)
+
 * Sat Dec 26 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-23
 - Alt+Tab and window activation work while dragging and dropping; the window switcher no longer stays on screen and the drag goes on into the chosen window (#67)
 

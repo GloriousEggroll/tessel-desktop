@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit ff8461d3465668b45a608650307620874cb03728}
+%{!?commit:%global commit 0799c12c1f8729ac166e5224b8f72c07c7fcb875}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-shell
 Version:        0.1.0
-Release:        25%{?dist}
+Release:        26%{?dist}
 Summary:        Tessel Shell: desktop, window switcher, overview and prompts
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -91,6 +91,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-shell.service
 %{_userunitdir}/tessel-shell.service
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-26
+- GTK 4.24 no longer competes with Tessel for the blur behind the desktop menu and switcher, which closed the shell on a right-click (#120, thanks ZachrielForever)
+
 * Wed Dec 16 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-25
 - Wallpaper Settings: add the slideshow settings
 
