@@ -867,8 +867,13 @@ fn test_shortcut_dispatch_never_presents_controls(c: &Context) -> Result<(), Str
         ensure!(window.0.quick_capture.get() && window.0.busy.get(), "{mode}: not started");
         ensure!(*window.0.kind.borrow() == mode, "{mode}: kind {}", window.0.kind.borrow());
         ensure!(!window.window().is_visible(), "{mode}: shown");
-        ensure!(c.app.command_line(&option(|o| o.capture = Some(mode.into()))) == 1, "busy must refuse");
+        // #116: another screen shortcut waits for the running one; the others need input and are refused.
+        let queues = matches!(mode, "screen" | "workspace");
+        let second = c.app.command_line(&option(|o| o.capture = Some(mode.into())));
+        ensure!(second == if queues { 0 } else { 1 }, "{mode}: busy status {second}");
+        ensure!(window.0.queued_captures.borrow().len() == usize::from(queues), "{mode}: queue");
         window.stop_clicked();
+        ensure!(window.0.queued_captures.borrow().is_empty(), "{mode}: cancelling drops queued shots");
         ensure!(!window.window().is_visible(), "Cancelling a shortcut must keep the app hidden");
         window.fail("Test capture error");
         ensure!(!window.window().is_visible(), "Shortcut errors must not open the full app");
@@ -883,6 +888,26 @@ fn test_shortcut_dispatch_never_presents_controls(c: &Context) -> Result<(), Str
     ensure!(!window.0.quick_capture.get() && window.recording(), "--record");
     c.app.command_line(&option(|o| o.screenshot = true));
     ensure!(!window.recording(), "--screenshot");
+    Ok(())
+}
+
+fn test_repeated_screenshot_shortcut_saves_every_press(c: &Context) -> Result<(), String> {
+    let window = c.window();
+    window.window().set_visible(false);
+    c.fakes.portal.state.cancel.set(false);
+    window.0.w.mode.set_selected(0);
+    let shots = c.directory.join("repeated");
+    window.0.w.directory.set_text(&shots.to_string_lossy());
+    pump(0.2);
+    // Five presses in quick succession, like a player hammering Print (#116).
+    for press in 0..5 {
+        ensure!(c.app.command_line(&option(|o| o.capture = Some("screen".into()))) == 0, "press {press} refused");
+    }
+    ensure!(window.0.queued_captures.borrow().len() == 4, "queued {}", window.0.queued_captures.borrow().len());
+    let count = || std::fs::read_dir(&shots).map(|d| d.filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("Screenshot")).count()).unwrap_or(0);
+    ensure!(wait(60.0, || count() == 5 && !window.0.busy.get() && window.0.queued_captures.borrow().is_empty()),
+            "saved {} of 5: {}", count(), window.0.w.status.text());
+    ensure!(!window.window().is_visible(), "queued shortcuts must not open the controls");
     Ok(())
 }
 
@@ -1321,6 +1346,7 @@ fn main() {
         ("test_portal_cancel_and_immediate_close", test_portal_cancel_and_immediate_close),
         ("test_portal_frame_and_window_source", test_portal_frame_and_window_source),
         ("test_shortcut_dispatch_never_presents_controls", test_shortcut_dispatch_never_presents_controls),
+        ("test_repeated_screenshot_shortcut_saves_every_press", test_repeated_screenshot_shortcut_saves_every_press),
         ("test_screenshot_shortcut_preserves_open_recorder_and_cancel_is_silent", test_screenshot_shortcut_preserves_open_recorder_and_cancel_is_silent),
         ("test_ui_screenshot_and_area_selection", test_ui_screenshot_and_area_selection),
         ("test_direct_monitor_area_and_delay", test_direct_monitor_area_and_delay),

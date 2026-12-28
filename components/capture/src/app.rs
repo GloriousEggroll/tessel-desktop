@@ -176,7 +176,9 @@ impl CaptureApp {
         if options.start_recording || options.toggle_recording || options.capture.is_some() {
             let window = self.ensure_window();
             if window.0.busy.get() {
-                return 1;
+                // Print pressed again before the last screenshot was saved.
+                let queued = options.capture.as_deref().is_some_and(|target| window.queue_capture(target));
+                return if queued { 0 } else { 1 };
             }
             window.0.quick_capture.set(true);
             if let Some(target) = &options.capture {

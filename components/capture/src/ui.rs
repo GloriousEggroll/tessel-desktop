@@ -33,6 +33,9 @@ pub const STYLE: &str = "
 const SCREENSHOT_TARGETS: [&str; 4] = ["Current workspace · all screens", "Current screen", "Current window", "Custom area"];
 const RECORD_TARGETS: [&str; 3] = ["Current screen", "Current window", "Custom area"];
 const DROPDOWNS: [&str; 6] = ["codec", "color", "encoder", "quality", "container", "format"];
+/// Capture targets a shortcut may queue behind a running screenshot.
+const QUEUED_TARGETS: [&str; 2] = ["screen", "workspace"];
+const MAX_QUEUED_CAPTURES: usize = 8;
 const NUMBERS: [&str; 5] = ["delay", "fps", "peak", "bitrate", "duration"];
 /// Time for a hidden window or a closed selection overlay to leave the screen.
 const REPAINT: std::time::Duration = std::time::Duration::from_millis(350);
@@ -274,6 +277,8 @@ pub struct Inner {
     /// No frame may be taken before this (our own window is still leaving the screen).
     settled: Cell<Option<Instant>>,
     pub quick_capture: Cell<bool>,
+    /// Screen shortcuts pressed while a screenshot was still being taken (#116).
+    pub queued_captures: RefCell<std::collections::VecDeque<String>>,
     dock_popup_held: Cell<bool>,
     pub saved_audio: RefCell<Map<String, Value>>,
     /// The device the recording being started takes system audio from ("" without any).
@@ -439,7 +444,7 @@ impl CaptureWindow {
             elapsed_timer: RefCell::default(), last_file: RefCell::default(), last_kind: RefCell::default(), png: RefCell::default(),
             area: Cell::new(None), area_logical: Cell::new(None), selector: RefCell::default(),
             freezing: Cell::new(false), frozen: RefCell::default(), settled: Cell::new(None), quick_capture: Cell::new(false),
-            dock_popup_held: Cell::new(false), saved_audio: RefCell::default(), system_device: RefCell::default(), mode_preferences: RefCell::default(),
+            queued_captures: RefCell::default(), dock_popup_held: Cell::new(false), saved_audio: RefCell::default(), system_device: RefCell::default(), mode_preferences: RefCell::default(),
             last_mode: RefCell::default(), config_path: RefCell::new(config_path), shown_shortcuts: RefCell::default(), arming: Cell::new(false),
             save_directory: RefCell::default(), capture_options: RefCell::default(), image_extension: RefCell::new("png".into()),
             kind: RefCell::default(), output_queue: RefCell::default(), notification_output: RefCell::default(),
@@ -885,6 +890,36 @@ impl CaptureWindow {
                 tray.update(recording, armed, busy, stopping, self.0.capture_recording.get());
             }
         }
+    }
+
+    /// A screenshot shortcut that arrives while a screenshot is still being
+    /// taken is run right after it instead of being dropped. Only the targets
+    /// that need no input queue; a recording never takes queued shots.
+    pub fn queue_capture(&self, target: &str) -> bool {
+        let still = self.0.busy.get() && !self.0.capture_recording.get() && !self.0.arming.get()
+            && self.0.recorder.borrow().is_none();
+        if !still || !QUEUED_TARGETS.contains(&target) || self.0.queued_captures.borrow().len() >= MAX_QUEUED_CAPTURES {
+            return false;
+        }
+        self.0.queued_captures.borrow_mut().push_back(target.to_owned());
+        true
+    }
+
+    fn run_queued_capture(&self) {
+        if self.0.busy.get() || self.0.queued_captures.borrow().is_empty() {
+            return;
+        }
+        let weak = Rc::downgrade(&self.0);
+        glib::idle_add_local_once(move || {
+            let Some(inner) = weak.upgrade() else { return };
+            let window = CaptureWindow(inner);
+            if window.0.busy.get() || window.0.closed.get() {
+                return;
+            }
+            let Some(target) = window.0.queued_captures.borrow_mut().pop_front() else { return };
+            window.0.quick_capture.set(true);
+            window.prepare(false, Some(target), false);
+        });
     }
 
     pub fn set_busy(&self, busy: bool) {
@@ -1395,6 +1430,7 @@ impl CaptureWindow {
                 self.edit_image();
             }
         }
+        self.run_queued_capture();
     }
 
     fn arm_clicked(&self) {
@@ -1539,6 +1575,7 @@ impl CaptureWindow {
             return;
         }
         self.0.generation.set(self.0.generation.get() + 1);
+        self.0.queued_captures.borrow_mut().clear();
         self.cancel_countdown();
         self.release_sources();
         self.set_busy(false);
@@ -1579,6 +1616,7 @@ impl CaptureWindow {
             return;
         }
         self.0.generation.set(self.0.generation.get() + 1);
+        self.0.queued_captures.borrow_mut().clear();
         self.cancel_countdown();
         self.release_sources();
         self.set_busy(false);
