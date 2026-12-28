@@ -5,6 +5,8 @@ use gtk::gio;
 use gtk::prelude::*;
 
 pub const PROG: &str = "tessel-files";
+/// The FileManager1 D-Bus activation mode (`app::main`; not a user option).
+pub const FILE_MANAGER_SERVICE: &str = "--file-manager-service";
 pub const USAGE: &str = "usage: tessel-files [-h] [--check] [--new-window] [--select] [--split]
                     [--home]
                     [locations ...]

@@ -87,6 +87,9 @@ ln -s ../lib/tessel/tessel-files %{buildroot}%{_bindir}/tessel-files
 install -d %{buildroot}%{_datadir}/applications
 sed -e 's|@LIBDIR@|%{tessel_libdir}|g' -e 's#^\(Exec\|TryExec\)=tessel-#\1=%{tessel_libdir}/tessel-#' components/files/data/org.tessel.Files.desktop > %{buildroot}%{_datadir}/applications/org.tessel.Files.desktop
 chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Files.desktop
+install -d %{buildroot}%{_datadir}/dbus-1/services
+sed -e 's|@LIBDIR@|%{tessel_libdir}|g' components/files/data/org.tessel.Files.FileManager1.service > %{buildroot}%{_datadir}/dbus-1/services/org.tessel.Files.FileManager1.service
+chmod 644 %{buildroot}%{_datadir}/dbus-1/services/org.tessel.Files.FileManager1.service
 install -Dm755 packaging/defaults/usr/lib/tessel/tessel-take-ownership-check %{buildroot}%{tessel_libdir}/tessel-take-ownership-check
 install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-ownership.rules %{buildroot}%{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
@@ -94,6 +97,7 @@ install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-owne
 %{tessel_libdir}/tessel-files
 %{_bindir}/tessel-files
 %{_datadir}/applications/org.tessel.Files.desktop
+%{_datadir}/dbus-1/services/org.tessel.Files.FileManager1.service
 %{tessel_libdir}/tessel-take-ownership-check
 %{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 

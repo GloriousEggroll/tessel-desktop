@@ -1,10 +1,12 @@
 //! `file_manager_bus.py`: opt-in freedesktop `org.freedesktop.FileManager1`
 //! integration for the running Files app.
 //!
-//! No activation service is installed. The well-known name is only requested
-//! while Files is the user's default directory handler, never replaces another
-//! owner (`DO_NOT_QUEUE`), and is relinquished if the user selects a different
-//! default file manager.
+//! The well-known name is only requested while Files is the user's default
+//! directory handler, never replaces another owner (`DO_NOT_QUEUE`), and is
+//! relinquished if the user selects a different default file manager. The
+//! activation file (data/org.tessel.Files.FileManager1.service) starts
+//! `tessel-files --file-manager-service`, which exits at once when Files is
+//! not the default (#111).
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};

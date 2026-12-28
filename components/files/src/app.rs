@@ -443,6 +443,9 @@ pub fn main(argv: Vec<String>) -> i32 {
         }
         return tessel_files_model::launch::helper_main(&argv[2..]);
     }
+    if argv.get(1).map(String::as_str) == Some(cli::FILE_MANAGER_SERVICE) {
+        return file_manager_service(&argv);
+    }
     let options = match cli::parse(&argv[1.min(argv.len())..], true) {
         Ok(options) => options,
         Err(exit) => {
@@ -466,6 +469,34 @@ pub fn main(argv: Vec<String>) -> i32 {
     let app = FilesApplication::new();
     let args: Vec<String> = argv.clone();
     i32::from(app.app.run_with_args(&args).get())
+}
+
+/// `--file-manager-service`: D-Bus activation of `org.freedesktop.FileManager1`
+/// (data/org.tessel.Files.FileManager1.service), so a browser's "Show in
+/// folder" (`ShowItems`) selects the file when Files is not running yet (#111).
+/// Files then runs as a GApplication service: it takes the name as it does
+/// whenever it runs, answers the queued call, and quits with its last window
+/// (or after GApplication's inactivity timeout). When another file manager is
+/// the folder default it exits at once, so the caller falls back to opening
+/// the folder with that default instead of waiting for the name.
+fn file_manager_service(argv: &[String]) -> i32 {
+    if argv.len() > 2 {
+        eprintln!("{}{}: error: unrecognized arguments: {}", cli::USAGE, cli::PROG, argv[2..].join(" "));
+        return 2;
+    }
+    tessel_core::i18n::initialize();
+    glib::set_application_name(&tessel_core::tr!("Files"));
+    if !tessel_files_model::bus::is_default_file_manager() {
+        eprintln!("tessel-files: not starting for org.freedesktop.FileManager1: Files is not the default file manager");
+        return 1;
+    }
+    if let Err(error) = gtk::init() {
+        eprintln!("Files requires GTK4 and PyGObject: {error}");
+        return 1;
+    }
+    let app = FilesApplication::new();
+    app.app.set_flags(app.app.flags() | gio::ApplicationFlags::IS_SERVICE);
+    i32::from(app.app.run_with_args(&argv[..1]).get())
 }
 
 /// The program file path for helper commands (`sys.executable` + script).
