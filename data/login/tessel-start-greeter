@@ -2,6 +2,8 @@
 # The Tessel login screen (greetd's greeter command, /etc/greetd/tessel-config.toml).
 # No user desktop autostart, portals, terminal shortcuts, or X11 fallback.
 unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
+# greetd sets no PATH (issue #106).
+export PATH="${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
 export GDK_BACKEND=wayland
 export GTK_USE_PORTAL=0
 export GIO_USE_VFS=local

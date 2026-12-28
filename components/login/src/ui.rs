@@ -115,7 +115,9 @@ pub type ReaderLauncher = Box<dyn Fn(&[&str]) -> Option<Box<dyn Reader>>>;
 /// `subprocess.Popen([...], stdin/stdout/stderr=DEVNULL, close_fds=True, start_new_session=True)`.
 fn launch_reader(argv: &[&str]) -> Option<Box<dyn Reader>> {
     use std::os::unix::process::CommandExt;
-    let mut command = std::process::Command::new(argv[0]);
+    // The greeter has no PATH (#106).
+    let program = tessel_locking::login_model::which(argv[0]).unwrap_or_else(|| argv[0].into());
+    let mut command = std::process::Command::new(program);
     command.args(&argv[1..]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     // SAFETY: setsid is async-signal-safe.
@@ -926,7 +928,7 @@ impl App {
             client_factory: options.client_factory.unwrap_or_else(|| Box::new(greetd_client)),
             client: RefCell::new(None), windows: RefCell::default(), active: RefCell::new(None), visible: Cell::new(false),
             forwarding: Cell::new(false), last_activity: Cell::new(Instant::now()), capabilities: RefCell::default(),
-            a11y: RefCell::new(a11y), screen_reader_available: tessel_core::shell::which(SCREEN_READER).is_some(),
+            a11y: RefCell::new(a11y), screen_reader_available: tessel_locking::login_model::which(SCREEN_READER).is_some(),
             screen_reader: RefCell::new(None), reader_launcher: options.reader_launcher.unwrap_or_else(|| Box::new(launch_reader)),
             a11y_styles: RefCell::default(), syncing_a11y: Cell::new(false), bus: RefCell::new(None), timer: RefCell::new(None),
             fade: RefCell::new(None), transitioning: Cell::new(false), retrying: Cell::new(false), style: RefCell::new(None), monitors: RefCell::new(None),

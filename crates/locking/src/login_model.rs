@@ -175,17 +175,37 @@ pub fn shlex_split(text: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-/// `shutil.which(name)`.
+/// Searched after `PATH`. greetd clears the environment and sets no PATH, and
+/// the greeter's `/bin/sh` scripts do not export the one bash makes up, so the
+/// login screen has none; the session itself gets one from /etc/profile
+/// (tessel-start-session) before the command runs.
+pub const STANDARD_PATH: &[&str] = &["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"];
+
+/// `shutil.which(name)`, with the standard directories after `PATH` (#106:
+/// `Exec=gamescope-session-plus steam` was hidden on the login screen).
 pub fn which(name: &str) -> Option<PathBuf> {
+    which_in(name, std::env::var_os("PATH").as_deref())
+}
+
+/// `which` with an explicit `PATH` value (`None`: unset).
+pub fn which_in(name: &str, path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
     fn executable(path: &Path) -> bool {
         use std::os::unix::fs::PermissionsExt;
         std::fs::metadata(path).is_ok_and(|m| !m.is_dir() && m.permissions().mode() & 0o111 != 0)
     }
+    if name.is_empty() {
+        return None;
+    }
     if name.contains('/') {
         return executable(Path::new(name)).then(|| PathBuf::from(name));
     }
-    let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths).map(|dir| dir.join(name)).find(|path| executable(path))
+    let mut dirs: Vec<PathBuf> = path.map(|p| std::env::split_paths(p).filter(|d| d.is_absolute()).collect()).unwrap_or_default();
+    for dir in STANDARD_PATH {
+        if !dirs.iter().any(|d| d == Path::new(dir)) {
+            dirs.push(PathBuf::from(dir));
+        }
+    }
+    dirs.into_iter().map(|dir| dir.join(name)).find(|path| executable(path))
 }
 
 /// `configparser` (interpolation=None, strict=False) `[Desktop Entry]` section.
@@ -240,7 +260,7 @@ fn boolean(value: Option<&String>) -> Result<bool, String> {
     }
 }
 
-fn session_from(path: &Path, stem: &str) -> Result<Option<Session>, String> {
+fn session_from(path: &Path, stem: &str, search: Option<&std::ffi::OsStr>) -> Result<Option<Session>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let Some(entry) = desktop_entry(&text)? else { return Err("Desktop Entry".into()) };
     let get = |key: &str| entry.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
@@ -258,7 +278,7 @@ fn session_from(path: &Path, stem: &str) -> Result<Option<Session>, String> {
     }
     let argv: Vec<String> = argv.into_iter().map(|part| part.replace("%%", "%")).collect();
     let try_exec = get("tryexec").unwrap_or_else(|| argv[0].clone());
-    if which(&argv[0]).is_none() || which(&try_exec).is_none() {
+    if which_in(&argv[0], search).is_none() || which_in(&try_exec, search).is_none() {
         return Ok(None);
     }
     let desktops = get("desktopnames").unwrap_or_else(|| stem.to_owned());
@@ -313,6 +333,11 @@ pub fn default_session_roots() -> Vec<PathBuf> {
 
 /// `sessions(roots)`: launchable Wayland sessions, first root wins per id.
 pub fn sessions(roots: &[PathBuf]) -> Vec<Session> {
+    sessions_in(roots, std::env::var_os("PATH").as_deref())
+}
+
+/// `sessions` with an explicit `PATH` value for the `Exec=`/`TryExec=` lookup.
+pub fn sessions_in(roots: &[PathBuf], search: Option<&std::ffi::OsStr>) -> Vec<Session> {
     let mut result = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for root in roots {
@@ -325,7 +350,7 @@ pub fn sessions(roots: &[PathBuf]) -> Vec<Session> {
                 continue;
             }
             seen.push(stem.clone());
-            if let Ok(Some(session)) = session_from(&path, &stem) {
+            if let Ok(Some(session)) = session_from(&path, &stem, search) {
                 result.push(session);
             }
         }
@@ -500,6 +525,45 @@ mod tests {
         assert_eq!(found[1].argv, ["sh", "-c", "tessel-wc"]);
         assert_eq!(found[1].desktops, "wlroots:tessel-wc");
         assert_eq!(found[0].argv, ["sh", "100%"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #106: a bare `Exec=` name is found with no PATH at all (the greeter
+    /// under greetd) or a PATH without the standard directories.
+    #[test]
+    fn which_falls_back_to_standard_dirs() {
+        let sh = which_in("sh", None).expect("sh in a standard directory");
+        assert!(STANDARD_PATH.iter().any(|dir| sh.parent() == Some(Path::new(dir))), "{sh:?}");
+        assert!(which_in("sh", Some(std::ffi::OsStr::new(""))).is_some());
+        assert!(which_in("sh", Some(std::ffi::OsStr::new("/nonexistent:relative/dir"))).is_some());
+        assert_eq!(which_in("tessel-no-such-program-106", None), None);
+        assert_eq!(which_in("", None), None);
+        let root = std::env::temp_dir().join(format!("gs-which-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let tool = root.join("sh");
+        std::fs::write(&tool, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        // PATH comes first.
+        assert_eq!(which_in("sh", Some(root.as_os_str())), Some(tool.clone()));
+        std::fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+        assert_ne!(which_in("sh", Some(root.as_os_str())), Some(tool));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #106: gamescope-session-steam.desktop (`Exec=gamescope-session-plus
+    /// steam`) is listed when the greeter has no PATH.
+    #[test]
+    fn bare_exec_listed_without_path() {
+        let root = std::env::temp_dir().join(format!("gs-login-bare-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("steam.desktop"), "[Desktop Entry]\nEncoding=UTF-8\nName=Steam Deck Mode\nExec=sh steam\nType=Application\nDesktopNames=gamescope\n").unwrap();
+        std::fs::write(root.join("gone.desktop"), "[Desktop Entry]\nName=Gone\nExec=tessel-no-such-program-106\n").unwrap();
+        for search in [None, Some(std::ffi::OsStr::new("")), Some(std::ffi::OsStr::new("/nonexistent"))] {
+            let found = sessions_in(std::slice::from_ref(&root), search);
+            assert_eq!(found.iter().map(|s| s.ident.as_str()).collect::<Vec<_>>(), ["steam"], "{search:?}");
+            assert_eq!(found[0].argv, ["sh", "steam"]);
+            assert_eq!(found[0].desktops, "gamescope");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
