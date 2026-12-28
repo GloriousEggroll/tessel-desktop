@@ -193,6 +193,37 @@ struct wlr_xwayland_surface {
 
 	bool has_alpha;
 
+	/*
+	 * Tessel (#131): _NET_WM_SYNC_REQUEST (EWMH), read-only for compositors.
+	 *
+	 * sync_supported: the window lists _NET_WM_SYNC_REQUEST in WM_PROTOCOLS,
+	 * publishes a usable XSync counter in _NET_WM_SYNC_REQUEST_COUNTER (the
+	 * extended one when it lists two), the X server has the SYNC extension,
+	 * and sync has not been switched off for the window. It is switched off
+	 * after SYNC_MAX_TIMEOUTS (3) unanswered requests in a row (xwm.c), until
+	 * the window drops and lists _NET_WM_SYNC_REQUEST again or publishes
+	 * another counter.
+	 *
+	 * While it is true, every wlr_xwayland_surface_configure() of a mapped,
+	 * managed window that changes its width or height first sends the window
+	 * a _NET_WM_SYNC_REQUEST, then the ConfigureWindow. Position-only
+	 * configures send none. sync_pending is then true, sync_serial the value
+	 * the counter has to reach. When the client sets its counter to it (it has
+	 * drawn at the new size), events.sync_done is emitted. A request sent
+	 * while another is pending replaces it: one sync_done, for the newest
+	 * serial. sync_done is also emitted, with timed_out set, when the client
+	 * does not answer within 200 ms of the oldest unanswered request, and when
+	 * the request is abandoned (the window unmaps, its counter goes away, or
+	 * sync is switched off). It is not emitted on destroy.
+	 *
+	 * The client's wl_surface commit with the new contents travels on
+	 * Xwayland's Wayland connection, not on the X connection the counter
+	 * update arrives on: it may come shortly before or after sync_done.
+	 */
+	bool sync_supported;
+	bool sync_pending;
+	uint64_t sync_serial;
+
 	struct {
 		struct wl_signal destroy;
 		struct wl_signal request_configure; // struct wlr_xwayland_surface_configure_event
@@ -233,6 +264,8 @@ struct wlr_xwayland_surface {
 		/* can be used to set initial maximized/fullscreen geometry */
 		struct wl_signal map_request;
 		struct wl_signal ping_timeout;
+		/* Tessel (#131), struct wlr_xwayland_sync_done_event, see sync_supported */
+		struct wl_signal sync_done;
 	} events;
 
 	void *data;
@@ -243,7 +276,25 @@ struct wlr_xwayland_surface {
 		struct wl_listener surface_commit;
 		struct wl_listener surface_map;
 		struct wl_listener surface_unmap;
+
+		// Tessel (#131): _NET_WM_SYNC_REQUEST state, see xwm.c
+		bool sync_protocol; // listed in WM_PROTOCOLS
+		bool sync_disabled; // too many timeouts
+		bool sync_extended; // the counter is the extended one
+		uint32_t sync_counter; // xcb_sync_counter_t, 0 if none
+		uint32_t sync_alarm; // xcb_sync_alarm_t, 0 if none
+		int64_t sync_counter_value; // last value seen
+		int sync_timeouts; // in a row
+		struct wl_event_source *sync_timer;
 	} WLR_PRIVATE;
+};
+
+/* Tessel (#131): data of wlr_xwayland_surface.events.sync_done */
+struct wlr_xwayland_sync_done_event {
+	struct wlr_xwayland_surface *surface;
+	uint64_t serial;
+	// The client did not answer (timeout, unmap, counter gone, sync off)
+	bool timed_out;
 };
 
 struct wlr_xwayland_surface_configure_event {

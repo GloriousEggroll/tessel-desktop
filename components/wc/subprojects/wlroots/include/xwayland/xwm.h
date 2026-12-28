@@ -103,6 +103,8 @@ enum atom_name {
 	NET_CLIENT_LIST,
 	NET_CLIENT_LIST_STACKING,
 	NET_WORKAREA,
+	NET_WM_SYNC_REQUEST, // Tessel (#131)
+	NET_WM_SYNC_REQUEST_COUNTER,
 	ATOM_LAST // keep last
 };
 
@@ -150,6 +152,8 @@ struct wlr_xwm {
 
 	const xcb_query_extension_reply_t *xfixes;
 	const xcb_query_extension_reply_t *xres;
+	// Tessel (#131): the SYNC extension, NULL if the server has none
+	const xcb_query_extension_reply_t *sync;
 	uint32_t xfixes_major_version;
 #if HAVE_XCB_ERRORS
 	xcb_errors_context_t *errors_context;

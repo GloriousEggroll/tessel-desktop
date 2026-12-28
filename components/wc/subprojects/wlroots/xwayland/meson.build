@@ -6,6 +6,7 @@ xwayland_required = {
 	'xcb-icccm': [],
 	'xcb-render': [],
 	'xcb-res': [],
+	'xcb-sync': [], # Tessel (#131): _NET_WM_SYNC_REQUEST
 	'xcb-xfixes': '>=1.15',
 }
 xwayland_optional = {
