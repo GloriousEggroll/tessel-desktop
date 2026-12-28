@@ -16,6 +16,9 @@ pub const INHIBIT_ARGS: (&str, &str, &str, &str) =
 pub const UNAVAILABLE: &str = "System power management is unavailable.";
 pub const NO_HANDLE: &str = "The system did not return an inhibitor handle.";
 
+/// logind `Inhibit(what, who, why, mode)`.
+pub type InhibitArgs = (&'static str, &'static str, &'static str, &'static str);
+
 /// The reply of one `Inhibit` call: the received descriptor, or the error text.
 pub type InhibitReply = Result<OwnedFd, String>;
 
@@ -24,15 +27,15 @@ pub type InhibitReply = Result<OwnedFd, String>;
 pub trait LoginConnection {
     /// Start the call; `done` runs later on the main context. `Err` is an
     /// immediate failure (Python's synchronous raise).
-    fn inhibit(&self, owner: &str, cancellable: &gio::Cancellable, done: Box<dyn FnOnce(InhibitReply)>)
+    fn inhibit(&self, owner: &str, args: InhibitArgs, cancellable: &gio::Cancellable, done: Box<dyn FnOnce(InhibitReply)>)
                -> Result<(), String>;
 }
 
 impl LoginConnection for gio::DBusConnection {
-    fn inhibit(&self, owner: &str, cancellable: &gio::Cancellable, done: Box<dyn FnOnce(InhibitReply)>)
+    fn inhibit(&self, owner: &str, args: InhibitArgs, cancellable: &gio::Cancellable, done: Box<dyn FnOnce(InhibitReply)>)
                -> Result<(), String> {
         self.call_with_unix_fd_list(
-            Some(owner), LOGIN_PATH, LOGIN_INTERFACE, "Inhibit", Some(&INHIBIT_ARGS.to_variant()),
+            Some(owner), LOGIN_PATH, LOGIN_INTERFACE, "Inhibit", Some(&args.to_variant()),
             Some(glib::VariantTy::new("(h)").unwrap()), gio::DBusCallFlags::NO_AUTO_START, 10000,
             None::<&gio::UnixFDList>, Some(cancellable), move |result| {
                 done(match result {
@@ -59,6 +62,7 @@ pub enum BusSource {
 struct Inner {
     on_changed: Rc<dyn Fn()>,
     source: BusSource,
+    args: InhibitArgs,
     ready: Cell<bool>,
     requested: Cell<bool>,
     pending: Cell<bool>,
@@ -84,8 +88,13 @@ impl InhibitorBackend {
     pub fn new(on_changed: Rc<dyn Fn()>) -> Self { Self::with_bus(on_changed, BusSource::System) }
 
     pub fn with_bus(on_changed: Rc<dyn Fn()>, source: BusSource) -> Self {
+        Self::with_args(on_changed, source, INHIBIT_ARGS)
+    }
+
+    /// Another logind inhibitor than Keep Awake's own (the ScreenSaver service's).
+    pub fn with_args(on_changed: Rc<dyn Fn()>, source: BusSource, args: InhibitArgs) -> Self {
         Self(Rc::new(Inner {
-            on_changed, source, ready: Cell::new(false), requested: Cell::new(false), pending: Cell::new(false),
+            on_changed, source, args, ready: Cell::new(false), requested: Cell::new(false), pending: Cell::new(false),
             error: RefCell::new(String::new()), connection: RefCell::new(None), bus: RefCell::new(None),
             owner: RefCell::new(None), fd: RefCell::new(None), generation: Cell::new(0),
             request: RefCell::new(None), watch: RefCell::new(None), closed_handler: RefCell::new(None),
@@ -271,7 +280,7 @@ impl InhibitorBackend {
         let weak = self.weak();
         let started = match connection {
             None => Err("'NoneType' object has no attribute 'call_with_unix_fd_list'".to_owned()),
-            Some(connection) => connection.inhibit(&owner, &request, Box::new(move |reply| {
+            Some(connection) => connection.inhibit(&owner, self.0.args, &request, Box::new(move |reply| {
                 match weak.upgrade() {
                     Some(inner) => InhibitorBackend(inner).acquired(generation, reply),
                     None => drop(reply), // closes a late descriptor

@@ -40,6 +40,8 @@ mod imp {
         pub position: RefCell<Option<(String, i32)>>,
         pub settings_service: RefCell<Option<SettingsService>>,
         pub duration_service: RefCell<Option<SettingsService>>,
+        pub screensaver: RefCell<Option<crate::screensaver::ScreenSaver>>,
+        pub screensaver_logind: RefCell<Option<crate::backend::BusSource>>,
         pub signals: RefCell<Vec<glib::SourceId>>,
         pub held: RefCell<Option<gio::ApplicationHoldGuard>>,
         pub stopping: Cell<bool>,
@@ -99,6 +101,9 @@ impl KeepAwakeApplication {
     }
 
     pub fn backend(&self) -> Option<TimedBackend> { self.imp().backend.borrow().clone() }
+    pub fn screensaver(&self) -> Option<crate::screensaver::ScreenSaver> { self.imp().screensaver.borrow().clone() }
+    /// Tests: where the ScreenSaver service finds logind (before `run`).
+    pub fn set_screensaver_logind(&self, source: crate::backend::BusSource) { self.imp().screensaver_logind.replace(Some(source)); }
     pub fn popup(&self) -> Option<KeepAwakePopup> { self.imp().popup.borrow().clone() }
     pub fn snapshot(&self) -> crate::status::Snapshot {
         self.backend().map(|b| b.snapshot()).unwrap_or_default()
@@ -135,6 +140,15 @@ impl KeepAwakeApplication {
         }) {
             Ok(service) => { self.imp().duration_service.replace(Some(service)); }
             Err(error) => eprintln!("tessel-keep-awake: could not export {DURATION_INTERFACE}: {error}"),
+        }
+        // Applications' org.freedesktop.ScreenSaver requests (#124).
+        if let Some(connection) = self.dbus_connection() {
+            let logind = self.imp().screensaver_logind.take().unwrap_or(crate::backend::BusSource::System);
+            let service = crate::screensaver::ScreenSaver::new(&connection, logind);
+            match service.start() {
+                Ok(()) => { self.imp().screensaver.replace(Some(service)); }
+                Err(error) => eprintln!("tessel-keep-awake: could not export {}: {error}", crate::screensaver::INTERFACE),
+            }
         }
         self.imp().held.replace(Some(self.hold()));
         for number in [libc::SIGTERM, libc::SIGINT] {
@@ -249,6 +263,9 @@ impl KeepAwakeApplication {
             service.close();
         }
         if let Some(service) = imp.duration_service.take() {
+            service.close();
+        }
+        if let Some(service) = imp.screensaver.take() {
             service.close();
         }
         for id in imp.signals.take() {

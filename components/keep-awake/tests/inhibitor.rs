@@ -25,7 +25,7 @@ struct Recorder {
 }
 
 impl LoginConnection for Recorder {
-    fn inhibit(&self, owner: &str, cancellable: &gio::Cancellable, done: Box<dyn FnOnce(InhibitReply)>) -> Result<(), String> {
+    fn inhibit(&self, owner: &str, _args: tessel_keep_awake::backend::InhibitArgs, cancellable: &gio::Cancellable, done: Box<dyn FnOnce(InhibitReply)>) -> Result<(), String> {
         if let Some(error) = self.fail.borrow().clone() {
             return Err(error);
         }
