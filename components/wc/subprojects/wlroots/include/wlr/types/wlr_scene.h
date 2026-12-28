@@ -282,6 +282,15 @@ struct wlr_scene_output {
 		uint8_t dmabuf_feedback_debounce;
 		bool prev_scanout;
 
+		// Tessel (issue #130): the buffer node the last built state scans
+		// out (NULL: it composites), and one whose scan-out commit failed:
+		// it is composited until refused_until_msec. Only compared, never
+		// dereferenced.
+		struct wlr_scene_buffer *scanout_buffer;
+		struct wlr_scene_buffer *scanout_refused_buffer;
+		int64_t scanout_refused_until_msec;
+		bool scanout_failure_logged;
+
 		bool gamma_lut_changed;
 		bool prev_disable_gamma_lut;
 		struct wlr_gamma_control_v1 *gamma_lut;
@@ -678,6 +687,19 @@ struct wlr_scene_output_state_options {
  * is needed and an output commit can be skipped for the current frame.
  */
 bool wlr_scene_output_needs_frame(struct wlr_scene_output *scene_output);
+
+/**
+ * Tessel (issue #130): to be called when committing the state that
+ * wlr_scene_output_build_state() just built failed. When that state was a
+ * direct scan-out, the scanned-out buffer node is composited on this output
+ * for the next few seconds, and true is returned: the caller then builds the
+ * state again, from what it was before the failed build, and commits that.
+ * A test commit does not always find out that the real one will fail (the
+ * DRM backend does not test the copy to a secondary GPU at all), and without
+ * a fallback the output stops showing anything new until the scene changes.
+ * Returns false (nothing to retry) when the state was composited.
+ */
+bool wlr_scene_output_direct_scanout_failed(struct wlr_scene_output *scene_output);
 
 /**
  * Render and commit an output.

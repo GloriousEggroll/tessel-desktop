@@ -2501,6 +2501,14 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
 		return SCANOUT_INELIGIBLE;
 	}
 
+	// Tessel: a scan-out of this node failed lately although its test passed
+	if (buffer == scene_output->scanout_refused_buffer) {
+		if (get_current_time_msec() < scene_output->scanout_refused_until_msec) {
+			return SCANOUT_INELIGIBLE;
+		}
+		scene_output->scanout_refused_buffer = NULL;
+	}
+
 	// The native size of the buffer after any transform is applied
 	int default_width = buffer->buffer->width;
 	int default_height = buffer->buffer->height;
@@ -2582,6 +2590,7 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
 
 	wlr_output_state_copy(state, &pending);
 	wlr_output_state_finish(&pending);
+	scene_output->scanout_buffer = buffer;
 
 	struct wlr_scene_output_sample_event sample_event = {
 		.output = scene_output,
@@ -2599,6 +2608,29 @@ bool wlr_scene_output_needs_frame(struct wlr_scene_output *scene_output) {
 		scene_output->gamma_lut_changed;
 }
 
+// How long a buffer node whose scan-out commit failed is composited instead
+#define SCANOUT_REFUSED_MSEC 5000
+
+bool wlr_scene_output_direct_scanout_failed(struct wlr_scene_output *scene_output) {
+	struct wlr_scene_buffer *buffer = scene_output->scanout_buffer;
+	if (buffer == NULL) {
+		return false;
+	}
+	scene_output->scanout_buffer = NULL;
+	scene_output->scanout_refused_buffer = buffer;
+	scene_output->scanout_refused_until_msec =
+		get_current_time_msec() + SCANOUT_REFUSED_MSEC;
+	wlr_log(scene_output->scanout_failure_logged ? WLR_DEBUG : WLR_ERROR,
+		"Direct scan-out of a client buffer failed on %s although its test "
+		"passed; compositing it instead (retried after %d s)",
+		scene_output->output->name, SCANOUT_REFUSED_MSEC / 1000);
+	scene_output->scanout_failure_logged = true;
+	// The failed build may have taken a gamma LUT change with it
+	scene_output->gamma_lut_changed = true;
+	scene_output_damage_whole(scene_output);
+	return true;
+}
+
 bool wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 		const struct wlr_scene_output_state_options *options) {
 	if (!wlr_scene_output_needs_frame(scene_output)) {
@@ -2613,6 +2645,12 @@ bool wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 	}
 
 	ok = wlr_output_commit_state(scene_output->output, &state);
+	if (!ok && wlr_scene_output_direct_scanout_failed(scene_output)) {
+		wlr_output_state_finish(&state);
+		wlr_output_state_init(&state);
+		ok = wlr_scene_output_build_state(scene_output, &state, options) &&
+			wlr_output_commit_state(scene_output->output, &state);
+	}
 	if (!ok) {
 		goto out;
 	}
@@ -2868,6 +2906,8 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 		wlr_scene_timer_finish(timer);
 		*timer = (struct wlr_scene_timer){0};
 	}
+
+	scene_output->scanout_buffer = NULL;
 
 	if ((state->committed & WLR_OUTPUT_STATE_ENABLED) && !state->enabled) {
 		// if the state is being disabled, do nothing.

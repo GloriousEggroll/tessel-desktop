@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <drm_fourcc.h>
 #include <wlr/interfaces/wlr_output.h>
+#include <wlr/render/swapchain.h>
 #include <wlr/render/wlr_texture.h>
 #include <wlr/types/wlr_output_layer.h>
 #include <wlr/util/log.h>
@@ -56,6 +57,21 @@ static bool headless_refuses(struct wlr_output *wlr_output,
 	const char *name = getenv("WLR_HEADLESS_REFUSE");
 	return name != NULL && strcmp(name, wlr_output->name) == 0 &&
 		output_pending_enabled(wlr_output, state);
+}
+
+/**
+ * WLR_HEADLESS_REFUSE_SCANOUT=<name> makes a commit of that output fail when
+ * its buffer is not one the output rendered (direct scan-out of a client's
+ * buffer), although a test of it succeeds, as a secondary GPU's commit can:
+ * its tests do not try the copy to the other GPU (issue #130).
+ */
+static bool headless_refuses_scanout(struct wlr_output *wlr_output,
+		const struct wlr_output_state *state) {
+	const char *name = getenv("WLR_HEADLESS_REFUSE_SCANOUT");
+	return name != NULL && strcmp(name, wlr_output->name) == 0 &&
+		(state->committed & WLR_OUTPUT_STATE_BUFFER) &&
+		(wlr_output->swapchain == NULL ||
+			!wlr_swapchain_has_buffer(wlr_output->swapchain, state->buffer));
 }
 
 /**
@@ -223,7 +239,8 @@ static bool output_commit(struct wlr_output *wlr_output,
 	struct wlr_headless_output *output =
 		headless_output_from_output(wlr_output);
 
-	if (!output_test(wlr_output, state) || headless_refuses(wlr_output, state)) {
+	if (!output_test(wlr_output, state) || headless_refuses(wlr_output, state) ||
+			headless_refuses_scanout(wlr_output, state)) {
 		return false;
 	}
 

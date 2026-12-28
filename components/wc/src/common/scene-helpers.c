@@ -132,7 +132,18 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 	options.disable_gamma_lut = options.color_transform != NULL
 		|| ((state->committed & WLR_OUTPUT_STATE_IMAGE_DESCRIPTION)
 			? state->image_description != NULL : wlr_output->image_description != NULL);
+	/*
+	 * Issue #130: what the state was before the build, to build it again
+	 * composited when a direct scan-out commit fails.
+	 */
+	struct wlr_output_state before;
+	wlr_output_state_init(&before);
+	bool have_before = wlr_output_state_copy(&before, state);
+	bool retried = false;
+
+build:
 	if (!wlr_scene_output_build_state(scene_output, state, &options)) {
+		wlr_output_state_finish(&before);
 		output_color_commit(output, false);
 		output_color_write_status();
 		wlr_log(WLR_ERROR, "Failed to build output state for %s",
@@ -163,6 +174,19 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 		state->tearing_page_flip = false;
 		committed = wlr_output_commit_state(wlr_output, state);
 	}
+	/*
+	 * Issue #130: a direct scan-out whose test passed can still fail to
+	 * commit (always untested on a secondary GPU). Without a new frame
+	 * the output would keep showing the last one while the client goes
+	 * on: compose this frame instead.
+	 */
+	if (!committed && !retried && have_before
+			&& wlr_scene_output_direct_scanout_failed(scene_output)
+			&& wlr_output_state_copy(state, &before)) {
+		retried = true;
+		goto build;
+	}
+	wlr_output_state_finish(&before);
 	output_color_commit(output, committed);
 	if (color_changed) {
 		output_color_write_status();
