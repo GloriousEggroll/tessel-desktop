@@ -10,6 +10,7 @@
 #include <string.h>
 #include <wlr/util/log.h>
 #include "backend/drm/drm.h"
+#include "backend/drm/properties.h"
 #include "backend/drm/util.h"
 
 int32_t calculate_refresh_rate(const drmModeModeInfo *mode) {
@@ -102,16 +103,29 @@ void parse_edid(struct wlr_drm_connector *conn, size_t len, const uint8_t *data)
 
 	const struct di_supported_signal_colorimetry *colorimetry = di_info_get_supported_signal_colorimetry(info);
 	bool has_bt2020 = colorimetry->bt2020_cycc || colorimetry->bt2020_ycc || colorimetry->bt2020_rgb;
-	if (conn->props.colorspace != 0 && has_bt2020) {
+	const struct di_hdr_static_metadata *hdr_static_metadata = di_info_get_hdr_static_metadata(info);
+	bool has_pq = hdr_static_metadata->type1 && hdr_static_metadata->pq;
+	// Tessel (issue #108): BT2020_RGB, the value the atomic commit sets for
+	// these primaries (convert_primaries_to_colorspace())
+	bool colorspace_bt2020 = conn->props.colorspace != 0 &&
+		introspect_drm_prop_has_enum(conn->backend->fd, conn->props.colorspace, 9);
+	// HDR10 is PQ in a BT.2020 container (CTA-861-G), so a sink that takes
+	// PQ takes BT.2020 primaries, whether or not its EDID has a Colorimetry
+	// Data Block: built-in panels (eDP) often have none. KWin does the same.
+	if (colorspace_bt2020 && (has_bt2020 || has_pq)) {
 		output->supported_primaries |= WLR_COLOR_NAMED_PRIMARIES_BT2020;
 	}
+	if (has_pq && !has_bt2020) {
+		wlr_log(WLR_INFO, "Connector %s: EDID offers PQ but no BT.2020 colorimetry; "
+			"%s", conn->name, colorspace_bt2020 ? "BT.2020 is used for HDR as "
+			"HDR10 requires" : "its Colorspace property has no BT2020_RGB, so no HDR");
+	}
 
-	const struct di_hdr_static_metadata *hdr_static_metadata = di_info_get_hdr_static_metadata(info);
-	if (hdr_static_metadata->type1 && hdr_static_metadata->pq) {
+	if (has_pq) {
 		output->hdr_metadata.max_luminance = hdr_static_metadata->desired_content_max_luminance;
 		output->hdr_metadata.max_frame_average_luminance = hdr_static_metadata->desired_content_max_frame_avg_luminance;
 	}
-	if (conn->props.hdr_output_metadata != 0 && hdr_static_metadata->type1 && hdr_static_metadata->pq) {
+	if (conn->props.hdr_output_metadata != 0 && has_pq) {
 		output->supported_transfer_functions |= WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
 	}
 

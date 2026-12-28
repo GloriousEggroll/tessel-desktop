@@ -88,6 +88,12 @@ void handle_output_power_manager_set_mode(struct wl_listener *listener,
 void output_enable_adaptive_sync(struct output *output, bool enabled);
 void output_enable_hdr(struct output *output, struct wlr_output_state *os,
 	bool enabled, bool silent);
+/*
+ * Whether HDR (PQ with BT.2020 primaries) can be turned on for the output; if
+ * not, *unsupported_reason (when not NULL) says why.
+ */
+bool output_supports_hdr(const struct wlr_output *output,
+	const char **unsupported_reason);
 void output_state_setup_hdr(struct output *output, bool silent);
 void output_reconfigure_hdr(void);
 void output_reconfigure_adaptive_sync(void);

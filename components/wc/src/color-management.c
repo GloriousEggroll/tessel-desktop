@@ -552,8 +552,12 @@ output_color_write_status(void)
 			== WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
 		g_key_file_set_boolean(status, name, "enabled", wlr->enabled);
 		g_key_file_set_boolean(status, name, "hdr", hdr);
+		/* Issue #108: what output_state_setup_hdr() checks, not PQ alone */
+		const char *hdr_unsupported = NULL;
 		g_key_file_set_boolean(status, name, "hdr_supported",
-			wlr->supported_transfer_functions & WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ);
+			output_supports_hdr(wlr, &hdr_unsupported));
+		g_key_file_set_string(status, name, "hdr_unsupported_reason",
+			hdr_unsupported ?: "");
 		double peak = wlr->hdr_metadata.max_luminance;
 		double average = wlr->hdr_metadata.max_frame_average_luminance;
 		g_key_file_set_double(status, name, "hdr_peak_nits", isfinite(peak) && peak > 0 ? peak : 0);

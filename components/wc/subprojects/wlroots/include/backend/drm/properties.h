@@ -76,6 +76,8 @@ bool get_drm_prop(int fd, uint32_t obj, uint32_t prop, uint64_t *ret);
 void *get_drm_prop_blob(int fd, uint32_t obj, uint32_t prop, size_t *ret_len);
 char *get_drm_prop_enum(int fd, uint32_t obj, uint32_t prop);
 
+/** Whether the enum property lists that value */
+bool introspect_drm_prop_has_enum(int fd, uint32_t prop_id, uint64_t value);
 bool introspect_drm_prop_range(int fd, uint32_t prop_id,
 	uint64_t *min, uint64_t *max);
 

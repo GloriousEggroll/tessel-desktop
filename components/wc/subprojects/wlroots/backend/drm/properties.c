@@ -190,6 +190,24 @@ char *get_drm_prop_enum(int fd, uint32_t obj, uint32_t prop_id) {
 	return str;
 }
 
+bool introspect_drm_prop_has_enum(int fd, uint32_t prop_id, uint64_t value) {
+	drmModePropertyRes *prop = drmModeGetProperty(fd, prop_id);
+	if (!prop) {
+		return false;
+	}
+	bool found = false;
+	if (drm_property_type_is(prop, DRM_MODE_PROP_ENUM)) {
+		for (int i = 0; i < prop->count_enums; i++) {
+			if (prop->enums[i].value == value) {
+				found = true;
+				break;
+			}
+		}
+	}
+	drmModeFreeProperty(prop);
+	return found;
+}
+
 bool introspect_drm_prop_range(int fd, uint32_t prop_id,
 		uint64_t *min, uint64_t *max) {
 	drmModePropertyRes *prop = drmModeGetProperty(fd, prop_id);

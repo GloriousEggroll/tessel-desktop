@@ -141,15 +141,19 @@ get_config_render_bit_depth(const struct output *output)
 	return rcxml_get_output_render_bit_depth(output->wlr_output->name);
 }
 
-static bool
+bool
 output_supports_hdr(const struct wlr_output *output, const char **unsupported_reason_ptr)
 {
 	const char *unsupported_reason = NULL;
 	if (!(output->supported_primaries & WLR_COLOR_NAMED_PRIMARIES_BT2020)) {
-		unsupported_reason = "BT2020 primaries not supported by output";
+		unsupported_reason = "BT2020 primaries not supported by output "
+			"(no BT2020_RGB in the connector's Colorspace property, or an EDID "
+			"with neither BT.2020 colorimetry nor PQ)";
 	} else if (!(output->supported_transfer_functions &
 		WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ)) {
-		unsupported_reason = "PQ transfer function not supported by output";
+		unsupported_reason = "PQ transfer function not supported by output "
+			"(no HDR_OUTPUT_METADATA property, or no ST 2084 in the EDID's HDR "
+			"static metadata)";
 	} else if (!server.renderer->features.output_color_transform) {
 		unsupported_reason = "renderer doesn't support output color transforms";
 	}
