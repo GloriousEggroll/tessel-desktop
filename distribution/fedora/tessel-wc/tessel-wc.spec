@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 8e0ce7408e455214e804e81d4281e77e6fdb06c3}
+%{!?commit:%global commit 29c9cff64f655170e2e736a47403cf4a0b09a93a}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        25%{?dist}
+Release:        26%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-26
+- Interactive resizing waits for the window to draw each size, keeps the opposite edge still, synchronises X11 apps through _NET_WM_SYNC_REQUEST and rounds X11 windows exactly at fractional scales (#131)
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-25
 - Keyboard focus follows Wine/Proton windows again after Alt+Tab, clicks and long sessions (#107, #122)
 - A fullscreen game no longer freezes when direct scan-out of its frame fails, as on a laptop external monitor driven by the other GPU (#130)
