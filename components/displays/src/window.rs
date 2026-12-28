@@ -202,6 +202,8 @@ pub struct TesselDisplaysApp {
     brightness_closed: Cell<bool>,
     pub labwc_environment_path: RefCell<PathBuf>,
     pub primary_output_name: RefCell<Option<String>>,
+    /// The primary as saved, with its monitor's identity (issue #109).
+    saved_primary: RefCell<Option<primary::Primary>>,
     pub labwc_config_path: RefCell<PathBuf>,
     labwc_hdr_global: Cell<bool>,
     labwc_hdr_overrides: RefCell<BTreeMap<String, bool>>,
@@ -249,11 +251,12 @@ impl TesselDisplaysApp {
         window.set_titlebar(Some(&header));
 
         let cfg = ipc::config_data().get("CFG").filter(|v| truthy(v)).cloned().unwrap_or_else(|| json!({}));
-        let (callback_cmd, persisted_primary) = primary::split_primary_callback(
+        let (callback_cmd, persisted_primary) = primary::parse_primary_callback(
             &cfg.get("CALLBACK_CMD").map(py_str).unwrap_or_default());
         let environment_path = primary::labwc_environment_path();
         let environment_primary = (hooks.read_labwc_primary_environment)(&environment_path);
-        let primary_name = persisted_primary.or(environment_primary).or_else(|| (hooks.get_xwayland_primary_output)());
+        let saved_primary = persisted_primary.or_else(|| environment_primary.map(|output| primary::Primary { output, identity: None }));
+        let primary_name = saved_primary.as_ref().map(|saved| saved.output.clone()).or_else(|| (hooks.get_xwayland_primary_output)());
         let config_path = labwc::labwc_config_path();
         let hdr = (hooks.read_labwc_hdr_config)(&config_path);
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
@@ -278,6 +281,7 @@ impl TesselDisplaysApp {
             monitor_tab_indices: RefCell::new(BTreeMap::new()), updating_primary: Cell::new(false),
             brightness_client: RefCell::new(None), brightness_error: RefCell::new(String::new()), brightness_closed: Cell::new(false),
             labwc_environment_path: RefCell::new(environment_path), primary_output_name: RefCell::new(primary_name),
+            saved_primary: RefCell::new(saved_primary),
             labwc_config_path: RefCell::new(config_path), labwc_hdr_global: Cell::new(hdr.global),
             labwc_hdr_overrides: RefCell::new(hdr.overrides), labwc_managed_hdr_overrides: RefCell::new(hdr.managed),
             labwc_hdr_available: hdr_available, layout_area: RefCell::new(None), layout_frame,
@@ -585,7 +589,19 @@ impl TesselDisplaysApp {
     }
 
     pub fn get_callback_command(&self) -> String {
-        primary::compose_primary_callback(&self.callback_entry.text(), self.primary_output_name.borrow().as_deref())
+        let name = self.primary_output_name.borrow().clone();
+        let identity = name.as_deref().and_then(|name| self.primary_identity(name));
+        primary::compose_primary_callback_with(&self.callback_entry.text(), name.as_deref(), identity.as_deref())
+    }
+
+    /// The monitor on primary output `name`: the one connected there, else
+    /// the one saved with it (a primary whose monitor is away keeps it).
+    fn primary_identity(&self, name: &str) -> Option<String> {
+        let widget = self.monitor_widgets.borrow().iter().find(|widget| widget.name().as_deref() == Some(name)).cloned();
+        match widget {
+            Some(widget) => tessel_core::display_identity::identity_of(&widget.desc(), name).map(str::to_owned),
+            None => self.saved_primary.borrow().as_ref().filter(|saved| saved.output == name).and_then(|saved| saved.identity.clone()),
+        }
     }
 
     fn on_notify_toggle(&self, enabled: bool) {

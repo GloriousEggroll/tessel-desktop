@@ -109,5 +109,5 @@ connector. Rules and code: `tessel_core::display_identity` (`identity_of`, `assi
   daemon, tessel-displays.md §3); tessel-dock `monitor_displays` for `monitor`, `monitor_overrides`, `hot_corners`
   (tessel-dock.md); tessel-shell `wallpapers.json` `"display"` (tessel-shell.md); tessel-hdr-calibration profiles by
   `displayId` (tessel-hdr-calibration.md).
-- Not covered yet: the XWayland primary output (xinitrc / environment / CALLBACK_CMD blocks name a connector),
-  snap layouts and saved window positions per output (Global Settings / tessel-wc), the login screen's displays.json.
+- The XWayland primary output follows its monitor too (tessel-displays.md, primary blocks with `# display:`).
+Not covered yet: snap layouts and saved window positions per output (Global Settings / tessel-wc), the login screen's displays.json.

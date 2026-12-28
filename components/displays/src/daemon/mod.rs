@@ -122,6 +122,13 @@ struct Daemon {
     mirror_wait: bool,
     /// `--login-screen`: a fixed layout; no rc.xml, callbacks or capability tests.
     login_screen: bool,
+    /// Heads or settings changed since the XWayland primary was checked (issue #109).
+    primary_sync: bool,
+    /// The saved primary output whose monitor was missing last time, so that is said once.
+    primary_absent: Option<String>,
+    /// For the main loop: make this output XWayland's primary one (`Some`), or
+    /// stop trying (`None`: its monitor went away or was turned off).
+    xwayland_primary: Option<Option<String>>,
 }
 
 impl Daemon {
@@ -131,6 +138,7 @@ impl Daemon {
             manager: None, serial: None, phase: Phase::Idle, delta: Delta::None, summary: String::new(), retries: 0, blocked: false,
             lid: None, operation: None, vrr_sync: true, probe_cancelled: None, mirror_sync: true,
             mirror_supported: None, mirrors: Vec::new(), mirror_refused: Default::default(), mirror_wait: false, login_screen: false,
+            primary_sync: true, primary_absent: None, xwayland_primary: None,
         }
     }
 
@@ -231,6 +239,10 @@ impl Daemon {
         }
         if !self.login_screen {
             self.sync_adaptive_sync();
+            self.sync_primary(&crate::primary::labwc_environment_path(), &config::config_path(), &|| {
+                // Only the tessel-wc this daemon runs in.
+                if std::env::var_os("TESSEL_WC_PID").is_some_and(|pid| !pid.is_empty()) { reconfigure_labwc() } else { (true, None) }
+            });
             if self.sync_mirrors(&crate::compositor::request) {
                 self.mirror_wait = true;
                 return;
@@ -367,6 +379,100 @@ impl Daemon {
                 self.note(Level::Warning, &format!("Could not update per-display settings in {}: {error}", path.display()));
                 false
             }
+        }
+    }
+
+    // ------------------------------------------------- XWayland primary
+
+    /// Keep the XWayland primary output on the monitor it was chosen for
+    /// (issue #109). The primary is saved by connector name, with the
+    /// monitor's identity, in three places: cfg.yaml's CALLBACK_CMD, tessel-wc's
+    /// `environment` (SDL, Wine and Proton read it) and its `xinitrc` (run when
+    /// XWayland starts). When the monitor is on another connector now, all
+    /// three follow it; a primary saved without identity is stamped with the
+    /// monitor on its connector. While the monitor is not connected nothing
+    /// changes. Then the main loop has XRandR make it primary
+    /// ([`crate::primary::XwaylandPrimary`]), as XWayland forgets it when its
+    /// output goes away and does not know a monitor just plugged in yet.
+    fn sync_primary(&mut self, environment: &Path, cfg_path: &Path, reconfigure: &dyn Fn() -> (bool, Option<String>)) {
+        use crate::primary::{self, Identity};
+        if self.login_screen || self.heads.is_empty() || !std::mem::take(&mut self.primary_sync) {
+            return;
+        }
+        let (user, in_callback) = primary::parse_primary_callback(&self.cfg.callback);
+        let from_callback = in_callback.is_some();
+        let saved = in_callback.or_else(|| crate::compat::fsx::read_text(environment).ok()
+            .and_then(|text| primary::parse_labwc_primary_environment_identity(&text)));
+        let Some(saved) = saved else { return };
+        let identities: Vec<Option<String>> = self.heads.iter().map(|head| layout::head_identity(head).map(str::to_owned)).collect();
+        let screens: Vec<tessel_core::display_identity::Screen> = self.heads.iter().zip(&identities)
+            .filter(|(head, _)| !head.name.is_empty())
+            .map(|(head, identity)| tessel_core::display_identity::Screen { connector: &head.name, identity: identity.as_deref() }).collect();
+        let Some((connector, identity)) = primary::locate(&saved, &screens) else {
+            self.xwayland_primary = Some(None);
+            if self.primary_absent.as_deref() != Some(saved.output.as_str()) {
+                self.note(Level::Info, &format!("The primary display ({}) is not connected: XWayland's primary output stays as it is until it is back.",
+                                                saved.identity.as_deref().unwrap_or(&saved.output)));
+                self.primary_absent = Some(saved.output.clone());
+            }
+            return;
+        };
+        self.primary_absent = None;
+        if (&connector, &identity) != (&saved.output, &saved.identity) {
+            if connector != saved.output {
+                self.note(Level::Info, &format!("The primary display moved from {} to {connector}.", saved.output));
+            }
+            if from_callback {
+                self.cfg.callback = primary::compose_primary_callback_with(&user, Some(&connector), identity.as_deref());
+                self.save_primary_callback(&saved, &connector, identity.as_deref(), cfg_path);
+            }
+        }
+        // Both writers leave a file alone when it already says this.
+        let before = primary::read_labwc_primary_environment(environment);
+        let replace = &crate::compat::fsx::os_replace;
+        let (ok, error, _) = primary::write_labwc_primary_xinitrc_identity(&environment.with_file_name("xinitrc"), Some(&connector),
+                                                                        Identity::Set(identity.as_deref()), replace);
+        if !ok {
+            self.note(Level::Warning, &format!("Could not update the primary output in tessel-wc's xinitrc: {}", error.unwrap_or_default()));
+        }
+        let (ok, error, changed) = primary::write_labwc_primary_environment_identity(environment, Some(&connector), Identity::Set(identity.as_deref()), replace);
+        if !ok {
+            self.note(Level::Warning, &format!("Could not update the primary output in tessel-wc's environment: {}", error.unwrap_or_default()));
+        } else if changed && before.as_deref() != Some(connector.as_str()) {
+            // tessel-wc reads its environment again then, for what it starts next.
+            if let (false, error) = reconfigure() {
+                self.note(Level::Warning, &format!("tessel-wc did not reload its environment: {}", error.unwrap_or_default()));
+            }
+        }
+        let enabled = self.heads.iter().any(|head| head.name == connector && head.cur.enabled);
+        self.xwayland_primary = Some(enabled.then_some(connector));
+    }
+
+    /// The new primary in cfg.yaml's CALLBACK_CMD on disk too, when the file
+    /// names the old one: a primary only in memory is a change a client has
+    /// not confirmed yet (the Displays window's 10 second question), and other
+    /// unconfirmed changes are not written with it.
+    fn save_primary_callback(&mut self, old: &crate::primary::Primary, connector: &str, identity: Option<&str>, path: &Path) {
+        use crate::primary;
+        if self.file_text.is_empty() {
+            return;
+        }
+        let Ok(mut file) = Cfg::load(&self.file_text) else { return };
+        let (user, saved) = primary::parse_primary_callback(&file.callback);
+        if saved.map(|saved| saved.output).as_deref() != Some(old.output.as_str()) {
+            return;
+        }
+        file.callback = primary::compose_primary_callback_with(&user, Some(connector), identity);
+        let text = file.file_text();
+        if text == self.file_text {
+            return;
+        }
+        match write_atomic(path, &text) {
+            Ok(()) => {
+                self.file_text = text;
+                self.note(Level::Info, &format!("Wrote {}", path.display()));
+            }
+            Err(error) => self.note(Level::Warning, &format!("Could not write {}: {error}", path.display())),
         }
     }
 
@@ -646,6 +752,7 @@ impl Daemon {
                 if merged != self.cfg {
                     self.cfg = merged;
                     self.vrr_sync = true;
+                    self.primary_sync = true;
                     self.settings_changed_mirrors();
                 }
                 self.blocked = false;
@@ -692,6 +799,7 @@ impl Daemon {
                 self.cfg = cfg;
                 self.blocked = false;
                 self.vrr_sync = true;
+                self.primary_sync = true;
                 self.settings_changed_mirrors();
             }
             Err(error) => {
@@ -799,6 +907,7 @@ impl Dispatch<Manager, ()> for Daemon {
                 // Monitors changed, so a refused layout may work now.
                 state.blocked = false;
                 state.vrr_sync = true;
+                state.primary_sync = true;
                 state.mirror_sync = true;
             }
             zwlr_output_manager_v1::Event::Finished => state.manager = None,
@@ -967,6 +1076,8 @@ struct Loop {
     queue: RefCell<EventQueue<Daemon>>,
     conn: Connection,
     quit: glib::MainLoop,
+    /// Counts XWayland primary requests: an older one's tries stop.
+    primary_generation: std::cell::Cell<u64>,
 }
 
 impl Loop {
@@ -985,6 +1096,7 @@ impl Loop {
         let waited = daemon.mirror_wait;
         daemon.act(&qh);
         daemon.finish_operation();
+        let xwayland_primary = daemon.xwayland_primary.take();
         if daemon.mirror_wait && !waited {
             let this = self.clone();
             glib::timeout_add_local_once(MIRROR_SETTLE, move || {
@@ -993,6 +1105,45 @@ impl Loop {
             });
         }
         let _ = self.conn.flush();
+        drop((daemon, queue));
+        match xwayland_primary {
+            Some(Some(output)) => self.make_xwayland_primary(output),
+            // Tries for a monitor that went away stop.
+            Some(None) => self.primary_generation.set(self.primary_generation.get() + 1),
+            None => {}
+        }
+    }
+
+    /// Have XRandR make `output` primary, verified, trying again every
+    /// half second for a few seconds while XWayland catches up.
+    fn make_xwayland_primary(self: &Rc<Self>, output: String) {
+        if std::env::var_os("DISPLAY").is_none_or(|display| display.is_empty()) {
+            return self.daemon.borrow().note(Level::Debug, "No DISPLAY: no XWayland primary output to set.");
+        }
+        let generation = self.primary_generation.get() + 1;
+        self.primary_generation.set(generation);
+        let mut job = crate::primary::XwaylandPrimary::new(&output);
+        let this = self.clone();
+        glib::timeout_add_local(crate::primary::XWAYLAND_RETRY_DELAY, move || {
+            if this.primary_generation.get() != generation {
+                return ControlFlow::Break;
+            }
+            let note = |level, message: &str| match this.daemon.try_borrow() {
+                Ok(daemon) => daemon.note(level, message),
+                Err(_) => eprintln!("tessel-displays: {}: {message}", level.name()),
+            };
+            match job.attempt("xrandr") {
+                crate::primary::Attempt::Done => {
+                    note(Level::Debug, &format!("XWayland primary output: {} (try {})", job.output, job.tries));
+                    ControlFlow::Break
+                }
+                crate::primary::Attempt::Retry(_) => ControlFlow::Continue,
+                crate::primary::Attempt::GaveUp(error) => {
+                    note(Level::Warning, &format!("Could not make {} XWayland's primary output: {error}", job.output));
+                    ControlFlow::Break
+                }
+            }
+        });
     }
 }
 
@@ -1097,7 +1248,8 @@ fn serve(mut daemon: Daemon) -> i32 {
     };
 
     let quit = glib::MainLoop::new(None, false);
-    let state = Rc::new(Loop { daemon: RefCell::new(daemon), queue: RefCell::new(queue), conn: conn.clone(), quit: quit.clone() });
+    let state = Rc::new(Loop { daemon: RefCell::new(daemon), queue: RefCell::new(queue), conn: conn.clone(), quit: quit.clone(),
+                             primary_generation: Default::default() });
 
     let source = state.clone();
     let wayland_fd = conn.backend().poll_fd().as_raw_fd();
@@ -1424,6 +1576,89 @@ mod tests {
         assert_eq!((daemon.heads[0].des.mode, daemon.heads[0].des.scale, daemon.heads[1].des.scale), (Some(21), 256, 384));
         assert_eq!(daemon.head_value(&daemon.heads[0])["VRR_MODE"], json!("off"));
         assert_eq!(daemon.file_text, file, "nothing is written by itself");
+    }
+
+    /// Issue #109: the DENON over HDMI is the primary. It is missing at login,
+    /// comes back later, and after a reboot it is on another connector.
+    #[test]
+    fn the_xwayland_primary_follows_the_tv_and_waits_for_it() {
+        use crate::primary;
+        static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!("wd-primary-{}-{}", std::process::id(), COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("tessel-wc")).unwrap();
+        let (environment, xinitrc, cfg_path) = (dir.join("tessel-wc/environment"), dir.join("tessel-wc/xinitrc"), dir.join("cfg.yaml"));
+        let denon = "Denon Electronics (Europe) GmbH DENON-AVR 0x01010101";
+        let iiyama = "Iiyama North America PL2792Q 1144";
+        let reconfigured = std::cell::Cell::new(0);
+        let reconfigure = || { reconfigured.set(reconfigured.get() + 1); (true, None) };
+        let head = |id: u32, name: &str, identity: &str| Head {
+            id, name: name.into(), description: format!("{identity} ({name})"), make: identity.split(' ').next().unwrap().into(),
+            cur: layout::State { enabled: true, ..Default::default() }, ..Default::default()
+        };
+        // Saved by an older Displays: the connector only, in all three places.
+        let callback = primary::compose_primary_callback("notify-send x", Some("HDMI-A-2"));
+        let file = Cfg { callback: callback.clone(), ..Cfg::default() }.file_text();
+        std::fs::write(&cfg_path, &file).unwrap();
+        primary::write_labwc_primary_environment(&environment, Some("HDMI-A-2"));
+        primary::write_labwc_primary_xinitrc(&xinitrc, Some("HDMI-A-2"));
+        let mut daemon = Daemon::new(Cfg::load(&file).unwrap(), file.clone());
+        let pass = |daemon: &mut Daemon, heads: Vec<Head>| {
+            daemon.heads = heads;
+            daemon.primary_sync = true;
+            daemon.sync_primary(&environment, &cfg_path, &reconfigure);
+            daemon.xwayland_primary.take()
+        };
+        let saved = |daemon: &Daemon| primary::parse_primary_callback(&daemon.cfg.callback).1.unwrap();
+        let on_disk = || (primary::parse_primary_callback(&Cfg::load(&std::fs::read_to_string(&cfg_path).unwrap()).unwrap().callback).1.unwrap(),
+                          primary::parse_labwc_primary_environment_identity(&std::fs::read_to_string(&environment).unwrap()).unwrap(),
+                          std::fs::read_to_string(&xinitrc).unwrap());
+        let ask = |output: &str| Some(Some(output.to_owned()));
+        let stop = Some(None);
+        let tv = |output: &str| primary::Primary { output: output.into(), identity: Some(denon.into()) };
+
+        // The boot it was saved on: the TV is stamped where it is, XWayland asked.
+        assert_eq!(pass(&mut daemon, vec![head(1, "DP-2", iiyama), head(2, "HDMI-A-2", denon)]), ask("HDMI-A-2"));
+        assert_eq!(saved(&daemon), tv("HDMI-A-2"));
+        let (cfg, env, x) = on_disk();
+        assert_eq!((cfg, env), (tv("HDMI-A-2"), tv("HDMI-A-2")));
+        assert!(x.contains(&format!("# output: HDMI-A-2\n# display: {denon}\n")), "{x}");
+        assert_eq!(reconfigured.get(), 0, "stamping changes no variable");
+        assert!(primary::parse_primary_callback(&daemon.cfg.callback).0 == "notify-send x", "the user's command stays");
+
+        // Next boot the NVIDIA card is card1 and HDMI is unplugged at login.
+        assert_eq!(pass(&mut daemon, vec![head(3, "DP-1", iiyama)]), stop, "nothing to make primary, tries stop");
+        assert_eq!((saved(&daemon), on_disk().0), (tv("HDMI-A-2"), tv("HDMI-A-2")), "left as it was");
+        // Something else on the TV's old connector does not take it over.
+        assert_eq!(pass(&mut daemon, vec![head(3, "DP-1", iiyama), head(4, "HDMI-A-2", "Samsung Electric Company LS27 0x0001")]), stop);
+        assert_eq!(saved(&daemon), tv("HDMI-A-2"));
+
+        // HDMI plugged in: the TV is on HDMI-A-1 now.
+        assert_eq!(pass(&mut daemon, vec![head(3, "DP-1", iiyama), head(5, "HDMI-A-1", denon)]), ask("HDMI-A-1"));
+        assert_eq!(saved(&daemon), tv("HDMI-A-1"));
+        let (cfg, env, x) = on_disk();
+        assert_eq!((cfg, env), (tv("HDMI-A-1"), tv("HDMI-A-1")));
+        assert!(x.contains("xrandr --output HDMI-A-1 --primary") && !x.contains("HDMI-A-2"), "{x}");
+        assert_eq!(reconfigured.get(), 1, "tessel-wc reads the new SDL/Wine/Proton variables");
+        assert_eq!(daemon.file_text, std::fs::read_to_string(&cfg_path).unwrap(), "our own write is not a change");
+        // The same again: nothing written, XWayland checked again.
+        let stamp = std::fs::metadata(&environment).unwrap().modified().unwrap();
+        assert_eq!(pass(&mut daemon, vec![head(3, "DP-1", iiyama), head(5, "HDMI-A-1", denon)]), ask("HDMI-A-1"));
+        assert_eq!((reconfigured.get(), std::fs::metadata(&environment).unwrap().modified().unwrap()), (1, stamp));
+        // Turned off: kept, but not asked of XWayland.
+        let mut off = head(5, "HDMI-A-1", denon);
+        off.cur.enabled = false;
+        assert_eq!(pass(&mut daemon, vec![head(3, "DP-1", iiyama), off]), stop);
+
+        // A primary the Displays window has not had confirmed yet moves in memory only.
+        daemon.cfg.callback = primary::compose_primary_callback_with("", Some("DP-7"), Some(iiyama));
+        assert_eq!(pass(&mut daemon, vec![head(3, "DP-1", iiyama), head(5, "HDMI-A-1", denon)]), ask("DP-1"));
+        assert_eq!((saved(&daemon).output, on_disk().0), ("DP-1".to_owned(), tv("HDMI-A-1")));
+
+        // The login screen's daemon writes nothing.
+        let mut login = Daemon::for_login_screen(Cfg { callback: callback.clone(), ..Cfg::default() });
+        assert_eq!(pass(&mut login, vec![head(5, "HDMI-A-1", denon)]), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Every message the daemon can show, in every language, with its placeholders intact.

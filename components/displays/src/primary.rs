@@ -15,6 +15,11 @@ use tessel_core::tr;
 pub const PRIMARY_CALLBACK_BEGIN: &str = "# tessel-displays primary output begin";
 pub const PRIMARY_CALLBACK_END: &str = "# tessel-displays primary output end";
 pub const PRIMARY_CALLBACK_OUTPUT: &str = "# output: ";
+/// The monitor on that output when it was chosen (issue #109): its identity
+/// as in `tessel_core::display_identity`, so the primary follows the monitor
+/// to another connector. In all three blocks; readers that do not know it
+/// skip it as a comment.
+pub const PRIMARY_DISPLAY: &str = "# display: ";
 pub const LABWC_PRIMARY_ENV_BEGIN: &str = "# tessel-displays primary output environment begin";
 pub const LABWC_PRIMARY_ENV_END: &str = "# tessel-displays primary output environment end";
 /// The markers written before the Tessel rename; read as the current ones.
@@ -62,6 +67,47 @@ pub fn labwc_environment_path() -> PathBuf {
     std::path::absolute(&config).unwrap_or(config).join("tessel-wc").join("environment")
 }
 
+/// The XWayland primary as saved: the connector, and the monitor that was on it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Primary {
+    pub output: String,
+    pub identity: Option<String>,
+}
+
+/// The identity in a `# display: ` line of a managed block's lines.
+fn identity_line<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    lines.into_iter().find_map(|line| line.trim().strip_prefix(PRIMARY_DISPLAY.trim_end()).map(|rest| rest.trim().to_owned()))
+        .filter(|identity| !identity.is_empty())
+}
+
+/// What a writer does with the identity of the managed block it rewrites.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Identity<'a> {
+    /// Keep the identity already saved, when the output stays the same
+    /// (the Displays window: the daemon stamps a newly chosen primary).
+    Keep,
+    /// Save this one (the daemon).
+    Set(Option<&'a str>),
+}
+
+impl<'a> Identity<'a> {
+    fn resolve(self, output: Option<&str>, saved: Option<&'a Primary>) -> Option<&'a str> {
+        match self {
+            Identity::Set(identity) => identity.filter(|identity| !identity.trim().is_empty()),
+            Identity::Keep => saved.filter(|saved| Some(saved.output.as_str()) == output.map(clean_output).as_deref())
+                .and_then(|saved| saved.identity.as_deref()),
+        }
+    }
+}
+
+/// The primary output and its identity in our managed environment block.
+pub fn parse_labwc_primary_environment_identity(text: &str) -> Option<Primary> {
+    let output = parse_labwc_primary_environment(text)?;
+    let text = upgrade(text);
+    let found = ENV_PATTERN.find(&text)?;
+    Some(Primary { output, identity: identity_line(fsx::splitlines(found.as_str()).iter().copied()) })
+}
+
 /// The primary output stored in our managed environment block.
 pub fn parse_labwc_primary_environment(text: &str) -> Option<String> {
     let text = upgrade(text);
@@ -87,11 +133,19 @@ fn clean_output(output: &str) -> String {
 
 /// The tessel-wc environment block for Wayland-aware applications.
 pub fn compose_labwc_primary_environment(primary_output: Option<&str>) -> String {
+    compose_labwc_primary_environment_with(primary_output, None)
+}
+
+/// [`compose_labwc_primary_environment`] with the monitor's identity.
+pub fn compose_labwc_primary_environment_with(primary_output: Option<&str>, identity: Option<&str>) -> String {
     let output = clean_output(primary_output.unwrap_or(""));
     if output.is_empty() {
         return String::new();
     }
     let mut lines = vec![LABWC_PRIMARY_ENV_BEGIN.to_owned()];
+    if let Some(identity) = identity.map(clean_output).filter(|identity| !identity.is_empty()) {
+        lines.push(format!("{PRIMARY_DISPLAY}{identity}"));
+    }
     lines.extend(LABWC_PRIMARY_ENV_VARS.iter().map(|name| format!("{name}={output}")));
     lines.push(LABWC_PRIMARY_ENV_END.to_owned());
     lines.join("\n")
@@ -103,6 +157,11 @@ pub fn write_labwc_primary_environment(path: &Path, primary_output: Option<&str>
 }
 
 pub fn write_labwc_primary_environment_with(path: &Path, primary_output: Option<&str>, replace: Replace) -> WriteResult {
+    write_labwc_primary_environment_identity(path, primary_output, Identity::Keep, replace)
+}
+
+/// [`write_labwc_primary_environment`] with what to do with the monitor's identity.
+pub fn write_labwc_primary_environment_identity(path: &Path, primary_output: Option<&str>, identity: Identity, replace: Replace) -> WriteResult {
     let (text, mode) = match read_managed(path) {
         Ok(text) => match fsx::mode_of(path) {
             Ok(mode) => (text, mode),
@@ -111,7 +170,8 @@ pub fn write_labwc_primary_environment_with(path: &Path, primary_output: Option<
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => (String::new(), 0o600),
         Err(error) => return (false, Some(fsx::read_error(&error, path)), false),
     };
-    let block = compose_labwc_primary_environment(primary_output);
+    let saved = parse_labwc_primary_environment_identity(&text);
+    let block = compose_labwc_primary_environment_with(primary_output, identity.resolve(primary_output, saved.as_ref()));
     let updated = if ENV_PATTERN.is_match(&text) {
         let replacement = if block.is_empty() { String::new() } else { format!("{block}\n") };
         let updated = ENV_PATTERN.replacen(&text, 1, regex::NoExpand(&replacement)).into_owned();
@@ -139,16 +199,25 @@ pub fn write_labwc_primary_environment_with(path: &Path, primary_output: Option<
 
 /// `(user command, persisted primary output)` of a `CALLBACK_CMD`.
 pub fn split_primary_callback(command: &str) -> (String, Option<String>) {
+    let (user, primary) = parse_primary_callback(command);
+    (user, primary.map(|primary| primary.output))
+}
+
+/// The primary saved in the body of one managed block.
+fn primary_in_block(body: &str) -> Option<Primary> {
+    let lines = fsx::splitlines(body);
+    let output = lines.iter().find_map(|line| line.trim().strip_prefix(PRIMARY_CALLBACK_OUTPUT).map(|rest| rest.trim().to_owned()))?;
+    (!output.is_empty()).then(|| Primary { output, identity: identity_line(lines.iter().copied()) })
+}
+
+/// `(user command, persisted primary output with its identity)` of a `CALLBACK_CMD`.
+pub fn parse_primary_callback(command: &str) -> (String, Option<Primary>) {
     let command = &*upgrade(command);
     let mut primary = None;
     for found in CALLBACK_PATTERN.captures_iter(command) {
-        for line in fsx::splitlines(&found["body"]) {
-            let line = line.trim();
-            if let Some(rest) = line.strip_prefix(PRIMARY_CALLBACK_OUTPUT) {
-                let rest = rest.trim();
-                primary = (!rest.is_empty()).then(|| rest.to_owned());
-                break;
-            }
+        // The first `# output:` line of each block counts; the last block wins.
+        if fsx::splitlines(&found["body"]).iter().any(|line| line.trim().starts_with(PRIMARY_CALLBACK_OUTPUT)) {
+            primary = primary_in_block(&found["body"]);
         }
     }
     let user = CALLBACK_PATTERN.replace_all(command, "\n").trim().to_owned();
@@ -157,12 +226,19 @@ pub fn split_primary_callback(command: &str) -> (String, Option<String>) {
 
 /// Combine a user callback with the managed XWayland primary command.
 pub fn compose_primary_callback(user_command: &str, primary_output: Option<&str>) -> String {
+    compose_primary_callback_with(user_command, primary_output, None)
+}
+
+/// [`compose_primary_callback`] with the identity of the monitor on the output.
+pub fn compose_primary_callback_with(user_command: &str, primary_output: Option<&str>, identity: Option<&str>) -> String {
     let mut parts = Vec::new();
     if let Some(output) = primary_output.filter(|o| !o.is_empty()) {
         let output = clean_output(output);
         let quoted = shell_quote(&output);
+        let display = identity.map(clean_output).filter(|identity| !identity.is_empty())
+            .map(|identity| format!("{PRIMARY_DISPLAY}{identity}\n")).unwrap_or_default();
         parts.push(format!(
-            "{PRIMARY_CALLBACK_BEGIN}\n{PRIMARY_CALLBACK_OUTPUT}{output}\nif command -v xrandr >/dev/null 2>&1; then\n  xrandr --output {quoted} --primary >/dev/null 2>&1 || true\nfi\n{PRIMARY_CALLBACK_END}"));
+            "{PRIMARY_CALLBACK_BEGIN}\n{PRIMARY_CALLBACK_OUTPUT}{output}\n{display}if command -v xrandr >/dev/null 2>&1; then\n  xrandr --output {quoted} --primary >/dev/null 2>&1 || true\nfi\n{PRIMARY_CALLBACK_END}"));
     }
     let user = user_command.trim();
     if !user.is_empty() {
@@ -177,6 +253,11 @@ pub fn write_labwc_primary_xinitrc(path: &Path, primary_output: Option<&str>) ->
 }
 
 pub fn write_labwc_primary_xinitrc_with(path: &Path, primary_output: Option<&str>, replace: Replace) -> WriteResult {
+    write_labwc_primary_xinitrc_identity(path, primary_output, Identity::Keep, replace)
+}
+
+/// [`write_labwc_primary_xinitrc`] with what to do with the monitor's identity.
+pub fn write_labwc_primary_xinitrc_identity(path: &Path, primary_output: Option<&str>, identity: Identity, replace: Replace) -> WriteResult {
     let primary_output = primary_output.filter(|o| !o.is_empty());
     let (text, mode) = match read_managed(path) {
         Ok(text) => match fsx::mode_of(path) {
@@ -191,7 +272,8 @@ pub fn write_labwc_primary_xinitrc_with(path: &Path, primary_output: Option<&str
         }
         Err(error) => return (false, Some(fsx::read_error(&error, path)), false),
     };
-    let block = compose_primary_callback("", primary_output);
+    let saved = XINITRC_PATTERN.find(&text).and_then(|found| primary_in_block(found.as_str()));
+    let block = compose_primary_callback_with("", primary_output, identity.resolve(primary_output, saved.as_ref()));
     let mut spans: Vec<(usize, usize)> = XINITRC_PATTERN.find_iter(&text).map(|m| (m.start(), m.end())).collect();
     // Adopt an existing standalone command too. Do not touch compound
     // commands, other XRandR settings, or examples in comments.
@@ -269,7 +351,10 @@ pub fn run(argv: &[&str], timeout: Duration) -> Result<Run, Option<String>> {
     let deadline = std::time::Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break status,
+            Ok(Some(status)) => break Some(status),
+            // The displays daemon ignores SIGCHLD: the kernel reaped the child
+            // when it exited, so its status is unknown. Callers verify by output.
+            Err(error) if error.raw_os_error() == Some(libc::ECHILD) => break None,
             Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
             Ok(None) => {
                 let _ = child.kill();
@@ -281,13 +366,18 @@ pub fn run(argv: &[&str], timeout: Duration) -> Result<Run, Option<String>> {
         }
     };
     use std::os::unix::process::ExitStatusExt;
-    let code = status.code().unwrap_or_else(|| -status.signal().unwrap_or(0));
+    let code = status.map_or(0, |status| status.code().unwrap_or_else(|| -status.signal().unwrap_or(0)));
     Ok(Run { status: code, stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() })
 }
 
 /// XRandR's primary output, or None when XWayland has none.
 pub fn get_xwayland_primary_output() -> Option<String> {
-    let result = run(&["xrandr", "--query", "--current"], Duration::from_secs(2)).ok()?;
+    get_xwayland_primary_output_with("xrandr")
+}
+
+/// [`get_xwayland_primary_output`] with this `xrandr` program.
+pub fn get_xwayland_primary_output_with(program: &str) -> Option<String> {
+    let result = run(&[program, "--query", "--current"], Duration::from_secs(2)).ok()?;
     if result.status != 0 {
         return None;
     }
@@ -296,14 +386,19 @@ pub fn get_xwayland_primary_output() -> Option<String> {
 
 /// Apply the selected primary output to the current XWayland session.
 pub fn apply_xwayland_primary_output(primary_output: Option<&str>) -> (bool, Option<String>) {
-    let current = get_xwayland_primary_output();
+    apply_xwayland_primary_output_with("xrandr", primary_output)
+}
+
+/// [`apply_xwayland_primary_output`] with this `xrandr` program.
+pub fn apply_xwayland_primary_output_with(program: &str, primary_output: Option<&str>) -> (bool, Option<String>) {
+    let current = get_xwayland_primary_output_with(program);
     let primary = primary_output.map(|o| o.replace('\n', "").trim().to_owned()).filter(|o| !o.is_empty());
     if primary == current {
         return (true, None);
     }
     let command: Vec<&str> = match (&primary, &current) {
-        (Some(output), _) => vec!["xrandr", "--output", output, "--primary"],
-        (None, Some(current)) => vec!["xrandr", "--output", current, "--noprimary"],
+        (Some(output), _) => vec![program, "--output", output, "--primary"],
+        (None, Some(current)) => vec![program, "--output", current, "--noprimary"],
         (None, None) => return (true, None),
     };
     let result = match run(&command, Duration::from_secs(2)) {
@@ -316,11 +411,87 @@ pub fn apply_xwayland_primary_output(primary_output: Option<&str>) -> (bool, Opt
             .map(String::from).unwrap_or_else(|| format!("xrandr exited with status {}", result.status));
         return (false, Some(detail));
     }
-    let actual = get_xwayland_primary_output();
+    let actual = get_xwayland_primary_output_with(program);
     if actual != primary {
         return (false, Some(tr!("XRandR reports {value1} after applying {value2}",
             value1 = actual.unwrap_or_else(|| "no primary output".into()),
             value2 = primary.unwrap_or_else(|| "no primary output".into()))));
     }
     (true, None)
+}
+
+// ------------------------------------------------- following the monitor
+
+/// Where the saved primary's monitor is now (issue #109): `(connector,
+/// identity to save)`, or `None` while it is not connected.
+///
+/// - Saved with an identity: the screen with that identity, wherever it is.
+///   Two connected screens with the same identity (identical monitors
+///   without serials): the one on the saved connector, if it is one of them.
+///   Nobody else takes it over while the monitor is away, even on its old
+///   connector.
+/// - Saved without one (written before tessel-displays recorded it): the
+///   screen on the saved connector, whose identity is saved from then on
+///   (when no other connected screen shares it).
+pub fn locate(saved: &Primary, screens: &[tessel_core::display_identity::Screen]) -> Option<(String, Option<String>)> {
+    use tessel_core::display_identity::unique_identity;
+    match saved.identity.as_deref().filter(|identity| !identity.trim().is_empty()) {
+        Some(identity) => {
+            let matching: Vec<_> = screens.iter().filter(|screen| screen.identity == Some(identity)).collect();
+            let screen = match matching.as_slice() {
+                [only] => Some(*only),
+                [] => None,
+                twins => twins.iter().copied().find(|screen| screen.connector == saved.output),
+            }?;
+            Some((screen.connector.to_owned(), Some(identity.to_owned())))
+        }
+        None => {
+            let screen = screens.iter().find(|screen| screen.connector == saved.output)?;
+            Some((screen.connector.to_owned(), unique_identity(screen, screens).map(str::to_owned)))
+        }
+    }
+}
+
+/// How long XWayland gets to show a new output in RandR before the next try.
+pub const XWAYLAND_RETRY_DELAY: Duration = Duration::from_millis(500);
+/// Tries in all: about five seconds.
+pub const XWAYLAND_ATTEMPTS: u32 = 10;
+
+/// What one try at making XWayland's primary output right came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Attempt {
+    /// XRandR reports the output as primary.
+    Done,
+    /// Not yet (XWayland may not know the output yet): try again after [`XWAYLAND_RETRY_DELAY`].
+    Retry(String),
+    /// Still not after [`XWAYLAND_ATTEMPTS`] tries.
+    GaveUp(String),
+}
+
+/// Makes `output` XWayland's primary output, verified by `xrandr --query`,
+/// over several tries while XWayland catches up with a monitor that was just
+/// plugged in (its RandR output appears some time after the Wayland output).
+#[derive(Clone, Debug)]
+pub struct XwaylandPrimary {
+    pub output: String,
+    pub tries: u32,
+}
+
+impl XwaylandPrimary {
+    pub fn new(output: &str) -> Self {
+        Self { output: output.to_owned(), tries: 0 }
+    }
+
+    /// One try with this `xrandr` program.
+    pub fn attempt(&mut self, program: &str) -> Attempt {
+        self.tries += 1;
+        match apply_xwayland_primary_output_with(program, Some(&self.output)) {
+            (true, _) => Attempt::Done,
+            (false, error) => {
+                let error = error.unwrap_or_default();
+                let missing = error == "xrandr is not installed";
+                if missing || self.tries >= XWAYLAND_ATTEMPTS { Attempt::GaveUp(error) } else { Attempt::Retry(error) }
+            }
+        }
+    }
 }

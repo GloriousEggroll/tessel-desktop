@@ -196,6 +196,162 @@ fn callback_split_and_compose_round_trip() {
     assert_eq!(primary::compose_primary_callback("", None), "");
 }
 
+// -------------------------------------- the primary follows its monitor (#109)
+
+const DENON: &str = "Denon Electronics (Europe) GmbH DENON-AVR 0x01010101";
+const IIYAMA: &str = "Iiyama North America PL2792Q 1144";
+
+#[test]
+fn the_monitors_identity_is_saved_with_the_primary_in_all_three_blocks() {
+    let composed = primary::compose_primary_callback_with("notify-send x", Some("HDMI-A-2"), Some(DENON));
+    assert_eq!(composed, format!("# tessel-displays primary output begin\n# output: HDMI-A-2\n# display: {DENON}\nif command -v xrandr >/dev/null 2>&1; then\n  xrandr --output HDMI-A-2 --primary >/dev/null 2>&1 || true\nfi\n# tessel-displays primary output end\nnotify-send x"));
+    // Old readers (the login screen helper, Global Settings) still see the connector.
+    assert_eq!(primary::split_primary_callback(&composed), ("notify-send x".to_owned(), Some("HDMI-A-2".to_owned())));
+    assert_eq!(primary::parse_primary_callback(&composed).1,
+               Some(primary::Primary { output: "HDMI-A-2".into(), identity: Some(DENON.into()) }));
+    // Blocks written before the identity was recorded.
+    let old = primary::compose_primary_callback("", Some("HDMI-A-2"));
+    assert_eq!(primary::parse_primary_callback(&old).1, Some(primary::Primary { output: "HDMI-A-2".into(), identity: None }));
+
+    let block = primary::compose_labwc_primary_environment_with(Some("HDMI-A-2"), Some(DENON));
+    assert_eq!(primary::parse_labwc_primary_environment(&block).as_deref(), Some("HDMI-A-2"));
+    assert_eq!(primary::parse_labwc_primary_environment_identity(&block).unwrap().identity.as_deref(), Some(DENON));
+    let env = env_assignments(&block);
+    assert_eq!(env, ["SDL_VIDEO_DISPLAY_PRIORITY=HDMI-A-2", "WAYLANDDRV_PRIMARY_MONITOR=HDMI-A-2", "PROTON_WAYLAND_MONITOR=HDMI-A-2"],
+               "the identity is a comment for tessel-wc's environment reader");
+}
+
+/// The `KEY=value` lines tessel-wc's environment reader takes (it skips `#` lines).
+fn env_assignments(text: &str) -> Vec<&str> {
+    text.lines().filter(|line| !line.trim_start().starts_with('#') && line.contains('=')).collect()
+}
+
+#[test]
+fn the_window_keeps_a_saved_identity_and_the_daemon_sets_it() {
+    use primary::Identity;
+    let dir = scratch("identity-writers");
+    let (env, xinitrc) = (dir.join("tessel-wc/environment"), dir.join("tessel-wc/xinitrc"));
+    let replace = &fsx::os_replace;
+    assert_eq!(primary::write_labwc_primary_environment_identity(&env, Some("HDMI-A-1"), Identity::Set(Some(DENON)), replace).0, true);
+    assert_eq!(primary::write_labwc_primary_xinitrc_identity(&xinitrc, Some("HDMI-A-1"), Identity::Set(Some(DENON)), replace).0, true);
+    let (env_text, xinitrc_text) = (std::fs::read_to_string(&env).unwrap(), std::fs::read_to_string(&xinitrc).unwrap());
+    assert!(env_text.contains(&format!("# display: {DENON}\n")) && xinitrc_text.contains(&format!("# output: HDMI-A-1\n# display: {DENON}\n")), "{env_text}{xinitrc_text}");
+    // The window writes the same output: nothing changes, the identity stays.
+    assert_eq!(primary::write_labwc_primary_environment(&env, Some("HDMI-A-1")), (true, None, false));
+    assert_eq!(primary::write_labwc_primary_xinitrc(&xinitrc, Some("HDMI-A-1")), (true, None, false));
+    // Another output: the old monitor's identity does not go with it.
+    primary::write_labwc_primary_environment(&env, Some("DP-1"));
+    primary::write_labwc_primary_xinitrc(&xinitrc, Some("DP-1"));
+    assert!(!std::fs::read_to_string(&env).unwrap().contains("# display:"));
+    assert!(!std::fs::read_to_string(&xinitrc).unwrap().contains("# display:"));
+    // The daemon stamps, then the same again is no write.
+    let set = Identity::Set(Some(IIYAMA));
+    assert_eq!(primary::write_labwc_primary_xinitrc_identity(&xinitrc, Some("DP-1"), set, replace), (true, None, true));
+    assert_eq!(primary::write_labwc_primary_xinitrc_identity(&xinitrc, Some("DP-1"), set, replace), (true, None, false));
+    assert_eq!(primary::write_labwc_primary_environment_identity(&env, Some("DP-1"), set, replace), (true, None, true));
+    assert_eq!(primary::write_labwc_primary_environment_identity(&env, Some("DP-1"), set, replace), (true, None, false));
+}
+
+#[test]
+fn xinitrc_with_an_identity_still_runs_xrandr_for_the_connector() {
+    let s = Startup::new();
+    let (ok, _, _) = primary::write_labwc_primary_xinitrc_identity(&s.path, Some("HDMI-A-1"), primary::Identity::Set(Some(DENON)), &fsx::os_replace);
+    assert!(ok);
+    assert_eq!(s.execute(), ["--output", "HDMI-A-1", "--primary"]);
+}
+
+#[test]
+fn the_primary_is_found_by_its_monitor_not_its_old_connector() {
+    use tessel_core::display_identity::Screen;
+    let saved = |output: &str, identity: Option<&str>| primary::Primary { output: output.into(), identity: identity.map(Into::into) };
+    let at = |connector: &str, identity: Option<&str>| Some((connector.to_owned(), identity.map(str::to_owned)));
+    // The reported boot: card2 became card1, HDMI-A-2 is HDMI-A-1 now.
+    let screens = [Screen { connector: "DP-1", identity: Some(IIYAMA) }, Screen { connector: "HDMI-A-1", identity: Some(DENON) }];
+    assert_eq!(primary::locate(&saved("HDMI-A-2", Some(DENON)), &screens), at("HDMI-A-1", Some(DENON)));
+    // At login without HDMI: nothing to do, even if the old connector is someone else's now.
+    let only_dp = [Screen { connector: "DP-1", identity: Some(IIYAMA) }];
+    assert_eq!(primary::locate(&saved("HDMI-A-1", Some(DENON)), &only_dp), None);
+    let other_on_it = [Screen { connector: "HDMI-A-1", identity: Some(IIYAMA) }];
+    assert_eq!(primary::locate(&saved("HDMI-A-1", Some(DENON)), &other_on_it), None);
+    // Saved before identities: by connector, and the monitor there is recorded.
+    assert_eq!(primary::locate(&saved("HDMI-A-1", None), &screens), at("HDMI-A-1", Some(DENON)));
+    assert_eq!(primary::locate(&saved("HDMI-A-2", None), &screens), None);
+    // No EDID: by connector, nothing recorded.
+    assert_eq!(primary::locate(&saved("DP-1", None), &[Screen { connector: "DP-1", identity: None }]), at("DP-1", None));
+    // Identical monitors without serials: the one on the saved connector only.
+    let twins = [Screen { connector: "DP-1", identity: Some(IIYAMA) }, Screen { connector: "DP-2", identity: Some(IIYAMA) }];
+    assert_eq!(primary::locate(&saved("DP-2", Some(IIYAMA)), &twins), at("DP-2", Some(IIYAMA)));
+    assert_eq!(primary::locate(&saved("DP-3", Some(IIYAMA)), &twins), None);
+    assert_eq!(primary::locate(&saved("DP-2", None), &twins), at("DP-2", None), "a shared identity is not recorded");
+}
+
+/// A fake `xrandr` like XWayland's: `late` lists outputs RandR shows only
+/// after `delay` more queries (the monitor was just plugged in); `--primary`
+/// on an output RandR does not show only warns and exits 0, as xrandr does.
+fn fake_xrandr(dir: &Path, outputs: &str, late: &str, delay: u32) -> PathBuf {
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    std::fs::write(dir.join("outputs"), outputs).unwrap();
+    std::fs::write(dir.join("late"), late).unwrap();
+    std::fs::write(dir.join("delay"), delay.to_string()).unwrap();
+    let program = dir.join("bin/xrandr");
+    std::fs::write(&program, format!(r#"#!/bin/sh
+D='{}'
+echo "$*" >> "$D/calls"
+n=$(cat "$D/delay")
+if [ "$n" -le 0 ]; then shown="$(cat "$D/outputs") $(cat "$D/late")"; else shown=$(cat "$D/outputs"); fi
+case "$1" in
+--query)
+  [ "$n" -gt 0 ] && echo $((n-1)) > "$D/delay"
+  echo "Screen 0: minimum 16 x 16, current 4480 x 1440, maximum 32767 x 32767"
+  for o in $shown; do
+    if [ "$o" = "$(cat "$D/primary" 2>/dev/null)" ]; then echo "$o connected primary 2560x1440+0+0 (normal) 600mm x 340mm"; else echo "$o connected 1920x1080+2560+0 (normal) 0mm x 0mm"; fi
+  done ;;
+--output)
+  for o in $shown; do [ "$o" = "$2" ] && {{ echo "$2" > "$D/primary"; exit 0; }}; done
+  echo "warning: output $2 not found; ignoring" >&2 ;;
+esac
+"#, dir.display())).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    program
+}
+
+#[test]
+fn xwayland_gets_the_primary_once_it_knows_the_monitor() {
+    let dir = scratch("xrandr-late");
+    let program = fake_xrandr(&dir, "DP-1", "HDMI-A-1", 3);
+    let program = program.to_str().unwrap();
+    let mut job = primary::XwaylandPrimary::new("HDMI-A-1");
+    let mut outcomes = Vec::new();
+    loop {
+        let outcome = job.attempt(program);
+        outcomes.push(outcome.clone());
+        if !matches!(outcome, primary::Attempt::Retry(_)) { break }
+    }
+    assert!(matches!(outcomes[0], primary::Attempt::Retry(ref error) if error.contains("no primary output after applying HDMI-A-1")), "{outcomes:?}");
+    assert_eq!(outcomes.last(), Some(&primary::Attempt::Done), "{outcomes:?}");
+    assert!(outcomes.len() > 1 && outcomes.len() <= primary::XWAYLAND_ATTEMPTS as usize, "{outcomes:?}");
+    assert_eq!(std::fs::read_to_string(dir.join("primary")).unwrap().trim(), "HDMI-A-1");
+    assert_eq!(primary::get_xwayland_primary_output_with(program).as_deref(), Some("HDMI-A-1"), "verified by --query");
+    // Already primary: a query, no change.
+    std::fs::write(dir.join("calls"), "").unwrap();
+    assert_eq!(primary::XwaylandPrimary::new("HDMI-A-1").attempt(program), primary::Attempt::Done);
+    assert_eq!(std::fs::read_to_string(dir.join("calls")).unwrap(), "--query --current\n");
+}
+
+#[test]
+fn xwayland_tries_stop_after_a_few_seconds_worth() {
+    let dir = scratch("xrandr-never");
+    let program = fake_xrandr(&dir, "DP-1", "", 0);
+    let mut job = primary::XwaylandPrimary::new("HDMI-A-1");
+    let outcomes: Vec<_> = (0..primary::XWAYLAND_ATTEMPTS).map(|_| job.attempt(program.to_str().unwrap())).collect();
+    assert!(outcomes[..outcomes.len() - 1].iter().all(|outcome| matches!(outcome, primary::Attempt::Retry(_))), "{outcomes:?}");
+    assert!(matches!(outcomes.last(), Some(primary::Attempt::GaveUp(error)) if error.contains("after applying HDMI-A-1")), "{outcomes:?}");
+    assert_eq!(primary::XWAYLAND_RETRY_DELAY * primary::XWAYLAND_ATTEMPTS, std::time::Duration::from_secs(5));
+    let missing = dir.join("bin/no-xrandr");
+    assert!(matches!(primary::XwaylandPrimary::new("DP-1").attempt(missing.to_str().unwrap()), primary::Attempt::GaveUp(_)),
+            "no xrandr: no retries");
+}
+
 // ---------------------------------------------------------------- HDR
 
 #[test]
