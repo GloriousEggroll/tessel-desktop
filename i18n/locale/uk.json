@@ -3118,5 +3118,9 @@
   "GPU memory": "Пам’ять GPU",
   "Download": "Завантаження",
   "Upload": "Вивантаження",
-  "Per-process network use is unavailable: {error}": "Використання мережі процесами недоступне: {error}"
+  "Per-process network use is unavailable: {error}": "Використання мережі процесами недоступне: {error}",
+  "Caps Lock behavior": "Поведінка Caps Lock",
+  "Ctrl position": "Розташування Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Зробіть Caps Lock іншою клавішею, наприклад Esc, або поміняйте його місцями з Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Переносить Ctrl, наприклад на місце Caps Lock. Якщо і цей параметр, і поведінка Caps Lock змінюють Caps Lock, виберіть лише один із них."
 }

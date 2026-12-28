@@ -216,7 +216,9 @@ fn keyboard_layout_edits_and_repeat_are_saved_to_private_files(app: &gtk::Applic
     })));
     let catalog = Catalog::new(&[("us", "English (US)"), ("de", "German")], &[("de", &[("nodeadkeys", "German (no dead keys)")])],
                                &[("grp", &[("grp:alt_shift_toggle", "Alt+Shift")]), ("compose", &[("compose:ralt", "Right Alt")]),
-                                 ("lv3", &[("lv3:caps_switch", "Caps Lock")]), ("esperanto", &[("esperanto:qwerty", "QWERTY")])]);
+                                 ("lv3", &[("lv3:caps_switch", "Caps Lock")]), ("esperanto", &[("esperanto:qwerty", "QWERTY")]),
+                                 ("caps", &[("caps:swapescape", "Swap Esc and Caps Lock"), ("caps:escape", "Make Caps Lock an additional Esc")]),
+                                 ("ctrl", &[("ctrl:nocaps", "Caps Lock as Ctrl"), ("ctrl:swapcaps", "Swap Ctrl and Caps Lock")])]);
     let osk = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let factory = Box::new(move || Ok(OskEmbed { widget: osk.upcast(), search_targets: vec![("keyboard-layout".into(), gtk::Label::new(None).upcast())],
                                                  close: Box::new(|| {}) }));
@@ -243,6 +245,25 @@ fn keyboard_layout_edits_and_repeat_are_saved_to_private_files(app: &gtk::Applic
     c.level3.set_selected(0);
     c.esperanto.set_selected(0);
     check!(read(&env).contains("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,compose:ralt\n"), "{}", read(&env));
+    // Caps Lock behavior and Ctrl position (#110): one option each, the others stay.
+    check!(page.search_targets.borrow().contains_key("keyboard-caps") && page.search_targets.borrow().contains_key("keyboard-ctrl"));
+    let names = |d: &gtk::DropDown| (0..d.model().map_or(0, |m| m.n_items()))
+        .map(|i| d.model().unwrap().item(i).and_downcast::<gtk::StringObject>().unwrap().string().to_string()).collect::<Vec<_>>();
+    check!(names(&c.caps) == ["Default", "Swap Esc and Caps Lock", "Make Caps Lock an additional Esc"], "{:?}", names(&c.caps));
+    check!(names(&c.ctrl) == ["Default", "Caps Lock as Ctrl", "Swap Ctrl and Caps Lock"], "{:?}", names(&c.ctrl));
+    check!(c.caps.selected() == 0 && c.ctrl.selected() == 0);
+    c.caps.set_selected(1);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,compose:ralt,caps:swapescape\n"), "{}", read(&env));
+    c.ctrl.set_selected(2);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,compose:ralt,caps:swapescape,ctrl:swapcaps\n"), "{}", read(&env));
+    c.caps.set_selected(2);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,compose:ralt,ctrl:swapcaps,caps:escape\n"), "{}", read(&env));
+    c.switch.set_selected(0);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=compose:ralt,ctrl:swapcaps,caps:escape\n"), "{}", read(&env));
+    c.switch.set_selected(1);
+    c.caps.set_selected(0);
+    c.ctrl.set_selected(0);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=compose:ralt,grp:alt_shift_toggle\n"), "{}", read(&env));
     c.delay.set_value(300.0);
     check!(wait(|| read(&rc).contains("<repeatDelay>300</repeatDelay>"), 3.0));
     c.remove_layout(0);
@@ -303,6 +324,36 @@ fn keyboard_layout_changes_also_set_the_system_layout(app: &gtk::Application) ->
     done(Err("Authentication was cancelled".into()));
     check!(c.status.text().contains("login screen") && c.status.text().contains("cancelled"), "{}", c.status.text());
     check!(read(&env).contains("XKB_DEFAULT_LAYOUT=us,de\n"), "{}", read(&env));
+    base.keep(page);
+    Ok(())
+}
+
+/// A hand-written XKB_DEFAULT_OPTIONS (#110) shows in the Caps Lock and Ctrl
+/// dropdowns, an option missing from the catalog too, and opening the page
+/// rewrites nothing.
+fn keyboard_existing_caps_and_ctrl_options_are_picked_up(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "keyboard-caps");
+    let (rc, env) = (base.root.join("rc.xml"), base.root.join("environment"));
+    std::fs::write(&rc, RC).unwrap();
+    let written = "XKB_DEFAULT_LAYOUT=us\nXKB_DEFAULT_OPTIONS=terminate:ctrl_alt_bksp,caps:swapescape,ctrl:lctrl_meta\n";
+    std::fs::write(&env, written).unwrap();
+    let config = KeyboardConfig::new(Some(&rc), Some(&env), Some(Rc::new(|done: Option<gs_system::labwc_settings::Done>| {
+        if let Some(done) = done { done(true, String::new()) }
+    })));
+    let catalog = Catalog::new(&[("us", "English (US)")], &[],
+                               &[("caps", &[("caps:escape", "Make Caps Lock an additional Esc"), ("caps:swapescape", "Swap Esc and Caps Lock")]),
+                                 ("ctrl", &[("ctrl:nocaps", "Caps Lock as Ctrl")])]);
+    let factory: gs_system::keyboard_page::OskFactory = Box::new(|| Err("none".to_owned()));
+    let page = base.show(gs_system::keyboard_page::build_page_with(Some(config), Some(catalog), Some(factory)));
+    let c = page.controller::<KeyboardPage>().unwrap();
+    check!(c.caps.selected() == 2, "caps:swapescape is selected, got {}", c.caps.selected());
+    let ctrl = c.ctrl_options.borrow().clone();
+    check!(ctrl.last().map(|(v, _)| v.as_str()) == Some("ctrl:lctrl_meta") && c.ctrl.selected() as usize == ctrl.len() - 1, "{ctrl:?}");
+    check!(read(&env) == written, "opening the page rewrote {}", read(&env));
+    c.caps.set_selected(0);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=terminate:ctrl_alt_bksp,ctrl:lctrl_meta\n"), "{}", read(&env));
+    c.ctrl.set_selected(1);
+    check!(read(&env).contains("XKB_DEFAULT_OPTIONS=terminate:ctrl_alt_bksp,ctrl:nocaps\n"), "{}", read(&env));
     base.keep(page);
     Ok(())
 }
@@ -2628,7 +2679,7 @@ fn autostart_add_edit_and_remove(app: &gtk::Application) -> Result<(), String> {
 fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<(), String> {
     let base = Base::new(app, "sections");
     let expected: &[(&str, &[&str])] = &[
-        ("keyboard", &["keyboard-layouts", "keyboard-switch", "keyboard-compose", "keyboard-level3", "keyboard-esperanto", "keyboard-repeat-delay", "keyboard-repeat-rate",
+        ("keyboard", &["keyboard-layouts", "keyboard-switch", "keyboard-compose", "keyboard-level3", "keyboard-esperanto", "keyboard-caps", "keyboard-ctrl", "keyboard-repeat-delay", "keyboard-repeat-rate",
                        "keyboard-automatic", "automatic", "layout", "size", "devices"]),
         ("shortcuts", &["shortcuts-list", "shortcuts-search", "shortcuts-reset", "shortcuts-custom", "shortcuts-apps", "search"]),
         ("accessibility", &["a11y-text", "a11y-contrast", "a11y-motion", "a11y-cursor-size", "a11y-large-cursor", "a11y-screen-reader"]),
@@ -2679,6 +2730,7 @@ fn main() {
         ("keyboard_layout_edits_and_repeat_are_saved_to_private_files", keyboard_layout_edits_and_repeat_are_saved_to_private_files),
         ("keyboard_layout_changes_also_set_the_system_layout", keyboard_layout_changes_also_set_the_system_layout),
         ("keyboard_numlock_switch_reflects_and_writes_rc", keyboard_numlock_switch_reflects_and_writes_rc),
+        ("keyboard_existing_caps_and_ctrl_options_are_picked_up", keyboard_existing_caps_and_ctrl_options_are_picked_up),
         ("shortcuts_listing_search_conflicts_and_rebinding", shortcuts_listing_search_conflicts_and_rebinding),
         ("shortcuts_reset_one_or_all_to_the_shipped_keys", shortcuts_reset_one_or_all_to_the_shipped_keys),
         ("shortcuts_add_custom_shortcuts_through_the_dialog", shortcuts_add_custom_shortcuts_through_the_dialog),

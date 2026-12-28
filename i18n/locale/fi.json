@@ -3118,5 +3118,9 @@
   "GPU memory": "GPU-muisti",
   "Download": "Lataus",
   "Upload": "Lähetys",
-  "Per-process network use is unavailable: {error}": "Prosessikohtainen verkon käyttö ei ole käytettävissä: {error}"
+  "Per-process network use is unavailable: {error}": "Prosessikohtainen verkon käyttö ei ole käytettävissä: {error}",
+  "Caps Lock behavior": "Caps Lock -näppäimen toiminta",
+  "Ctrl position": "Ctrl-näppäimen sijainti",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Tee Caps Lockista jokin toinen näppäin, kuten Esc, tai vaihda se Escin kanssa.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Siirrä Ctrl esimerkiksi Caps Lockin paikalle. Jos sekä tämä että Caps Lock -näppäimen toiminta muuttavat Caps Lockia, valitse vain toinen niistä."
 }

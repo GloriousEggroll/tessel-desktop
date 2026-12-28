@@ -3297,5 +3297,9 @@
   "GPU memory": "GPU メモリ",
   "Download": "ダウンロード",
   "Upload": "アップロード",
-  "Per-process network use is unavailable: {error}": "プロセスごとのネットワーク使用量を取得できません: {error}"
+  "Per-process network use is unavailable: {error}": "プロセスごとのネットワーク使用量を取得できません: {error}",
+  "Caps Lock behavior": "Caps Lock の動作",
+  "Ctrl position": "Ctrl の位置",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Caps Lock を Esc などの別のキーにするか、Esc と入れ替えます。",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl を Caps Lock の位置などへ移動します。この設定と Caps Lock の動作の両方が Caps Lock を変更する場合は、どちらか一方だけを選んでください。"
 }

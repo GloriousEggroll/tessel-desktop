@@ -3118,5 +3118,9 @@
   "GPU memory": "Bộ nhớ GPU",
   "Download": "Tải xuống",
   "Upload": "Tải lên",
-  "Per-process network use is unavailable: {error}": "Không có dữ liệu sử dụng mạng theo tiến trình: {error}"
+  "Per-process network use is unavailable: {error}": "Không có dữ liệu sử dụng mạng theo tiến trình: {error}",
+  "Caps Lock behavior": "Hành vi của Caps Lock",
+  "Ctrl position": "Vị trí phím Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Biến Caps Lock thành một phím khác, chẳng hạn Esc, hoặc hoán đổi nó với Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Di chuyển Ctrl, ví dụ sang Caps Lock. Khi cả tùy chọn này và Hành vi của Caps Lock đều thay đổi Caps Lock, chỉ chọn một trong hai."
 }

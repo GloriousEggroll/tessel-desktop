@@ -3118,5 +3118,9 @@
   "GPU memory": "หน่วยความจำ GPU",
   "Download": "ดาวน์โหลด",
   "Upload": "อัปโหลด",
-  "Per-process network use is unavailable: {error}": "ไม่สามารถดูการใช้เครือข่ายของแต่ละโปรเซสได้: {error}"
+  "Per-process network use is unavailable: {error}": "ไม่สามารถดูการใช้เครือข่ายของแต่ละโปรเซสได้: {error}",
+  "Caps Lock behavior": "ลักษณะการทำงานของ Caps Lock",
+  "Ctrl position": "ตำแหน่งของ Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "ทำให้ Caps Lock เป็นปุ่มอื่น เช่น Esc หรือสลับกับ Esc",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "ย้าย Ctrl เช่น ไปไว้ที่ Caps Lock หากทั้งตัวเลือกนี้และลักษณะการทำงานของ Caps Lock เปลี่ยน Caps Lock ให้เลือกเพียงอย่างเดียว"
 }

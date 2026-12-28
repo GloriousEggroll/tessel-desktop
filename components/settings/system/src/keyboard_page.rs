@@ -173,6 +173,10 @@ pub struct KeyboardPage {
     pub level3: gtk::DropDown,
     pub esperanto_options: RefCell<Vec<(String, String)>>,
     pub esperanto: gtk::DropDown,
+    pub caps_options: RefCell<Vec<(String, String)>>,
+    pub caps: gtk::DropDown,
+    pub ctrl_options: RefCell<Vec<(String, String)>>,
+    pub ctrl: gtk::DropDown,
     pub delay: gtk::Scale,
     pub rate: gtk::Scale,
     pub test: gtk::Entry,
@@ -217,6 +221,14 @@ impl KeyboardPage {
         let esperanto = dropdown(&[tr!("Off")], 0);
         Page::row(&layouts, &tr!("Esperanto letters"), Some(esperanto.upcast_ref()),
                   Some(&tr!("Hold the third-level key and press c, g, h, j, s or u to type ĉ, ĝ, ĥ, ĵ, ŝ or ŭ. Choose that key above if your layout has none. Works on the first layout.")));
+        let caps = dropdown(&[tr!("Default")], 0);
+        shorten_button(&caps);
+        Page::row(&layouts, &tr!("Caps Lock behavior"), Some(caps.upcast_ref()),
+                  Some(&tr!("Make Caps Lock another key, such as Esc, or swap it with Esc.")));
+        let ctrl = dropdown(&[tr!("Default")], 0);
+        shorten_button(&ctrl);
+        Page::row(&layouts, &tr!("Ctrl position"), Some(ctrl.upcast_ref()),
+                  Some(&tr!("Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.")));
         let repeat = page.group(Some(&tr!("Key repeat")), None, None);
         let delay = gtk::Scale::with_range(gtk::Orientation::Horizontal, 150.0, 1500.0, 10.0);
         delay.set_size_request(260, -1);
@@ -244,7 +256,8 @@ impl KeyboardPage {
             page, config, catalog: RefCell::new(catalog.unwrap_or_default()), state: RefCell::new(state), loading: Cell::new(true),
             save_source: RefCell::new(None), layout_list, add_button, switch_options: RefCell::new(none.clone()), switch,
             compose_options: RefCell::new(none.clone()), compose,
-            level3_options: RefCell::new(none.clone()), level3, esperanto_options: RefCell::new(none), esperanto, delay, rate, test, numlock, status, osk: RefCell::new(None), search_targets: Default::default(),
+            level3_options: RefCell::new(none.clone()), level3, esperanto_options: RefCell::new(none.clone()), esperanto,
+            caps_options: RefCell::new(none.clone()), caps, ctrl_options: RefCell::new(none), ctrl, delay, rate, test, numlock, status, osk: RefCell::new(None), search_targets: Default::default(),
             system_busy: Cell::new(false), system_next: RefCell::new(None), system_failed: Rc::new(Cell::new(false)),
         });
         match osk_factory.unwrap_or_else(|| Box::new(default_osk))() {
@@ -283,6 +296,7 @@ impl KeyboardPage {
             targets.extend([("keyboard-layouts".to_owned(), this.layout_list.clone().upcast::<gtk::Widget>()),
                             ("keyboard-switch".into(), this.switch.clone().upcast()), ("keyboard-compose".into(), this.compose.clone().upcast()),
                             ("keyboard-level3".into(), this.level3.clone().upcast()), ("keyboard-esperanto".into(), this.esperanto.clone().upcast()),
+                            ("keyboard-caps".into(), this.caps.clone().upcast()), ("keyboard-ctrl".into(), this.ctrl.clone().upcast()),
                             ("keyboard-repeat-delay".into(), this.delay.clone().upcast()), ("keyboard-repeat-rate".into(), this.rate.clone().upcast()),
                             ("keyboard-numlock".into(), this.numlock.clone().upcast())]);
             if let Some(osk) = this.osk.borrow().as_ref() {
@@ -303,6 +317,10 @@ impl KeyboardPage {
         this.level3.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "lv3", &t.level3_options) });
         let weak = Rc::downgrade(&this);
         this.esperanto.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "esperanto", &t.esperanto_options) });
+        let weak = Rc::downgrade(&this);
+        this.caps.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "caps", &t.caps_options) });
+        let weak = Rc::downgrade(&this);
+        this.ctrl.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() { t.option_changed(w, "ctrl", &t.ctrl_options) });
         let weak = Rc::downgrade(&this);
         this.delay.connect_value_changed(move |_| if let Some(t) = weak.upgrade() { t.repeat_changed() });
         let weak = Rc::downgrade(&this);
@@ -339,7 +357,9 @@ impl KeyboardPage {
         for (attribute, widget, group, unset) in [(&self.switch_options, &self.switch, "grp", tr!("None")),
                                                   (&self.compose_options, &self.compose, "compose", tr!("None")),
                                                   (&self.level3_options, &self.level3, "lv3", tr!("Default")),
-                                                  (&self.esperanto_options, &self.esperanto, "esperanto", tr!("Off"))] {
+                                                  (&self.esperanto_options, &self.esperanto, "esperanto", tr!("Off")),
+                                                  (&self.caps_options, &self.caps, "caps", tr!("Default")),
+                                                  (&self.ctrl_options, &self.ctrl, "ctrl", tr!("Default"))] {
             let mut options = vec![(String::new(), unset)];
             options.extend(self.catalog.borrow().options.get(group).cloned().unwrap_or_default());
             let current = self.state.borrow().option(group);

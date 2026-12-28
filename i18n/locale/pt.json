@@ -3118,5 +3118,9 @@
   "GPU memory": "Memória da GPU",
   "Download": "Transferência",
   "Upload": "Envio",
-  "Per-process network use is unavailable: {error}": "A utilização de rede por processo não está disponível: {error}"
+  "Per-process network use is unavailable: {error}": "A utilização de rede por processo não está disponível: {error}",
+  "Caps Lock behavior": "Comportamento do Caps Lock",
+  "Ctrl position": "Posição do Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Transforme o Caps Lock noutra tecla, como Esc, ou troque-o com Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Mova o Ctrl, por exemplo para o Caps Lock. Se esta opção e o comportamento do Caps Lock alterarem ambos o Caps Lock, escolha apenas uma delas."
 }

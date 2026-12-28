@@ -3118,5 +3118,9 @@
   "GPU memory": "Μνήμη GPU",
   "Download": "Λήψη",
   "Upload": "Αποστολή",
-  "Per-process network use is unavailable: {error}": "Η χρήση δικτύου ανά διεργασία δεν είναι διαθέσιμη: {error}"
+  "Per-process network use is unavailable: {error}": "Η χρήση δικτύου ανά διεργασία δεν είναι διαθέσιμη: {error}",
+  "Caps Lock behavior": "Συμπεριφορά του Caps Lock",
+  "Ctrl position": "Θέση του Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Κάντε το Caps Lock ένα άλλο πλήκτρο, όπως το Esc, ή αντιμεταθέστε το με το Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Μετακινήστε το Ctrl, για παράδειγμα στο Caps Lock. Όταν αυτή η ρύθμιση και η συμπεριφορά του Caps Lock αλλάζουν και οι δύο το Caps Lock, επιλέξτε μόνο μία από αυτές."
 }

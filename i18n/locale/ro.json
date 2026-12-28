@@ -3118,5 +3118,9 @@
   "GPU memory": "Memorie GPU",
   "Download": "Descărcare",
   "Upload": "Încărcare",
-  "Per-process network use is unavailable: {error}": "Utilizarea rețelei per proces nu este disponibilă: {error}"
+  "Per-process network use is unavailable: {error}": "Utilizarea rețelei per proces nu este disponibilă: {error}",
+  "Caps Lock behavior": "Comportamentul tastei Caps Lock",
+  "Ctrl position": "Poziția tastei Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Transformă Caps Lock într-o altă tastă, cum ar fi Esc, sau inversează-l cu Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Mută Ctrl, de exemplu pe Caps Lock. Dacă această opțiune și comportamentul tastei Caps Lock schimbă amândouă Caps Lock, alege doar una dintre ele."
 }

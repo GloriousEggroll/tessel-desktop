@@ -3118,5 +3118,9 @@
   "GPU memory": "GPU-minne",
   "Download": "Nedlasting",
   "Upload": "Opplasting",
-  "Per-process network use is unavailable: {error}": "Nettverksbruk per prosess er ikke tilgjengelig: {error}"
+  "Per-process network use is unavailable: {error}": "Nettverksbruk per prosess er ikke tilgjengelig: {error}",
+  "Caps Lock behavior": "Caps Lock-oppførsel",
+  "Ctrl position": "Ctrl-plassering",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Gjør Caps Lock til en annen tast, for eksempel Esc, eller bytt den med Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Flytt Ctrl, for eksempel til Caps Lock. Hvis både denne innstillingen og Caps Lock-oppførsel endrer Caps Lock, velger du bare én av dem."
 }

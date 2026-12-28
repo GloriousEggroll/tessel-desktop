@@ -3118,5 +3118,9 @@
   "GPU memory": "GPU-geheugen",
   "Download": "Download",
   "Upload": "Upload",
-  "Per-process network use is unavailable: {error}": "Netwerkgebruik per proces is niet beschikbaar: {error}"
+  "Per-process network use is unavailable: {error}": "Netwerkgebruik per proces is niet beschikbaar: {error}",
+  "Caps Lock behavior": "Gedrag van Caps Lock",
+  "Ctrl position": "Positie van Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Maak van Caps Lock een andere toets, zoals Esc, of wissel hem om met Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Verplaats Ctrl, bijvoorbeeld naar Caps Lock. Als deze instelling en het gedrag van Caps Lock allebei Caps Lock wijzigen, kies dan maar één van beide."
 }

@@ -3448,5 +3448,9 @@
   "GPU memory": "Memoria de GPU",
   "Download": "Descarga",
   "Upload": "Subida",
-  "Per-process network use is unavailable: {error}": "El uso de red por proceso no está disponible: {error}"
+  "Per-process network use is unavailable: {error}": "El uso de red por proceso no está disponible: {error}",
+  "Caps Lock behavior": "Comportamiento de Bloq Mayús",
+  "Ctrl position": "Posición de Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Convierte Bloq Mayús en otra tecla, como Esc, o intercámbiala con Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Mueve Ctrl, por ejemplo a Bloq Mayús. Si esta opción y el comportamiento de Bloq Mayús cambian ambos Bloq Mayús, elige solo una de ellas."
 }

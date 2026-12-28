@@ -3448,5 +3448,9 @@
   "GPU memory": "Mémoire GPU",
   "Download": "Téléchargement",
   "Upload": "Envoi",
-  "Per-process network use is unavailable: {error}": "L'utilisation réseau par processus n'est pas disponible : {error}"
+  "Per-process network use is unavailable: {error}": "L'utilisation réseau par processus n'est pas disponible : {error}",
+  "Caps Lock behavior": "Comportement de Verr. Maj",
+  "Ctrl position": "Position de Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Faites de Verr. Maj une autre touche, comme Échap, ou échangez-la avec Échap.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Déplace Ctrl, par exemple sur Verr. Maj. Si ce réglage et le comportement de Verr. Maj modifient tous deux Verr. Maj, n’en choisissez qu’un seul."
 }

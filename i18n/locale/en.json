@@ -1268,5 +1268,9 @@
   "GPU memory": "GPU memory",
   "Download": "Download",
   "Upload": "Upload",
-  "Per-process network use is unavailable: {error}": "Per-process network use is unavailable: {error}"
+  "Per-process network use is unavailable: {error}": "Per-process network use is unavailable: {error}",
+  "Caps Lock behavior": "Caps Lock behavior",
+  "Ctrl position": "Ctrl position",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Make Caps Lock another key, such as Esc, or swap it with Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them."
 }

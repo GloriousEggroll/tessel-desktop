@@ -365,6 +365,12 @@ mod tests {
   lv3:ralt_switch Right Alt
   lv3:lsgt_switch The \"&lt; &gt;\" key
   esperanto:qwerty At the corresponding key in a QWERTY layout
+  ctrl                 Ctrl position
+  ctrl:nocaps          Caps Lock as Ctrl
+  ctrl:swapcaps        Swap Ctrl and Caps Lock
+  caps                 Caps Lock behavior
+  caps:swapescape      Swap Esc and Caps Lock
+  caps:escape          Make Caps Lock an additional Esc
 ";
 
     fn s(a: &str, b: &str) -> (String, String) { (a.into(), b.into()) }
@@ -377,6 +383,8 @@ mod tests {
         assert_eq!(catalog.options["grp"], vec![s("grp:alt_shift_toggle", "Alt+Shift")]);
         assert_eq!(catalog.options["lv3"], vec![s("lv3:ralt_switch", "Right Alt"), s("lv3:lsgt_switch", "The \"< >\" key")]);
         assert_eq!(catalog.options["esperanto"], vec![s("esperanto:qwerty", "At the corresponding key in a QWERTY layout")]);
+        assert_eq!(catalog.options["caps"], vec![s("caps:swapescape", "Swap Esc and Caps Lock"), s("caps:escape", "Make Caps Lock an additional Esc")]);
+        assert_eq!(catalog.options["ctrl"], vec![s("ctrl:nocaps", "Caps Lock as Ctrl"), s("ctrl:swapcaps", "Swap Ctrl and Caps Lock")]);
         assert_eq!(catalog.layout_name("us", "dvorak"), "English (Dvorak)");
         assert_eq!(catalog.layout_name("xx", "y"), "xx (y)");
         let fallback = load_catalog_from("en", &[PathBuf::from("/nonexistent/rules")], &|| Some("us de bad;x\n".into()));
@@ -449,5 +457,26 @@ mod tests {
         assert_eq!(both.options, ["caps:escape", "grp:win_space_toggle", "lv3:caps_switch", "esperanto:qwerty"]);
         validate(&both).unwrap();
         assert_eq!(both.with_option("lv3", "").with_option("esperanto", "").options, state.options);
+    }
+
+    #[test]
+    fn caps_and_ctrl_options_replace_only_their_own_group() {
+        // A hand-written value (issue #110) plus options the page does not show.
+        let state = KeyboardState { options: vec!["grp:win_space_toggle".into(), "caps:swapescape".into(), "terminate:ctrl_alt_bksp".into()],
+                                    ..Default::default() };
+        assert_eq!(state.option("caps"), "caps:swapescape");
+        assert_eq!(state.option("ctrl"), "");
+        let escape = state.with_option("caps", "caps:escape");
+        assert_eq!(escape.options, ["grp:win_space_toggle", "terminate:ctrl_alt_bksp", "caps:escape"]);
+        let both = escape.with_option("ctrl", "ctrl:swap_lalt_lctl");
+        assert_eq!(both.options, ["grp:win_space_toggle", "terminate:ctrl_alt_bksp", "caps:escape", "ctrl:swap_lalt_lctl"]);
+        validate(&both).unwrap();
+        let swapped = both.with_option("ctrl", "ctrl:swapcaps");
+        assert_eq!((swapped.option("caps"), swapped.option("ctrl")), ("caps:escape".into(), "ctrl:swapcaps".into()));
+        let cleared = swapped.with_option("caps", "").with_option("ctrl", "");
+        assert_eq!(cleared.options, ["grp:win_space_toggle", "terminate:ctrl_alt_bksp"]);
+        // "ctrl:" never matches "ctrlx:" and the other way round.
+        let similar = KeyboardState { options: vec!["capsx:y".into()], ..Default::default() }.with_option("caps", "caps:none");
+        assert_eq!(similar.options, ["capsx:y", "caps:none"]);
     }
 }

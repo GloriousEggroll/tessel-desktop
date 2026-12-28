@@ -3118,5 +3118,9 @@
   "GPU memory": "Pamäť GPU",
   "Download": "Sťahovanie",
   "Upload": "Odosielanie",
-  "Per-process network use is unavailable: {error}": "Využitie siete podľa procesov nie je dostupné: {error}"
+  "Per-process network use is unavailable: {error}": "Využitie siete podľa procesov nie je dostupné: {error}",
+  "Caps Lock behavior": "Správanie klávesu Caps Lock",
+  "Ctrl position": "Umiestnenie klávesu Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Zmeňte Caps Lock na iný kláves, napríklad Esc, alebo ho vymeňte s Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Presunie Ctrl, napríklad na Caps Lock. Ak toto nastavenie aj správanie klávesu Caps Lock menia Caps Lock, vyberte iba jedno z nich."
 }

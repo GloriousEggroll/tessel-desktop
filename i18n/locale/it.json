@@ -3118,5 +3118,9 @@
   "GPU memory": "Memoria GPU",
   "Download": "Download",
   "Upload": "Upload",
-  "Per-process network use is unavailable: {error}": "L'uso della rete per processo non è disponibile: {error}"
+  "Per-process network use is unavailable: {error}": "L'uso della rete per processo non è disponibile: {error}",
+  "Caps Lock behavior": "Comportamento di Bloc Maiusc",
+  "Ctrl position": "Posizione di Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Trasforma Bloc Maiusc in un altro tasto, come Esc, oppure scambialo con Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Sposta Ctrl, ad esempio su Bloc Maiusc. Se questa opzione e il comportamento di Bloc Maiusc modificano entrambi Bloc Maiusc, scegline solo una."
 }

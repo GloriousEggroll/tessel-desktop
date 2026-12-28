@@ -3118,5 +3118,9 @@
   "GPU memory": "GPU मेमोरी",
   "Download": "डाउनलोड",
   "Upload": "अपलोड",
-  "Per-process network use is unavailable: {error}": "प्रति-प्रक्रिया नेटवर्क उपयोग उपलब्ध नहीं है: {error}"
+  "Per-process network use is unavailable: {error}": "प्रति-प्रक्रिया नेटवर्क उपयोग उपलब्ध नहीं है: {error}",
+  "Caps Lock behavior": "Caps Lock का व्यवहार",
+  "Ctrl position": "Ctrl की स्थिति",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Caps Lock को कोई दूसरी कुंजी बनाएँ, जैसे Esc, या इसे Esc से बदलें।",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl को हटाएँ, उदाहरण के लिए Caps Lock पर। जब यह और Caps Lock का व्यवहार दोनों Caps Lock को बदलें, तो उनमें से केवल एक चुनें।"
 }

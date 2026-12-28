@@ -3118,5 +3118,9 @@
   "GPU memory": "ذاكرة GPU",
   "Download": "التنزيل",
   "Upload": "الرفع",
-  "Per-process network use is unavailable: {error}": "استخدام الشبكة لكل عملية غير متاح: {error}"
+  "Per-process network use is unavailable: {error}": "استخدام الشبكة لكل عملية غير متاح: {error}",
+  "Caps Lock behavior": "سلوك مفتاح Caps Lock",
+  "Ctrl position": "موضع مفتاح Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "اجعل Caps Lock مفتاحًا آخر مثل Esc، أو بدّله مع Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "انقل Ctrl، مثلًا إلى Caps Lock. إذا غيّر هذا الخيار وخيار سلوك Caps Lock كلاهما مفتاح Caps Lock، فاختر واحدًا منهما فقط."
 }

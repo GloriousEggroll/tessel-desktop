@@ -3118,5 +3118,9 @@
   "GPU memory": "Memori GPU",
   "Download": "Unduh",
   "Upload": "Unggah",
-  "Per-process network use is unavailable: {error}": "Penggunaan jaringan per proses tidak tersedia: {error}"
+  "Per-process network use is unavailable: {error}": "Penggunaan jaringan per proses tidak tersedia: {error}",
+  "Caps Lock behavior": "Perilaku Caps Lock",
+  "Ctrl position": "Posisi Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Jadikan Caps Lock tombol lain, seperti Esc, atau tukar dengan Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Pindahkan Ctrl, misalnya ke Caps Lock. Jika pengaturan ini dan perilaku Caps Lock sama-sama mengubah Caps Lock, pilih salah satunya saja."
 }

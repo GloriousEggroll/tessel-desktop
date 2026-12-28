@@ -3118,5 +3118,9 @@
   "GPU memory": "GPU-minne",
   "Download": "Nedladdning",
   "Upload": "Uppladdning",
-  "Per-process network use is unavailable: {error}": "Nätverksanvändning per process är inte tillgänglig: {error}"
+  "Per-process network use is unavailable: {error}": "Nätverksanvändning per process är inte tillgänglig: {error}",
+  "Caps Lock behavior": "Caps Lock-beteende",
+  "Ctrl position": "Ctrl-placering",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Gör Caps Lock till en annan tangent, till exempel Esc, eller byt plats på den och Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Flytta Ctrl, till exempel till Caps Lock. Om både den här inställningen och Caps Lock-beteende ändrar Caps Lock väljer du bara en av dem."
 }

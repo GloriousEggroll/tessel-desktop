@@ -3297,5 +3297,9 @@
   "GPU memory": "GPU 記憶體",
   "Download": "下載",
   "Upload": "上傳",
-  "Per-process network use is unavailable: {error}": "無法取得各處理程序的網路使用量：{error}"
+  "Per-process network use is unavailable: {error}": "無法取得各處理程序的網路使用量：{error}",
+  "Caps Lock behavior": "Caps Lock 鍵行為",
+  "Ctrl position": "Ctrl 鍵位置",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "將 Caps Lock 鍵改為其他按鍵（例如 Esc），或與 Esc 互換。",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "移動 Ctrl 鍵，例如移到 Caps Lock 鍵上。如果此項和「Caps Lock 鍵行為」都會變更 Caps Lock 鍵，請只選擇其中一項。"
 }

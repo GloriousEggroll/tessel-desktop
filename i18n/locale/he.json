@@ -3118,5 +3118,9 @@
   "GPU memory": "זיכרון GPU",
   "Download": "הורדה",
   "Upload": "העלאה",
-  "Per-process network use is unavailable: {error}": "שימוש ברשת לפי תהליך אינו זמין: {error}"
+  "Per-process network use is unavailable: {error}": "שימוש ברשת לפי תהליך אינו זמין: {error}",
+  "Caps Lock behavior": "התנהגות Caps Lock",
+  "Ctrl position": "מיקום Ctrl",
+  "Make Caps Lock another key, such as Esc, or swap it with Esc.": "הפיכת Caps Lock למקש אחר, כמו Esc, או החלפתו עם Esc.",
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "העברת Ctrl, למשל אל Caps Lock. אם גם הגדרה זו וגם התנהגות Caps Lock משנות את Caps Lock, יש לבחור רק אחת מהן."
 }
