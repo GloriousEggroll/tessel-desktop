@@ -234,6 +234,18 @@ static const struct ext_background_effect_surface_v1_interface effect_impl = {
 	.set_blur_region = effect_set_blur_region,
 };
 
+static void
+effect_inert_set_blur_region(struct wl_client *client,
+		struct wl_resource *resource, struct wl_resource *region_resource)
+{
+	/* Replaced by a newer object for the same surface. */
+}
+
+static const struct ext_background_effect_surface_v1_interface effect_inert_impl = {
+	.destroy = resource_destroy,
+	.set_blur_region = effect_inert_set_blur_region,
+};
+
 static struct blur_effect *
 effect_get(struct blur_manager *blur, struct wlr_surface *surface)
 {
@@ -269,10 +281,19 @@ manager_get_effect(struct wl_client *client, struct wl_resource *resource,
 	if (addon) {
 		effect = wl_container_of(addon, effect, addon);
 		if (effect->resource) {
-			wl_resource_post_error(resource,
-				EXT_BACKGROUND_EFFECT_MANAGER_V1_ERROR_BACKGROUND_EFFECT_EXISTS,
-				"The wl_surface already has a background effect object");
-			return;
+			/*
+			 * Tessel: the newer object takes the surface over instead
+			 * of the protocol's background_effect_exists error. GTK
+			 * 4.24 creates an effect object for every surface it
+			 * makes, and Tessel's blur client (the same process) then
+			 * asks for its own; the error killed the shell, the dock
+			 * and every program with a blurred popup. The older
+			 * object stays alive but its requests do nothing.
+			 */
+			wl_resource_set_implementation(effect->resource,
+				&effect_inert_impl, NULL, NULL);
+			effect->resource = NULL;
+			pixman_region32_clear(&effect->pending.region);
 		}
 	}
 

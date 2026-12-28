@@ -289,6 +289,13 @@ if dep_cmocka.found() and have_dnd_switch_test
     is_parallel: false, timeout: 120)
 endif
 
+# GTK 4.24 and Tessel's blur client on one surface. See t/blur-twice/run.sh.
+if dep_cmocka.found() and have_blur_twice_test
+  test('blur-twice', find_program('t/blur-twice/run.sh'),
+    args: [labwc_exe, blur_twice_client],
+    is_parallel: false, timeout: 60)
+endif
+
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry
 # and xdg-desktop-portal-tessel provide them.
 

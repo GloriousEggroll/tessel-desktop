@@ -255,3 +255,21 @@ if have_dnd_switch_test
     dependencies: [dnd_switch_wayland_client],
   )
 endif
+
+# GTK 4.24 and Tessel's blur client: two background effects for one surface.
+# See blur-twice/run.sh.
+have_blur_twice_test = dnd_switch_wayland_client.found()
+if have_blur_twice_test
+  blur_twice_protocols = []
+  foreach kind : ['private-code', 'client-header']
+    blur_twice_protocols += custom_target('blur_twice_@0@'.format(kind),
+      input: meson.project_source_root() / 'protocols/ext-background-effect-v1.xml',
+      output: kind == 'private-code' ? 'blur-twice-@BASENAME@-protocol.c' : 'blur-twice-@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, kind, '@INPUT@', '@OUTPUT@'])
+  endforeach
+  blur_twice_client = executable(
+    'blur-twice-client',
+    sources: ['blur-twice/client.c'] + blur_twice_protocols,
+    dependencies: [dnd_switch_wayland_client],
+  )
+endif

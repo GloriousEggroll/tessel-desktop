@@ -98,6 +98,19 @@ changes still apply.
 - `src/input/keyboard.c` `set_layout()`: a reconfigure that changes the keymap keeps Caps Lock
   and Num Lock; `wlr_keyboard_set_keymap()` starts a new xkb state without locks.
 
+## Two background effects for one surface (not in upstream labwc)
+
+`src/background-blur.c`: a second `ext_background_effect_manager_v1.get_background_effect`
+for a surface that already has a live effect object takes the surface over instead of
+the protocol's `background_effect_exists` error; the older object stays alive and its
+`set_blur_region` does nothing. GTK 4.24 creates an effect object for every surface it
+makes, and Tessel's own blur client (crates/wayland/src/blur.rs, the same process) then
+asks for its own: the error killed the shell (pull request #120), the dock and every
+Tessel program with a blurred popup. GTK only sends a blur region for CSS backdrop
+blur, which Tessel does not use. tessel-shell additionally keeps GTK from binding the
+manager at all (`tessel_core::startup::GraphicsOverride`), which also covers other
+compositors. Test: `t/blur-twice/run.sh` (meson test `blur-twice`).
+
 ## Frame timing (not in upstream wlroots)
 
 tessel-wc implements the three protocols a Vulkan program needs to present frames at chosen times

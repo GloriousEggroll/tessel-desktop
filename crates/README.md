@@ -34,7 +34,9 @@ after GTK's `G_SIGNAL_RUN_FIRST` class handler has initialized GTK and before
 shell windows or child processes are created; an early-return restore covers
 invocations that never emit startup. This is not a session-wide disable for
 unrelated GTK applications, and other components must opt in only after
-auditing their own blur use.
+auditing their own blur use. tessel-wc itself lets the newer of two effect objects for one surface
+take it over (components/wc/TESSEL.md), so the other Tessel programs do not crash on
+GTK 4.24 without the guard.
 
 Link order: `tessel-gtk`'s build script links `-lgtk4-layer-shell` before
 `-lwayland-client` (layer shell interposes `wl_*`; Python achieves this by
