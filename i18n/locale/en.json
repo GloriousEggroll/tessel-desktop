@@ -1308,5 +1308,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.",
   "Window previews in Alt+Tab": "Window previews in Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.",
-  "Could not save the window switcher settings: {error}": "Could not save the window switcher settings: {error}"
+  "Could not save the window switcher settings: {error}": "Could not save the window switcher settings: {error}",
+  "Entire workspace": "Entire workspace",
+  "All screens in one picture": "All screens in one picture"
 }

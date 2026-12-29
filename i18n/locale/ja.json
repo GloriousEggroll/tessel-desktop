@@ -3337,5 +3337,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "アクティビティでは開いているすべてのウィンドウを一度に表示します。Super+W、ドックのアクティビティボタン、3 本または 4 本指で上へのスワイプ、ホットコーナーで開けます。キーはキーボードショートカットで変更できます。",
   "Window previews in Alt+Tab": "Alt+Tab でウィンドウのプレビュー",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "各ウィンドウの名前の上にその画像を表示します。アイコンはすぐに表示され、スイッチャーを開いている間に画像が続いて表示されます。",
-  "Could not save the window switcher settings: {error}": "ウィンドウスイッチャーの設定を保存できませんでした: {error}"
+  "Could not save the window switcher settings: {error}": "ウィンドウスイッチャーの設定を保存できませんでした: {error}",
+  "Entire workspace": "ワークスペース全体",
+  "All screens in one picture": "すべての画面を 1 つの映像に"
 }

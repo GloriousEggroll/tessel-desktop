@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Обзор показывает все открытые окна сразу. Откройте его клавишами Super+W, кнопкой «Обзор» на док-панели, проведя вверх тремя или четырьмя пальцами или через активный угол. Клавишу можно изменить в разделе «Комбинации клавиш».",
   "Window previews in Alt+Tab": "Миниатюры окон в Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Показывать изображение каждого окна над его названием. Значки появляются сразу, изображения — пока переключатель открыт.",
-  "Could not save the window switcher settings: {error}": "Не удалось сохранить настройки переключателя окон: {error}"
+  "Could not save the window switcher settings: {error}": "Не удалось сохранить настройки переключателя окон: {error}",
+  "Entire workspace": "Всё рабочее место",
+  "All screens in one picture": "Все экраны в одном изображении"
 }

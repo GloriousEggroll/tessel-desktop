@@ -3,6 +3,7 @@
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
+#include "tessel-workspace-capture-v1-client-protocol.h"
 #include <drm_fourcc.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -258,6 +259,15 @@ static int ext_register_session_cb(struct xdpw_screencast_instance *cast) {
 	struct ext_image_capture_source_v1 *source = NULL;
 	switch (cast->target->type) {
 	case MONITOR:
+		if (cast->target->workspace) {
+			if (cast->ctx->workspace_capture_source_manager == NULL) {
+				logprint(INFO, "ext: screencast workspace: unsupported");
+				return -1;
+			}
+			source = tessel_workspace_capture_source_manager_v1_create_source(
+				cast->ctx->workspace_capture_source_manager);
+			break;
+		}
 		if (cast->ctx->ext_output_image_capture_source_manager == NULL) {
 			logprint(INFO, "ext: screencast output: unsupported");
 			return -1;

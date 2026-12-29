@@ -128,3 +128,39 @@ fn window_icons_need_a_unique_app_for_the_title() {
     // Missing icons fall back like Python.
     assert!(catalog.resolve("firefox").unwrap().icon.is_some());
 }
+
+#[test]
+fn entire_workspace_is_a_screen_choice_that_returns_its_exact_record() {
+    let records = "Monitor: DP-1 Dell\nMonitor: HDMI-A-1 LG\nWorkspace: All displays\nWindow: Editor (a)\n";
+    let sources = parse_sources(records.as_bytes()).unwrap();
+    assert_eq!(sources.len(), 4);
+    let workspace = &sources[2];
+    assert!(workspace.is_workspace() && workspace.kind == Kind::Monitor);
+    assert!(sources.iter().filter(|s| s.is_workspace()).count() == 1);
+    assert_eq!(workspace.title, "Entire workspace");
+    // It names the screens it joins, in the portal's order.
+    assert_eq!(workspace.subtitle, "DP-1 + HDMI-A-1");
+    assert_eq!(workspace.icon_name, WORKSPACE_ICON);
+    let (result, out) = write(Some(workspace), &sources);
+    result.unwrap();
+    assert_eq!(out, b"Workspace: All displays\n");
+    // No single output to report for the sharing notice.
+    assert!(matching_outputs(Some(workspace), &[]).is_empty());
+    assert_eq!(matching_outputs(Some(&sources[0]), &[]), ["DP-1"]);
+    // Only the exact record: anything else after the prefix is no workspace.
+    assert!(parse_sources(b"Workspace: something else\nWorkspace:\n").unwrap().is_empty());
+    let alone = parse_sources(b"Workspace: All displays\n").unwrap();
+    assert_eq!(alone[0].subtitle, "All screens in one picture");
+}
+
+#[test]
+fn remote_control_never_picks_the_entire_workspace() {
+    use tessel_capture_picker::remote_control::{Choose, RemoteControl};
+    let sources = parse_sources(b"Workspace: All displays\nMonitor: DP-1 Dell\nMonitor: HDMI-A-1 LG\n").unwrap();
+    let on = |output: &str| RemoteControl { unattended: true, output: output.to_owned() };
+    assert_eq!(on("").choose(&sources).unwrap().subtitle, "DP-1");
+    assert_eq!(on("HDMI-A-1").choose(&sources).unwrap().subtitle, "HDMI-A-1");
+    // The workspace's subtitle is no connector name either.
+    assert_eq!(on("DP-1 + HDMI-A-1").choose(&sources).unwrap().subtitle, "DP-1");
+    assert!(on("").choose(&parse_sources(b"Workspace: All displays\n").unwrap()).is_none());
+}

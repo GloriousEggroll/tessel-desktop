@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Činnosti zobrazí všechna otevřená okna najednou. Otevřete je klávesami Super+W, tlačítkem Činnosti v doku, přejetím třemi nebo čtyřmi prsty nahoru nebo aktivním rohem. Klávesu lze změnit v Klávesových zkratkách.",
   "Window previews in Alt+Tab": "Náhledy oken v Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "U každého okna zobrazit nad jeho názvem obrázek. Ikony se zobrazí hned, obrázky následují, dokud je přepínač otevřený.",
-  "Could not save the window switcher settings: {error}": "Nastavení přepínače oken nelze uložit: {error}"
+  "Could not save the window switcher settings: {error}": "Nastavení přepínače oken nelze uložit: {error}",
+  "Entire workspace": "Celá pracovní plocha",
+  "All screens in one picture": "Všechny obrazovky v jednom obraze"
 }

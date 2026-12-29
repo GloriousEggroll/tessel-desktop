@@ -96,6 +96,42 @@ instead of xdg-desktop-portal-wlr's `slurp` pipelines. `slurp` was never a depen
 - `tests/screenshot_test.c` checks the answers for each way a helper can end, the `R G B` parsing,
   the picker program choice and the URI encoding.
 
+## Entire workspace (issue #119)
+
+ScreenCast can share all displays as one stream, "Entire workspace" in the picker. tessel-wc draws
+it (`tessel-workspace-capture-v1`, `protocols/`, a copy of `components/wc/protocols/`; keep the two
+the same; see tessel-wc's TESSEL.md); the portal captures it with ext-image-copy-capture like an
+output, so dmabuf and shm buffers, damage, the frame rate limit and the cursor modes work as for a
+monitor.
+
+- The chooser gets the record `Workspace: All displays` after the `Monitor:` records when the
+  compositor has the protocol and there is more than one output (with one, it would be that output).
+  `tessel-capture-picker` shows it on the Screens page as "Entire workspace", with the screens it
+  joins as subtitle. Other dmenu choosers show the record as it is.
+- The stream is a monitor stream (`source_type` 1). Its `position` and `size` are the layout box
+  in logical coordinates (from xdg-output); the video is that box at the largest output scale, with
+  black where no output is. Its maximum frame rate is the fastest output's.
+- When the layout changes during the stream, the stream follows it (new size, renegotiated by
+  PipeWire). Keeping the first size would squeeze or crop the new layout and move everything the
+  viewers see; screen-sharing applications already handle a monitor that changes its mode the same
+  way. The stream ends only when the session does, not when an output goes away.
+- Restore: with persistence (`persist_mode`, and `XDPW_PERSIST_MODE` as for monitors) the
+  restore data is `{"output_name": "", "workspace": true}`; restoring it shares the workspace as it
+  is then, without the chooser. Versions without this ignore `workspace`, find no output named "",
+  and ask again. RemoteDesktop keeps the same restore data.
+- RemoteDesktop: absolute pointer positions on a workspace stream are positions in the layout box,
+  sent to a virtual pointer that covers the whole layout.
+- Also fixed here: `Start` read the persist mode from a stale session pointer after the session
+  lookup, so the restore data for monitors was sent or left out at random.
+- `tests/workspace_test.c` (meson test `workspace`) checks the layout box. `tests/workspace/run.sh`
+  checks everything end to end in a private headless tessel-wc with three outputs at different
+  positions, scales and a rotation, a private D-Bus and a private PipeWire: the chooser records,
+  the `Start` reply, the stream size and its pixels (each output in its place and upright, the gaps
+  black), frames that keep coming, the stream following an output that is switched off, restoring
+  without the chooser, a RemoteDesktop pointer position and the embedded cursor drawn there, and no
+  workspace record with one output left. It needs the built `tessel-wc` and portal:
+  `tests/workspace/run.sh <tessel-wc> <xdg-desktop-portal-tessel> <scratch dir>`.
+
 ## Global shortcuts
 
 `src/global_shortcuts/` implements `org.freedesktop.impl.portal.GlobalShortcuts` version 2: keys an

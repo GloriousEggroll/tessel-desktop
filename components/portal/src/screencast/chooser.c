@@ -148,6 +148,9 @@ static bool wlr_chooser(const struct xdpw_chooser *chooser,
 				fprintf(chooser_in, "%s\n", label);
 				free(label);
 			}
+			if (xdpw_workspace_available(ctx)) {
+				fprintf(chooser_in, "%s\n", XDPW_WORKSPACE_LABEL);
+			}
 		}
 		if (type_mask & WINDOW) {
 			struct xdpw_toplevel *toplevel;
@@ -191,6 +194,13 @@ static bool wlr_chooser(const struct xdpw_chooser *chooser,
 			target->output = out;
 			break;
 		}
+	}
+
+	if (!found && (type_mask & MONITOR) && xdpw_workspace_available(ctx)
+			&& strcmp(selected_label, XDPW_WORKSPACE_LABEL) == 0) {
+		found = true;
+		target->type = MONITOR;
+		target->workspace = true;
 	}
 
 	struct xdpw_toplevel *toplevel;
@@ -243,7 +253,7 @@ static bool wlr_chooser_default(struct xdpw_screencast_context *ctx, struct xdpw
 					default_chooser[i].cmd);
 			continue;
 		}
-		return target->output || target->toplevel;
+		return target->output || target->toplevel || target->workspace;
 	}
 	return false;
 }
@@ -276,7 +286,7 @@ bool xdpw_wlr_target_chooser(struct xdpw_screencast_context *ctx, struct xdpw_sc
 			logprint(ERROR, "wlroots: chooser %s failed", chooser.cmd);
 			goto end;
 		}
-		return target->output || target->toplevel;
+		return target->output || target->toplevel || target->workspace;
 	}
 end:
 	return false;

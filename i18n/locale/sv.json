@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Aktiviteter visar alla öppna fönster på en gång. Öppna den med Super+W, dockans Aktiviteter-knapp, en svepning uppåt med tre eller fyra fingrar eller ett aktivt hörn. Tangenten kan ändras under Tangentbordsgenvägar.",
   "Window previews in Alt+Tab": "Förhandsvisning av fönster i Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Visa en bild av varje fönster ovanför dess namn. Ikonerna visas direkt, bilderna följer medan växlaren är öppen.",
-  "Could not save the window switcher settings: {error}": "Det gick inte att spara inställningarna för fönsterväxlaren: {error}"
+  "Could not save the window switcher settings: {error}": "Det gick inte att spara inställningarna för fönsterväxlaren: {error}",
+  "Entire workspace": "Hela arbetsytan",
+  "All screens in one picture": "Alla skärmar i en bild"
 }

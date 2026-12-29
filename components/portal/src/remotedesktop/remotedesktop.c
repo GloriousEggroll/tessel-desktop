@@ -469,6 +469,7 @@ void xdpw_remotedesktop_session_finish(struct xdpw_session *sess) {
 	rd->keymap = NULL;
 	free(rd->restore_output_name);
 	rd->restore_output_name = NULL;
+	rd->restore_workspace = false;
 	wl_array_release(&rd->pressed_keys);
 	wl_array_release(&rd->pressed_buttons);
 	wl_array_release(&rd->keysym_presses);
@@ -587,6 +588,14 @@ static int read_restore_data(sd_bus_message *msg, struct xdpw_remotedesktop_sess
 				free(rd->restore_output_name);
 				rd->restore_output_name = strdup(output_name);
 				logprint(INFO, "dbus: option restore_data.output_name: %s", output_name);
+			} else if (strcmp(key, "workspace") == 0) {
+				int workspace = 0;
+				ret = sd_bus_message_read(msg, "v", "b", &workspace);
+				if (ret < 0) {
+					return ret;
+				}
+				rd->restore_workspace = workspace;
+				logprint(INFO, "dbus: option restore_data.workspace: %d", workspace);
 			} else {
 				ret = sd_bus_message_skip(msg, "v");
 				if (ret < 0) {
@@ -771,7 +780,15 @@ static int method_remotedesktop_start(sd_bus_message *msg, void *data,
 	if (ret < 0) {
 		goto out;
 	}
-	if (persist_mode != PERSIST_NONE && cast->target->output) {
+	if (persist_mode != PERSIST_NONE && cast->target->workspace) {
+		ret = sd_bus_message_append(reply, "{sv}",
+			"restore_data", "(suv)",
+			"wlroots", XDP_REMOTE_DATA_VER,
+			"a{sv}", 2, "output_name", "s", "", "workspace", "b", 1);
+		if (ret < 0) {
+			goto out;
+		}
+	} else if (persist_mode != PERSIST_NONE && cast->target->output) {
 		ret = sd_bus_message_append(reply, "{sv}",
 			"restore_data", "(suv)",
 			"wlroots", XDP_REMOTE_DATA_VER,
@@ -915,6 +932,23 @@ static int method_remotedesktop_notify_pointer_motion_absolute(sd_bus_message *m
 	}
 
 	struct xdpw_screencast_instance *cast = sess->screencast_data.screencast_instance;
+	if (cast && cast->node_id == stream && cast->target->workspace) {
+		// the stream is the whole layout, and so is a pointer without an output
+		struct xdpw_workspace_rect box;
+		if (!xdpw_workspace_box(cast->ctx, &box)) {
+			sd_bus_error_set_const(ret_error, SD_BUS_ERROR_FAILED, "Output size unknown");
+			return -EINVAL;
+		}
+		struct zwlr_virtual_pointer_v1 *pointer = sess->remotedesktop_data.virtual_pointer;
+		x = clamp_coordinate(x, box.width);
+		y = clamp_coordinate(y, box.height);
+		zwlr_virtual_pointer_v1_motion_absolute(pointer, timestamp_ms(),
+			(uint32_t)(x * ABSOLUTE_MOTION_SCALE), (uint32_t)(y * ABSOLUTE_MOTION_SCALE),
+			(uint32_t)box.width * ABSOLUTE_MOTION_SCALE,
+			(uint32_t)box.height * ABSOLUTE_MOTION_SCALE);
+		zwlr_virtual_pointer_v1_frame(pointer);
+		return notify_done(state, msg);
+	}
 	if (!cast || cast->node_id != stream || !cast->target->output) {
 		sd_bus_error_set_const(ret_error, SD_BUS_ERROR_INVALID_ARGS, "Invalid stream");
 		return -EINVAL;

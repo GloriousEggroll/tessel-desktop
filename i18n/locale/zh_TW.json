@@ -3337,5 +3337,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "「活動」會一次顯示所有開啟的視窗。可按 Super+W、點選停駐列的「活動」按鈕、以三指或四指向上滑動，或使用熱角開啟。可在「鍵盤快捷鍵」中變更按鍵。",
   "Window previews in Alt+Tab": "Alt+Tab 中的視窗預覽",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "在每個視窗的名稱上方顯示視窗畫面。圖示會立即顯示，切換器開啟期間畫面隨後出現。",
-  "Could not save the window switcher settings: {error}": "無法儲存視窗切換器設定：{error}"
+  "Could not save the window switcher settings: {error}": "無法儲存視窗切換器設定：{error}",
+  "Entire workspace": "整個工作區",
+  "All screens in one picture": "所有螢幕合為一個畫面"
 }

@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "กิจกรรมแสดงหน้าต่างที่เปิดอยู่ทั้งหมดในครั้งเดียว เปิดได้ด้วย Super+W ปุ่มกิจกรรมบนแท่น การปัดขึ้นด้วยสามหรือสี่นิ้ว หรือมุมร้อน เปลี่ยนปุ่มได้ที่ปุ่มลัดแป้นพิมพ์",
   "Window previews in Alt+Tab": "ภาพตัวอย่างหน้าต่างใน Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "แสดงภาพของแต่ละหน้าต่างเหนือชื่อ ไอคอนแสดงทันที ส่วนภาพจะตามมาขณะที่ตัวสลับเปิดอยู่",
-  "Could not save the window switcher settings: {error}": "ไม่สามารถบันทึกการตั้งค่าตัวสลับหน้าต่าง: {error}"
+  "Could not save the window switcher settings: {error}": "ไม่สามารถบันทึกการตั้งค่าตัวสลับหน้าต่าง: {error}",
+  "Entire workspace": "พื้นที่ทำงานทั้งหมด",
+  "All screens in one picture": "ทุกหน้าจอในภาพเดียว"
 }

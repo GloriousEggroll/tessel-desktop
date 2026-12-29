@@ -28,7 +28,8 @@ impl Choose for RemoteControl {
         if !self.unattended {
             return None;
         }
-        let mut monitors = sources.iter().filter(|source| source.kind == Kind::Monitor);
+        // A single screen: the whole workspace is never chosen without asking.
+        let mut monitors = sources.iter().filter(|source| source.kind == Kind::Monitor && !source.is_workspace());
         let first = monitors.clone().next()?;
         let saved = if self.output.is_empty() { None } else { monitors.find(|source| source.subtitle == self.output) };
         Some(saved.unwrap_or(first).clone())

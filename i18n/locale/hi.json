@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "गतिविधियाँ सभी खुली विंडो एक साथ दिखाती है। इसे Super+W, डॉक के गतिविधियाँ बटन, तीन या चार उँगलियों से ऊपर की ओर स्वाइप, या किसी हॉट कॉर्नर से खोलें। कुंजी कीबोर्ड शॉर्टकट में बदली जा सकती है।",
   "Window previews in Alt+Tab": "Alt+Tab में विंडो पूर्वावलोकन",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "हर विंडो के नाम के ऊपर उसकी तस्वीर दिखाएँ। आइकन तुरंत दिखते हैं; स्विचर खुला रहने तक तस्वीरें आती रहती हैं।",
-  "Could not save the window switcher settings: {error}": "विंडो स्विचर की सेटिंग सहेजी नहीं जा सकीं: {error}"
+  "Could not save the window switcher settings: {error}": "विंडो स्विचर की सेटिंग सहेजी नहीं जा सकीं: {error}",
+  "Entire workspace": "पूरा कार्यक्षेत्र",
+  "All screens in one picture": "सभी स्क्रीन एक ही चित्र में"
 }

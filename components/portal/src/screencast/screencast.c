@@ -62,7 +62,10 @@ void xdpw_screencast_instance_init(struct xdpw_screencast_context *ctx,
 	xdpw_buffer_constraints_init(&cast->pending_constraints);
 
 	uint32_t output_framerate = 0;
-	if (target->type == MONITOR) {
+	if (target->type == MONITOR && target->workspace) {
+		// frames come as fast as the fastest output draws
+		output_framerate = xdpw_workspace_framerate(ctx);
+	} else if (target->type == MONITOR) {
 		output_framerate = target->output->framerate;
 	}
 
@@ -192,7 +195,7 @@ bool setup_target(struct xdpw_screencast_context *ctx, struct xdpw_session *sess
 		free(target);
 		return false;
 	}
-	assert(target->output || target->toplevel);
+	assert(target->output || target->toplevel || target->workspace);
 
 	// Disable screencast sharing to avoid sharing between dmabuf and shm capable clients
 	/*
@@ -225,7 +228,11 @@ bool setup_target(struct xdpw_screencast_context *ctx, struct xdpw_session *sess
 
 	switch (sess->screencast_data.screencast_instance->target->type) {
 	case MONITOR:
-		logprint(INFO, "wlroots: output: %s", sess->screencast_data.screencast_instance->target->output->name);
+		if (sess->screencast_data.screencast_instance->target->workspace) {
+			logprint(INFO, "wlroots: the entire workspace");
+		} else {
+			logprint(INFO, "wlroots: output: %s", sess->screencast_data.screencast_instance->target->output->name);
+		}
 		break;
 	case WINDOW:
 		logprint(INFO, "wlroots: toplevel: %s", sess->screencast_data.screencast_instance->target->toplevel->title);
@@ -358,15 +365,19 @@ static int method_screencast_select_sources(sd_bus_message *msg, void *data,
 	logprint(INFO, "dbus: session_handle: %s", session_handle);
 	logprint(INFO, "dbus: app_id: %s", app_id);
 
-	sess = NULL;
+	// Tessel: the loop variable is never NULL after the loop (it points at
+	// the list head when nothing matched), so remember the match.
+	struct xdpw_session *found = NULL;
 	wl_list_for_each_reverse_safe(sess, tmp_s, &state->xdpw_sessions, link) {
 		if (strcmp(sess->session_handle, session_handle) == 0) {
 				logprint(DEBUG, "dbus: select sources: found matching session %s", sess->session_handle);
+				found = sess;
 				break;
 		}
 	}
+	sess = found;
 	if (!sess) {
-		logprint(WARN, "dbus: select sources: no matching session %s found", sess->session_handle);
+		logprint(WARN, "dbus: select sources: no matching session %s found", session_handle);
 		goto error;
 	}
 
@@ -445,6 +456,11 @@ static int method_screencast_select_sources(sd_bus_message *msg, void *data,
 					if (strcmp(rdKey, "output_name") == 0) {
 						sd_bus_message_read(msg, "v", "s", &restore_data.output_name);
 						logprint(INFO, "dbus: option restore_data.output_name: %s", restore_data.output_name);
+					} else if (strcmp(rdKey, "workspace") == 0) {
+						int workspace = 0;
+						sd_bus_message_read(msg, "v", "b", &workspace);
+						restore_data.workspace = workspace;
+						logprint(INFO, "dbus: option restore_data.workspace: %d", workspace);
 					} else {
 						logprint(WARN, "dbus: unknown option %s", rdKey);
 						sd_bus_message_skip(msg, "v");
@@ -501,7 +517,9 @@ static int method_screencast_select_sources(sd_bus_message *msg, void *data,
 	if (restore_data.version == 0 && sess->remotedesktop_data.restore_output_name) {
 		restore_data.version = XDP_CAST_DATA_VER;
 		restore_data.output_name = sess->remotedesktop_data.restore_output_name;
-		logprint(INFO, "dbus: restoring remote desktop output %s", restore_data.output_name);
+		restore_data.workspace = sess->remotedesktop_data.restore_workspace;
+		logprint(INFO, "dbus: restoring remote desktop output %s%s", restore_data.output_name,
+			restore_data.workspace ? " (entire workspace)" : "");
 	}
 
 	// tell the chooser that accepting also grants input control
@@ -599,14 +617,18 @@ static int method_screencast_start(sd_bus_message *msg, void *data,
 	}
 
 	struct xdpw_screencast_instance *cast = NULL;
-	struct xdpw_session *sess, *tmp_s;
-	wl_list_for_each_reverse_safe(sess, tmp_s, &state->xdpw_sessions, link) {
-		if (strcmp(sess->session_handle, session_handle) == 0) {
-				logprint(DEBUG, "dbus: start: found matching session %s", sess->session_handle);
-				cast = sess->screencast_data.screencast_instance;
+	struct xdpw_session *sess = NULL, *iter, *tmp_s;
+	wl_list_for_each_reverse_safe(iter, tmp_s, &state->xdpw_sessions, link) {
+		if (strcmp(iter->session_handle, session_handle) == 0) {
+				logprint(DEBUG, "dbus: start: found matching session %s", iter->session_handle);
+				// the persist mode below is this session's: after the loop
+				// the iterator is no session at all
+				sess = iter;
+				cast = iter->screencast_data.screencast_instance;
+				break;
 		}
 	}
-	if (!cast) {
+	if (!cast || !sess) {
 		return -1;
 	}
 
@@ -638,7 +660,16 @@ static int method_screencast_start(sd_bus_message *msg, void *data,
 	if (ret < 0) {
 		return ret;
 	}
-	if (sess->screencast_data.persist_mode != PERSIST_NONE && cast->target->output) {
+	if (sess->screencast_data.persist_mode != PERSIST_NONE && cast->target->workspace) {
+		// output_name stays for older versions, which then ask again
+		ret = sd_bus_message_append(reply, "{sv}",
+			"restore_data", "(suv)",
+			"wlroots", XDP_CAST_DATA_VER,
+			"a{sv}", 2, "output_name", "s", "", "workspace", "b", 1);
+		if (ret < 0) {
+			return ret;
+		}
+	} else if (sess->screencast_data.persist_mode != PERSIST_NONE && cast->target->output) {
 		struct xdpw_screencast_restore_data restore_data;
 		restore_data.output_name = cast->target->output->name;
 		ret = sd_bus_message_append(reply, "{sv}",
@@ -717,7 +748,22 @@ int xdpw_screencast_append_streams(sd_bus_message *reply, struct xdpw_screencast
 	if (ret < 0) {
 		return ret;
 	}
-	if (cast->target->output && cast->target->output->xdg_output) {
+	struct xdpw_workspace_rect workspace_box;
+	if (cast->target->workspace && cast->ctx->xdg_output_manager
+			&& xdpw_workspace_box(cast->ctx, &workspace_box)) {
+		// in layout coordinates, like a monitor's: the image is this box
+		// times the largest output scale
+		ret = sd_bus_message_append(reply, "{sv}",
+			"position", "(ii)", workspace_box.x, workspace_box.y);
+		if (ret < 0) {
+			return ret;
+		}
+		ret = sd_bus_message_append(reply, "{sv}",
+			"size", "(ii)", workspace_box.width, workspace_box.height);
+		if (ret < 0) {
+			return ret;
+		}
+	} else if (cast->target->output && cast->target->output->xdg_output) {
 		ret = sd_bus_message_append(reply, "{sv}",
 			"position", "(ii)", cast->target->output->x, cast->target->output->y);
 		if (ret < 0) {

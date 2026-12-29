@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Οι Δραστηριότητες δείχνουν όλα τα ανοιχτά παράθυρα μαζί. Ανοίξτε τις με Super+W, με το κουμπί Δραστηριότητες της μπάρας, με σάρωση προς τα πάνω με τρία ή τέσσερα δάχτυλα ή με μια ενεργή γωνία. Το πλήκτρο αλλάζει στις Συντομεύσεις πληκτρολογίου.",
   "Window previews in Alt+Tab": "Προεπισκοπήσεις παραθύρων στο Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Εμφάνιση εικόνας κάθε παραθύρου πάνω από το όνομά του. Τα εικονίδια εμφανίζονται αμέσως και οι εικόνες ακολουθούν όσο η εναλλαγή είναι ανοιχτή.",
-  "Could not save the window switcher settings: {error}": "Δεν ήταν δυνατή η αποθήκευση των ρυθμίσεων εναλλαγής παραθύρων: {error}"
+  "Could not save the window switcher settings: {error}": "Δεν ήταν δυνατή η αποθήκευση των ρυθμίσεων εναλλαγής παραθύρων: {error}",
+  "Entire workspace": "Ολόκληρος ο χώρος εργασίας",
+  "All screens in one picture": "Όλες οι οθόνες σε μία εικόνα"
 }

@@ -47,6 +47,8 @@ struct xdpw_remotedesktop_session_data {
 	uint32_t devices;
 	uint32_t persist_mode;
 	char *restore_output_name;
+	// restore_output_name is empty then (Tessel's "Entire workspace")
+	bool restore_workspace;
 
 	struct zwlr_virtual_pointer_v1 *virtual_pointer;
 	struct zwp_virtual_keyboard_v1 *virtual_keyboard;

@@ -70,6 +70,7 @@ xdpw_files = files(
 	'src/screencast/pipewire_screencast.c',
 	'src/screencast/fps_limit.c',
 	'src/screencast/shm_convert.c',
+	'src/screencast/workspace.c',
 	'src/remotedesktop/remotedesktop.c',
 	'src/background/background.c',
 	'src/background/autostart.c',
@@ -103,6 +104,13 @@ test('shm-convert', executable(
 	'shm-convert-test',
 	['tests/shm_convert_test.c', 'src/screencast/shm_convert.c'],
 	dependencies: [drm, m, threads],
+	include_directories: [inc],
+))
+
+test('workspace', executable(
+	'workspace-test',
+	['tests/workspace_test.c', 'src/screencast/workspace.c'],
+	dependencies: [pipewire, drm, gbm, wayland_client],
 	include_directories: [inc],
 ))
 

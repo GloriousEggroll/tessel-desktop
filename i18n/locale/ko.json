@@ -3337,5 +3337,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "현재 활동은 열린 창을 한 번에 모두 보여 줍니다. Super+W, 독의 현재 활동 버튼, 세 손가락이나 네 손가락으로 위로 쓸기, 또는 핫 코너로 열 수 있습니다. 키는 키보드 바로 가기에서 바꿀 수 있습니다.",
   "Window previews in Alt+Tab": "Alt+Tab 창 미리 보기",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "각 창의 이름 위에 창의 그림을 보여 줍니다. 아이콘은 바로 나타나고, 전환기가 열려 있는 동안 그림이 이어서 나타납니다.",
-  "Could not save the window switcher settings: {error}": "창 전환기 설정을 저장하지 못했습니다: {error}"
+  "Could not save the window switcher settings: {error}": "창 전환기 설정을 저장하지 못했습니다: {error}",
+  "Entire workspace": "전체 작업 공간",
+  "All screens in one picture": "모든 화면을 하나의 화면으로"
 }

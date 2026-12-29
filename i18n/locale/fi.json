@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Toiminnot näyttää kaikki avoimet ikkunat kerralla. Avaa se näppäimillä Super+W, telakan Toiminnot-painikkeella, pyyhkäisemällä ylöspäin kolmella tai neljällä sormella tai aktiivisesta kulmasta. Näppäintä voi muuttaa Pikanäppäimissä.",
   "Window previews in Alt+Tab": "Ikkunoiden esikatselut Alt+Tab-vaihdossa",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Näytä kustakin ikkunasta kuva sen nimen yläpuolella. Kuvakkeet näkyvät heti, kuvat tulevat perässä, kun vaihtaja on auki.",
-  "Could not save the window switcher settings: {error}": "Ikkunanvaihtajan asetuksia ei voitu tallentaa: {error}"
+  "Could not save the window switcher settings: {error}": "Ikkunanvaihtajan asetuksia ei voitu tallentaa: {error}",
+  "Entire workspace": "Koko työtila",
+  "All screens in one picture": "Kaikki näytöt yhdessä kuvassa"
 }

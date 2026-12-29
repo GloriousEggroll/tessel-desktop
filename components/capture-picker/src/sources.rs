@@ -9,6 +9,11 @@ use std::io::Write;
 use std::sync::OnceLock;
 
 pub const MAX_INPUT_BYTES: usize = 4 * 1024 * 1024;
+/// The portal's "Entire workspace" record: every display in one stream
+/// (xdg-desktop-portal-tessel's `XDPW_WORKSPACE_LABEL`). It is listed with the
+/// screens, after them.
+pub const WORKSPACE_RECORD: &str = "Workspace: All displays";
+pub const WORKSPACE_ICON: &str = "video-joined-displays-symbolic";
 /// xdpw waits for the chooser to exit before reading its stdout. Keep our one
 /// response below PIPE_BUF so a very long window title cannot deadlock that pipe.
 pub const MAX_RECORD_BYTES: usize = 4095;
@@ -55,6 +60,14 @@ impl std::fmt::Display for ParseError {
 }
 
 impl std::error::Error for ParseError {}
+
+impl CaptureSource {
+    /// The "Entire workspace" source: shown as a screen, but it is no single
+    /// display (never a remote-control default, no one output to report).
+    pub fn is_workspace(&self) -> bool {
+        self.token == WORKSPACE_RECORD
+    }
+}
 
 /// `str.isprintable()` for one character (Python's Unicode tables).
 pub fn is_printable(ch: char) -> bool {
@@ -138,6 +151,11 @@ pub fn parse_sources(data: &[u8]) -> Result<Vec<CaptureSource>, ParseError> {
                 title: if label.is_empty() { name.to_owned() } else { label },
                 subtitle: name.to_owned(), icon_name: "video-display-symbolic".into(),
             });
+        } else if token == WORKSPACE_RECORD {
+            choices.push(CaptureSource {
+                token: token.to_owned(), kind: Kind::Monitor, title: tessel_core::tr!("Entire workspace"),
+                subtitle: String::new(), icon_name: WORKSPACE_ICON.into(),
+            });
         } else if token.starts_with("Window: ") {
             let Some(captures) = window_pattern().captures(token) else { continue };
             // Empty titles still need a distinguishable label. The identifier is
@@ -150,6 +168,11 @@ pub fn parse_sources(data: &[u8]) -> Result<Vec<CaptureSource>, ParseError> {
                 subtitle: identifier, icon_name: "application-x-executable-symbolic".into(),
             });
         }
+    }
+    // The workspace's subtitle names the screens it joins.
+    let screens: Vec<String> = choices.iter().filter(|c| c.kind == Kind::Monitor && !c.is_workspace()).map(|c| c.subtitle.clone()).collect();
+    for choice in choices.iter_mut().filter(|c| c.is_workspace()) {
+        choice.subtitle = if screens.is_empty() { tessel_core::tr!("All screens in one picture") } else { screens.join(" + ") };
     }
     Ok(choices)
 }

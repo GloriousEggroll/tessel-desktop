@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Etkinlikler tüm açık pencereleri bir arada gösterir. Super+W ile, rıhtımdaki Etkinlikler düğmesiyle, üç veya dört parmakla yukarı kaydırarak ya da etkin bir köşeyle açın. Tuş, Klavye Kısayolları'ndan değiştirilebilir.",
   "Window previews in Alt+Tab": "Alt+Tab'da pencere önizlemeleri",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Her pencerenin adının üstünde bir görüntüsünü gösterir. Simgeler hemen görünür; görüntüler, değiştirici açık kaldıkça gelir.",
-  "Could not save the window switcher settings: {error}": "Pencere değiştirici ayarları kaydedilemedi: {error}"
+  "Could not save the window switcher settings: {error}": "Pencere değiştirici ayarları kaydedilemedi: {error}",
+  "Entire workspace": "Tüm çalışma alanı",
+  "All screens in one picture": "Tüm ekranlar tek bir görüntüde"
 }

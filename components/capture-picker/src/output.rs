@@ -96,6 +96,10 @@ fn text(item: &Map<String, Value>, key: &str) -> String {
 
 pub fn matching_outputs(source: Option<&CaptureSource>, windows: &[Map<String, Value>]) -> Vec<String> {
     let Some(source) = source else { return Vec::new() };
+    if source.is_workspace() {
+        // Every screen: no one output to place the sharing notice on.
+        return Vec::new();
+    }
     if source.kind == Kind::Monitor {
         return vec![source.subtitle.clone()];
     }

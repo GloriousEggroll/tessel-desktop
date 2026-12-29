@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "A Tevékenységek egyszerre mutatja az összes nyitott ablakot. Megnyitható a Super+W billentyűkkel, a dokk Tevékenységek gombjával, három vagy négy ujjas felfelé húzással vagy egy aktív sarokkal. A billentyű a Gyorsbillentyűk között módosítható.",
   "Window previews in Alt+Tab": "Ablakelőnézetek az Alt+Tab váltóban",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Minden ablak neve fölött egy képet mutat az ablakról. Az ikonok azonnal megjelennek, a képek pedig követik őket, amíg a váltó nyitva van.",
-  "Could not save the window switcher settings: {error}": "Az ablakváltó beállításai nem menthetők: {error}"
+  "Could not save the window switcher settings: {error}": "Az ablakváltó beállításai nem menthetők: {error}",
+  "Entire workspace": "Teljes munkaterület",
+  "All screens in one picture": "Az összes képernyő egy képen"
 }

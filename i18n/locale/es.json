@@ -3488,5 +3488,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Actividades muestra todas las ventanas abiertas a la vez. Ábrelo con Super+W, con el botón Actividades del dock, deslizando hacia arriba con tres o cuatro dedos o con una esquina activa. La tecla se puede cambiar en Atajos de teclado.",
   "Window previews in Alt+Tab": "Vistas previas de ventanas en Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Muestra una imagen de cada ventana encima de su nombre. Los iconos aparecen al instante y las imágenes llegan mientras el selector está abierto.",
-  "Could not save the window switcher settings: {error}": "No se pudo guardar la configuración del selector de ventanas: {error}"
+  "Could not save the window switcher settings: {error}": "No se pudo guardar la configuración del selector de ventanas: {error}",
+  "Entire workspace": "Área de trabajo completa",
+  "All screens in one picture": "Todas las pantallas en una sola imagen"
 }

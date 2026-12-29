@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "تعرض «الأنشطة» كل النوافذ المفتوحة دفعة واحدة. افتحها بالضغط على Super+W، أو بزر «الأنشطة» في الشريط، أو بالسحب لأعلى بثلاثة أصابع أو أربعة، أو بزاوية نشطة. يمكنك تغيير المفتاح من «اختصارات لوحة المفاتيح».",
   "Window previews in Alt+Tab": "معاينات النوافذ في Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "اعرض صورة لكل نافذة فوق اسمها. تظهر الأيقونات فورًا، ثم تتبعها الصور ما دام المبدّل مفتوحًا.",
-  "Could not save the window switcher settings: {error}": "تعذّر حفظ إعدادات مبدّل النوافذ: {error}"
+  "Could not save the window switcher settings: {error}": "تعذّر حفظ إعدادات مبدّل النوافذ: {error}",
+  "Entire workspace": "مساحة العمل كاملة",
+  "All screens in one picture": "جميع الشاشات في صورة واحدة"
 }

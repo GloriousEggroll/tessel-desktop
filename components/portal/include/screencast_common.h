@@ -147,6 +147,7 @@ struct xdpw_screencast_context {
 	struct ext_output_image_capture_source_manager_v1 *ext_output_image_capture_source_manager;
 	struct ext_foreign_toplevel_image_capture_source_manager_v1 *ext_foreign_toplevel_image_capture_source_manager;
 	struct ext_image_copy_capture_manager_v1 *ext_image_copy_capture_manager;
+	struct tessel_workspace_capture_source_manager_v1 *workspace_capture_source_manager;
 	struct ext_foreign_toplevel_list_v1 *ext_foreign_toplevel_list;
 	struct wl_shm *shm;
 	struct zwp_linux_dmabuf_v1 *linux_dmabuf;
@@ -172,8 +173,9 @@ struct xdpw_screencast_target {
 	enum source_types type;
 	bool with_cursor;
 
-	// only for MONITOR
+	// only for MONITOR: one output, or the whole layout (workspace, output NULL)
 	struct xdpw_wlr_output *output;
+	bool workspace;
 
 	// only for WINDOW
 	struct xdpw_toplevel *toplevel;
@@ -182,6 +184,8 @@ struct xdpw_screencast_target {
 struct xdpw_screencast_restore_data {
 	uint32_t version;
 	const char *output_name;
+	// "Entire workspace" (Tessel): output_name is empty then
+	bool workspace;
 };
 
 struct xdpw_format_modifier_pair {
@@ -311,6 +315,22 @@ uint32_t xdpw_buffer_capture_stride(const struct xdpw_buffer *buffer);
 
 enum xdpw_chooser_types get_chooser_type(const char *chooser_type);
 const char *chooser_type_str(enum xdpw_chooser_types chooser_type);
+
+// The dmenu record of the "Entire workspace" source (all outputs in one stream)
+#define XDPW_WORKSPACE_LABEL "Workspace: All displays"
+
+struct xdpw_workspace_rect {
+	int x, y, width, height;
+};
+// The bounding box of the given rects; false when none has a size
+bool xdpw_workspace_bounds(const struct xdpw_workspace_rect *rects, size_t count,
+	struct xdpw_workspace_rect *box);
+// The layout box of all outputs (logical coordinates, from xdg-output)
+bool xdpw_workspace_box(struct xdpw_screencast_context *ctx, struct xdpw_workspace_rect *box);
+// Whether the compositor offers the workspace source and there is more than one output
+bool xdpw_workspace_available(struct xdpw_screencast_context *ctx);
+// The fastest output refresh rate, 0 when unknown
+float xdpw_workspace_framerate(struct xdpw_screencast_context *ctx);
 
 struct xdpw_frame_damage merge_damage(struct xdpw_frame_damage *damage1, struct xdpw_frame_damage *damage2);
 #endif /* SCREENCAST_COMMON_H */

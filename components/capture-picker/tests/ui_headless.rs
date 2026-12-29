@@ -109,6 +109,26 @@ impl Drop for Case {
 
 fn row(view: &CapturePicker, kind: Kind, index: i32) -> gtk::ListBoxRow { view.list(kind).unwrap().row_at_index(index).unwrap() }
 
+/// Issue #119: the portal's "Entire workspace" record is a row on the Screens
+/// page, after the screens, and sharing it returns that record unchanged.
+fn entire_workspace_row_shares_its_exact_record() {
+    let case = Case::new();
+    let items = tessel_capture_picker::sources::parse_sources(
+        b"Monitor: DP-1 Dell\nMonitor: HDMI-A-1 LG\nWorkspace: All displays\nWindow: Notes (0x1)\n").unwrap();
+    let view = case.picker(Some(items.clone()), 0);
+    let listing = view.list(Kind::Monitor).unwrap();
+    let workspace = row(&view, Kind::Monitor, 2);
+    let entry = view.row_for(&workspace).unwrap();
+    assert_eq!(entry.title_label.label(), "Entire workspace");
+    assert_eq!(entry.subtitle_label.label(), "DP-1 + HDMI-A-1");
+    assert_eq!(workspace.tooltip_text().as_deref(), Some("Entire workspace\nDP-1 + HDMI-A-1"));
+    assert!(listing.row_at_index(3).is_none(), "windows stay on their own page");
+    listing.select_row(Some(&workspace));
+    assert_eq!(view.selection_label.label(), "Entire workspace");
+    view.share_button.emit_clicked();
+    assert_eq!(case.actions(), [Action::Share(items[2].clone())]);
+}
+
 fn explicit_selection_and_share_returns_original_source_once() {
     let case = Case::new();
     let items = sources(5);
@@ -519,8 +539,11 @@ fn monitor_request_supplies_only_real_headless_monitors_and_accepts_exact_record
     portal.start_request(1, "select", &[]);
     portal.finish_request(0);
     let choices = portal.choices();
-    assert_eq!(choices.len(), 2, "{choices:?}");
-    assert!(choices.iter().all(|c| c.kind == Kind::Monitor && c.subtitle.starts_with("HEADLESS-")));
+    // Two outputs, and "Entire workspace" after them when tessel-wc offers it (issue #119)
+    let screens: Vec<_> = choices.iter().filter(|c| !c.is_workspace()).collect();
+    assert_eq!(screens.len(), 2, "{choices:?}");
+    assert!(screens.iter().all(|c| c.kind == Kind::Monitor && c.subtitle.starts_with("HEADLESS-")));
+    assert!(choices.iter().position(|c| c.is_workspace()).is_none_or(|i| i == 2), "{choices:?}");
 }
 
 fn window_request_supplies_eligible_window_identifier_and_accepts_exact_record() {
@@ -627,6 +650,7 @@ fn main() {
     let only = std::env::var("CAPTURE_UI_CASE").ok().filter(|c| !c.is_empty());
     let cases: &[(&str, fn())] = &[
         ("explicit_selection_and_share_returns_original_source_once", explicit_selection_and_share_returns_original_source_once),
+        ("entire_workspace_row_shares_its_exact_record", entire_workspace_row_shares_its_exact_record),
         ("remote_control_request_is_disclosed", remote_control_request_is_disclosed),
         ("tab_switch_and_search_clear_hidden_selection", tab_switch_and_search_clear_hidden_selection),
         ("cancel_escape_and_window_close_never_share", cancel_escape_and_window_close_never_share),

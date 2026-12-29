@@ -3158,5 +3158,7 @@
   "Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Activități arată toate ferestrele deschise deodată. Deschideți-l cu Super+W, cu butonul Activități din dock, glisând în sus cu trei sau patru degete ori cu un colț activ. Tasta se poate schimba în Scurtături de tastatură.",
   "Window previews in Alt+Tab": "Previzualizări ale ferestrelor în Alt+Tab",
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Afișează o imagine a fiecărei ferestre deasupra numelui ei. Pictogramele apar imediat, iar imaginile urmează cât timp comutatorul este deschis.",
-  "Could not save the window switcher settings: {error}": "Setările comutatorului de ferestre nu au putut fi salvate: {error}"
+  "Could not save the window switcher settings: {error}": "Setările comutatorului de ferestre nu au putut fi salvate: {error}",
+  "Entire workspace": "Întregul spațiu de lucru",
+  "All screens in one picture": "Toate ecranele într-o singură imagine"
 }

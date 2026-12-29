@@ -7,6 +7,7 @@
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
+#include "tessel-workspace-capture-v1-client-protocol.h"
 #include <drm_fourcc.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -524,8 +525,60 @@ static struct xdpw_wlr_output *xdpw_wlr_output_find(struct xdpw_screencast_conte
 	return NULL;
 }
 
+bool xdpw_workspace_box(struct xdpw_screencast_context *ctx, struct xdpw_workspace_rect *box) {
+	size_t count = wl_list_length(&ctx->output_list);
+	if (count == 0) {
+		return false;
+	}
+	struct xdpw_workspace_rect *rects = calloc(count, sizeof(*rects));
+	if (rects == NULL) {
+		return false;
+	}
+	size_t i = 0;
+	struct xdpw_wlr_output *output;
+	wl_list_for_each(output, &ctx->output_list, link) {
+		rects[i++] = (struct xdpw_workspace_rect){
+			output->x, output->y, output->width, output->height,
+		};
+	}
+	bool ok = xdpw_workspace_bounds(rects, count, box);
+	free(rects);
+	return ok;
+}
+
+bool xdpw_workspace_available(struct xdpw_screencast_context *ctx) {
+	return ctx->workspace_capture_source_manager != NULL
+		&& ctx->ext_image_copy_capture_manager != NULL
+		&& wl_list_length(&ctx->output_list) > 1;
+}
+
+float xdpw_workspace_framerate(struct xdpw_screencast_context *ctx) {
+	float framerate = 0;
+	struct xdpw_wlr_output *output;
+	wl_list_for_each(output, &ctx->output_list, link) {
+		if (output->framerate > framerate) {
+			framerate = output->framerate;
+		}
+	}
+	return framerate;
+}
+
 bool xdpw_wlr_target_from_data(struct xdpw_screencast_context *ctx, struct xdpw_screencast_target *target,
 		struct xdpw_screencast_restore_data *data) {
+	if (data->workspace) {
+		// with one output left, the workspace is that output
+		if (ctx->workspace_capture_source_manager == NULL
+				|| ctx->ext_image_copy_capture_manager == NULL
+				|| wl_list_empty(&ctx->output_list)) {
+			return false;
+		}
+		target->type = MONITOR;
+		target->workspace = true;
+		return true;
+	}
+	if (data->output_name == NULL) {
+		return false;
+	}
 	struct xdpw_wlr_output *out = NULL;
 	out = xdpw_wlr_output_find_by_name(&ctx->output_list, data->output_name);
 
@@ -893,6 +946,12 @@ static void wlr_registry_handle_add(void *data, struct wl_registry *reg,
 				reg, id, &ext_image_copy_capture_manager_v1_interface, 1);
 	}
 
+	if (!strcmp(interface, tessel_workspace_capture_source_manager_v1_interface.name)) {
+		logprint(DEBUG, "wlroots: |-- registered to interface %s (Version %u)", interface, ver);
+		ctx->workspace_capture_source_manager = wl_registry_bind(
+				reg, id, &tessel_workspace_capture_source_manager_v1_interface, 1);
+	}
+
 	if (!strcmp(interface, ext_foreign_toplevel_list_v1_interface.name)) {
 		logprint(DEBUG, "wlroots: |-- registered to interface %s (Version %u)", interface, ver);
 		ctx->ext_foreign_toplevel_list = wl_registry_bind(
@@ -1057,6 +1116,9 @@ void xdpw_wlr_screencopy_finish(struct xdpw_screencast_context *ctx) {
 	}
 	if (ctx->ext_foreign_toplevel_image_capture_source_manager) {
 		ext_foreign_toplevel_image_capture_source_manager_v1_destroy(ctx->ext_foreign_toplevel_image_capture_source_manager);
+	}
+	if (ctx->workspace_capture_source_manager) {
+		tessel_workspace_capture_source_manager_v1_destroy(ctx->workspace_capture_source_manager);
 	}
 	if (ctx->shm) {
 		wl_shm_destroy(ctx->shm);
