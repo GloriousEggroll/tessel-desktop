@@ -860,7 +860,7 @@ impl SettingsWindow {
                 b.row(
                     &format!("    {}", tr!("Application menu style")),
                     &app_menu_style,
-                    Some(&tr!("Categories lists applications by category. Start menu shows your pinned applications above an alphabetical list, with the session buttons along the bottom.")),
+                    Some(&tr!("Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.")),
                 );
                 b.row(
                     &format!("    {}", tr!("Application menu position")),

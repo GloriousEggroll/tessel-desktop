@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Показувати зображення кожного вікна над його назвою. Піктограми з’являються одразу, зображення — поки перемикач відкритий.",
   "Could not save the window switcher settings: {error}": "Не вдалося зберегти налаштування перемикача вікон: {error}",
   "Entire workspace": "Уся робоча область",
-  "All screens in one picture": "Усі екрани в одному зображенні"
+  "All screens in one picture": "Усі екрани в одному зображенні",
+  "Add to Favorites": "Додати до улюблених",
+  "Remove from Favorites": "Вилучити з улюблених",
+  "Pin to dock": "Закріпити в доку",
+  "Unpin from dock": "Відкріпити від дока",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "«Категорії» показує програми за категоріями. «Меню „Пуск“» показує улюблені програми над абетковим списком і кнопки сеансу внизу."
 }

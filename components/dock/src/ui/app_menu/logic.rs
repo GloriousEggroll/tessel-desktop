@@ -86,6 +86,13 @@ pub fn app_menu_size(metrics: &MenuMetrics, available_width: i32, chrome: i32, s
     (body_width, body_height, MENU_MAX_COLUMNS)
 }
 
+/// The body's height with a bottom row of `footer` pixels (the session
+/// actions) in the menu too: `body_height` from [`app_menu_size`], lowered
+/// only as far as the screen needs, never below 120.
+pub fn body_height_with_footer(metrics: &MenuMetrics, body_height: i32, footer: i32) -> i32 {
+    body_height.min(120.max(usable_height(metrics) - 160 - footer))
+}
+
 fn usable_height(metrics: &MenuMetrics) -> i32 {
     let mut reserved = metrics.reserved;
     if metrics.horizontal {
@@ -109,11 +116,13 @@ pub fn grid_cells<T: Clone>(entries: &[T], columns: usize) -> Vec<Option<T>> {
     cells
 }
 
-/// The Favorites category: the applications pinned to the dock, in the
-/// dock's order. Pins resolve exactly as the dock's own pinned strip does
-/// (`DockModel::update`): the desktop ID, else a legacy alias; pins without a
-/// launcher are skipped and an application pinned twice is listed once.
-/// Hidden launchers stay: the dock shows them, so they are favorites too.
+/// The applications of a list of desktop IDs, in its order: the Favorites
+/// category (`config.favorites`), and whether a tile is pinned to the dock
+/// (`config.pins`). IDs resolve exactly as the dock's own pinned strip does
+/// (`DockModel::update`): the desktop ID, else a legacy alias; IDs without a
+/// launcher are skipped and an application listed twice is listed once.
+/// Hidden launchers stay: the dock shows them when pinned, so they can be
+/// favorites too.
 pub fn favorite_apps(catalog: &AppCatalog, pins: &[String]) -> Vec<AppEntry> {
     let mut favorites: Vec<AppEntry> = Vec::new();
     for pin in pins.iter().filter(|p| !p.is_empty()) {
@@ -776,9 +785,10 @@ mod tests {
         assert_eq!(scroll_value(0.0, 1000.0, 200.0, 10.0, 0.5, -1.0, 48), Some(0.0));
     }
 
-    /// Favorites are the dock's pins, in its order, as catalog entries.
+    /// Favorites (and the pins the tile menu checks) are listed in their
+    /// order, as catalog entries.
     #[test]
-    fn favorites_follow_pins_in_dock_order() {
+    fn favorites_follow_their_list_order() {
         let mut hidden = AppInfoData::fake("helper.desktop", "Helper");
         hidden.should_show = false;
         let mut browser = AppInfoData::fake("org.example.Browser.desktop", "Web Browser");
@@ -864,5 +874,17 @@ mod tests {
         assert_eq!(tile_tooltip(&entry), "Alpha\nDoes things");
         entry.description = "alpha ".into();
         assert_eq!(tile_tooltip(&entry), "Alpha");
+    }
+
+    #[test]
+    fn the_session_row_lowers_the_body_only_on_short_screens() {
+        let short = MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(1280, 720) };
+        let (_, body, _) = app_menu_size(&short, 1248, 34, CATEGORY_SIDE_WIDTH, 1.0);
+        assert_eq!(body_height_with_footer(&short, body, 60), body.min(720 - 64 - 16 - 160 - 60).max(120));
+        assert!(body_height_with_footer(&short, body, 60) < body);
+        let tall = MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(1920, 1080) };
+        let (_, body, _) = app_menu_size(&tall, 1888, 34, CATEGORY_SIDE_WIDTH, 1.0);
+        assert_eq!(body_height_with_footer(&tall, body, 60), body);
+        assert_eq!(body_height_with_footer(&metrics(300, 200), 120, 60), 120);
     }
 }

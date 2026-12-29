@@ -963,17 +963,32 @@ impl App {
         pin == desktop_id || entry.is_some_and(|entry| self.catalog.borrow().resolve(pin, None) == Some(entry))
     }
 
+    /// `list` with `desktop_id` added at the end, or without it (an alias
+    /// of the same application counts as it).
+    fn toggled(&self, list: &[String], desktop_id: &str) -> Vec<String> {
+        let mut list = list.to_vec();
+        let entry = self.catalog.borrow().get(desktop_id).cloned();
+        match list.iter().position(|id| self.same_app(id, desktop_id, entry.as_ref())) {
+            Some(index) => {
+                list.remove(index);
+            }
+            None => list.push(desktop_id.to_owned()),
+        }
+        list
+    }
+
     pub fn toggle_pin(self: &Rc<Self>, desktop_id: &str) {
         let config = self.config();
-        let mut pins = config.pins.clone();
-        let entry = self.catalog.borrow().get(desktop_id).cloned();
-        match pins.iter().position(|pin| self.same_app(pin, desktop_id, entry.as_ref())) {
-            Some(index) => {
-                pins.remove(index);
-            }
-            None => pins.push(desktop_id.to_owned()),
-        }
+        let pins = self.toggled(&config.pins, desktop_id);
         self.save_config(DockConfig { pins, ..(*config).clone() }, false);
+    }
+
+    /// Add an application to the application menu's Favorites or remove it
+    /// (issue #104: a list of its own, the dock's pins stay as they are).
+    pub fn toggle_favorite(self: &Rc<Self>, desktop_id: &str) {
+        let config = self.config();
+        let favorites = self.toggled(&config.favorites, desktop_id);
+        self.save_config(DockConfig { favorites, ..(*config).clone() }, false);
     }
 
     /// Pin or move an application before another pin (`None`: at the end).

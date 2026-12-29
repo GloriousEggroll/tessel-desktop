@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Vis et billede af hvert vindue over dets navn. Ikoner vises med det samme; billederne følger, mens skifteren er åben.",
   "Could not save the window switcher settings: {error}": "Indstillingerne for vinduesskifteren kunne ikke gemmes: {error}",
   "Entire workspace": "Hele arbejdsområdet",
-  "All screens in one picture": "Alle skærme i ét billede"
+  "All screens in one picture": "Alle skærme i ét billede",
+  "Add to Favorites": "Føj til favoritter",
+  "Remove from Favorites": "Fjern fra favoritter",
+  "Pin to dock": "Fastgør til dock",
+  "Unpin from dock": "Frigør fra dock",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Kategorier viser programmer efter kategori. Startmenu viser dine favoritprogrammer over en alfabetisk liste med sessionsknapperne nederst."
 }

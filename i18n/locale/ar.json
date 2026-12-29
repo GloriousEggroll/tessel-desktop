@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "اعرض صورة لكل نافذة فوق اسمها. تظهر الأيقونات فورًا، ثم تتبعها الصور ما دام المبدّل مفتوحًا.",
   "Could not save the window switcher settings: {error}": "تعذّر حفظ إعدادات مبدّل النوافذ: {error}",
   "Entire workspace": "مساحة العمل كاملة",
-  "All screens in one picture": "جميع الشاشات في صورة واحدة"
+  "All screens in one picture": "جميع الشاشات في صورة واحدة",
+  "Add to Favorites": "إضافة إلى المفضلة",
+  "Remove from Favorites": "إزالة من المفضلة",
+  "Pin to dock": "تثبيت في الشريط",
+  "Unpin from dock": "إلغاء التثبيت من الشريط",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "تعرض «الفئات» التطبيقات حسب الفئة. وتعرض «قائمة ابدأ» تطبيقاتك المفضلة فوق قائمة أبجدية، مع أزرار الجلسة في الأسفل."
 }

@@ -1,7 +1,12 @@
 //! The application menu (dock_ui.py `toggle_app_menu` … `close_app_menu`):
 //! search with ranked results, categories (Favorites first and selected on
-//! every open, then All Applications), the Frequent row, pin stars,
+//! every open, then All Applications), the Frequent row, Favorites stars,
 //! keyboard navigation, drag-to-pin, outside-click dismissal.
+//!
+//! Favorites (the star on a tile, the Favorites category, the Start menu's
+//! grid) are the menu's own list, `config.favorites`; the dock's pins are
+//! another (issue #104). A tile's right-click menu pins it to the dock or
+//! unpins it, and so does dragging it onto the dock.
 //!
 //! # Public API
 //! - [`AppMenu::new(host)`] → `Rc<AppMenu>`, owned by the dock surface; one
@@ -9,9 +14,10 @@
 //!   `close_app_menu`), `dismiss()` (= `dismiss_app_menu`, returns true),
 //!   `is_open()`, `window()` (= `menu_window`), `backdrops()`
 //!   (= `menu_backdrops`), `widgets()` (handles for tests/hosts),
-//!   `dragging()`, `pins_changed()` (the dock's pins changed while the menu
-//!   is open: stars and Favorites follow), `open_tile_menu(anchor, id)` (a
-//!   tile's secondary-click menu: Pin/Unpin, Properties) and
+//!   `dragging()`, `pins_changed()` (the dock's pins or Favorites changed
+//!   while the menu is open: stars and Favorites follow), `open_tile_menu(anchor, id)` (a
+//!   tile's secondary-click menu: Add to/Remove from Favorites, Pin to/Unpin
+//!   from dock, Properties) and
 //!   `show_properties(id)` (the shared launcher Properties dialog; saves go
 //!   to the user's copy, then `MenuHost::launcher_changed`).
 //! - [`desktop_id(widget)`]/[`category_id(row)`]: the Python `row.desktop_id`
@@ -44,7 +50,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use crate::core::app_catalog::{AppCatalog, AppEntry, DoneFn, LaunchContext, LaunchError, LaunchHistory, Launcher};
-use logic::{app_menu_size, available_width, favorite_apps, scaled, text_scale, CATEGORY_SIDE_WIDTH, MENU_ICON_SIZE, MENU_TILE_SPACING, count_text, grid_cells, grid_move, tile_tooltip, GridMove, MenuMetrics};
+use logic::{app_menu_size, available_width, body_height_with_footer, favorite_apps, scaled, text_scale, CATEGORY_SIDE_WIDTH, MENU_ICON_SIZE, MENU_TILE_SPACING, count_text, grid_cells, grid_move, tile_tooltip, GridMove, MenuMetrics};
 pub use logic::{DRAG_PREFIX, MENU_MAX_COLUMNS, MENU_TILE_WIDTH};
 use popup::{accessible_name, children, keys, menu_icon_image, key_name, named_image, pack, position_popup, surface, toggle_class};
 pub use popup::{install_app_menu_pin_style, PopupAnchor, PopupHost, APP_MENU_PIN_CSS};
@@ -53,8 +59,8 @@ use tessel_core::tr;
 /// Settings and System both resolve to a gear in common icon themes.
 pub const MENU_CATEGORY_ICONS: &[(&str, &str)] = &[("System", "computer-symbolic"), (FAVORITES_CATEGORY, "starred-symbolic")];
 
-/// The Favorites row's category id: the applications pinned to the dock
-/// (the tiles whose star is on). Never a desktop menu category name.
+/// The Favorites row's category id: the user's Favorites (the tiles whose
+/// star is on), not the dock's pins. Never a desktop menu category name.
 pub const FAVORITES_CATEGORY: &str = "tessel-dock-favorites";
 
 /// The session actions along the menu's bottom, `(action, title, icon,
@@ -73,15 +79,20 @@ pub const SESSION_ACTIONS: [(&str, &str, &str, &str); 7] = [
 /// What the application menu needs from its dock surface and the app
 /// (Python `self` / `self.app` attributes of the same names).
 pub trait MenuHost: PopupHost {
-    /// `self.app.config.pins` (stars show pinned state; Favorites lists them
-    /// in this order, see [`logic::favorite_apps`]).
+    /// `self.app.config.pins`: the dock's pins (the tile menu's Pin to dock
+    /// / Unpin from dock).
     fn pins(&self) -> Vec<String>;
+    /// `self.app.config.favorites` (stars show them; Favorites lists them in
+    /// this order, see [`logic::favorite_apps`]).
+    fn favorites(&self) -> Vec<String>;
     /// `self.app.launch_history` (`None` hides the Frequent row).
     fn launch_history(&self) -> Option<Rc<RefCell<LaunchHistory>>>;
     /// `self.app.launch(desktop_id, context)`; see [`launch_app`].
     fn launch(&self, desktop_id: &str, context: Rc<dyn LaunchContext>);
     /// `self.app.toggle_pin(desktop_id)`.
     fn toggle_pin(&self, desktop_id: &str);
+    /// `self.app.toggle_favorite(desktop_id)`.
+    fn toggle_favorite(&self, desktop_id: &str);
     /// A launcher was edited or restored from its Properties: reload the
     /// application catalog now (the file monitor may lag behind).
     fn launcher_changed(&self, _desktop_id: &str) {}
@@ -299,10 +310,10 @@ struct MenuState {
     selected_category: RefCell<Option<String>>,
     first_result: RefCell<Option<gtk::FlowBoxChild>>,
     last_query: RefCell<Option<String>>,
-    /// The pins the stars and Favorites were last built from.
-    shown_pins: RefCell<Vec<String>>,
-    /// Set while a star click pins or unpins (it repopulates by itself).
-    pinning: Cell<bool>,
+    /// The pins and Favorites the tiles were last built from.
+    shown_lists: RefCell<(Vec<String>, Vec<String>)>,
+    /// Set while the menu itself changes a list (it repopulates by itself).
+    changing: Cell<bool>,
     /// The scroll position the next populate keeps (a star click) instead
     /// of returning to the first applications.
     keep_scroll: Cell<Option<f64>>,
@@ -332,32 +343,41 @@ impl AppMenu {
         self.state.borrow().is_some()
     }
 
-    /// The dock's pins changed while the menu is open (a pin dragged or
-    /// removed elsewhere, settings): the stars and Favorites follow without
-    /// closing the menu or losing the search.
+    /// The dock's pins or the Favorites changed while the menu is open (a pin
+    /// dragged or removed elsewhere, another dock's menu): the stars and
+    /// Favorites follow without closing the menu or losing the search.
     pub fn pins_changed(&self) {
         let Some(state) = self.state.borrow().clone() else { return };
         let Some(host) = self.host.upgrade() else { return };
-        if state.pinning.get() || host.pins() == *state.shown_pins.borrow() {
+        if state.changing.get() || (host.pins(), host.favorites()) == *state.shown_lists.borrow() {
             return;
         }
         state.refresh_keeping_place(None);
     }
 
-    /// The right-click menu of an application tile: Pin/Unpin and
-    /// Properties (when the entry has a file). Returns the open popover.
+    /// The right-click menu of an application tile: Add to / Remove from
+    /// Favorites (the star's), Pin to / Unpin from dock and Properties (when
+    /// the entry has a file). Returns the open popover.
     pub fn open_tile_menu(&self, anchor: &gtk::Widget, desktop_id: &str) -> Option<gtk::Popover> {
         let state = self.state.borrow().clone()?;
         let host = self.host.upgrade()?;
-        let pinned = favorite_apps(&host.catalog().borrow(), &host.pins()).iter().any(|e| e.id == desktop_id);
+        let listed = |ids: &[String]| favorite_apps(&host.catalog().borrow(), ids).iter().any(|e| e.id == desktop_id);
+        let (favorite, pinned) = (listed(&host.favorites()), listed(&host.pins()));
         let has_file = host.catalog().borrow().get(desktop_id).is_some_and(|e| std::path::Path::new(&e.filename).is_file());
-        let (weak, id) = (self.this.clone(), desktop_id.to_owned());
-        let state_weak = Rc::downgrade(&state);
-        let pin: Rc<dyn Fn()> = Rc::new(move || {
-            if let (Some(menu), Some(state)) = (weak.upgrade(), state_weak.upgrade()) {
-                menu.pin_from_menu(&id, &state);
-            }
-        });
+        let change = |dock: bool| -> Rc<dyn Fn()> {
+            let (weak, id, state_weak) = (self.this.clone(), desktop_id.to_owned(), Rc::downgrade(&state));
+            Rc::new(move || {
+                // After the popover is unparented (`unparent_later` runs
+                // first): the change rebuilds the tiles, the popover's parent
+                // among them, and a tile must not be freed with it attached.
+                let (weak, id, state_weak) = (weak.clone(), id.clone(), state_weak.clone());
+                glib::idle_add_local_once(move || {
+                    if let (Some(menu), Some(state)) = (weak.upgrade(), state_weak.upgrade()) {
+                        if dock { menu.pin_from_menu(&id, &state) } else { menu.favorite_from_menu(&id, &state) }
+                    }
+                });
+            })
+        };
         let (weak, id) = (self.this.clone(), desktop_id.to_owned());
         let properties: Rc<dyn Fn()> = Rc::new(move || {
             if let Some(menu) = weak.upgrade() {
@@ -369,7 +389,8 @@ impl AppMenu {
             }
         });
         let rows: Vec<popup::MenuRow> = vec![
-            (if pinned { tr!("Unpin application") } else { tr!("Pin application") }, Some(pin)),
+            (if favorite { tr!("Remove from Favorites") } else { tr!("Add to Favorites") }, Some(change(false))),
+            (if pinned { tr!("Unpin from dock") } else { tr!("Pin to dock") }, Some(change(true))),
             (tr!("Properties"), has_file.then_some(properties)),
         ];
         let menu = popup::context_popover(anchor, &host.popup_class(), &host.edge(), rows);
@@ -520,8 +541,8 @@ impl AppMenu {
             selected_category: RefCell::new(Some(FAVORITES_CATEGORY.to_owned())),
             first_result: RefCell::new(None),
             last_query: RefCell::new(None),
-            shown_pins: RefCell::new(Vec::new()),
-            pinning: Cell::new(false),
+            shown_lists: RefCell::new((Vec::new(), Vec::new())),
+            changing: Cell::new(false),
             keep_scroll: Cell::new(None),
         });
         *self.state.borrow_mut() = Some(state.clone());
@@ -748,7 +769,16 @@ impl AppMenu {
             popup: popup.clone(), content, header, count, settings, search, categories: categories.clone(), session: session.clone(),
             section, listing, start: None, scroll, results, frequent, frequent_list, columns, icon_size: scaled(MENU_ICON_SIZE, scale),
         };
-        let fit = || {};
+        // Once in its window: room for the session row under the body.
+        let fit = {
+            let (body, footer) = (body.clone(), footer.clone());
+            move || {
+                if footer.get_visible() {
+                    let row = footer.measure(gtk::Orientation::Vertical, -1).1 + 14;
+                    body.set_size_request(body_width, body_height_with_footer(&metrics, body_height, row));
+                }
+            }
+        };
         Layout { widgets, category_rows, search_at_bottom, fit: Box::new(fit) }
     }
 
@@ -809,13 +839,24 @@ impl AppMenu {
         }
     }
 
-    /// `pin_from_menu(desktop_id, refresh)`: the menu stays open where it
-    /// was; an unstarred favorite leaves the Favorites grid.
+    /// A star click (or the tile menu's Favorites row): the menu stays open
+    /// where it was; an unstarred favorite leaves the Favorites grid. The
+    /// dock's pins stay as they are.
+    fn favorite_from_menu(&self, desktop_id: &str, state: &Rc<MenuState>) {
+        self.change_list(desktop_id, state, |host, id| host.toggle_favorite(id));
+    }
+
+    /// `pin_from_menu(desktop_id, refresh)`: the tile menu's Pin to dock /
+    /// Unpin from dock. Favorites stay as they are.
     fn pin_from_menu(&self, desktop_id: &str, state: &Rc<MenuState>) {
+        self.change_list(desktop_id, state, |host, id| host.toggle_pin(id));
+    }
+
+    fn change_list(&self, desktop_id: &str, state: &Rc<MenuState>, change: impl FnOnce(&dyn MenuHost, &str)) {
         if let Some(host) = self.host.upgrade() {
-            state.pinning.set(true);
-            host.toggle_pin(desktop_id);
-            state.pinning.set(false);
+            state.changing.set(true);
+            change(&*host, desktop_id);
+            state.changing.set(false);
         }
         state.refresh_keeping_place(Some(desktop_id));
     }
@@ -1039,10 +1080,11 @@ impl MenuState {
         }
         let catalog = host.catalog();
         let selected = self.selected_category.borrow().clone();
-        let pins = host.pins();
-        *self.shown_pins.borrow_mut() = pins.clone();
-        // Stars follow the dock's pins as the dock resolves them.
-        let pinned_ids: Vec<String> = favorite_apps(&catalog.borrow(), &pins).into_iter().map(|e| e.id).collect();
+        let favorite_list = host.favorites();
+        *self.shown_lists.borrow_mut() = (host.pins(), favorite_list.clone());
+        // Stars follow the Favorites, resolved as the dock resolves its pins.
+        let starred = favorite_apps(&catalog.borrow(), &favorite_list);
+        let starred_ids: Vec<String> = starred.iter().map(|e| e.id.clone()).collect();
         let favorites = selected.as_deref() == Some(FAVORITES_CATEGORY);
         let entries = if !query.is_empty() {
             let entries = catalog.borrow().search(&query);
@@ -1050,7 +1092,7 @@ impl MenuState {
             w.section.set_text(&tr!("Search results"));
             entries
         } else {
-            let entries = if favorites { favorite_apps(&catalog.borrow(), &pins) } else { catalog.borrow().apps_in_category(selected.as_deref()) };
+            let entries = if favorites { starred } else { catalog.borrow().apps_in_category(selected.as_deref()) };
             if let Some((_, row, name)) = self.category_rows.iter().find(|(id, _, _)| *id == selected) {
                 w.categories.select_row(Some(row));
                 w.section.set_text(name);
@@ -1103,8 +1145,8 @@ impl MenuState {
                 continue;
             };
             let face = Self::entry_content(&entry, &monitor, w.icon_size, true);
-            // The pin star sits in the tile's top corner, beside the icon.
-            self.fill_tile(&menu, &row, &entry, &face, pinned_ids.contains(&entry.id), gtk::Align::Start);
+            // The Favorites star sits in the tile's top corner, beside the icon.
+            self.fill_tile(&menu, &row, &entry, &face, starred_ids.contains(&entry.id), gtk::Align::Start);
             if index == 0 {
                 *self.first_result.borrow_mut() = Some(row.clone());
             }
@@ -1121,26 +1163,27 @@ impl MenuState {
         self.restore_scroll(&menu);
     }
 
-    /// An application's tile: `face` with the pin star over its end (at
-    /// `star`), the keys, the drag onto the dock and the right-click menu.
-    fn fill_tile(self: &Rc<Self>, menu: &Rc<AppMenu>, row: &gtk::FlowBoxChild, entry: &AppEntry, face: &gtk::Box, pinned: bool, star: gtk::Align) {
+    /// An application's tile: `face` with the Favorites star over its end
+    /// (at `star`), the keys, the drag onto the dock and the right-click menu.
+    /// The star keeps the `tessel-dock-app-pin` / `pinned` style classes.
+    fn fill_tile(self: &Rc<Self>, menu: &Rc<AppMenu>, row: &gtk::FlowBoxChild, entry: &AppEntry, face: &gtk::Box, favorite: bool, star: gtk::Align) {
         set_desktop_id(row, &entry.id);
         let weak = Rc::downgrade(self);
         keys(row, move |row, key| weak.upgrade().is_some_and(|state| state.grid_key(row, key)));
         row.set_tooltip_text(Some(&tile_tooltip(entry)));
         let line = gtk::Overlay::new();
         line.set_child(Some(face));
-        let pin = gtk::Button::from_icon_name(if pinned { "starred-symbolic" } else { "non-starred-symbolic" });
+        let pin = gtk::Button::from_icon_name(if favorite { "starred-symbolic" } else { "non-starred-symbolic" });
         pin.add_css_class("tessel-dock-app-pin");
-        toggle_class(&pin, "pinned", pinned);
-        let action = if pinned { tr!("Unpin application") } else { tr!("Pin application") };
+        toggle_class(&pin, "pinned", favorite);
+        let action = if favorite { tr!("Remove from Favorites") } else { tr!("Add to Favorites") };
         pin.set_tooltip_text(Some(&action));
         accessible_name(&pin, &format!("{action}: {}", entry.name));
         let (weak, key) = (Rc::downgrade(self), entry.id.clone());
         pin.connect_clicked(move |_| {
             if let Some(state) = weak.upgrade() {
                 if let Some(menu) = state.menu.upgrade() {
-                    menu.pin_from_menu(&key, &state);
+                    menu.favorite_from_menu(&key, &state);
                 }
             }
         });

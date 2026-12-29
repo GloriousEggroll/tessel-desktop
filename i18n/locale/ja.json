@@ -3339,5 +3339,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "各ウィンドウの名前の上にその画像を表示します。アイコンはすぐに表示され、スイッチャーを開いている間に画像が続いて表示されます。",
   "Could not save the window switcher settings: {error}": "ウィンドウスイッチャーの設定を保存できませんでした: {error}",
   "Entire workspace": "ワークスペース全体",
-  "All screens in one picture": "すべての画面を 1 つの映像に"
+  "All screens in one picture": "すべての画面を 1 つの映像に",
+  "Add to Favorites": "お気に入りに追加",
+  "Remove from Favorites": "お気に入りから削除",
+  "Pin to dock": "ドックにピン留め",
+  "Unpin from dock": "ドックからピン留めを外す",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "「カテゴリ」はアプリケーションをカテゴリ別に表示します。「スタートメニュー」はお気に入りのアプリケーションを五十音・アルファベット順の一覧の上に表示し、下部にセッションボタンを並べます。"
 }

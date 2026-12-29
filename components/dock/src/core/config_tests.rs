@@ -706,7 +706,7 @@ fn field_names_follow_dataclass_order() {
     let value = DockConfig::default().to_value();
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, field_names());
-    assert_eq!(field_names().len(), 81);
+    assert_eq!(field_names().len(), 82);
 }
 
 #[test]
@@ -1114,4 +1114,50 @@ fn monitor_settings_without_identities_stay_by_connector() {
     // Unusable identities in the file are ignored, never an error.
     let odd = from(json!({"monitor_displays": {"DP-1": 5, "": "x", "DP-2": "Fine"}}));
     assert_eq!(odd.monitor_displays.len(), 1);
+}
+
+/// Issue #104: settings saved while Favorites were the pins start with a
+/// copy of the pins, in their order; saving writes the list, and from then
+/// on the two lists change independently.
+#[test]
+fn favorites_start_as_a_copy_of_saved_pins_then_change_on_their_own() {
+    let dir = TempDir::new();
+    let mut store = store(&dir);
+    let original = "{\"version\": 1, \"pins\": [\"b.desktop\", \"a.desktop\"], \"edge\": \"left\"}\n";
+    std::fs::write(&store.path, original).unwrap();
+    let loaded = store.load(None, None);
+    assert_eq!((loaded.pins.clone(), loaded.favorites.clone()), (s(&["b.desktop", "a.desktop"]), s(&["b.desktop", "a.desktop"])));
+    // Loading alone never writes.
+    assert_eq!(std::fs::read_to_string(&store.path).unwrap(), original);
+    // Unpinning keeps the favorite; a new favorite is not pinned.
+    let changed = DockConfig { pins: s(&["b.desktop"]), favorites: s(&["b.desktop", "a.desktop", "c.desktop"]), ..loaded };
+    store.save(&changed).unwrap();
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&store.path).unwrap()).unwrap();
+    assert_eq!((saved["pins"].clone(), saved["favorites"].clone()), (json!(["b.desktop"]), json!(["b.desktop", "a.desktop", "c.desktop"])));
+    let reloaded = store.load(None, None);
+    assert_eq!((reloaded.pins, reloaded.favorites), (s(&["b.desktop"]), s(&["b.desktop", "a.desktop", "c.desktop"])));
+    // An empty saved list stays empty: it is not copied from the pins again.
+    let config = from(json!({"pins": ["a.desktop"], "favorites": []}));
+    assert!(config.favorites.is_empty() && config.pins == s(&["a.desktop"]));
+    // No favorites never removes pins, and nothing saved means neither list.
+    assert!(from(json!({})).favorites.is_empty());
+    assert_eq!(from(json!({"favorites": ["x.desktop", "x.desktop"]})).favorites, s(&["x.desktop"]));
+    assert!(from(json!({"favorites": ["x.desktop"]})).pins.is_empty());
+}
+
+#[test]
+fn favorites_must_be_desktop_ids_and_first_runs_seed_them_with_the_first_pins() {
+    for value in [json!({"favorites": "a.desktop"}), json!({"favorites": [1]}), json!({"favorites": ["/tmp/a.desktop"]}),
+                  json!({"favorites": ["bad\n.desktop"]}), json!({"pins": [], "favorites": [".desktop"]})] {
+        assert_eq!(DockConfig::from_value(&value).unwrap_err(), "Favorite applications must use desktop entry IDs.", "{value}");
+    }
+    let dir = TempDir::new();
+    let mut store = store(&dir);
+    let catalog = FakeCatalog(vec!["org.dnf.AppCenter.desktop"]);
+    let first = store.load(Some(&catalog), None);
+    assert_eq!((first.pins.clone(), first.favorites.clone()), (s(&["org.dnf.AppCenter.desktop"]), s(&["org.dnf.AppCenter.desktop"])));
+    // Unreadable settings fall back to the same.
+    std::fs::write(&store.path, "{\"version\": 2}").unwrap();
+    let fallback = store.load(Some(&catalog), None);
+    assert_eq!(fallback.favorites, s(&["org.dnf.AppCenter.desktop"]));
 }

@@ -3490,5 +3490,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Affiche une image de chaque fenêtre au-dessus de son nom. Les icônes s’affichent tout de suite, les images suivent tant que le sélecteur est ouvert.",
   "Could not save the window switcher settings: {error}": "Impossible d’enregistrer les réglages du sélecteur de fenêtres : {error}",
   "Entire workspace": "Espace de travail entier",
-  "All screens in one picture": "Tous les écrans dans une seule image"
+  "All screens in one picture": "Tous les écrans dans une seule image",
+  "Add to Favorites": "Ajouter aux favoris",
+  "Remove from Favorites": "Retirer des favoris",
+  "Pin to dock": "Épingler au dock",
+  "Unpin from dock": "Désépingler du dock",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Catégories classe les applications par catégorie. Menu Démarrer affiche vos applications favorites au-dessus d’une liste alphabétique, avec les boutons de session en bas."
 }

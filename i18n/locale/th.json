@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "แสดงภาพของแต่ละหน้าต่างเหนือชื่อ ไอคอนแสดงทันที ส่วนภาพจะตามมาขณะที่ตัวสลับเปิดอยู่",
   "Could not save the window switcher settings: {error}": "ไม่สามารถบันทึกการตั้งค่าตัวสลับหน้าต่าง: {error}",
   "Entire workspace": "พื้นที่ทำงานทั้งหมด",
-  "All screens in one picture": "ทุกหน้าจอในภาพเดียว"
+  "All screens in one picture": "ทุกหน้าจอในภาพเดียว",
+  "Add to Favorites": "เพิ่มในรายการโปรด",
+  "Remove from Favorites": "เอาออกจากรายการโปรด",
+  "Pin to dock": "ปักหมุดที่ด็อก",
+  "Unpin from dock": "เลิกปักหมุดจากด็อก",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "หมวดหมู่แสดงแอปพลิเคชันตามหมวดหมู่ เมนูเริ่มแสดงแอปพลิเคชันโปรดของคุณเหนือรายการตามตัวอักษร โดยมีปุ่มเซสชันอยู่ด้านล่าง"
 }

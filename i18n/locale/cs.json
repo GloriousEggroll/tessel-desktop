@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "U každého okna zobrazit nad jeho názvem obrázek. Ikony se zobrazí hned, obrázky následují, dokud je přepínač otevřený.",
   "Could not save the window switcher settings: {error}": "Nastavení přepínače oken nelze uložit: {error}",
   "Entire workspace": "Celá pracovní plocha",
-  "All screens in one picture": "Všechny obrazovky v jednom obraze"
+  "All screens in one picture": "Všechny obrazovky v jednom obraze",
+  "Add to Favorites": "Přidat do oblíbených",
+  "Remove from Favorites": "Odebrat z oblíbených",
+  "Pin to dock": "Připnout do doku",
+  "Unpin from dock": "Odepnout z doku",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Kategorie řadí aplikace podle kategorií. Nabídka Start zobrazuje oblíbené aplikace nad abecedním seznamem a tlačítka relace dole."
 }

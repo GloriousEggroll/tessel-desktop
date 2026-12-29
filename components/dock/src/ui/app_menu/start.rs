@@ -1,5 +1,6 @@
 //! The Start menu (`app_menu_style` "start"): the application menu's other
-//! layout. Search on top; the applications pinned to the dock as a grid and
+//! layout. Search on top; the Favorites (the menu's own list, not the
+//! dock's pins: the star on a tile adds to it) as a grid and
 //! every application in an alphabetical list with letter headings, both in
 //! one scrolled page; the user's name and the session buttons in a bottom
 //! row. Typing replaces the page with the ranked results.
@@ -26,10 +27,11 @@ const LIST_ICON_SIZE: i32 = 28;
 /// The Start menu's parts besides the ones both styles have.
 #[derive(Clone)]
 pub struct StartWidgets {
-    /// The pinned grid and its heading (hidden while searching).
+    /// The Favorites grid and its heading (hidden while searching). Named
+    /// `pinned` from before Favorites were their own list (issue #104).
     pub pinned_section: gtk::Box,
     pub pinned: gtk::FlowBox,
-    /// Shown instead of the grid while nothing is pinned.
+    /// Shown instead of the grid while there are no Favorites.
     pub pinned_empty: gtk::Label,
     /// The user's name in the bottom row.
     pub user: gtk::Label,
@@ -103,10 +105,10 @@ pub(super) fn layout(menu: &AppMenu, host: &Rc<dyn MenuHost>, popup: &gtk::Windo
 
     let page = gtk::Box::new(gtk::Orientation::Vertical, 6);
     let pinned_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    pinned_section.append(&heading(&tr!("Pinned")));
+    pinned_section.append(&heading(&tr!("Favorites")));
     let pinned = tile_box(columns, MENU_TILE_SPACING);
     pinned.set_homogeneous(true);
-    accessible_name(&pinned, &tr!("Pinned"));
+    accessible_name(&pinned, &tr!("Favorites"));
     pinned_section.append(&pinned);
     let pinned_empty = gtk::Label::builder().label(tr!("Click the star on an application to add it here.")).xalign(0.0).wrap(true).build();
     pinned_empty.add_css_class("tessel-dock-subtitle");
@@ -217,7 +219,7 @@ fn list_face(entry: &AppEntry, monitor: &gdk::Monitor, icon_size: i32, descripti
 }
 
 impl MenuState {
-    /// Fill the Start menu: pinned and all applications, or the results of `query`.
+    /// Fill the Start menu: Favorites and all applications, or the results of `query`.
     pub(super) fn populate_start(self: &Rc<Self>, start: &StartWidgets, menu: &Rc<AppMenu>, host: &Rc<dyn MenuHost>, query: &str) {
         let w = &self.widgets;
         for tiles in self.tile_boxes() {
@@ -225,9 +227,9 @@ impl MenuState {
                 tiles.remove(&child);
             }
         }
-        let (catalog, pins, monitor) = (host.catalog(), host.pins(), host.monitor());
-        let pinned = favorite_apps(&catalog.borrow(), &pins);
-        *self.shown_pins.borrow_mut() = pins;
+        let (catalog, favorites, monitor) = (host.catalog(), host.favorites(), host.monitor());
+        let pinned = favorite_apps(&catalog.borrow(), &favorites);
+        *self.shown_lists.borrow_mut() = (host.pins(), favorites);
         let is_pinned = |entry: &AppEntry| pinned.iter().any(|other| other.id == entry.id);
         let searching = !query.is_empty();
         let first = |tile: &gtk::FlowBoxChild| {

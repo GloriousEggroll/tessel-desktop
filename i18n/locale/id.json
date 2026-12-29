@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Tampilkan gambar setiap jendela di atas namanya. Ikon langsung tampil; gambar menyusul selama pengalih terbuka.",
   "Could not save the window switcher settings: {error}": "Pengaturan pengalih jendela tidak dapat disimpan: {error}",
   "Entire workspace": "Seluruh ruang kerja",
-  "All screens in one picture": "Semua layar dalam satu gambar"
+  "All screens in one picture": "Semua layar dalam satu gambar",
+  "Add to Favorites": "Tambahkan ke Favorit",
+  "Remove from Favorites": "Hapus dari Favorit",
+  "Pin to dock": "Sematkan ke dok",
+  "Unpin from dock": "Lepas sematan dari dok",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Kategori menampilkan aplikasi menurut kategori. Menu Mulai menampilkan aplikasi favorit Anda di atas daftar menurut abjad, dengan tombol sesi di bagian bawah."
 }

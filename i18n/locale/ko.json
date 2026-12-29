@@ -3339,5 +3339,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "각 창의 이름 위에 창의 그림을 보여 줍니다. 아이콘은 바로 나타나고, 전환기가 열려 있는 동안 그림이 이어서 나타납니다.",
   "Could not save the window switcher settings: {error}": "창 전환기 설정을 저장하지 못했습니다: {error}",
   "Entire workspace": "전체 작업 공간",
-  "All screens in one picture": "모든 화면을 하나의 화면으로"
+  "All screens in one picture": "모든 화면을 하나의 화면으로",
+  "Add to Favorites": "즐겨찾기에 추가",
+  "Remove from Favorites": "즐겨찾기에서 제거",
+  "Pin to dock": "독에 고정",
+  "Unpin from dock": "독에서 고정 해제",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "범주는 프로그램을 범주별로 보여 줍니다. 시작 메뉴는 즐겨찾는 프로그램을 가나다순 목록 위에 보여 주고 아래쪽에 세션 버튼을 둡니다."
 }

@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Mostra uma imagem de cada janela acima do nome. Os ícones aparecem na hora e as imagens chegam enquanto o alternador estiver aberto.",
   "Could not save the window switcher settings: {error}": "Não foi possível salvar as configurações do alternador de janelas: {error}",
   "Entire workspace": "Área de trabalho inteira",
-  "All screens in one picture": "Todas as telas em uma única imagem"
+  "All screens in one picture": "Todas as telas em uma única imagem",
+  "Add to Favorites": "Adicionar aos Favoritos",
+  "Remove from Favorites": "Remover dos Favoritos",
+  "Pin to dock": "Fixar na doca",
+  "Unpin from dock": "Desafixar da doca",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Categorias mostra os aplicativos por categoria. Menu Iniciar mostra os aplicativos favoritos acima de uma lista alfabética, com os botões de sessão na parte inferior."
 }

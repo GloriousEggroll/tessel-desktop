@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Εμφάνιση εικόνας κάθε παραθύρου πάνω από το όνομά του. Τα εικονίδια εμφανίζονται αμέσως και οι εικόνες ακολουθούν όσο η εναλλαγή είναι ανοιχτή.",
   "Could not save the window switcher settings: {error}": "Δεν ήταν δυνατή η αποθήκευση των ρυθμίσεων εναλλαγής παραθύρων: {error}",
   "Entire workspace": "Ολόκληρος ο χώρος εργασίας",
-  "All screens in one picture": "Όλες οι οθόνες σε μία εικόνα"
+  "All screens in one picture": "Όλες οι οθόνες σε μία εικόνα",
+  "Add to Favorites": "Προσθήκη στα Αγαπημένα",
+  "Remove from Favorites": "Αφαίρεση από τα Αγαπημένα",
+  "Pin to dock": "Καρφίτσωμα στο dock",
+  "Unpin from dock": "Ξεκαρφίτσωμα από το dock",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Οι Κατηγορίες εμφανίζουν τις εφαρμογές ανά κατηγορία. Το Μενού Έναρξης εμφανίζει τις αγαπημένες εφαρμογές πάνω από μια αλφαβητική λίστα, με τα κουμπιά συνεδρίας κάτω."
 }

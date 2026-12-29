@@ -186,6 +186,9 @@ struct Fake {
     edge: RefCell<String>,
     catalog: Rc<RefCell<AppCatalog>>,
     pins: RefCell<Vec<String>>,
+    /// The menu's Favorites: a list of their own (issue #104), here starting
+    /// as the pins do, as settings saved before the split load.
+    favorites: RefCell<Vec<String>>,
     history: RefCell<Vec<(String, String)>>,
     no_session: Cell<bool>,
     /// The Start menu style.
@@ -300,6 +303,7 @@ impl Fake {
             edge: RefCell::new("bottom".into()),
             catalog: Rc::new(RefCell::new(AppCatalog::from_infos(infos))),
             pins: RefCell::new(vec!["browser.desktop".into(), "terminal.desktop".into()]),
+            favorites: RefCell::new(vec!["browser.desktop".into(), "terminal.desktop".into()]),
             history: RefCell::new(Vec::new()),
             no_session: Cell::new(false),
             start: Cell::new(false),
@@ -496,6 +500,9 @@ impl MenuHost for Fake {
     fn pins(&self) -> Vec<String> {
         self.pins.borrow().clone()
     }
+    fn favorites(&self) -> Vec<String> {
+        self.favorites.borrow().clone()
+    }
     fn launch_history(&self) -> Option<Rc<RefCell<LaunchHistory>>> {
         self.launch_history.borrow().clone()
     }
@@ -515,6 +522,15 @@ impl MenuHost for Fake {
             pins.remove(index);
         } else {
             pins.push(desktop_id.into());
+        }
+    }
+    fn toggle_favorite(&self, desktop_id: &str) {
+        self.record("favorite", desktop_id);
+        let mut favorites = self.favorites.borrow_mut();
+        if let Some(index) = favorites.iter().position(|p| p == desktop_id) {
+            favorites.remove(index);
+        } else {
+            favorites.push(desktop_id.into());
         }
     }
     fn show_settings(&self) {
@@ -708,19 +724,23 @@ fn search_pin_unpin_and_launch(monitor: &gdk::Monitor) -> Result<(), String> {
     ensure!(rows.iter().map(|r| desktop_id(r).unwrap()).collect::<Vec<_>>() == ["files.desktop"], "{:?}", ids(&w.listing));
     ensure!(w.section.text() == "Search results", "section {}", w.section.text());
     ensure!(w.count.text() == "1 app", "count {}", w.count.text());
+    ensure!(buttons(&rows[0])[0].tooltip_text().as_deref() == Some("Add to Favorites"), "tooltip off");
     buttons(&rows[0])[0].emit_clicked();
-    ensure!(fake.pins.borrow().contains(&"files.desktop".to_owned()), "pinned");
+    ensure!(fake.favorites.borrow().contains(&"files.desktop".to_owned()), "a favorite");
+    // Issue #104: the star never pins to the dock.
+    ensure!(*fake.pins.borrow() == ["browser.desktop", "terminal.desktop"], "pins untouched: {:?}", fake.pins.borrow());
     let first = children(&w.listing)[0].clone();
-    ensure!(buttons(&first)[0].has_css_class("pinned"), "star shows pinned");
-    ensure!(buttons(&first)[0].tooltip_text().as_deref() == Some("Unpin application"), "tooltip");
+    ensure!(buttons(&first)[0].has_css_class("pinned"), "star shows the favorite");
+    ensure!(buttons(&first)[0].tooltip_text().as_deref() == Some("Remove from Favorites"), "tooltip");
     buttons(&first)[0].emit_clicked();
-    ensure!(!fake.pins.borrow().contains(&"files.desktop".to_owned()), "unpinned");
-    ensure!(fake.menu().is_open(), "pinning keeps the menu open");
+    ensure!(!fake.favorites.borrow().contains(&"files.desktop".to_owned()), "no longer a favorite");
+    ensure!(*fake.pins.borrow() == ["browser.desktop", "terminal.desktop"], "pins untouched: {:?}", fake.pins.borrow());
+    ensure!(fake.menu().is_open(), "starring keeps the menu open");
     let first = children(&w.listing)[0].clone().downcast::<gtk::FlowBoxChild>().unwrap();
     w.listing.emit_by_name::<()>("child-activated", &[&first]);
     ensure!(fake.last() == Some(("launch".into(), "files.desktop".into())), "{:?}", fake.last());
     ensure!(!fake.menu().is_open(), "launch closes the menu");
-    // Enter right after opening launches the first favorite (the first pin).
+    // Enter right after opening launches the first favorite.
     let w = open(&fake)?;
     w.search.emit_by_name::<()>("activate", &[]);
     ensure!(fake.last() == Some(("launch".into(), "browser.desktop".into())), "{:?}", fake.last());
@@ -973,8 +993,8 @@ fn category_click_pin_launch_and_reopen(monitor: &gdk::Monitor) -> Result<(), St
     ensure!(w.section.text() == "Internet", "section {}", w.section.text());
     let mail = children(&w.listing).into_iter().find(|r| desktop_id(r).as_deref() == Some("mail.desktop")).unwrap();
     click_widget(monitor, &w.popup, &buttons(&mail)[0]);
-    ensure!(fake.last() == Some(("pin".into(), "mail.desktop".into())), "{:?}", fake.history.borrow());
-    ensure!(fake.menu().window().as_ref() == Some(&w.popup), "pin keeps the menu");
+    ensure!(fake.last() == Some(("favorite".into(), "mail.desktop".into())), "{:?}", fake.history.borrow());
+    ensure!(fake.menu().window().as_ref() == Some(&w.popup), "the star keeps the menu");
     ensure!(selected_category(&w) == Some(Some("Network".into())), "category kept");
     ensure!(sorted(app_ids(&w.listing)) == ["browser.desktop", "mail.desktop"], "listing kept");
     let mail = children(&w.listing).into_iter().find(|r| desktop_id(r).as_deref() == Some("mail.desktop")).unwrap();
@@ -984,7 +1004,50 @@ fn category_click_pin_launch_and_reopen(monitor: &gdk::Monitor) -> Result<(), St
     ensure!(!fake.menu().is_open(), "launch closes");
     let w = open(&fake)?;
     ensure!(selected_category(&w) == Some(Some(app_menu::FAVORITES_CATEGORY.into())), "reopen returns to Favorites");
-    ensure!(app_ids(&w.listing) == ["browser.desktop", "mail.desktop"], "the pins that exist, in order: {:?}", app_ids(&w.listing));
+    ensure!(app_ids(&w.listing) == ["browser.desktop", "mail.desktop"], "the favorites that exist, in order: {:?}", app_ids(&w.listing));
+    Ok(())
+}
+
+/// Issue #104: the tile menu pins to the dock and unpins without touching
+/// Favorites, and adds to / removes from Favorites without touching the pins.
+fn tile_menu_pins_apart_from_favorites(monitor: &gdk::Monitor) -> Result<(), String> {
+    let fake = fake(monitor, base_catalog());
+    let w = open_all(&fake)?;
+    let rows = |id: &str| -> Result<Vec<String>, String> {
+        let menu = fake.menu().open_tile_menu(&tile(&w, id)?, id).ok_or("no tile menu")?;
+        let rows = buttons(&menu).iter().map(|b| b.label().unwrap_or_default().to_string()).collect();
+        menu.popdown();
+        Ok(rows)
+    };
+    let choose = |id: &str, row: &str| -> Result<(), String> {
+        let menu = fake.menu().open_tile_menu(&tile(&w, id)?, id).ok_or("no tile menu")?;
+        settle(0.1);
+        let button = buttons(&menu).into_iter().find(|b| b.label().as_deref() == Some(row)).ok_or_else(|| format!("no {row} row"))?;
+        button.emit_clicked();
+        settle(0.1);
+        Ok(())
+    };
+    let lists = || (fake.pins.borrow().clone(), fake.favorites.borrow().clone());
+    let star = |id: &str| -> Result<bool, String> { Ok(buttons(&tile(&w, id)?)[0].has_css_class("pinned")) };
+    ensure!(rows("files.desktop")?[..2] == ["Add to Favorites", "Pin to dock"], "{:?}", rows("files.desktop"));
+    ensure!(rows("browser.desktop")?[..2] == ["Remove from Favorites", "Unpin from dock"], "{:?}", rows("browser.desktop"));
+    choose("files.desktop", "Pin to dock")?;
+    ensure!(lists() == (vec!["browser.desktop".into(), "terminal.desktop".into(), "files.desktop".into()], vec!["browser.desktop".into(), "terminal.desktop".into()]), "{:?}", lists());
+    ensure!(!star("files.desktop")? && fake.menu().is_open(), "pinned, not a favorite: the star stays off");
+    ensure!(rows("files.desktop")?[..2] == ["Add to Favorites", "Unpin from dock"], "{:?}", rows("files.desktop"));
+    choose("browser.desktop", "Unpin from dock")?;
+    ensure!(lists() == (vec!["terminal.desktop".into(), "files.desktop".into()], vec!["browser.desktop".into(), "terminal.desktop".into()]), "{:?}", lists());
+    ensure!(star("browser.desktop")?, "unpinned, still a favorite");
+    choose("files.desktop", "Add to Favorites")?;
+    ensure!(star("files.desktop")? && lists().0 == ["terminal.desktop", "files.desktop"], "{:?}", lists());
+    choose("terminal.desktop", "Remove from Favorites")?;
+    ensure!(lists() == (vec!["terminal.desktop".into(), "files.desktop".into()], vec!["browser.desktop".into(), "files.desktop".into()]), "{:?}", lists());
+    ensure!(!star("terminal.desktop")?, "still pinned, no longer a favorite");
+    ensure!(fake.menu().is_open(), "the tile menu's rows keep the application menu open");
+    fake.menu().close();
+    let w = open(&fake)?;
+    ensure!(app_ids(&w.listing) == ["browser.desktop", "files.desktop"], "Favorites: {:?}", app_ids(&w.listing));
+    fake.menu().close();
     Ok(())
 }
 
@@ -1039,12 +1102,15 @@ fn screenshot(name: &str) {
 }
 
 /// Favorites: first in the list, selected and shown on every open, the
-/// dock's pins in their order (missing launchers skipped), stars update it
-/// live, search still covers every application, an empty state.
+/// Favorites list in its order (missing launchers skipped), stars update it
+/// live, search still covers every application, an empty state. The dock's
+/// pins are another list (issue #104): they neither fill Favorites nor change
+/// with a star.
 fn favorites_category(monitor: &gdk::Monitor) -> Result<(), String> {
     let fake = fake(monitor, category_catalog());
-    *fake.pins.borrow_mut() = ["writer.desktop", "gone.desktop", "browser.desktop", "", "chess.desktop", "writer.desktop"]
+    *fake.favorites.borrow_mut() = ["writer.desktop", "gone.desktop", "browser.desktop", "", "chess.desktop", "writer.desktop"]
         .into_iter().map(str::to_owned).collect();
+    *fake.pins.borrow_mut() = vec!["mail.desktop".into(), "obs.desktop".into()];
     let mut history = LaunchHistory::new(Some(std::env::temp_dir().join(format!("f1-favorites-{}.json", std::process::id()))));
     history.record("mail.desktop");
     *fake.launch_history.borrow_mut() = Some(Rc::new(RefCell::new(history)));
@@ -1057,7 +1123,7 @@ fn favorites_category(monitor: &gdk::Monitor) -> Result<(), String> {
     ensure!(icon.as_deref() == Some("starred-symbolic"), "icon {icon:?}");
     ensure!(selected_category(&w) == favorites_id(), "selected on open: {:?}", selected_category(&w));
     ensure!(w.section.text() == "Favorites", "section {}", w.section.text());
-    ensure!(app_ids(&w.listing) == ["writer.desktop", "browser.desktop", "chess.desktop"], "pin order: {:?}", app_ids(&w.listing));
+    ensure!(app_ids(&w.listing) == ["writer.desktop", "browser.desktop", "chess.desktop"], "favorites order, not the pins: {:?}", app_ids(&w.listing));
     ensure!(w.count.text() == "3 apps", "count {}", w.count.text());
     ensure!(!w.frequent.is_visible(), "Frequent stays with All Applications");
     ensure!(w.results.visible_child_name().as_deref() == Some("applications"), "page");
@@ -1079,7 +1145,7 @@ fn favorites_category(monitor: &gdk::Monitor) -> Result<(), String> {
     // keyboard lands on the star of the favorite now in its place.
     click_widget(monitor, &w.popup, &buttons(&tile(&w, "browser.desktop")?)[0]);
     ensure!(fake.menu().window().as_ref() == Some(&w.popup), "unstarring keeps the menu");
-    ensure!(fake.last() == Some(("pin".into(), "browser.desktop".into())), "{:?}", fake.last());
+    ensure!(fake.last() == Some(("favorite".into(), "browser.desktop".into())), "{:?}", fake.last());
     ensure!(app_ids(&w.listing) == ["writer.desktop", "chess.desktop"], "{:?}", app_ids(&w.listing));
     ensure!(focus_on_pin_of(&w, "chess.desktop"), "focus after unstar: {:?}", GtkWindowExt::focus(&w.popup));
     ensure!(selected_category(&w) == favorites_id() && w.section.text() == "Favorites", "still on Favorites");
@@ -1089,8 +1155,13 @@ fn favorites_category(monitor: &gdk::Monitor) -> Result<(), String> {
     ensure!(focus_on_pin_of(&w, "writer.desktop"), "focus after the last tile: {:?}", GtkWindowExt::focus(&w.popup));
     ensure!(fake.menu().is_open() && !fake.history.borrow().iter().any(|(k, _)| k == "launch"), "Enter on a star launches nothing");
 
-    // Pins changed elsewhere while the menu is open (a drop on the dock, settings).
-    fake.pins.borrow_mut().push("mail.desktop".into());
+    // Pins changed elsewhere while the menu is open (a drop on the dock):
+    // Favorites stay as they are.
+    fake.pins.borrow_mut().push("calculator.desktop".into());
+    fake.menu().pins_changed();
+    ensure!(app_ids(&w.listing) == ["writer.desktop"], "pins are not favorites: {:?}", app_ids(&w.listing));
+    // Favorites changed elsewhere (another dock's menu) are followed.
+    fake.favorites.borrow_mut().push("mail.desktop".into());
     fake.menu().pins_changed();
     ensure!(app_ids(&w.listing) == ["writer.desktop", "mail.desktop"], "{:?}", app_ids(&w.listing));
     ensure!(fake.menu().window().as_ref() == Some(&w.popup), "the menu stays open");
@@ -1103,6 +1174,8 @@ fn favorites_category(monitor: &gdk::Monitor) -> Result<(), String> {
     ensure!(buttons(&tile(&w, "obs.desktop")?)[0].has_css_class("pinned"), "star on");
     click_widget(monitor, &w.popup, &category(&w, Some(app_menu::FAVORITES_CATEGORY)));
     ensure!(app_ids(&w.listing) == ["writer.desktop", "mail.desktop", "obs.desktop"], "{:?}", app_ids(&w.listing));
+    ensure!(*fake.pins.borrow() == ["mail.desktop", "obs.desktop", "calculator.desktop"], "stars never pin or unpin: {:?}", fake.pins.borrow());
+    ensure!(!fake.history.borrow().iter().any(|(kind, _)| kind == "pin"), "{:?}", fake.history.borrow());
 
     // Search covers every application, whichever category is selected, and
     // clearing it returns to Favorites.
@@ -1115,8 +1188,9 @@ fn favorites_category(monitor: &gdk::Monitor) -> Result<(), String> {
     ensure!(selected_category(&w) == favorites_id(), "back to Favorites");
     ensure!(app_ids(&w.listing) == ["writer.desktop", "mail.desktop", "obs.desktop"], "{:?}", app_ids(&w.listing));
 
-    // Nothing pinned: Favorites stays selected and says how to add some.
-    fake.pins.borrow_mut().clear();
+    // No favorites (the dock still has pins): Favorites stays selected and
+    // says how to add some.
+    fake.favorites.borrow_mut().clear();
     fake.menu().pins_changed();
     ensure!(app_ids(&w.listing).is_empty() && w.results.visible_child_name().as_deref() == Some("favorites-empty"), "empty Favorites");
     ensure!(w.count.text() == "0 apps", "count {}", w.count.text());
@@ -1197,7 +1271,7 @@ fn native_dismissal_pin_and_keyboard(monitor: &gdk::Monitor, monitors: &[gdk::Mo
     let before = fake.history.borrow().len();
     click_widget(monitor, &w.popup, &buttons(&files)[0]);
     ensure!(fake.menu().window().as_ref() == Some(&w.popup), "Pinning must keep the application menu open");
-    ensure!(fake.history.borrow()[before..] == [("pin".to_owned(), "files.desktop".to_owned())], "{:?}", &fake.history.borrow()[before..]);
+    ensure!(fake.history.borrow()[before..] == [("favorite".to_owned(), "files.desktop".to_owned())], "{:?}", &fake.history.borrow()[before..]);
     let files = children(&w.listing).into_iter().find(|c| desktop_id(c).as_deref() == Some("files.desktop")).unwrap();
     let icon = find::<gtk::Image>(&files)[0].clone();
     let backdrops = fake.menu().backdrops();
@@ -1252,7 +1326,7 @@ fn focused_app(w: &app_menu::MenuWidgets) -> Option<String> {
     GtkWindowExt::focus(&w.popup).and_then(|focus| desktop_id(&focus))
 }
 
-/// The Start menu style: pinned grid, lettered list, ranked search, bottom
+/// The Start menu style: Favorites grid, lettered list, ranked search, bottom
 /// row, arrows from the search field through both, stars, launching and
 /// dismissal, on every edge and in right-to-left order.
 fn start_menu_layout_search_and_keyboard(monitor: &gdk::Monitor) -> Result<(), String> {
@@ -1260,7 +1334,9 @@ fn start_menu_layout_search_and_keyboard(monitor: &gdk::Monitor) -> Result<(), S
     ensure!(open(&fake)?.start.is_none(), "the menu with categories is the default");
     fake.menu().close();
     fake.start.set(true);
-    *fake.pins.borrow_mut() = ["writer.desktop", "gone.desktop", "browser.desktop", "chess.desktop"].into_iter().map(str::to_owned).collect();
+    *fake.favorites.borrow_mut() = ["writer.desktop", "gone.desktop", "browser.desktop", "chess.desktop"].into_iter().map(str::to_owned).collect();
+    // The grid is the Favorites, not the dock's pins (issue #104).
+    *fake.pins.borrow_mut() = vec!["mail.desktop".into()];
     let all = ["calculator.desktop", "chess.desktop", "game.desktop", "editor.desktop", "settings.desktop", "paint.desktop", "mail.desktop",
                "obs.desktop", "monitor.desktop", "other.desktop", "browser.desktop", "writer.desktop"];
     for edge in ["bottom", "top", "left", "right"] {
@@ -1274,6 +1350,8 @@ fn start_menu_layout_search_and_keyboard(monitor: &gdk::Monitor) -> Result<(), S
         ensure!(app_ids(&start.pinned) == ["writer.desktop", "browser.desktop", "chess.desktop"], "{edge}: {:?}", app_ids(&start.pinned));
         ensure!(app_ids(&w.listing) == all, "{edge}: {:?}", app_ids(&w.listing));
         ensure!(w.section.text() == "All" && w.count.text() == "12 apps", "{edge}: heading");
+        let headings: Vec<String> = find::<gtk::Label>(&start.pinned_section).iter().filter(|l| l.has_css_class("tessel-dock-app-section")).map(|l| l.text().to_string()).collect();
+        ensure!(headings == ["Favorites"], "{edge}: grid heading {headings:?}");
         screenshot(&format!("start-{edge}.png"));
         fake.menu().close();
     }
@@ -1330,6 +1408,7 @@ fn start_menu_layout_search_and_keyboard(monitor: &gdk::Monitor) -> Result<(), S
     settle(0.3);
     click_widget(monitor, &w.popup, &buttons(&children(&start.pinned)[1])[0]);
     ensure!(app_ids(&start.pinned) == ["writer.desktop", "chess.desktop", "calculator.desktop"], "{:?}", app_ids(&start.pinned));
+    ensure!(*fake.pins.borrow() == ["mail.desktop"], "stars leave the pins: {:?}", fake.pins.borrow());
     ensure!(GtkWindowExt::focus(&w.popup).is_some_and(|f| f.is_ancestor(&children(&start.pinned)[1]) && f.has_css_class("tessel-dock-app-pin")), "focus on the star now there");
     ensure!(fake.menu().open_tile_menu(&children(&start.pinned)[0], "writer.desktop").is_some_and(|menu| { settle(0.4); menu.popdown(); true }), "right-click menu");
     ensure!(has_controller::<gtk::DragSource>(&children(&start.pinned)[0]) && has_controller::<gtk::DragSource>(&tile(&w, "mail.desktop")?), "drag sources");
@@ -1361,19 +1440,19 @@ fn start_menu_layout_search_and_keyboard(monitor: &gdk::Monitor) -> Result<(), S
     buttons(&w.session)[1].emit_clicked();
     ensure!(fake.last() == Some(("session".into(), "lock".into())) && !fake.menu().is_open(), "{:?}", fake.last());
     fake.no_session.set(true);
-    fake.pins.borrow_mut().clear();
+    fake.favorites.borrow_mut().clear();
     let w = open(&fake)?;
     let start = w.start.clone().unwrap();
     ensure!(!w.session.is_visible() && start.user.is_visible(), "no session buttons");
-    ensure!(start.pinned_empty.is_visible() && !start.pinned.is_visible(), "nothing pinned: how to pin");
+    ensure!(start.pinned_empty.is_visible() && !start.pinned.is_visible(), "no favorites: how to add some");
     send_keys(&["Down"]);
     ensure!(focused_app(&w).as_deref() == Some("calculator.desktop"), "no grid: {:?}", focused_app(&w));
-    screenshot("start-nothing-pinned.png");
+    screenshot("start-no-favorites.png");
     fake.menu().close();
     fake.no_session.set(false);
 
     // Right to left, with large text: the grid runs from the right.
-    *fake.pins.borrow_mut() = all.iter().map(|id| id.to_string()).collect();
+    *fake.favorites.borrow_mut() = all.iter().map(|id| id.to_string()).collect();
     let settings = gtk::Settings::default().unwrap();
     let dpi = settings.gtk_xft_dpi();
     settings.set_gtk_xft_dpi(144 * 1024);
@@ -2323,7 +2402,7 @@ fn grim(name: &str) {
     let _ = Command::new("grim").arg(shot_dir().join(name)).status();
 }
 
-/// Right click on an application tile → Pin/Unpin and Properties; edit the
+/// Right click on an application tile → Favorites, Pin to dock and Properties; edit the
 /// name and icon, Save writes the user's copy (never the system file), the
 /// tile follows, the pin stays; Restore Defaults (asked first) brings back
 /// the system entry.
@@ -2341,6 +2420,7 @@ fn launcher_properties_and_restore(monitor: &gdk::Monitor) -> Result<(), String>
     let fake = fake(monitor, Vec::new());
     *fake.catalog.borrow_mut() = AppCatalog::with_source(Box::new(props_infos));
     fake.pins.borrow_mut().push(PROPS_ID.into());
+    fake.favorites.borrow_mut().push(PROPS_ID.into());
     let w = open_all(&fake)?;
     ensure!(tile_name(&w, PROPS_ID)? == "Props Editor", "{:?}", tile_name(&w, PROPS_ID));
     // A real right click opens the tile's menu.
@@ -2356,7 +2436,7 @@ fn launcher_properties_and_restore(monitor: &gdk::Monitor) -> Result<(), String>
         }
     };
     let rows: Vec<(String, bool)> = buttons(&popover).iter().map(|b| (b.label().unwrap_or_default().to_string(), b.is_sensitive())).collect();
-    ensure!(rows == [("Unpin application".to_owned(), true), ("Properties".to_owned(), true)], "{rows:?}");
+    ensure!(rows == [("Remove from Favorites".to_owned(), true), ("Unpin from dock".to_owned(), true), ("Properties".to_owned(), true)], "{rows:?}");
     grim("app-menu-tile-menu.png");
     buttons(&popover).into_iter().find(|b| b.label().as_deref() == Some("Properties")).unwrap().emit_clicked();
     settle(0.4);
@@ -2477,6 +2557,7 @@ fn main() {
         ("search_is_global_and_restores_category", Box::new({ let m = m.clone(); move || search_is_global_and_restores_category(&m) })),
         ("three_columns_and_reading_order_on_every_edge", Box::new({ let m = m.clone(); move || three_columns_and_reading_order_on_every_edge(&m) })),
         ("favorites_category", Box::new({ let m = m.clone(); move || favorites_category(&m) })),
+        ("tile_menu_pins_apart_from_favorites", Box::new({ let m = m.clone(); move || tile_menu_pins_apart_from_favorites(&m) })),
         ("category_keyboard_filters_grid", Box::new({ let m = m.clone(); move || category_keyboard_filters_grid(&m) })),
         ("native_dismissal_pin_and_keyboard", Box::new({ let (m, ms) = (m.clone(), ms.clone()); move || native_dismissal_pin_and_keyboard(&m, &ms) })),
         ("start_menu_layout_search_and_keyboard", Box::new({ let m = m.clone(); move || start_menu_layout_search_and_keyboard(&m) })),

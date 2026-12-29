@@ -69,7 +69,8 @@ pub fn dock_fields() -> BTreeSet<&'static str> {
     fields
 }
 
-/// `SETTINGS_FIELDS` = dock | desktop | appearance | layout (never `pins`).
+/// `SETTINGS_FIELDS` = dock | desktop | appearance | layout (never `pins`
+/// or `favorites`: the dock and its menu change those).
 pub fn settings_fields() -> BTreeSet<&'static str> {
     let mut fields = dock_fields();
     fields.extend(DESKTOP_FIELDS.iter().chain(APPEARANCE_FIELDS).chain(LAYOUT_FIELDS).copied());
@@ -560,7 +561,7 @@ mod tests {
 
     #[test]
     fn internal_fields_and_invalid_values_are_rejected() {
-        for (field, value, old) in [("pins", json!([]), json!([])), ("auto_hide", json!("yes"), json!(false)),
+        for (field, value, old) in [("pins", json!([]), json!([])), ("favorites", json!([]), json!([])), ("auto_hide", json!("yes"), json!(false)),
                                     ("transparency", json!(101), json!(5)), ("mode", json!("invalid"), json!("dock"))] {
             assert!(patch(&DockConfig::default(), json!({field: value}), json!({field: old})).is_err(), "{field}");
         }
@@ -669,9 +670,9 @@ mod tests {
     #[test]
     fn field_sets_match_python() {
         let fields = settings_fields();
-        assert!(!fields.contains("pins"));
+        assert!(!fields.contains("pins") && !fields.contains("favorites"));
         assert!(fields.contains("app_dock_group_layout") && fields.contains("separate_app_dock") && fields.contains("edge"));
-        assert!(field_names().iter().all(|name| *name == "pins" || fields.contains(name)), "every other field is patchable");
+        assert!(field_names().iter().all(|name| ["pins", "favorites"].contains(name) || fields.contains(name)), "every other field is patchable");
     }
 
     fn bar_dock(monitor: &str, config: DockConfig) -> DockInfo {

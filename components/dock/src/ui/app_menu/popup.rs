@@ -51,7 +51,7 @@ pub trait PopupHost {
 }
 
 /// Pin stars stay out of the way until a row is hovered, selected or
-/// focused; pinned applications always show their filled star.
+/// focused; favorites always show their filled star.
 pub const APP_MENU_PIN_CSS: &str = "
 .tessel-dock-app-menu flowboxchild button.tessel-dock-app-pin:not(.pinned) { opacity: 0; }
 .tessel-dock-app-menu flowboxchild:hover button.tessel-dock-app-pin,

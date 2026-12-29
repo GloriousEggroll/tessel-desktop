@@ -3339,5 +3339,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "在每個視窗的名稱上方顯示視窗畫面。圖示會立即顯示，切換器開啟期間畫面隨後出現。",
   "Could not save the window switcher settings: {error}": "無法儲存視窗切換器設定：{error}",
   "Entire workspace": "整個工作區",
-  "All screens in one picture": "所有螢幕合為一個畫面"
+  "All screens in one picture": "所有螢幕合為一個畫面",
+  "Add to Favorites": "加入我的最愛",
+  "Remove from Favorites": "從我的最愛移除",
+  "Pin to dock": "釘選到 Dock",
+  "Unpin from dock": "從 Dock 取消釘選",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "「類別」依類別列出應用程式。「開始功能表」會在依字母排序的清單上方顯示我的最愛應用程式，並在底部顯示工作階段按鈕。"
 }

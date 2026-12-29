@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Minden ablak neve fölött egy képet mutat az ablakról. Az ikonok azonnal megjelennek, a képek pedig követik őket, amíg a váltó nyitva van.",
   "Could not save the window switcher settings: {error}": "Az ablakváltó beállításai nem menthetők: {error}",
   "Entire workspace": "Teljes munkaterület",
-  "All screens in one picture": "Az összes képernyő egy képen"
+  "All screens in one picture": "Az összes képernyő egy képen",
+  "Add to Favorites": "Hozzáadás a kedvencekhez",
+  "Remove from Favorites": "Eltávolítás a kedvencek közül",
+  "Pin to dock": "Kitűzés a dokkra",
+  "Unpin from dock": "Levétel a dokkról",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "A Kategóriák kategóriánként sorolja fel az alkalmazásokat. A Start menü a kedvenc alkalmazásokat egy betűrendes lista fölött mutatja, alul a munkamenet gombjaival."
 }

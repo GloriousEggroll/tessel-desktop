@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Näytä kustakin ikkunasta kuva sen nimen yläpuolella. Kuvakkeet näkyvät heti, kuvat tulevat perässä, kun vaihtaja on auki.",
   "Could not save the window switcher settings: {error}": "Ikkunanvaihtajan asetuksia ei voitu tallentaa: {error}",
   "Entire workspace": "Koko työtila",
-  "All screens in one picture": "Kaikki näytöt yhdessä kuvassa"
+  "All screens in one picture": "Kaikki näytöt yhdessä kuvassa",
+  "Add to Favorites": "Lisää suosikkeihin",
+  "Remove from Favorites": "Poista suosikeista",
+  "Pin to dock": "Kiinnitä telakkaan",
+  "Unpin from dock": "Irrota telakasta",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Luokat näyttää sovellukset luokittain. Käynnistä-valikko näyttää suosikkisovellukset aakkosellisen luettelon yläpuolella ja istuntopainikkeet alareunassa."
 }

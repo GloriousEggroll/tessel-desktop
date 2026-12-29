@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Afișează o imagine a fiecărei ferestre deasupra numelui ei. Pictogramele apar imediat, iar imaginile urmează cât timp comutatorul este deschis.",
   "Could not save the window switcher settings: {error}": "Setările comutatorului de ferestre nu au putut fi salvate: {error}",
   "Entire workspace": "Întregul spațiu de lucru",
-  "All screens in one picture": "Toate ecranele într-o singură imagine"
+  "All screens in one picture": "Toate ecranele într-o singură imagine",
+  "Add to Favorites": "Adaugă la Favorite",
+  "Remove from Favorites": "Elimină din Favorite",
+  "Pin to dock": "Fixează în dock",
+  "Unpin from dock": "Anulează fixarea în dock",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Categorii afișează aplicațiile pe categorii. Meniul Start afișează aplicațiile favorite deasupra unei liste alfabetice, cu butoanele de sesiune în partea de jos."
 }

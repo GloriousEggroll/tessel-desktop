@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Toon boven de naam van elk venster een afbeelding ervan. Pictogrammen verschijnen meteen, de afbeeldingen volgen terwijl de wisselaar open is.",
   "Could not save the window switcher settings: {error}": "De instellingen van de vensterwisselaar konden niet worden opgeslagen: {error}",
   "Entire workspace": "Volledige werkruimte",
-  "All screens in one picture": "Alle schermen in één beeld"
+  "All screens in one picture": "Alle schermen in één beeld",
+  "Add to Favorites": "Toevoegen aan favorieten",
+  "Remove from Favorites": "Verwijderen uit favorieten",
+  "Pin to dock": "Vastzetten op dock",
+  "Unpin from dock": "Losmaken van dock",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Categorieën toont toepassingen per categorie. Startmenu toont je favoriete toepassingen boven een alfabetische lijst, met de sessieknoppen onderaan."
 }

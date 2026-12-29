@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Pokazuje obraz każdego okna nad jego nazwą. Ikony pojawiają się od razu, a obrazy dochodzą, dopóki przełącznik jest otwarty.",
   "Could not save the window switcher settings: {error}": "Nie można zapisać ustawień przełącznika okien: {error}",
   "Entire workspace": "Cały obszar roboczy",
-  "All screens in one picture": "Wszystkie ekrany w jednym obrazie"
+  "All screens in one picture": "Wszystkie ekrany w jednym obrazie",
+  "Add to Favorites": "Dodaj do ulubionych",
+  "Remove from Favorites": "Usuń z ulubionych",
+  "Pin to dock": "Przypnij do doku",
+  "Unpin from dock": "Odepnij od doku",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Kategorie pokazują programy według kategorii. Menu Start pokazuje ulubione programy nad listą alfabetyczną, z przyciskami sesji na dole."
 }

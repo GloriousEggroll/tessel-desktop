@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "הצגת תמונה של כל חלון מעל שמו. הסמלים מופיעים מיד, והתמונות מגיעות כל עוד המחליף פתוח.",
   "Could not save the window switcher settings: {error}": "לא ניתן לשמור את הגדרות מחליף החלונות: {error}",
   "Entire workspace": "כל סביבת העבודה",
-  "All screens in one picture": "כל המסכים בתמונה אחת"
+  "All screens in one picture": "כל המסכים בתמונה אחת",
+  "Add to Favorites": "הוספה למועדפים",
+  "Remove from Favorites": "הסרה מהמועדפים",
+  "Pin to dock": "הצמדה למעגן",
+  "Unpin from dock": "ביטול הצמדה מהמעגן",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "„קטגוריות” מציג יישומים לפי קטגוריה. „תפריט התחל” מציג את היישומים המועדפים מעל רשימה אלפביתית, עם לחצני ההפעלה בתחתית."
 }

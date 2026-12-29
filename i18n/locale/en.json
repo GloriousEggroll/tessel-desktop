@@ -1310,5 +1310,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.",
   "Could not save the window switcher settings: {error}": "Could not save the window switcher settings: {error}",
   "Entire workspace": "Entire workspace",
-  "All screens in one picture": "All screens in one picture"
+  "All screens in one picture": "All screens in one picture",
+  "Add to Favorites": "Add to Favorites",
+  "Remove from Favorites": "Remove from Favorites",
+  "Pin to dock": "Pin to dock",
+  "Unpin from dock": "Unpin from dock",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom."
 }

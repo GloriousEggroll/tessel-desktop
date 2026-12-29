@@ -16,6 +16,11 @@
 //!   (validates, atomic `.dock-settings-*` + fsync + replace, indent 2,
 //!   `ensure_ascii=False`, trailing newline), [`save_bytes`] for the exact bytes.
 //! - [`cairo_pins`], [`initial_pins`], [`PinCatalog`] (implemented by `AppCatalog`).
+//! - `favorites` (issue #104): the application menu's Favorites, a list of
+//!   its own beside `pins`. Settings without the key load with a copy of the
+//!   pins (the menu used to show the pins); a missing file seeds both lists
+//!   with the initial pins. Never patched through the settings API, never in
+//!   layout presets, like `pins`.
 //! - [`group_default_visible`] / [`GROUPS_OFF_BY_DEFAULT`] (Media starts off), [`DockConfig::media_enabled`].
 //! - [`LEGACY_TRAY_GROUP`]: `system_tray`, merged into `service_apps` (the
 //!   system tray). Loading accepts it in `group_visibility` (shown = either was
@@ -157,6 +162,10 @@ impl PartialEq for IntHint {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockConfig {
     pub pins: Vec<String>,
+    /// The application menu's Favorites (issue #104), in their order: its own
+    /// list, not the dock's pins. Settings saved before the key existed start
+    /// with a copy of the pins (see [`DockConfig::from_value`]).
+    pub favorites: Vec<String>,
     pub mode: String,
     pub separate_app_dock: bool,
     pub app_dock_edge: String,
@@ -280,7 +289,7 @@ pub struct DockConfig {
 }
 
 const FIELD_NAMES: &[&str] = &[
-    "pins", "mode", "separate_app_dock", "app_dock_edge", "app_dock_expand", "app_dock_icon_size", "app_dock_gap",
+    "pins", "favorites", "mode", "separate_app_dock", "app_dock_edge", "app_dock_expand", "app_dock_icon_size", "app_dock_gap",
     "app_dock_float_mode", "app_dock_rounded_corners", "app_dock_transparency", "app_dock_transparency_enabled",
     "app_dock_frosted", "app_dock_frost_strength", "app_dock_match_wallpaper", "app_dock_background_color",
     "app_dock_auto_hide", "app_dock_shine", "app_dock_shadow", "app_dock_group_layout", "application_display", "always_show_tray",
@@ -307,6 +316,7 @@ impl Default for DockConfig {
     fn default() -> Self {
         Self {
             pins: Vec::new(),
+            favorites: Vec::new(),
             mode: "dock".into(),
             separate_app_dock: false,
             app_dock_edge: "left".into(),
@@ -649,6 +659,7 @@ impl DockConfig {
             map.insert(key.to_owned(), value);
         };
         put("pins", Value::from(self.pins.clone()));
+        put("favorites", Value::from(self.favorites.clone()));
         put("mode", Value::from(self.mode.clone()));
         put("separate_app_dock", Value::from(self.separate_app_dock));
         put("app_dock_edge", Value::from(self.app_dock_edge.clone()));
@@ -801,6 +812,13 @@ impl DockConfig {
             Value::Object(map) => map,
             _ => unreachable!(),
         };
+        // Issue #104: Favorites used to be the pins. Settings saved before
+        // they were separate keep what the menu showed: a copy of the pins.
+        if !known.contains_key("favorites") {
+            if let Some(pins) = known.get("pins").cloned() {
+                known.insert("favorites".into(), pins);
+            }
+        }
         for (key, value) in known {
             c.insert(key, value);
         }
@@ -997,6 +1015,10 @@ impl DockConfig {
         if !pins_valid {
             return Err("Pinned applications must use desktop entry IDs.".into());
         }
+        let favorites_valid = c["favorites"].as_array().is_some_and(|ids| ids.iter().all(|id| id.as_str().is_some_and(valid_desktop_id)));
+        if !favorites_valid {
+            return Err("Favorite applications must use desktop entry IDs.".into());
+        }
         let tray_valid = c["always_show_tray"].as_array().is_some_and(|items| {
             items.len() <= 512
                 && items.iter().all(|ident| {
@@ -1053,6 +1075,7 @@ impl DockConfig {
         let int = |name: &str| c[name].as_i64().unwrap_or_default();
         Ok(DockConfig {
             pins: dedupe(string_list(&c["pins"])),
+            favorites: dedupe(string_list(&c["favorites"])),
             mode: text(&c["mode"]),
             separate_app_dock: flag("separate_app_dock"),
             app_dock_edge: text(&c["app_dock_edge"]),
@@ -1440,14 +1463,17 @@ impl ConfigStore {
             Ok(config) => config,
             Err(None) => {
                 let start = if self.new_user_layout { new_user_config() } else { DockConfig::default() };
-                DockConfig { pins: catalog.map(|c| initial_pins(c, cairo_dir)).unwrap_or_default(), ..start }
+                let pins = catalog.map(|c| initial_pins(c, cairo_dir)).unwrap_or_default();
+                // Favorites start as the first pins; from here on each list is the user's own.
+                DockConfig { favorites: pins.clone(), pins, ..start }
             }
             Err(Some(error)) => {
                 // Keep what could not be read: the next save replaces it.
                 let _ = std::fs::copy(&self.path, self.unreadable_copy_path());
                 self.error = error;
-                // Default settings come with the default pins.
-                DockConfig { pins: catalog.map(|c| initial_pins(c, None)).unwrap_or_default(), ..DockConfig::default() }
+                // Default settings come with the default pins (and those as Favorites).
+                let pins = catalog.map(|c| initial_pins(c, None)).unwrap_or_default();
+                DockConfig { favorites: pins.clone(), pins, ..DockConfig::default() }
             }
         }
     }

@@ -3160,5 +3160,10 @@
   "Show a picture of each window above its name. Icons show at once; the pictures follow while the switcher is open.": "Hiện hình ảnh của mỗi cửa sổ phía trên tên của nó. Biểu tượng hiện ngay, hình ảnh hiện tiếp trong lúc bộ chuyển đang mở.",
   "Could not save the window switcher settings: {error}": "Không thể lưu cài đặt bộ chuyển cửa sổ: {error}",
   "Entire workspace": "Toàn bộ không gian làm việc",
-  "All screens in one picture": "Tất cả màn hình trong một hình ảnh"
+  "All screens in one picture": "Tất cả màn hình trong một hình ảnh",
+  "Add to Favorites": "Thêm vào Yêu thích",
+  "Remove from Favorites": "Xóa khỏi Yêu thích",
+  "Pin to dock": "Ghim vào thanh dock",
+  "Unpin from dock": "Bỏ ghim khỏi thanh dock",
+  "Categories lists applications by category. Start menu shows your favorite applications above an alphabetical list, with the session buttons along the bottom.": "Danh mục liệt kê ứng dụng theo danh mục. Trình đơn Bắt đầu hiển thị các ứng dụng yêu thích phía trên danh sách theo bảng chữ cái, với các nút phiên ở dưới cùng."
 }

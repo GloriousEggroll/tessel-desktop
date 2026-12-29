@@ -934,8 +934,8 @@ impl DockSurface {
         }
     }
 
-    /// The pins may have changed: an open application menu updates its
-    /// stars and Favorites.
+    /// The pins or Favorites may have changed: an open application menu
+    /// updates its stars, Favorites and Pin to dock rows.
     pub fn app_menu_pins_changed(&self) {
         if let Some(menu) = self.menu.get() {
             menu.pins_changed();
@@ -1120,6 +1120,7 @@ impl PopupHost for DockSurface {
 
 impl MenuHost for DockSurface {
     fn pins(&self) -> Vec<String> { self.app().map(|app| app.config().pins.clone()).unwrap_or_default() }
+    fn favorites(&self) -> Vec<String> { self.app().map(|app| app.config().favorites.clone()).unwrap_or_default() }
     fn launch_history(&self) -> Option<Rc<RefCell<crate::core::app_catalog::LaunchHistory>>> {
         self.app().and_then(|app| app.launch_history())
     }
@@ -1131,6 +1132,11 @@ impl MenuHost for DockSurface {
     fn toggle_pin(&self, desktop_id: &str) {
         if let Some(app) = self.app() {
             app.toggle_pin(desktop_id);
+        }
+    }
+    fn toggle_favorite(&self, desktop_id: &str) {
+        if let Some(app) = self.app() {
+            app.toggle_favorite(desktop_id);
         }
     }
     fn show_settings(&self) {
