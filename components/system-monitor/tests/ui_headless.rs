@@ -186,6 +186,14 @@ fn all_pages_render_missing_metrics_and_local_graphs() {
     assert!(first.text().contains("not available"));
     assert_eq!(win.graphs["cpu"].values.borrow().len(), 2);
     assert_eq!(win.metrics["cpu"].label(), "24.0%");
+    // #113: absolute memory use beside the percentage, in the total's unit.
+    assert_eq!(win.graph_values["memory"].label(), "37.5%");
+    assert_eq!(win.memory_detail.label(), "12.0 of 32.0 GiB");
+    assert_eq!(win.metrics["memory"].tooltip_text().as_deref(), Some("12.0 of 32.0 GiB"));
+    let mut missing = sample();
+    missing["memory"]["used"] = Value::Null;
+    win.render_snapshot(missing);
+    assert_eq!(win.memory_detail.label(), "");
     println!("ok all_pages_render_missing_metrics_and_local_graphs");
 }
 

@@ -320,6 +320,8 @@ pub struct Inner {
     pub graphs: HashMap<&'static str, Rc<Graph>>,
     pub graph_values: HashMap<&'static str, gtk::Label>,
     pub cpu_info: gtk::Label,
+    /// Absolute memory use ("12.0 of 32.0 GiB") beside the Memory card's percentage.
+    pub memory_detail: gtk::Label,
     pub core_grid: gtk::FlowBox,
     pub core_labels: RefCell<Vec<gtk::Label>>,
     pub info_boxes: HashMap<&'static str, gtk::Box>,
@@ -548,6 +550,8 @@ impl MonitorWindow {
         scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         let grid = gtk::Grid::builder().column_spacing(14).row_spacing(14).column_homogeneous(true).build();
         let (mut graphs, mut graph_values) = (HashMap::new(), HashMap::new());
+        let memory_detail = label("", Some("monitor-caption"));
+        memory_detail.set_valign(gtk::Align::Center);
         for (index, (key, title, maximum)) in [("cpu", "CPU", Some(100.0)), ("memory", "Memory", Some(100.0)),
                                                ("disk", "Disk I/O", None), ("network", "Network", None)].into_iter().enumerate() {
             let card = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -557,6 +561,9 @@ impl MonitorWindow {
             let title_label = label(&tr!(title), Some("monitor-card-title"));
             title_label.set_hexpand(true);
             heading.append(&title_label);
+            if key == "memory" {
+                heading.append(&memory_detail);
+            }
             let value = label(DASH, Some("monitor-value"));
             heading.append(&value);
             card.append(&heading);
@@ -610,7 +617,7 @@ impl MonitorWindow {
         let sampler = sampler.map(|s| Arc::new(Mutex::new(s)));
         let inner = Rc::new(Inner {
             window, header, navigation, page_rows, stack, metrics, search, all_users, details_button, end_button, store,
-            filter, sorted, selection, table, columns, graphs, graph_values, cpu_info, core_grid,
+            filter, sorted, selection, table, columns, graphs, graph_values, cpu_info, memory_detail, core_grid,
             core_labels: RefCell::new(Vec::new()), info_boxes, status, interval, pause, process_model,
             menu_button: RefCell::new(None), context_menu: RefCell::new(None), snapshot: RefCell::new(None),
             row_map: RefCell::new(HashMap::new()), closed: Cell::new(false), paused: Cell::new(false), busy: Cell::new(false),
@@ -936,6 +943,10 @@ impl MonitorWindow {
             self.graph_values[key].set_label(&text);
             self.graphs[key].push(value);
         }
+        let memory_used = format::size_of_total(num(memory.get("used")), num(memory.get("total")))
+            .map(|(used, total)| tr!("{used} of {total}", used = used, total = total));
+        self.memory_detail.set_label(memory_used.as_deref().unwrap_or(""));
+        self.metrics["memory"].set_tooltip_text(memory_used.as_deref());
         let identities: HashSet<(i64, u64)> = self.selected_rows().iter().map(ProcessRow::identity).collect();
         let mut rows = Vec::new();
         let mut active = HashMap::new();
@@ -988,8 +999,6 @@ impl MonitorWindow {
         if let Some(frequency) = frequency {
             info += &format!(" · {:.2} GHz", frequency / 1000.0);
         }
-        info += &format!("\n{} / {} ", size(num(memory.get("used"))), size(num(memory.get("total"))));
-        info += &tr!("memory in use");
         self.cpu_info.set_label(&info);
         let time = glib::DateTime::now_local().and_then(|t| t.format("%H:%M:%S")).map(|t| t.to_string()).unwrap_or_default();
         self.status.set_label(&tr!("{count} processes · Updated {time}", count = rows.len() as i64, time = time));

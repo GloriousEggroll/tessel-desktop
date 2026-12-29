@@ -100,6 +100,21 @@ pub fn size(value: Option<f64>) -> String {
     unreachable!()
 }
 
+/// A used amount and its total in the total's unit, for "11.2 of 31.3 GiB":
+/// `("11.2", "31.3 GiB")`. `None` when either value is unavailable.
+pub fn size_of_total(used: Option<f64>, total: Option<f64>) -> Option<(String, String)> {
+    let (used, total) = (used?, total?);
+    let mut scale = 1.0;
+    for unit in ["B", "KiB", "MiB", "GiB", "TiB"] {
+        if (total / scale).abs() < 1024.0 || unit == "TiB" {
+            return Some(if unit == "B" { (format!("{used:.0}"), format!("{total:.0} {unit}")) }
+                        else { (format!("{:.1}", used / scale), format!("{:.1} {unit}", total / scale)) });
+        }
+        scale *= 1024.0;
+    }
+    unreachable!()
+}
+
 pub fn rate(value: Option<f64>) -> String {
     match value {
         Some(_) => size(value) + "/s",
@@ -172,6 +187,12 @@ mod tests {
         assert_eq!(size(Some(1024f64.powi(5))), "1024.0 TiB");
         assert_eq!(rate(Some(1024.0 * 1024.0)), "1.0 MiB/s");
         assert_eq!(rate(None), "—");
+        let gib = 1024f64.powi(3);
+        assert_eq!(size_of_total(Some(11.2 * gib), Some(31.3 * gib)), Some(("11.2".into(), "31.3 GiB".into())));
+        assert_eq!(size_of_total(Some(300.0 * 1024.0 * 1024.0), Some(31.3 * gib)), Some(("0.3".into(), "31.3 GiB".into())));
+        assert_eq!(size_of_total(Some(100.0), Some(512.0)), Some(("100".into(), "512 B".into())));
+        assert_eq!(size_of_total(None, Some(gib)), None);
+        assert_eq!(size_of_total(Some(gib), None), None);
         assert_eq!(percent(Some(24.0)), "24.0%");
         assert_eq!(total_rates(&[None, None]), None);
         assert_eq!(total_rates(&[Some(1.0), None, Some(2.0)]), Some(3.0));
