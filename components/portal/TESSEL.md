@@ -96,9 +96,9 @@ instead of xdg-desktop-portal-wlr's `slurp` pipelines. `slurp` was never a depen
 - `tests/screenshot_test.c` checks the answers for each way a helper can end, the `R G B` parsing,
   the picker program choice and the URI encoding.
 
-## Entire workspace (issue #119)
+## All screens (issue #119)
 
-ScreenCast can share all displays as one stream, "Entire workspace" in the picker. tessel-wc draws
+ScreenCast can share all displays as one stream, "All screens" in the picker. tessel-wc draws
 it (`tessel-workspace-capture-v1`, `protocols/`, a copy of `components/wc/protocols/`; keep the two
 the same; see tessel-wc's TESSEL.md); the portal captures it with ext-image-copy-capture like an
 output, so dmabuf and shm buffers, damage, the frame rate limit and the cursor modes work as for a
@@ -106,7 +106,7 @@ monitor.
 
 - The chooser gets the record `Workspace: All displays` after the `Monitor:` records when the
   compositor has the protocol and there is more than one output (with one, it would be that output).
-  `tessel-capture-picker` shows it on the Screens page as "Entire workspace", with the screens it
+  `tessel-capture-picker` shows it on the Screens page as "All screens", with the screens it
   joins as subtitle. Other dmenu choosers show the record as it is.
 - The stream is a monitor stream (`source_type` 1). Its `position` and `size` are the layout box
   in logical coordinates (from xdg-output); the video is that box at the largest output scale, with

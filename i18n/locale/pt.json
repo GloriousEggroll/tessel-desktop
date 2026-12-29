@@ -3215,5 +3215,6 @@
   "About this feature": "Acerca desta funcionalidade",
   "About {value1}": "Acerca de {value1}",
   "Change shortcuts…": "Alterar atalhos…",
-  "Could not read the keyboard shortcuts: {error}": "Não foi possível ler os atalhos de teclado: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Não foi possível ler os atalhos de teclado: {error}",
+  "All screens": "Todos os ecrãs"
 }

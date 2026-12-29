@@ -3215,5 +3215,6 @@
   "About this feature": "O tejto funkcii",
   "About {value1}": "O funkcii {value1}",
   "Change shortcuts…": "Zmeniť skratky…",
-  "Could not read the keyboard shortcuts: {error}": "Klávesové skratky sa nepodarilo načítať: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Klávesové skratky sa nepodarilo načítať: {error}",
+  "All screens": "Všetky obrazovky"
 }

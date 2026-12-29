@@ -3215,5 +3215,6 @@
   "About this feature": "Informazioni su questa funzione",
   "About {value1}": "Informazioni su {value1}",
   "Change shortcuts…": "Cambia scorciatoie…",
-  "Could not read the keyboard shortcuts: {error}": "Impossibile leggere le scorciatoie da tastiera: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Impossibile leggere le scorciatoie da tastiera: {error}",
+  "All screens": "Tutti gli schermi"
 }

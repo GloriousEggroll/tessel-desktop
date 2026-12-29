@@ -3215,5 +3215,6 @@
   "About this feature": "Om den här funktionen",
   "About {value1}": "Om {value1}",
   "Change shortcuts…": "Ändra kortkommandon…",
-  "Could not read the keyboard shortcuts: {error}": "Kunde inte läsa kortkommandona: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Kunde inte läsa kortkommandona: {error}",
+  "All screens": "Alla skärmar"
 }

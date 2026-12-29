@@ -3215,5 +3215,6 @@
   "About this feature": "Об этой функции",
   "About {value1}": "О функции «{value1}»",
   "Change shortcuts…": "Изменить сочетания клавиш…",
-  "Could not read the keyboard shortcuts: {error}": "Не удалось прочитать сочетания клавиш: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Не удалось прочитать сочетания клавиш: {error}",
+  "All screens": "Все экраны"
 }

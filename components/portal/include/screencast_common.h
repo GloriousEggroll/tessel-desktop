@@ -184,7 +184,7 @@ struct xdpw_screencast_target {
 struct xdpw_screencast_restore_data {
 	uint32_t version;
 	const char *output_name;
-	// "Entire workspace" (Tessel): output_name is empty then
+	// "All screens" (Tessel): output_name is empty then
 	bool workspace;
 };
 
@@ -316,7 +316,7 @@ uint32_t xdpw_buffer_capture_stride(const struct xdpw_buffer *buffer);
 enum xdpw_chooser_types get_chooser_type(const char *chooser_type);
 const char *chooser_type_str(enum xdpw_chooser_types chooser_type);
 
-// The dmenu record of the "Entire workspace" source (all outputs in one stream)
+// The dmenu record of the "All screens" source (all outputs in one stream)
 #define XDPW_WORKSPACE_LABEL "Workspace: All displays"
 
 struct xdpw_workspace_rect {

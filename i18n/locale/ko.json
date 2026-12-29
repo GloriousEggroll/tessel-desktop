@@ -3394,5 +3394,6 @@
   "About this feature": "이 기능 정보",
   "About {value1}": "{value1} 정보",
   "Change shortcuts…": "단축키 바꾸기…",
-  "Could not read the keyboard shortcuts: {error}": "키보드 바로 가기를 읽을 수 없습니다: {error}"
+  "Could not read the keyboard shortcuts: {error}": "키보드 바로 가기를 읽을 수 없습니다: {error}",
+  "All screens": "모든 화면"
 }

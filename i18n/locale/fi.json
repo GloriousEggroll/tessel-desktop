@@ -3215,5 +3215,6 @@
   "About this feature": "Tietoja tästä ominaisuudesta",
   "About {value1}": "Tietoja: {value1}",
   "Change shortcuts…": "Muuta pikanäppäimiä…",
-  "Could not read the keyboard shortcuts: {error}": "Pikanäppäimiä ei voitu lukea: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Pikanäppäimiä ei voitu lukea: {error}",
+  "All screens": "Kaikki näytöt"
 }

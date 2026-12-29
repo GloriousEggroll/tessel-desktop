@@ -3215,5 +3215,6 @@
   "About this feature": "Om denne funktion",
   "About {value1}": "Om {value1}",
   "Change shortcuts…": "Skift genveje…",
-  "Could not read the keyboard shortcuts: {error}": "Tastaturgenvejene kunne ikke læses: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Tastaturgenvejene kunne ikke læses: {error}",
+  "All screens": "Alle skærme"
 }

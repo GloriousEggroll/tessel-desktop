@@ -9,7 +9,7 @@ use std::io::Write;
 use std::sync::OnceLock;
 
 pub const MAX_INPUT_BYTES: usize = 4 * 1024 * 1024;
-/// The portal's "Entire workspace" record: every display in one stream
+/// The portal's "All screens" record: every display in one stream
 /// (xdg-desktop-portal-tessel's `XDPW_WORKSPACE_LABEL`). It is listed with the
 /// screens, after them.
 pub const WORKSPACE_RECORD: &str = "Workspace: All displays";
@@ -62,7 +62,7 @@ impl std::fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 impl CaptureSource {
-    /// The "Entire workspace" source: shown as a screen, but it is no single
+    /// The "All screens" source: shown as a screen, but it is no single
     /// display (never a remote-control default, no one output to report).
     pub fn is_workspace(&self) -> bool {
         self.token == WORKSPACE_RECORD
@@ -153,7 +153,7 @@ pub fn parse_sources(data: &[u8]) -> Result<Vec<CaptureSource>, ParseError> {
             });
         } else if token == WORKSPACE_RECORD {
             choices.push(CaptureSource {
-                token: token.to_owned(), kind: Kind::Monitor, title: tessel_core::tr!("Entire workspace"),
+                token: token.to_owned(), kind: Kind::Monitor, title: tessel_core::tr!("All screens"),
                 subtitle: String::new(), icon_name: WORKSPACE_ICON.into(),
             });
         } else if token.starts_with("Window: ") {

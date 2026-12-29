@@ -1,5 +1,5 @@
 #!/bin/sh
-# The "Entire workspace" ScreenCast source end to end (issue #119): a private headless tessel-wc
+# The "All screens" ScreenCast source end to end (issue #119): a private headless tessel-wc
 # with three outputs (wlr-randr sets their modes, positions, scales and a rotation), a private
 # D-Bus without activatable services, a private PipeWire daemon (no session manager: the test
 # consumer links itself), and the portal built from this tree. See check.py.

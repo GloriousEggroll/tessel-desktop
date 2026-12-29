@@ -3215,5 +3215,6 @@
   "About this feature": "حول هذه الميزة",
   "About {value1}": "حول {value1}",
   "Change shortcuts…": "تغيير الاختصارات…",
-  "Could not read the keyboard shortcuts: {error}": "تعذّرت قراءة اختصارات لوحة المفاتيح: {error}"
+  "Could not read the keyboard shortcuts: {error}": "تعذّرت قراءة اختصارات لوحة المفاتيح: {error}",
+  "All screens": "كل الشاشات"
 }

@@ -3215,5 +3215,6 @@
   "About this feature": "Over deze functie",
   "About {value1}": "Over {value1}",
   "Change shortcuts…": "Sneltoetsen wijzigen…",
-  "Could not read the keyboard shortcuts: {error}": "De sneltoetsen konden niet worden gelezen: {error}"
+  "Could not read the keyboard shortcuts: {error}": "De sneltoetsen konden niet worden gelezen: {error}",
+  "All screens": "Alle schermen"
 }

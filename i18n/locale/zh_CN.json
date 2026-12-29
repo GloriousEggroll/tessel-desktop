@@ -3394,5 +3394,6 @@
   "About this feature": "关于此功能",
   "About {value1}": "关于{value1}",
   "Change shortcuts…": "更改快捷键…",
-  "Could not read the keyboard shortcuts: {error}": "无法读取键盘快捷键：{error}"
+  "Could not read the keyboard shortcuts: {error}": "无法读取键盘快捷键：{error}",
+  "All screens": "所有屏幕"
 }

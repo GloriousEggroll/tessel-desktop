@@ -3215,5 +3215,6 @@
   "About this feature": "Despre această funcție",
   "About {value1}": "Despre {value1}",
   "Change shortcuts…": "Schimbați comenzile rapide…",
-  "Could not read the keyboard shortcuts: {error}": "Nu s-au putut citi scurtăturile de tastatură: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Nu s-au putut citi scurtăturile de tastatură: {error}",
+  "All screens": "Toate ecranele"
 }

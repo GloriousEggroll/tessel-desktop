@@ -3215,5 +3215,6 @@
   "About this feature": "O této funkci",
   "About {value1}": "O funkci {value1}",
   "Change shortcuts…": "Změnit zkratky…",
-  "Could not read the keyboard shortcuts: {error}": "Klávesové zkratky nelze načíst: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Klávesové zkratky nelze načíst: {error}",
+  "All screens": "Všechny obrazovky"
 }

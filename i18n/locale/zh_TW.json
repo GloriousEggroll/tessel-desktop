@@ -3394,5 +3394,6 @@
   "About this feature": "關於此功能",
   "About {value1}": "關於{value1}",
   "Change shortcuts…": "變更快速鍵…",
-  "Could not read the keyboard shortcuts: {error}": "無法讀取鍵盤快捷鍵：{error}"
+  "Could not read the keyboard shortcuts: {error}": "無法讀取鍵盤快捷鍵：{error}",
+  "All screens": "所有螢幕"
 }

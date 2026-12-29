@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""The "Entire workspace" ScreenCast source end to end (issue #119), run by run.sh inside a
+"""The "All screens" ScreenCast source end to end (issue #119), run by run.sh inside a
 private headless tessel-wc with three outputs, a private D-Bus and a private PipeWire:
 
   HEADLESS-1  800x600   scale 1  at 0,0       (logical 800x600)    red
@@ -9,7 +9,7 @@ private headless tessel-wc with three outputs, a private D-Bus and a private Pip
 The layout box is 1880x800 at 0,-200; at the largest scale (2) the stream is 3760x1600.
 Checks the chooser record, the Start reply, the stream size and pixels (gaps black, the rotated
 output upright), frames that keep coming, the stream following a layout change (HEADLESS-3
-switched off: 1400x600, 2800x1200 pixels), and restoring "Entire workspace" without the chooser.
+switched off: 1400x600, 2800x1200 pixels), and restoring "All screens" without the chooser.
 """
 import gi
 gi.require_version("Gio", "2.0")
@@ -135,7 +135,7 @@ def randr(*args):
     check(out.returncode == 0, "wlr-randr %s: %s" % (" ".join(args), out.stderr.strip()))
 
 
-# 1. Choose "Entire workspace" in the chooser, with the cursor embedded and permission to keep it
+# 1. Choose "All screens" in the chooser, with the cursor embedded and permission to keep it
 with open(os.path.join(R, "choose"), "w") as f:
     f.write("Workspace: All displays\n")
 results = start_cast(1, {"types": u(1), "cursor_mode": u(2), "persist_mode": u(2)})
@@ -201,7 +201,7 @@ expect_pixels(image, [
 ], "2 outputs")
 close(1)
 
-# 4. Restore "Entire workspace": no chooser, the current layout
+# 4. Restore "All screens": no chooser, the current layout
 os.unlink(os.path.join(R, "chooser-input"))
 restore_data = GLib.Variant("(suv)", ("wlroots", 1, GLib.Variant("a{sv}", {
     "output_name": GLib.Variant("s", ""), "workspace": GLib.Variant("b", True)})))

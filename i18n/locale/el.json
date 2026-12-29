@@ -3215,5 +3215,6 @@
   "About this feature": "Σχετικά με αυτή τη λειτουργία",
   "About {value1}": "Σχετικά με: {value1}",
   "Change shortcuts…": "Αλλαγή συντομεύσεων…",
-  "Could not read the keyboard shortcuts: {error}": "Δεν ήταν δυνατή η ανάγνωση των συντομεύσεων πληκτρολογίου: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Δεν ήταν δυνατή η ανάγνωση των συντομεύσεων πληκτρολογίου: {error}",
+  "All screens": "Όλες οι οθόνες"
 }

@@ -3215,5 +3215,6 @@
   "About this feature": "Про цю функцію",
   "About {value1}": "Про «{value1}»",
   "Change shortcuts…": "Змінити комбінації клавіш…",
-  "Could not read the keyboard shortcuts: {error}": "Не вдалося прочитати комбінації клавіш: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Не вдалося прочитати комбінації клавіш: {error}",
+  "All screens": "Усі екрани"
 }

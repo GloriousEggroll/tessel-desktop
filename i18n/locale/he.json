@@ -3215,5 +3215,6 @@
   "About this feature": "על תכונה זו",
   "About {value1}": "על {value1}",
   "Change shortcuts…": "שינוי קיצורים…",
-  "Could not read the keyboard shortcuts: {error}": "לא ניתן לקרוא את קיצורי המקלדת: {error}"
+  "Could not read the keyboard shortcuts: {error}": "לא ניתן לקרוא את קיצורי המקלדת: {error}",
+  "All screens": "כל המסכים"
 }

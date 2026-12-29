@@ -3215,5 +3215,6 @@
   "About this feature": "Tentang fitur ini",
   "About {value1}": "Tentang {value1}",
   "Change shortcuts…": "Ubah pintasan…",
-  "Could not read the keyboard shortcuts: {error}": "Pintasan papan ketik tidak dapat dibaca: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Pintasan papan ketik tidak dapat dibaca: {error}",
+  "All screens": "Semua layar"
 }

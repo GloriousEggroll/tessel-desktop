@@ -3215,5 +3215,6 @@
   "About this feature": "Bu özellik hakkında",
   "About {value1}": "{value1} hakkında",
   "Change shortcuts…": "Kısayolları değiştir…",
-  "Could not read the keyboard shortcuts: {error}": "Klavye kısayolları okunamadı: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Klavye kısayolları okunamadı: {error}",
+  "All screens": "Tüm ekranlar"
 }

@@ -3215,5 +3215,6 @@
   "About this feature": "เกี่ยวกับคุณสมบัตินี้",
   "About {value1}": "เกี่ยวกับ {value1}",
   "Change shortcuts…": "เปลี่ยนปุ่มลัด…",
-  "Could not read the keyboard shortcuts: {error}": "อ่านปุ่มลัดแป้นพิมพ์ไม่ได้: {error}"
+  "Could not read the keyboard shortcuts: {error}": "อ่านปุ่มลัดแป้นพิมพ์ไม่ได้: {error}",
+  "All screens": "ทุกหน้าจอ"
 }

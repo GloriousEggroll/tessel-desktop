@@ -3215,5 +3215,6 @@
   "About this feature": "O tej funkcji",
   "About {value1}": "O funkcji: {value1}",
   "Change shortcuts…": "Zmień skróty…",
-  "Could not read the keyboard shortcuts: {error}": "Nie można odczytać skrótów klawiszowych: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Nie można odczytać skrótów klawiszowych: {error}",
+  "All screens": "Wszystkie ekrany"
 }

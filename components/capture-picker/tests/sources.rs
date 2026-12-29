@@ -137,7 +137,7 @@ fn entire_workspace_is_a_screen_choice_that_returns_its_exact_record() {
     let workspace = &sources[2];
     assert!(workspace.is_workspace() && workspace.kind == Kind::Monitor);
     assert!(sources.iter().filter(|s| s.is_workspace()).count() == 1);
-    assert_eq!(workspace.title, "Entire workspace");
+    assert_eq!(workspace.title, "All screens");
     // It names the screens it joins, in the portal's order.
     assert_eq!(workspace.subtitle, "DP-1 + HDMI-A-1");
     assert_eq!(workspace.icon_name, WORKSPACE_ICON);

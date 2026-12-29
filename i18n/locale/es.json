@@ -3545,5 +3545,6 @@
   "About this feature": "Acerca de esta función",
   "About {value1}": "Acerca de {value1}",
   "Change shortcuts…": "Cambiar atajos…",
-  "Could not read the keyboard shortcuts: {error}": "No se pudieron leer los atajos de teclado: {error}"
+  "Could not read the keyboard shortcuts: {error}": "No se pudieron leer los atajos de teclado: {error}",
+  "All screens": "Todas las pantallas"
 }

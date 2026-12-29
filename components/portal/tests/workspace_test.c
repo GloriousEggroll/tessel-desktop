@@ -1,4 +1,4 @@
-/* Checks the "Entire workspace" layout box (src/screencast/workspace.c): the bounding box of the
+/* Checks the "All screens" layout box (src/screencast/workspace.c): the bounding box of the
  * outputs' logical rectangles, with gaps, negative positions and outputs without a size yet. */
 #include <stdio.h>
 #include <string.h>

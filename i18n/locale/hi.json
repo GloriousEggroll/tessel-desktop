@@ -3215,5 +3215,6 @@
   "About this feature": "इस सुविधा के बारे में",
   "About {value1}": "{value1} के बारे में",
   "Change shortcuts…": "शॉर्टकट बदलें…",
-  "Could not read the keyboard shortcuts: {error}": "कीबोर्ड शॉर्टकट पढ़े नहीं जा सके: {error}"
+  "Could not read the keyboard shortcuts: {error}": "कीबोर्ड शॉर्टकट पढ़े नहीं जा सके: {error}",
+  "All screens": "सभी स्क्रीन"
 }

@@ -3394,5 +3394,6 @@
   "About this feature": "この機能について",
   "About {value1}": "{value1}について",
   "Change shortcuts…": "ショートカットを変更…",
-  "Could not read the keyboard shortcuts: {error}": "キーボードショートカットを読み取れませんでした: {error}"
+  "Could not read the keyboard shortcuts: {error}": "キーボードショートカットを読み取れませんでした: {error}",
+  "All screens": "すべての画面"
 }

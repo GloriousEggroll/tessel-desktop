@@ -3215,5 +3215,6 @@
   "About this feature": "Om denne funksjonen",
   "About {value1}": "Om {value1}",
   "Change shortcuts…": "Endre snarveier…",
-  "Could not read the keyboard shortcuts: {error}": "Kunne ikke lese tastatursnarveiene: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Kunne ikke lese tastatursnarveiene: {error}",
+  "All screens": "Alle skjermer"
 }

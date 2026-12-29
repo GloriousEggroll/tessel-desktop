@@ -1,4 +1,4 @@
-// The "Entire workspace" ScreenCast source (Tessel, issue #119): one stream of
+// The "All screens" ScreenCast source (Tessel, issue #119): one stream of
 // the whole output layout. tessel-wc draws it (tessel-workspace-capture-v1);
 // this is what the portal itself needs to know about it.
 

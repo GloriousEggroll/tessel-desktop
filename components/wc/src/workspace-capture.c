@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * tessel-workspace-capture-v1 (issue #119): the whole output layout as one
- * ext-image-capture-source-v1, for the ScreenCast portal's "Entire workspace".
+ * ext-image-capture-source-v1, for the ScreenCast portal's "All screens".
  *
  * The source keeps one image of the layout's bounding box at the largest
  * output scale. While a capture session runs, every output's committed buffer

@@ -3215,5 +3215,6 @@
   "About this feature": "A funkcióról",
   "About {value1}": "Névjegy: {value1}",
   "Change shortcuts…": "Billentyűparancsok módosítása…",
-  "Could not read the keyboard shortcuts: {error}": "A billentyűparancsok nem olvashatók: {error}"
+  "Could not read the keyboard shortcuts: {error}": "A billentyűparancsok nem olvashatók: {error}",
+  "All screens": "Minden képernyő"
 }

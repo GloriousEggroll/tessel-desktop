@@ -3215,5 +3215,6 @@
   "About this feature": "Về tính năng này",
   "About {value1}": "Về {value1}",
   "Change shortcuts…": "Đổi phím tắt…",
-  "Could not read the keyboard shortcuts: {error}": "Không đọc được phím tắt bàn phím: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Không đọc được phím tắt bàn phím: {error}",
+  "All screens": "Tất cả màn hình"
 }

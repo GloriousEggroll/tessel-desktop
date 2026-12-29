@@ -1365,5 +1365,6 @@
   "About this feature": "About this feature",
   "About {value1}": "About {value1}",
   "Change shortcuts…": "Change shortcuts…",
-  "Could not read the keyboard shortcuts: {error}": "Could not read the keyboard shortcuts: {error}"
+  "Could not read the keyboard shortcuts: {error}": "Could not read the keyboard shortcuts: {error}",
+  "All screens": "All screens"
 }
