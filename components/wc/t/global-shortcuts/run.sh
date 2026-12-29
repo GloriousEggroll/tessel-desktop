@@ -55,11 +55,13 @@ keys modifier +Control_R sync -Control_R
 keys more +b -b +Shift_L sync +b -b -Shift_L
 keys keypad +KP_End -KP_End
 keys keybind +Control_L +k -k -Control_L
+# The key held while the session gets locked is still released. It is
+# pressed (its connection closed, the key stays down) before the lock starts:
+# sent alongside the lock, it landed in the step before or after the lock.
+keys held +v sync close
 mkfifo "$D/unlock"
 "$LOCK" lock < "$D/unlock" > "$D/lock.log" 2>&1 &
 exec 3> "$D/unlock"
-# The key held while the session gets locked is still released
-"$XTEST" keys +v sync close >> "$D/xtest.log" 2>&1 &
 wait_for '^locked' "$D/lock.log"
 keys locked +v -v +Control_L +m -m -Control_L
 echo >&3
@@ -107,6 +109,8 @@ check more "shift pressed,shift released,shiftb pressed,shiftb released" \
 check keypad "pad pressed,pad released" "key 79 1,key 79 0"
 check keybind "" "key 29 1,key 29 0"
 [ -e "$D/keybind" ] || { echo "FAIL the key binding did not run"; fail=1; }
+[ "$(seg gs held pressed)" = "talk pressed" ] && [ "$(seg win held '^key ')" = "key 47 1" ] \
+	|| { echo "FAIL held: shortcuts '$(seg gs held .)', window '$(seg win held '^key ')'"; fail=1; }
 check unlocked "talk pressed,talk released" "key 47 1,key 47 0"
 locked=$(seg gs locked 'pressed')
 [ -z "$locked" ] || { echo "FAIL pressed while locked: $locked"; fail=1; }
