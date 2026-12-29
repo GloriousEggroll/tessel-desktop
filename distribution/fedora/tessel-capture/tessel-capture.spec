@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
+%{!?commit:%global commit af46da8f247ed03275268e3e3b77e074c4fb8298}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-capture
 Version:        0.1.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        Tessel screenshots and screen recording
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -98,6 +98,10 @@ sh components/capture/tests/run_upright.sh
 %{_datadir}/applications/org.tessel.ScreenRecorder.desktop
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
+- Each saved screenshot plays the sound theme's camera sound, so it can be heard in full-screen games where notifications wait (on by default; Play a sound when a screenshot is taken)
+- Requires pipewire-utils and sound-theme-freedesktop
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
 

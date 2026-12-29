@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
+%{!?commit:%global commit af46da8f247ed03275268e3e3b77e074c4fb8298}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        70%{?dist}
+Release:        71%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -124,6 +124,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-71
+- Screenshots: Play a sound when a screenshot is taken
+
 * Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-70
 - Info buttons explain features and list their current shortcuts
 - Custom snap layouts with an on-screen editor (Super+Shift+T), and a window gap
