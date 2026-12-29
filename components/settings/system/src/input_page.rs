@@ -573,6 +573,7 @@ impl InputControls {
         let label = gtk::Label::builder().label(tr!("Extra mouse buttons")).xalign(0.0).build();
         label.add_css_class("gs-section-title");
         self.mouse_buttons_root.append(&label);
+        gs_base::info::add_feature(&label, "mouse-buttons");
         self.mouse_buttons_root.append(&detail_label("Choose what the side and other extra buttons do. A keyboard shortcut of the desktop runs it; other keys go to the window. These apply to every mouse."));
         if self.mouse_buttons.borrow().is_none() {
             let error = detail_label("");
@@ -860,6 +861,7 @@ impl InputControls {
         let label = gtk::Label::builder().label(tr!("Swipe & pinch gestures")).xalign(0.0).build();
         label.add_css_class("gs-section-title");
         self.gesture_root.append(&label);
+        gs_base::info::add_feature(&label, "gestures");
         self.gesture_root.append(&detail_label("Choose what three- and four-finger swipes and four-finger pinches do. These apply to every touchpad."));
         if self.gestures.borrow().is_none() {
             let error = detail_label("");

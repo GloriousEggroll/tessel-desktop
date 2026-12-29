@@ -155,7 +155,9 @@ impl DesktopControls {
         let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).css_classes(["settings-card"]).build();
         let heading = gtk::Box::new(gtk::Orientation::Horizontal, 9);
         heading.add_css_class("settings-section-heading");
-        heading.append(&gtk::Label::builder().label(tr!("Window Tiling")).xalign(0.0).css_classes(["settings-section-title"]).build());
+        let title = gtk::Label::builder().label(tr!("Window Tiling")).xalign(0.0).css_classes(["settings-section-title"]).build();
+        heading.append(&title);
+        gs_base::info::add_feature(&title, "tiling");
         card.append(&heading);
         card.append(&tiling.widget());
         widget.append(&card);
@@ -313,6 +315,13 @@ impl DockPage {
             controller.window().set_child(gtk::Widget::NONE);
             self.container.append(&body);
             plain_section_headings(&body);
+        }
+        if self.section == "desktop" {
+            // The dock's "Shortcuts" card holds the application menu key (issue #127).
+            let heading = controller.controls().section_cards.get("shortcuts").and_then(|card| card.first_child());
+            if let Some(title) = heading.and_then(|h| gs_base::info::find_label(&h, &tr!("Shortcuts"))) {
+                gs_base::info::add_feature(&title, "app-menu");
+            }
         }
         self.controller.replace(Some(controller));
         Ok(())

@@ -249,6 +249,9 @@ impl LockSettings {
         notification_names.set_sensitive(config.show_notifications);
 
         let policy = card(&root, "Automatic locking");
+        if let Some(title) = policy.first_child() {
+            gs_base::info::add_feature(&title, "lock");
+        }
         let delay = gtk::SpinButton::with_range(0.0, 86400.0, 30.0);
         delay.set_sensitive(false);
         policy.append(&row("Lock after (seconds; 0 means never)", &delay));

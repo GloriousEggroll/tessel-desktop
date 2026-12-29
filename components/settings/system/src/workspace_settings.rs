@@ -45,6 +45,7 @@ impl WorkspaceControls {
         let title = gtk::Label::builder().label(tr!("Workspaces")).xalign(0.0).build();
         title.add_css_class("settings-section-title");
         heading.append(&title);
+        gs_base::info::add_feature(&title, "workspaces");
         widget.append(&heading);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         row.append(&gtk::Label::builder().label(tr!("Number of workspaces")).xalign(0.0).hexpand(true).build());

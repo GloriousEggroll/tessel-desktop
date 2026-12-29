@@ -36,7 +36,9 @@ impl WindowSwitcherGroup {
         widget.add_css_class("tessel-window-switcher");
         let heading = gtk::Box::new(gtk::Orientation::Horizontal, 9);
         heading.add_css_class("settings-section-heading");
-        heading.append(&gtk::Label::builder().label(tr!("Window Switcher")).xalign(0.0).css_classes(["settings-section-title"]).build());
+        let title = gtk::Label::builder().label(tr!("Window Switcher")).xalign(0.0).css_classes(["settings-section-title"]).build();
+        heading.append(&title);
+        gs_base::info::add_feature(&title, "switcher");
         widget.append(&heading);
         let activities = gtk::Label::builder()
             .label(tr!("Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key."))

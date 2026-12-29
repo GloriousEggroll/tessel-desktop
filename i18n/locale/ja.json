@@ -3379,5 +3379,20 @@
   "Extra mouse buttons apply to every mouse. Set them in Mouse defaults.": "マウスの追加ボタンはすべてのマウスに適用されます。「マウスの既定値」で設定してください。",
   "Choose what the side and other extra mouse buttons do: a middle click, a keyboard shortcut, a command or application, or a desktop action.": "マウスのサイドボタンやその他の追加ボタンの動作を選びます: 中クリック、キーボードショートカット、コマンドまたはアプリケーション、デスクトップの操作。",
   "Move window to the next or previous monitor": "ウィンドウを次または前のモニターへ移動",
-  "Add a shortcut that moves the focused window to the next or previous monitor, in the order of their connector names.": "フォーカスのあるウィンドウを、コネクター名の順で次または前のモニターへ移動するショートカットを追加します。"
+  "Add a shortcut that moves the focused window to the next or previous monitor, in the order of their connector names.": "フォーカスのあるウィンドウを、コネクター名の順で次または前のモニターへ移動するショートカットを追加します。",
+  "Screenshots and screen recording": "スクリーンショットと画面録画",
+  "Use the keys below to take a screenshot of the screen, of an area you select, of a window or of the workspace, and to start or stop recording the screen.": "下のキーで、画面全体、選んだ範囲、ウィンドウ、ワークスペースのスクリーンショットを撮り、画面録画を開始または停止します。",
+  "Each workspace has its own windows. Switch between them with the keys below or, by default, a three- or four-finger swipe left or right on a touchpad. Workspaces 2 and up have keys like those of workspace 1.": "ワークスペースごとに別のウィンドウがあります。下のキー、または既定ではタッチパッドで 3 本か 4 本の指で左右にスワイプして切り替えます。ワークスペース 2 以降もワークスペース 1 と同じようなキーがあります。",
+  "Tiling places windows side by side so that together they fill the screen. Its keys work only while tiling is on, and some of them take over keys that do something else while it is off.": "タイル表示はウィンドウを並べて画面を埋めるように配置します。キーはタイル表示がオンのときだけ使え、一部はオフのときに別の働きをするキーを使います。",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window.": "ウィンドウを画面の端までドラッグするか、Shift を押しながらドラッグすると、レイアウトの領域にスナップします。下のキーはアクティブなウィンドウをスナップします。",
+  "Keep the modifier key held and press the key again to go through the open windows; let go to switch. Activities shows every open window at once: open it with its key, the Activities button of the dock, a three- or four-finger swipe up, or a hot corner set up below.": "修飾キーを押したままキーをもう一度押すと開いているウィンドウを順に選べます。離すと切り替わります。アクティビティは開いているすべてのウィンドウを一度に表示します。そのキー、ドックのアクティビティボタン、3 本か 4 本の指での上スワイプ、または下で設定したホットコーナーで開きます。",
+  "Press the key below to open the application menu, or click the menu button in the panel. Start typing to search all applications.": "下のキーを押すとアプリケーションメニューが開きます。パネルのメニューボタンをクリックしても開けます。入力を始めるとすべてのアプリケーションを検索できます。",
+  "Lock the screen with the key below, or with Lock Screen in the application menu while its session buttons are shown.": "下のキー、またはセッションボタンが表示されているときはアプリケーションメニューの「画面をロック」で画面をロックします。",
+  "Turn on one or both: press and release Ctrl on its own to show rings around the pointer, or shake the mouse to show the pointer bigger for a moment.": "どちらか、または両方をオンにします: Ctrl だけを押して離すとポインターの周りに輪が表示され、マウスを振るとポインターが一瞬大きく表示されます。",
+  "To add a button, press “Press a button…” next to Another button, then the mouse button. Each button can make a middle click, press a keyboard shortcut, start a command or an application, or do a desktop action.": "ボタンを追加するには「別のボタン」の横の「ボタンを押す…」を押し、マウスのボタンを押します。各ボタンには中クリック、キーボードショートカットの送信、コマンドやアプリケーションの起動、デスクトップ操作を割り当てられます。",
+  "Swipe with three or four fingers, or pinch with four, anywhere on the touchpad. By default, swipes left and right switch workspaces, up opens Activities and down shows the desktop.": "タッチパッドのどこでも 3 本か 4 本の指でスワイプ、または 4 本の指でピンチします。既定では左右のスワイプでワークスペースを切り替え、上でアクティビティを開き、下でデスクトップを表示します。",
+  "About this feature": "この機能について",
+  "About {value1}": "{value1}について",
+  "Change shortcuts…": "ショートカットを変更…",
+  "Could not read the keyboard shortcuts: {error}": "キーボードショートカットを読み取れませんでした: {error}"
 }

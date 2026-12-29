@@ -37,6 +37,7 @@ pub use theme::interface_settings;
 pub const SECTIONS: &[&str] = &["displays", "theme", "daynight", "dock", "behavior", "layout", "lock", "login"];
 
 pub fn build_page(section: &str, host: &Host) -> Result<SettingsPage, String> {
+    gs_system::shortcut_info::ensure_installed();
     match section {
         "displays" => Ok(displays::build_displays_page(host, displays::DisplaysOptions::default())),
         "theme" => theme::build_theme_page(host, theme::ThemeOptions::default()),

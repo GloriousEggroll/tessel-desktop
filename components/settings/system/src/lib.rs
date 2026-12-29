@@ -19,6 +19,7 @@ pub mod mouse_polling;
 pub mod keyboard_config;
 mod compat_mo;
 pub mod shortcuts_model;
+pub mod shortcut_info;
 pub mod night_light;
 pub mod users_backend;
 pub mod about_page;
@@ -42,6 +43,7 @@ pub const SECTIONS: &[&str] = &["input", "keyboard", "shortcuts", "accessibility
 /// Each page also has a `build_page_with(…)` taking the test injections the
 /// Python constructors took (fake runners, devices, backends).
 pub fn build_page(section: &str, host: &Host) -> Result<SettingsPage, String> {
+    shortcut_info::ensure_installed();
     Ok(match section {
         "input" => input_page::build_page_with(host, None, None, None),
         "keyboard" => keyboard_page::build_page_with(None, None, None),

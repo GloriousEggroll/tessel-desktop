@@ -531,7 +531,9 @@ impl SnapLayoutsGroup {
         tessel_gtk::utils::css_once(&WidgetExt::display(&widget), "tessel-snap-zones", ZONE_CSS, gtk::STYLE_PROVIDER_PRIORITY_USER + 4);
         let heading = gtk::Box::new(gtk::Orientation::Horizontal, 9);
         heading.add_css_class("settings-section-heading");
-        heading.append(&gtk::Label::builder().label(tr!("Snap layouts")).xalign(0.0).css_classes(["settings-section-title"]).build());
+        let title = gtk::Label::builder().label(tr!("Snap layouts")).xalign(0.0).css_classes(["settings-section-title"]).build();
+        heading.append(&title);
+        gs_base::info::add_feature(&title, "snap");
         widget.append(&heading);
         widget.append(&muted(&tr!("Split a screen into areas that windows snap into.")));
         let grid = gtk::Grid::builder().column_spacing(16).row_spacing(12).build();

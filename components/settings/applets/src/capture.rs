@@ -196,6 +196,14 @@ pub fn shared_card(controls: &tessel_capture::settings::SettingsPage) -> Option<
 pub(crate) fn build(_host: &Host, factories: &Factories) -> Result<SettingsPage, String> {
     let controls = tessel_capture::settings::build_page(factories.capture_path.clone());
     let card = shared_card(&controls);
+    // What the keys do, and which they are now (issue #127).
+    let heading = gtk::Label::builder().label(tr!("Screenshots and screen recording")).xalign(0.0).build();
+    heading.add_css_class("gs-section-title");
+    match &card {
+        Some(card) => controls.page.insert_child_after(&heading, card.prev_sibling().as_ref()),
+        None => controls.page.append(&heading),
+    }
+    gs_base::info::add_feature(&heading, "capture");
     let screens = factories.remote_control_screens.clone().unwrap_or_else(|| Rc::new(connected_screens));
     let remote = RemoteGroup::new(factories.remote_control_path.clone().unwrap_or_else(remote_control::config_path), screens);
     controls.page.append(&remote.heading);

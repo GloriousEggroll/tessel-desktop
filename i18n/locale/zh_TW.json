@@ -3379,5 +3379,20 @@
   "Extra mouse buttons apply to every mouse. Set them in Mouse defaults.": "滑鼠額外按鍵適用於所有滑鼠。請在「滑鼠預設值」中設定。",
   "Choose what the side and other extra mouse buttons do: a middle click, a keyboard shortcut, a command or application, or a desktop action.": "選擇滑鼠側鍵與其他額外按鍵的功能：中鍵點按、鍵盤快捷鍵、指令或應用程式，或桌面動作。",
   "Move window to the next or previous monitor": "將視窗移到下一個或上一個螢幕",
-  "Add a shortcut that moves the focused window to the next or previous monitor, in the order of their connector names.": "新增快捷鍵，依接頭名稱順序將焦點視窗移到下一個或上一個螢幕。"
+  "Add a shortcut that moves the focused window to the next or previous monitor, in the order of their connector names.": "新增快捷鍵，依接頭名稱順序將焦點視窗移到下一個或上一個螢幕。",
+  "Screenshots and screen recording": "螢幕截圖與螢幕錄影",
+  "Use the keys below to take a screenshot of the screen, of an area you select, of a window or of the workspace, and to start or stop recording the screen.": "使用下方的按鍵可擷取整個螢幕、所選區域、視窗或工作區的截圖，並開始或停止螢幕錄影。",
+  "Each workspace has its own windows. Switch between them with the keys below or, by default, a three- or four-finger swipe left or right on a touchpad. Workspaces 2 and up have keys like those of workspace 1.": "每個工作區都有自己的視窗。可用下方的按鍵切換，預設也可以在觸控板上用三指或四指向左或向右滑動。工作區 2 以後的按鍵與工作區 1 類似。",
+  "Tiling places windows side by side so that together they fill the screen. Its keys work only while tiling is on, and some of them take over keys that do something else while it is off.": "平鋪會把視窗並排放置，一起填滿螢幕。它的按鍵只在平鋪開啟時有效，其中一些會佔用平鋪關閉時另有用途的按鍵。",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window.": "將視窗拖到螢幕邊緣，或拖曳時按住 Shift，即可將其貼齊到版面配置的某個區域。下方的按鍵可貼齊目前的視窗。",
+  "Keep the modifier key held and press the key again to go through the open windows; let go to switch. Activities shows every open window at once: open it with its key, the Activities button of the dock, a three- or four-finger swipe up, or a hot corner set up below.": "按住修飾鍵並再次按下該鍵可在開啟的視窗間切換；放開即切換到所選視窗。活動會一次顯示所有開啟的視窗：可用它的按鍵、Dock 的活動按鈕、三指或四指向上滑動，或在下方設定的熱角開啟。",
+  "Press the key below to open the application menu, or click the menu button in the panel. Start typing to search all applications.": "按下方的按鍵開啟應用程式選單，或點按面板上的選單按鈕。直接輸入即可搜尋所有應用程式。",
+  "Lock the screen with the key below, or with Lock Screen in the application menu while its session buttons are shown.": "用下方的按鍵鎖定螢幕，或在應用程式選單顯示工作階段按鈕時使用其中的「鎖定螢幕」。",
+  "Turn on one or both: press and release Ctrl on its own to show rings around the pointer, or shake the mouse to show the pointer bigger for a moment.": "開啟其中一項或兩項：單獨按下並放開 Ctrl 會在指標周圍顯示圓環，搖動滑鼠會讓指標短暫變大。",
+  "To add a button, press “Press a button…” next to Another button, then the mouse button. Each button can make a middle click, press a keyboard shortcut, start a command or an application, or do a desktop action.": "要新增按鍵，請按「其他按鍵」旁的「按下按鈕…」，然後按下滑鼠按鍵。每個按鍵都可以執行中鍵點按、按下鍵盤快捷鍵、啟動指令或應用程式，或執行桌面動作。",
+  "Swipe with three or four fingers, or pinch with four, anywhere on the touchpad. By default, swipes left and right switch workspaces, up opens Activities and down shows the desktop.": "在觸控板任意位置用三指或四指滑動，或用四指捏合。預設情況下，向左和向右滑動切換工作區，向上開啟活動，向下顯示桌面。",
+  "About this feature": "關於此功能",
+  "About {value1}": "關於{value1}",
+  "Change shortcuts…": "變更快速鍵…",
+  "Could not read the keyboard shortcuts: {error}": "無法讀取鍵盤快捷鍵：{error}"
 }

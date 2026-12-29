@@ -6,6 +6,8 @@ pub mod search;
 pub mod window;
 
 pub use gs_base;
+#[cfg(feature = "pages")]
+pub use gs_system;
 use std::rc::Rc;
 
 /// `shortcuts_page.CheatSheet(app)` from gs-system.

@@ -141,6 +141,9 @@ impl AccessibilityPage {
         let large_cursor = gtk::Switch::builder().active(size >= LARGE_CURSOR).build();
         Page::row(&pointer, &tr!("Large cursor"), Some(large_cursor.upcast_ref()), Some(&tr!("Use a pointer that is easier to find.")));
         let find = page.group(Some(&tr!("Find the pointer")), Some(&tr!("Show where the pointer is when it is hard to see.")), None);
+        if let Some(title) = find.prev_sibling().and_then(|detail| detail.prev_sibling()) {
+            gs_base::info::add_feature(&title, "find-pointer");
+        }
         let (found, find_error) = match find_pointer_config::load(rc.as_deref()) {
             Ok(found) => (found, None),
             Err(error) => (FindPointer::default(), Some(error.to_string())),

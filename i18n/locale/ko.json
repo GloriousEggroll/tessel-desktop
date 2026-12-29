@@ -3379,5 +3379,20 @@
   "Extra mouse buttons apply to every mouse. Set them in Mouse defaults.": "마우스 추가 버튼은 모든 마우스에 적용됩니다. 마우스 기본값에서 설정하세요.",
   "Choose what the side and other extra mouse buttons do: a middle click, a keyboard shortcut, a command or application, or a desktop action.": "마우스 측면 버튼과 기타 추가 버튼의 동작을 선택합니다: 가운데 클릭, 키보드 바로 가기, 명령 또는 응용 프로그램, 데스크톱 동작.",
   "Move window to the next or previous monitor": "창을 다음 또는 이전 모니터로 이동",
-  "Add a shortcut that moves the focused window to the next or previous monitor, in the order of their connector names.": "포커스된 창을 커넥터 이름 순서에 따라 다음 또는 이전 모니터로 옮기는 바로 가기를 추가합니다."
+  "Add a shortcut that moves the focused window to the next or previous monitor, in the order of their connector names.": "포커스된 창을 커넥터 이름 순서에 따라 다음 또는 이전 모니터로 옮기는 바로 가기를 추가합니다.",
+  "Screenshots and screen recording": "스크린샷 및 화면 녹화",
+  "Use the keys below to take a screenshot of the screen, of an area you select, of a window or of the workspace, and to start or stop recording the screen.": "아래 키로 화면 전체, 선택한 영역, 창 또는 작업 공간의 스크린샷을 찍고 화면 녹화를 시작하거나 중지합니다.",
+  "Each workspace has its own windows. Switch between them with the keys below or, by default, a three- or four-finger swipe left or right on a touchpad. Workspaces 2 and up have keys like those of workspace 1.": "작업 공간마다 창이 따로 있습니다. 아래 키나, 기본적으로 터치패드에서 세 손가락 또는 네 손가락을 왼쪽이나 오른쪽으로 쓸어 전환합니다. 2번 이후 작업 공간도 1번과 같은 방식의 키가 있습니다.",
+  "Tiling places windows side by side so that together they fill the screen. Its keys work only while tiling is on, and some of them take over keys that do something else while it is off.": "타일링은 창을 나란히 배치해 함께 화면을 채웁니다. 타일링 키는 켜져 있을 때만 작동하며, 일부는 꺼져 있을 때 다른 일을 하는 키를 차지합니다.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window.": "창을 화면 가장자리로 끌거나 Shift를 누른 채 끌면 레이아웃의 영역에 맞춰집니다. 아래 키는 활성 창을 맞춥니다.",
+  "Keep the modifier key held and press the key again to go through the open windows; let go to switch. Activities shows every open window at once: open it with its key, the Activities button of the dock, a three- or four-finger swipe up, or a hot corner set up below.": "보조 키를 누른 채 키를 다시 누르면 열린 창을 차례로 고를 수 있고, 손을 떼면 전환됩니다. 현재 활동은 열린 창을 한꺼번에 보여 줍니다. 해당 키, 독의 현재 활동 버튼, 세 손가락 또는 네 손가락 위로 쓸기, 아래에서 설정한 핫 코너로 엽니다.",
+  "Press the key below to open the application menu, or click the menu button in the panel. Start typing to search all applications.": "아래 키를 눌러 응용 프로그램 메뉴를 열거나 패널의 메뉴 버튼을 클릭하세요. 입력을 시작하면 모든 응용 프로그램을 검색합니다.",
+  "Lock the screen with the key below, or with Lock Screen in the application menu while its session buttons are shown.": "아래 키로, 또는 세션 버튼이 표시될 때 응용 프로그램 메뉴의 “화면 잠금”으로 화면을 잠급니다.",
+  "Turn on one or both: press and release Ctrl on its own to show rings around the pointer, or shake the mouse to show the pointer bigger for a moment.": "하나 또는 둘 다 켜세요. Ctrl만 눌렀다 떼면 포인터 주위에 고리가 나타나고, 마우스를 흔들면 포인터가 잠시 크게 보입니다.",
+  "To add a button, press “Press a button…” next to Another button, then the mouse button. Each button can make a middle click, press a keyboard shortcut, start a command or an application, or do a desktop action.": "버튼을 추가하려면 “다른 버튼” 옆의 “버튼 누르기…”를 누른 다음 마우스 버튼을 누르세요. 각 버튼은 가운데 클릭, 키보드 바로 가기 누르기, 명령이나 응용 프로그램 실행, 데스크톱 동작을 할 수 있습니다.",
+  "Swipe with three or four fingers, or pinch with four, anywhere on the touchpad. By default, swipes left and right switch workspaces, up opens Activities and down shows the desktop.": "터치패드 어디에서나 세 손가락 또는 네 손가락으로 쓸거나 네 손가락으로 오므립니다. 기본적으로 왼쪽과 오른쪽으로 쓸면 작업 공간이 바뀌고, 위로 쓸면 현재 활동이 열리며, 아래로 쓸면 데스크톱이 보입니다.",
+  "About this feature": "이 기능 정보",
+  "About {value1}": "{value1} 정보",
+  "Change shortcuts…": "단축키 바꾸기…",
+  "Could not read the keyboard shortcuts: {error}": "키보드 바로 가기를 읽을 수 없습니다: {error}"
 }

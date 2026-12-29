@@ -7,6 +7,9 @@
 //! * [`widgets`] — `page_widgets.py` (`Page`, `label`, `dropdown`, `spawn`,
 //!   `status_text`, background work).
 //! * [`tags`] — Python-style attributes on GTK objects (`row.page_name`).
+//! * [`info`] — the "(i)" button beside a group title: what a feature does
+//!   and its keyboard shortcuts now (issue #127).
+pub mod info;
 pub mod page;
 pub mod style;
 pub mod tags;

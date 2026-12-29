@@ -6,7 +6,7 @@ use std::rc::{Rc, Weak};
 use gs_base::style::{align_page_gutter, empty_state, install, page_header, symbolic_icon, unify_header, HeaderIcon};
 use gs_base::{tags, Host, PageHost, Setting, SettingsPage};
 use gtk::prelude::*;
-use gtk::{gdk, glib, pango};
+use gtk::{gdk, gio, glib, pango};
 use tessel_core::tr;
 use tessel_gtk::utils::{headerbar, image, key_controller};
 
@@ -68,6 +68,8 @@ pub fn section_icon(section: &str, size: i32) -> gtk::Image {
 /// `_build_page`: dispatch to the page crate owning the section.
 #[cfg(feature = "pages")]
 pub fn default_page(section: &str, host: &Host) -> Result<SettingsPage, String> {
+    // The info buttons of every page read the session's shortcuts (issue #127).
+    gs_system::shortcut_info::ensure_installed();
     if gs_applets::SECTIONS.contains(&section) {
         gs_applets::build_page(section, host)
     } else if gs_desktop::SECTIONS.contains(&section) {
@@ -296,6 +298,19 @@ impl GlobalSettingsWindow {
             let row = row.clone();
             w(&|this| this.selected(Some(&row)));
         });
+        // `win.show-section("shortcuts")`: pages link to another section
+        // without a host, e.g. the info buttons' "Change shortcuts…" (issue #127).
+        let show = gio::SimpleAction::new("show-section", Some(glib::VariantTy::STRING));
+        let get_a = get.clone();
+        show.connect_activate(move |_, parameter| {
+            let section = parameter.and_then(|p| p.str().map(str::to_owned));
+            if let (Some(this), Some(section)) = (get_a(), section) {
+                if let Err(error) = this.show_section(&section) {
+                    eprintln!("tessel-settings: {error}");
+                }
+            }
+        });
+        window.add_action(&show);
         let w = with;
         search_results.connect_row_activated(move |_, row| {
             let row = row.clone();
