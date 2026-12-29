@@ -6,6 +6,7 @@ labwc_sources += files(
   'input.c',
   'keyboard.c',
   'key-state.c',
+  'send-keys.c',
   'touch.c',
   'ime.c',
 )

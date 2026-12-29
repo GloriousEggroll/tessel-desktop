@@ -245,3 +245,10 @@ key_state_nr_bound_keys(void)
 {
 	return bound.size;
 }
+
+/* Tessel: how many keys are held now, on all keyboards */
+int
+key_state_nr_pressed_keys(void)
+{
+	return pressed.size;
+}

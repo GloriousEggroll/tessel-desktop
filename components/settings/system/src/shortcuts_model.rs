@@ -45,18 +45,25 @@ pub const WINDOW_ACTIONS: &[(&str, &str)] = &[
 pub const SNAP: &[(&str, &str)] = &[("left", "Snap window to the left"), ("right", "Snap window to the right"),
                                      ("up", "Snap window to the top"), ("down", "Snap window to the bottom")];
 /// "Move window to another monitor" (tessel-wc's MoveToOutput) by `direction`.
+/// "next" and "previous" go through the monitors in the order of their
+/// connector names (DP-1, DP-2, HDMI-A-1, …), wrapping around, wherever they
+/// are placed (issue #115).
 pub const MONITOR_DIRECTIONS: &[(&str, &str)] = &[
     ("left", "Move window to the monitor on the left"), ("right", "Move window to the monitor on the right"),
     ("up", "Move window to the monitor above"), ("down", "Move window to the monitor below"),
+    ("next", "Move window to the next monitor"), ("previous", "Move window to the previous monitor"),
 ];
 /// The MoveToOutput action the add dialog writes: to the next monitor in
-/// `direction` (wrapping around, as the shipped keys do), or to the monitor
-/// named `output` (a connector such as DP-1) when one is given.
+/// `direction` (wrapping around, as the shipped keys do; "next" and
+/// "previous" always wrap), or to the monitor named `output` (a connector
+/// such as DP-1) when one is given.
 pub fn move_to_output(direction: &str, output: &str) -> Action {
-    if output.is_empty() {
-        Action::new("MoveToOutput", &[("direction", direction), ("wrap", "yes")])
-    } else {
+    if !output.is_empty() {
         Action::new("MoveToOutput", &[("output", output)])
+    } else if direction == "next" || direction == "previous" {
+        Action::new("MoveToOutput", &[("direction", direction)])
+    } else {
+        Action::new("MoveToOutput", &[("direction", direction), ("wrap", "yes")])
     }
 }
 pub const SYSTEM_ACTIONS: &[(&str, &str)] = &[
@@ -80,6 +87,7 @@ pub const SUITE_ACTIONS: &[(&str, &str, &str)] = &[
 pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("switch-window --reverse", "Windows", "Switch to the previous window"),
     ("switch-window", "Windows", "Switch windows"),
+    ("show-activities", "Windows", "Show all open windows (Activities)"),
     ("--volume-up", "Media", "Raise volume"), ("--volume-down", "Media", "Lower volume"),
     ("--fine-volume-up", "Media", "Raise volume by 1%"), ("--fine-volume-down", "Media", "Lower volume by 1%"),
     ("--toggle-mute", "Media", "Mute or unmute audio"),
@@ -1478,6 +1486,36 @@ pub(crate) mod tests {
                    ("Windows".into(), "Move window to monitor {value1}".into(), vec![("value1".into(), "DP-2".into())]));
         assert_eq!(describe("MoveToOutput", &[], &[]), ("Windows".into(), "Move window to another monitor".into(), vec![]));
         assert_eq!(move_to_output("up", "HDMI-A-1"), Action::new("MoveToOutput", &[("output", "HDMI-A-1")]));
+    }
+
+    /// Issue #115: the next and previous monitor (by connector name, wrapping)
+    /// can be added; no key is shipped for them, as Super+Shift+Left/Right
+    /// swap tiles while tiling is on.
+    #[test]
+    fn next_and_previous_monitor_can_be_added() {
+        assert_eq!(move_to_output("next", ""), Action::new("MoveToOutput", &[("direction", "next")]));
+        assert_eq!(move_to_output("previous", ""), Action::new("MoveToOutput", &[("direction", "previous")]));
+        let attributes = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+        assert_eq!(describe("MoveToOutput", &attributes(&[("direction", "next")]), &[]),
+                   ("Windows".into(), "Move window to the next monitor".into(), vec![]));
+        assert_eq!(describe("MoveToOutput", &attributes(&[("direction", "Previous")]), &[]).1, "Move window to the previous monitor");
+        let shipped = default_keybinds_from(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../wc/docs/rc.xml.all")));
+        assert!(!shipped.iter().any(|(_, actions)| actions.iter().any(|a| a.attributes.iter()
+            .any(|(n, v)| n == "direction" && (v == "next" || v == "previous")))));
+        let (path, store, _reloads, _env) = store_on(&suite_rc(), "shortcut-next-monitor");
+        store.add_actions(&[move_to_output("next", "")], "W-C-A-Right", None).unwrap();
+        store.add_actions(&[move_to_output("previous", "")], "W-C-A-Left", None).unwrap();
+        let written = text(&path);
+        assert!(written.contains("<keybind key=\"W-C-A-Right\"><action name=\"MoveToOutput\" direction=\"next\"/></keybind>\n    \
+                                  <keybind key=\"W-C-A-Left\"><action name=\"MoveToOutput\" direction=\"previous\"/></keybind>"), "{written}");
+        let next = find(&store, "W-C-A-Right");
+        assert_eq!((next.group.as_str(), next.translated(), next.custom(), next.editable()),
+                   ("Windows", "Move window to the next monitor".to_owned(), true, true));
+        assert_eq!(find(&store, "W-C-A-Left").translated(), "Move window to the previous monitor");
+        for key in ["W-C-A-Right", "W-C-A-Left"] {
+            store.remove(&find(&store, key), None).unwrap();
+        }
+        assert_eq!(text(&path), suite_rc());
     }
 
     #[test]

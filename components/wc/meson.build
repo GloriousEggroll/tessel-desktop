@@ -287,6 +287,10 @@ if dep_cmocka.found() and have_windows_test
   test('windows', find_program('t/windows/run.sh'),
     args: [labwc_exe, windows_test_args],
     is_parallel: false, timeout: 120)
+  # Windows dragged into a custom snap layout's areas with the gap (issue #114). See t/snap-zones/run.sh.
+  test('snap-zones', find_program('t/snap-zones/run.sh'),
+    args: [labwc_exe, windows_test_args[0]],
+    is_parallel: false, timeout: 120)
 endif
 
 # Alt+Tab while a drag and drop is held (issue #67). See t/dnd-switch/run.sh.
@@ -322,6 +326,14 @@ if dep_cmocka.found() and have_resize_pacing_test
   test('resize-pacing', find_program('t/resize-pacing/run.sh'),
     args: [labwc_exe, resize_pacing_args],
     is_parallel: false, timeout: 320)
+endif
+
+# MoveToOutput next/previous, extra mouse buttons, finding the pointer
+# (issues #115, #117, #114). See t/input-extras/run.sh.
+if dep_cmocka.found() and have_input_extras_test
+  test('input-extras', find_program('t/input-extras/run.sh'),
+    args: [labwc_exe, input_extras_client],
+    is_parallel: false, timeout: 200)
 endif
 
 # No wayland-sessions entry and no portals.conf here: the Tessel session entry

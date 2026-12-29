@@ -1,5 +1,5 @@
 //! accessibility_page.py: text size, contrast, motion, pointer size and the screen reader.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -11,7 +11,8 @@ use tessel_core::tr;
 
 use crate::about_page::{default_runner, Runner};
 use crate::compat::Result;
-use crate::labwc_settings;
+use crate::find_pointer_config::{self, FindPointer};
+use crate::labwc_settings::{self, Reconfigure};
 
 pub const INTERFACE: &str = "org.gnome.desktop.interface";
 pub const A11Y_INTERFACE: &str = "org.gnome.desktop.a11y.interface";
@@ -82,6 +83,13 @@ pub struct AccessibilityPage {
     pub cursor_size: gtk::DropDown,
     pub large_cursor: gtk::Switch,
     pub screen_reader: gtk::Switch,
+    /// "Find the pointer" (issue #114): tessel-wc's `<findPointer>` in rc.xml.
+    pub find_pointer_ctrl: gtk::Switch,
+    pub find_pointer_shake: gtk::Switch,
+    /// rc.xml (None: the session's), how tessel-wc is told, and what was read.
+    find_pointer_path: Option<PathBuf>,
+    reconfigure: Reconfigure,
+    find_pointer: RefCell<FindPointer>,
     pub status: gtk::Label,
 }
 
@@ -98,6 +106,12 @@ fn closest<T: Copy + Into<f64>>(values: &[T], target: f64) -> i32 {
 
 impl AccessibilityPage {
     pub fn new(backend: Option<AccessibilityBackend>) -> Rc<AccessibilityPage> {
+        Self::with_find_pointer(backend, None, labwc_settings::default_reconfigure())
+    }
+
+    /// [`AccessibilityPage::new`] with the rc.xml "Find the pointer" writes to
+    /// and the tessel-wc reload it asks for (tests).
+    pub fn with_find_pointer(backend: Option<AccessibilityBackend>, rc: Option<PathBuf>, reconfigure: Reconfigure) -> Rc<AccessibilityPage> {
         let page = Page::new("accessibility-page", &tr!("Accessibility"), &tr!("Make the desktop easier to see, read and use."),
                              Some("preferences-desktop-accessibility-symbolic"));
         let backend = backend.unwrap_or_else(|| AccessibilityBackend::new(None, None));
@@ -126,6 +140,17 @@ impl AccessibilityPage {
         Page::row(&pointer, &tr!("Cursor size"), Some(cursor_size.upcast_ref()), None);
         let large_cursor = gtk::Switch::builder().active(size >= LARGE_CURSOR).build();
         Page::row(&pointer, &tr!("Large cursor"), Some(large_cursor.upcast_ref()), Some(&tr!("Use a pointer that is easier to find.")));
+        let find = page.group(Some(&tr!("Find the pointer")), Some(&tr!("Show where the pointer is when it is hard to see.")), None);
+        let (found, find_error) = match find_pointer_config::load(rc.as_deref()) {
+            Ok(found) => (found, None),
+            Err(error) => (FindPointer::default(), Some(error.to_string())),
+        };
+        let find_pointer_ctrl = gtk::Switch::builder().active(found.ctrl).sensitive(find_error.is_none()).build();
+        Page::row(&find, &tr!("Show the pointer when Ctrl is pressed"), Some(find_pointer_ctrl.upcast_ref()),
+                  Some(&tr!("Press and release Ctrl on its own to show rings around the pointer.")));
+        let find_pointer_shake = gtk::Switch::builder().active(found.shake).sensitive(find_error.is_none()).build();
+        Page::row(&find, &tr!("Enlarge the pointer when the mouse is shaken"), Some(find_pointer_shake.upcast_ref()),
+                  Some(&tr!("Move the mouse quickly back and forth to make the pointer bigger for a moment.")));
         let reader = page.group(Some(&tr!("Screen reader")), None, None);
         let available = backend.orca_available();
         let screen_reader = gtk::Switch::builder().active(applications.as_ref().is_some_and(|a| a.boolean("screen-reader-enabled")))
@@ -134,8 +159,12 @@ impl AccessibilityPage {
         Page::row(&reader, &tr!("Screen reader"), Some(screen_reader.upcast_ref()), Some(&detail));
         let status = label("", Some("detail"));
         page.content.append(&status);
+        if let Some(error) = &find_error {
+            status_text(&status, &tr!("The pointer settings could not be read: {value1}", value1 = error), Some("error"));
+        }
         let this = Rc::new(AccessibilityPage { page, backend, loading: Cell::new(true), text_scales, text_size, contrast, motion, cursor_sizes,
-                                               cursor_size, large_cursor, screen_reader, status });
+                                               cursor_size, large_cursor, screen_reader, find_pointer_ctrl, find_pointer_shake,
+                                               find_pointer_path: rc, reconfigure, find_pointer: RefCell::new(found), status });
         let weak = Rc::downgrade(&this);
         this.text_size.connect_selected_notify(move |_| if let Some(t) = weak.upgrade() {
             t.apply(|t| {
@@ -165,6 +194,16 @@ impl AccessibilityPage {
         });
         let weak = Rc::downgrade(&this);
         this.screen_reader.connect_active_notify(move |_| if let Some(t) = weak.upgrade() { t.apply(|t| { t.screen_reader_changed(); Ok(()) }) });
+        for switch in [&this.find_pointer_ctrl, &this.find_pointer_shake] {
+            let weak = Rc::downgrade(&this);
+            switch.connect_active_notify(move |_| if let Some(t) = weak.upgrade() {
+                // Also when the page shows what rc.xml says: GTK can notify
+                // that after `loading` is reset.
+                if t.find_pointer_wanted() != *t.find_pointer.borrow() {
+                    t.apply(|t| t.find_pointer_changed())
+                }
+            });
+        }
         this.loading.set(false);
         this
     }
@@ -195,6 +234,32 @@ impl AccessibilityPage {
         }
     }
 
+    /// Write both switches to rc.xml; tessel-wc reads it again at once.
+    fn find_pointer_wanted(&self) -> FindPointer {
+        FindPointer { ctrl: self.find_pointer_ctrl.is_active(), shake: self.find_pointer_shake.is_active() }
+    }
+
+    fn find_pointer_changed(&self) -> std::result::Result<(), String> {
+        let wanted = self.find_pointer_wanted();
+        let expected = *self.find_pointer.borrow();
+        match find_pointer_config::apply(self.find_pointer_path.as_deref(), wanted, expected, &self.reconfigure) {
+            Ok(_) => {
+                *self.find_pointer.borrow_mut() = wanted;
+                Ok(())
+            }
+            Err(error) => {
+                // Show what rc.xml says now.
+                self.loading.set(true);
+                let current = find_pointer_config::load(self.find_pointer_path.as_deref()).unwrap_or(expected);
+                *self.find_pointer.borrow_mut() = current;
+                self.find_pointer_ctrl.set_active(current.ctrl);
+                self.find_pointer_shake.set_active(current.shake);
+                self.loading.set(false);
+                Err(error.to_string())
+            }
+        }
+    }
+
     fn screen_reader_changed(self: &Rc<Self>) {
         let active = self.screen_reader.is_active();
         let weak = Rc::downgrade(self);
@@ -210,7 +275,12 @@ impl AccessibilityPage {
 }
 
 pub fn build_page_with(backend: Option<AccessibilityBackend>) -> SettingsPage {
-    let controller = AccessibilityPage::new(backend);
+    build_page_find_pointer(backend, None, labwc_settings::default_reconfigure())
+}
+
+/// [`build_page_with`] with the rc.xml and reload of "Find the pointer" (tests).
+pub fn build_page_find_pointer(backend: Option<AccessibilityBackend>, rc: Option<PathBuf>, reconfigure: Reconfigure) -> SettingsPage {
+    let controller = AccessibilityPage::with_find_pointer(backend, rc, reconfigure);
     let weak = Rc::downgrade(&controller);
     let page = SettingsPage::new(controller.page.widget.clone()).with_close(move || if let Some(c) = weak.upgrade() { c.page.close() });
     page.add_target("a11y-text", &controller.text_size);
@@ -219,6 +289,8 @@ pub fn build_page_with(backend: Option<AccessibilityBackend>) -> SettingsPage {
     page.add_target("a11y-cursor-size", &controller.cursor_size);
     page.add_target("a11y-large-cursor", &controller.large_cursor);
     page.add_target("a11y-screen-reader", &controller.screen_reader);
+    page.add_target("a11y-find-pointer-ctrl", &controller.find_pointer_ctrl);
+    page.add_target("a11y-find-pointer-shake", &controller.find_pointer_shake);
     page.set_controller(controller);
     page
 }

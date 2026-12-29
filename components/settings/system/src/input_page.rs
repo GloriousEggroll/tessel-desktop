@@ -15,6 +15,8 @@ use crate::compat::casefold;
 use crate::gesture_config::{self, slot_keys, slot_title, Binding, GestureState, GestureUpdates};
 use crate::input_config::{keys, InputConfig, InputState, Updates};
 use crate::input_devices::{discover, InputDevice};
+use crate::autostart_page::{installed_apps, AppChooser, AppSource};
+use crate::mouse_buttons_config::{self, Binding as ButtonBinding, ButtonState};
 use crate::mouse_polling::Polling;
 use crate::mouse_polling_ui::PollingCard;
 use crate::window_drag_config;
@@ -86,6 +88,43 @@ impl Capture {
     }
 }
 
+/// A “Press a button…” control: `record(capture, gdk_button)` gets the next
+/// mouse button pressed on it after it is clicked.
+pub fn new_capture(tooltip: &str, record: impl Fn(&Capture, u32) + 'static) -> Rc<Capture> {
+    let button = gtk::Button::with_label(&tr!("Press a button…"));
+    button.set_tooltip_text(Some(tooltip));
+    let capture = Rc::new(Capture { button, listening: Cell::new(false), timer: RefCell::new(None), record: RefCell::new(None) });
+    let c = Rc::downgrade(&capture);
+    *capture.record.borrow_mut() = Some(Box::new(move |gdk_button| if let Some(capture) = c.upgrade() { record(&capture, gdk_button) }));
+    let c = Rc::downgrade(&capture);
+    capture.button.connect_clicked(move |button| {
+        let Some(capture) = c.upgrade() else { return };
+        capture.listening.set(true);
+        button.add_css_class("suggested-action");
+        button.set_label(&tr!("Press the mouse button now…"));
+        let c2 = Rc::downgrade(&capture);
+        let id = glib::timeout_add_seconds_local_once(8, move || if let Some(capture) = c2.upgrade() {
+            capture.timer.borrow_mut().take();
+            capture.stop(None);
+        });
+        *capture.timer.borrow_mut() = Some(id);
+    });
+    let gesture = gtk::GestureClick::builder().button(0).build();
+    gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let c = Rc::downgrade(&capture);
+    gesture.connect_pressed(move |gesture, _, _, _| {
+        let Some(capture) = c.upgrade() else { return };
+        if !capture.listening.get() {
+            return;
+        }
+        // Claimed in the capture phase, so the press does not also click.
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        capture.record(gesture.current_button());
+    });
+    capture.button.add_controller(gesture);
+    capture
+}
+
 /// The control of one setting (Python attached `.switch`, `.scale` … to the widget).
 #[derive(Clone)]
 pub enum Control {
@@ -147,6 +186,23 @@ pub struct InputControls {
     pub snap_barrier_error: RefCell<String>,
     /// The resistance chosen and not applied yet.
     pub snap_barrier_pending: RefCell<Option<i64>>,
+    /// The stable extra mouse buttons card (search target `mouseButtons`).
+    pub mouse_buttons_root: gtk::Box,
+    /// rc.xml's extra mouse buttons (issue #117); global, shown with Mouse defaults.
+    pub mouse_buttons: RefCell<Option<ButtonState>>,
+    /// Why the extra mouse buttons could not be read.
+    pub mouse_buttons_error: RefCell<String>,
+    /// The buttons as edited and not applied yet.
+    pub mouse_buttons_pending: RefCell<Option<ButtonState>>,
+    /// Buttons added on the page that do not do anything else yet.
+    pub mouse_buttons_shown: RefCell<Vec<u32>>,
+    /// "Add a button": records the next button pressed on it.
+    pub mouse_button_capture: RefCell<Option<Rc<Capture>>>,
+    /// The key and application dialogs of a button, while open.
+    pub mouse_button_dialog: RefCell<Option<Rc<crate::shortcuts_page::RebindDialog>>>,
+    pub mouse_button_chooser: RefCell<Option<Rc<AppChooser>>>,
+    /// The applications "Choose an application…" lists.
+    pub applications: RefCell<AppSource>,
     pub devices: RefCell<Vec<InputDevice>>,
     /// `(name, kind, label)`.
     pub profiles: RefCell<Vec<(String, String, String)>>,
@@ -241,7 +297,12 @@ impl InputControls {
             gesture_error: Default::default(), gesture_pending: Default::default(), window_drag_root, window_drag: RefCell::new(None),
             window_drag_error: Default::default(), window_drag_pending: RefCell::new(None),
             snap_barrier_root: gtk::Box::new(gtk::Orientation::Vertical, 0), snap_barrier: RefCell::new(None),
-            snap_barrier_error: Default::default(), snap_barrier_pending: RefCell::new(None), devices: Default::default(), profiles: Default::default(),
+            snap_barrier_error: Default::default(), snap_barrier_pending: RefCell::new(None),
+            mouse_buttons_root: { let card = gtk::Box::new(gtk::Orientation::Vertical, 0); card.add_css_class("gs-card"); card },
+            mouse_buttons: RefCell::new(None), mouse_buttons_error: Default::default(), mouse_buttons_pending: RefCell::new(None),
+            mouse_buttons_shown: Default::default(), mouse_button_capture: RefCell::new(None), mouse_button_dialog: RefCell::new(None),
+            mouse_button_chooser: RefCell::new(None), applications: RefCell::new(Rc::new(installed_apps)),
+            devices: Default::default(), profiles: Default::default(),
             pending: Default::default(), selected: RefCell::new(("non-touch".into(), "non-touch".into())), controls: Default::default(), rows,
             closed: Rc::new(Cell::new(false)), busy: Cell::new(false), discovering: Cell::new(false), rendering: Cell::new(false), provider,
             selector, refresh_button, device_detail, body, scroll, status, shared_button, reset_button, discard_button, apply_button,
@@ -279,7 +340,7 @@ impl InputControls {
 
     pub fn has_pending(&self) -> bool {
         !self.pending.borrow().is_empty() || !self.gesture_pending.borrow().is_empty() || self.window_drag_pending.borrow().is_some()
-            || self.snap_barrier_pending.borrow().is_some()
+            || self.snap_barrier_pending.borrow().is_some() || self.mouse_buttons_pending.borrow().is_some()
     }
 
     pub fn reload(self: &Rc<Self>) {
@@ -307,7 +368,262 @@ impl InputControls {
         self.load_gestures();
         self.load_window_drag();
         self.load_snap_barrier();
+        self.load_mouse_buttons();
         self.profiles_changed();
+    }
+
+    /// Read the extra mouse buttons again, dropping their unapplied edits.
+    fn load_mouse_buttons(&self) {
+        self.mouse_buttons_pending.borrow_mut().take();
+        self.mouse_buttons_shown.borrow_mut().clear();
+        let result = self.backend.borrow().as_ref().map(|b| b.load_mouse_buttons());
+        match result {
+            Some(Ok(state)) => {
+                *self.mouse_buttons.borrow_mut() = Some(state);
+                self.mouse_buttons_error.borrow_mut().clear();
+            }
+            Some(Err(error)) => {
+                *self.mouse_buttons.borrow_mut() = None;
+                *self.mouse_buttons_error.borrow_mut() = error.message().to_owned();
+            }
+            None => *self.mouse_buttons.borrow_mut() = None,
+        }
+    }
+
+    /// The extra mouse buttons with their unapplied edits (None: unreadable).
+    pub fn mouse_buttons_state(&self) -> Option<ButtonState> {
+        self.mouse_buttons_pending.borrow().clone().or_else(|| self.mouse_buttons.borrow().clone())
+    }
+
+    /// What `button` does with unapplied edits (None: the application gets it).
+    pub fn mouse_button(&self, button: u32) -> Option<ButtonBinding> {
+        self.mouse_buttons_state()?.into_iter().find(|(b, _)| *b == button).map(|(_, binding)| binding)
+    }
+
+    /// Set what `button` does (None: back to the application). `redraw`
+    /// builds the card again (not while a command is typed).
+    pub fn mouse_button_changed(self: &Rc<Self>, button: u32, binding: Option<ButtonBinding>, redraw: bool) {
+        if self.rendering.get() {
+            return;
+        }
+        let Some(original) = self.mouse_buttons.borrow().clone() else { return };
+        let mut state = self.mouse_buttons_state().unwrap_or_default();
+        state.retain(|(b, _)| *b != button);
+        if let Some(binding) = binding {
+            state.push((button, binding));
+        }
+        state.sort_by_key(|(b, _)| *b);
+        if !self.mouse_buttons_shown.borrow().contains(&button) {
+            self.mouse_buttons_shown.borrow_mut().push(button);
+        }
+        *self.mouse_buttons_pending.borrow_mut() = (state != original).then_some(state);
+        self.buttons();
+        self.status.set_text(&if self.has_pending() { tr!("Changes are not saved. Press Apply to use them.") } else { String::new() });
+        if redraw {
+            // Not from inside the signal of a control that is rebuilt.
+            let weak = Rc::downgrade(self);
+            glib::idle_add_local_once(move || if let Some(t) = weak.upgrade() {
+                if !t.closed.get() && t.mouse_buttons_root.parent().is_some() {
+                    t.mouse_buttons_card();
+                }
+            });
+        }
+    }
+
+    /// The buttons the card lists: the common side buttons, those rc.xml or
+    /// the page sets, and those added on the page.
+    pub fn mouse_button_rows(&self) -> Vec<u32> {
+        let mut rows: Vec<u32> = mouse_buttons_config::COMMON.to_vec();
+        rows.extend(self.mouse_buttons_state().unwrap_or_default().into_iter().map(|(b, _)| b));
+        rows.extend(self.mouse_buttons_shown.borrow().iter().copied());
+        rows.sort_unstable();
+        rows.dedup();
+        rows
+    }
+
+    /// A button's name on the page.
+    pub fn mouse_button_title(button: u32) -> String {
+        let (text, number) = mouse_buttons_config::button_label(button);
+        tr!(text, value1 = number as i64)
+    }
+
+    /// The keyboard shortcut of `button` from the key dialog.
+    pub fn set_mouse_button_keys(self: &Rc<Self>, button: u32, keys: &str) {
+        self.mouse_button_changed(button, Some(ButtonBinding::Keys(keys.to_owned())), true);
+    }
+
+    /// Record the key combination `button` sends.
+    pub fn open_mouse_button_keys(self: &Rc<Self>, button: u32) {
+        let current = match self.mouse_button(button) {
+            Some(ButtonBinding::Keys(keys)) => keys,
+            _ => String::new(),
+        };
+        let shortcut = crate::shortcuts_model::Shortcut {
+            group: "Custom".into(), source: "custom".into(), name: Self::mouse_button_title(button), key: current, active: true, start: -1,
+            ..Default::default()
+        };
+        let weak = Rc::downgrade(self);
+        let apply: crate::shortcuts_page::Apply = Rc::new(move |_, key| if let Some(t) = weak.upgrade() { t.set_mouse_button_keys(button, key) });
+        let parent = self.widget.root().and_downcast::<gtk::Window>();
+        let dialog = crate::shortcuts_page::RebindDialog::new(parent.as_ref(), &shortcut, &[], apply);
+        dialog.present();
+        *self.mouse_button_dialog.borrow_mut() = Some(dialog);
+    }
+
+    /// Choose the application `button` opens.
+    pub fn open_mouse_button_app(self: &Rc<Self>, button: u32) {
+        let parent = self.widget.root().and_downcast::<gtk::Window>();
+        let weak = Rc::downgrade(self);
+        let apps = (self.applications.borrow())();
+        let chooser = AppChooser::new(parent.as_ref(), apps, move |app| if let Some(t) = weak.upgrade() {
+            t.mouse_button_changed(button, Some(ButtonBinding::Command(crate::shortcuts_model::launch_command(&app.id))), true);
+        });
+        chooser.add_button.set_label(&tr!("Choose"));
+        chooser.present();
+        *self.mouse_button_chooser.borrow_mut() = Some(chooser);
+    }
+
+    fn mouse_button_row(self: &Rc<Self>, button: u32) {
+        let binding = self.mouse_button(button);
+        let title = Self::mouse_button_title(button);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        row.add_css_class("gs-row");
+        let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).valign(gtk::Align::Center).build();
+        let label = gtk::Label::builder().label(&title).xalign(0.0).wrap(true).max_width_chars(28).build();
+        label.add_css_class("gs-row-title");
+        text.append(&label);
+        let detail = match &binding {
+            Some(ButtonBinding::Keys(keys)) if !keys.is_empty() => {
+                tr!("Sends {value1}.", value1 = crate::shortcuts_model::display_key_with(keys, &|v| tr!(v)))
+            }
+            Some(ButtonBinding::Keys(_)) => tr!("Choose a key combination."),
+            Some(ButtonBinding::Middle) => tr!("Works like pressing the scroll wheel."),
+            _ => String::new(),
+        };
+        if !detail.is_empty() {
+            let line = detail_label("");
+            line.set_text(&detail);
+            text.append(&line);
+        }
+        row.append(&text);
+        let mut items: Vec<String> = mouse_buttons_config::KINDS.iter().map(|(_, l)| tr!(*l)).collect();
+        items.extend(mouse_buttons_config::ACTIONS.iter().map(|(_, l)| tr!(*l)));
+        let selected = match &binding {
+            None => 0,
+            Some(ButtonBinding::Middle) => 1,
+            Some(ButtonBinding::Keys(_)) => 2,
+            Some(ButtonBinding::Command(_)) => 3,
+            Some(ButtonBinding::Action(id)) => mouse_buttons_config::ACTIONS.iter().position(|(a, _)| a == id).map_or(0, |i| i + 4),
+        };
+        let names: Vec<&str> = items.iter().map(String::as_str).collect();
+        let control = gtk::DropDown::from_strings(&names);
+        control.set_selected(selected as u32);
+        control.set_valign(gtk::Align::Center);
+        accessible(&control, &title);
+        let weak = Rc::downgrade(self);
+        control.connect_selected_notify(move |w| if let Some(t) = weak.upgrade() {
+            let index = w.selected() as usize;
+            let previous = t.mouse_button(button);
+            let binding = match index {
+                0 => None,
+                1 => Some(ButtonBinding::Middle),
+                2 => Some(match previous { Some(ButtonBinding::Keys(keys)) => ButtonBinding::Keys(keys), _ => ButtonBinding::Keys(String::new()) }),
+                3 => Some(match previous { Some(ButtonBinding::Command(c)) => ButtonBinding::Command(c), _ => ButtonBinding::Command(String::new()) }),
+                i => mouse_buttons_config::ACTIONS.get(i - 4).map(|(id, _)| ButtonBinding::Action((*id).to_owned())),
+            };
+            let record = index == 2 && !matches!(t.mouse_button(button), Some(ButtonBinding::Keys(_)));
+            t.mouse_button_changed(button, binding, true);
+            if record {
+                t.open_mouse_button_keys(button);
+            }
+        });
+        if let Some(ButtonBinding::Keys(keys)) = &binding {
+            let change = gtk::Button::with_label(&if keys.is_empty() { tr!("Set Shortcut") } else { tr!("Change…") });
+            change.set_valign(gtk::Align::Center);
+            accessible(&change, &tr!("Keyboard shortcut of {value1}", value1 = title.as_str()));
+            let weak = Rc::downgrade(self);
+            change.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.open_mouse_button_keys(button) });
+            row.append(&change);
+        }
+        row.append(&control);
+        self.mouse_buttons_root.append(&row);
+        self.controls.borrow_mut().insert(format!("mouseButton-{button}"), Control::Choice(control));
+        if let Some(ButtonBinding::Command(command)) = &binding {
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            line.add_css_class("gs-row");
+            let entry = gtk::Entry::builder().hexpand(true).text(command.as_str()).placeholder_text(tr!("For example: firefox --private-window")).build();
+            accessible(&entry, &tr!("Command of {value1}", value1 = title.as_str()));
+            let weak = Rc::downgrade(self);
+            entry.connect_changed(move |e| if let Some(t) = weak.upgrade() {
+                t.mouse_button_changed(button, Some(ButtonBinding::Command(e.text().to_string())), false);
+            });
+            let choose = gtk::Button::with_label(&tr!("Choose an application…"));
+            let weak = Rc::downgrade(self);
+            choose.connect_clicked(move |_| if let Some(t) = weak.upgrade() { t.open_mouse_button_app(button) });
+            line.append(&entry);
+            line.append(&choose);
+            self.mouse_buttons_root.append(&line);
+        }
+    }
+
+    fn mouse_buttons_card(self: &Rc<Self>) {
+        let was = self.rendering.replace(true);
+        remove_children(&self.mouse_buttons_root);
+        self.controls.borrow_mut().retain(|k, _| !k.starts_with("mouseButton-"));
+        let label = gtk::Label::builder().label(tr!("Extra mouse buttons")).xalign(0.0).build();
+        label.add_css_class("gs-section-title");
+        self.mouse_buttons_root.append(&label);
+        self.mouse_buttons_root.append(&detail_label("Choose what the side and other extra buttons do. A keyboard shortcut of the desktop runs it; other keys go to the window. These apply to every mouse."));
+        if self.mouse_buttons.borrow().is_none() {
+            let error = detail_label("");
+            error.set_text(&self.mouse_buttons_error.borrow());
+            error.set_selectable(true);
+            self.mouse_buttons_root.append(&error);
+        } else {
+            for button in self.mouse_button_rows() {
+                self.mouse_button_row(button);
+            }
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+            row.add_css_class("gs-row");
+            let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).valign(gtk::Align::Center).build();
+            let title = gtk::Label::builder().label(tr!("Another button")).xalign(0.0).wrap(true).max_width_chars(28).build();
+            title.add_css_class("gs-row-title");
+            text.append(&title);
+            text.append(&detail_label("Press “Press a button…”, then press the mouse button you want to set."));
+            row.append(&text);
+            let weak = Rc::downgrade(self);
+            let capture = new_capture(&tr!("Click here, then press the mouse button you want to set."), move |capture, gdk_button| {
+                let code = linux_button(gdk_button).filter(|c| (mouse_buttons_config::FIRST..=mouse_buttons_config::LAST).contains(c));
+                let Some(code) = code else {
+                    capture.stop(Some(tr!("That button cannot be used. Try another.")));
+                    return;
+                };
+                capture.stop(None);
+                if let Some(t) = weak.upgrade() {
+                    t.add_mouse_button(code);
+                }
+            });
+            capture.button.set_valign(gtk::Align::Center);
+            row.append(&capture.button);
+            self.mouse_buttons_root.append(&row);
+            *self.mouse_button_capture.borrow_mut() = Some(capture);
+        }
+        self.mouse_buttons_root.append(&detail_label("A button set here does not reach applications. Buttons set to Default work as the application decides."));
+        self.rendering.set(was);
+    }
+
+    /// List `button` (a Linux button code) on the card.
+    pub fn add_mouse_button(self: &Rc<Self>, button: u32) {
+        if !self.mouse_buttons_shown.borrow().contains(&button) {
+            self.mouse_buttons_shown.borrow_mut().push(button);
+        }
+        // Not from inside the press handler of the capture button that is rebuilt.
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || if let Some(t) = weak.upgrade() {
+            if !t.closed.get() {
+                t.mouse_buttons_card();
+            }
+        });
     }
 
     /// Read the window drag mode again, dropping its unapplied edit.
@@ -892,7 +1208,11 @@ impl InputControls {
         self.choice(&buttons, "leftHanded", "Primary button", "Swap the primary and secondary buttons for left-handed use.");
         self.choice(&buttons, "middleEmulation", "Emulate middle click", "Press the left and right buttons together to middle-click.");
         if name == "non-touch" {
+            self.mouse_buttons_card();
+            self.body.append(&self.mouse_buttons_root);
             self.window_drag_card();
+        } else if kind != "touchpad" {
+            buttons.append(&detail_label("Extra mouse buttons apply to every mouse. Set them in Mouse defaults."));
         }
         let scroll = self.card("Scrolling", "");
         self.choice(&scroll, "naturalScroll", "Natural scrolling", "Move content in the same direction as your fingers.");
@@ -951,12 +1271,8 @@ impl InputControls {
     }
 
     fn button_capture(self: &Rc<Self>, number: &gtk::SpinButton, default: &gtk::CheckButton) -> Rc<Capture> {
-        let button = gtk::Button::with_label(&tr!("Press a button…"));
-        button.set_tooltip_text(Some(&tr!("Click here, then press the mouse button to use for scrolling.")));
-        let capture = Rc::new(Capture { button, listening: Cell::new(false), timer: RefCell::new(None), record: RefCell::new(None) });
-        let (weak, c, n, d) = (Rc::downgrade(self), Rc::downgrade(&capture), number.clone(), default.clone());
-        *capture.record.borrow_mut() = Some(Box::new(move |gdk_button| {
-            let Some(capture) = c.upgrade() else { return };
+        let (weak, n, d) = (Rc::downgrade(self), number.clone(), default.clone());
+        new_capture(&tr!("Click here, then press the mouse button to use for scrolling."), move |capture, gdk_button| {
             let Some(code) = linux_button(gdk_button) else {
                 capture.stop(Some(tr!("That button cannot be used. Try another.")));
                 return;
@@ -967,34 +1283,7 @@ impl InputControls {
                 t.changed("scrollButton", Some(code.to_string()));
             }
             capture.stop(Some(tr!("Button {code} selected", code = code as i64)));
-        }));
-        let c = Rc::downgrade(&capture);
-        capture.button.connect_clicked(move |button| {
-            let Some(capture) = c.upgrade() else { return };
-            capture.listening.set(true);
-            button.add_css_class("suggested-action");
-            button.set_label(&tr!("Press the mouse button now…"));
-            let c2 = Rc::downgrade(&capture);
-            let id = glib::timeout_add_seconds_local_once(8, move || if let Some(capture) = c2.upgrade() {
-                capture.timer.borrow_mut().take();
-                capture.stop(None);
-            });
-            *capture.timer.borrow_mut() = Some(id);
-        });
-        let gesture = gtk::GestureClick::builder().button(0).build();
-        gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let c = Rc::downgrade(&capture);
-        gesture.connect_pressed(move |gesture, _, _, _| {
-            let Some(capture) = c.upgrade() else { return };
-            if !capture.listening.get() {
-                return;
-            }
-            // Claimed in the capture phase, so the press does not also click.
-            gesture.set_state(gtk::EventSequenceState::Claimed);
-            capture.record(gesture.current_button());
-        });
-        capture.button.add_controller(gesture);
-        capture
+        })
     }
 
     fn test_area(&self) {
@@ -1068,12 +1357,15 @@ impl InputControls {
         let snap_barrier = self.snap_barrier_pending.borrow().map(|pixels| {
             (pixels, self.snap_barrier.borrow().unwrap_or(window_drag_config::BARRIER_DEFAULT))
         });
+        let mouse_buttons = self.mouse_buttons_pending.borrow().clone()
+            .map(|wanted| (wanted, self.mouse_buttons.borrow().clone().unwrap_or_default()));
         self.status.set_text(&tr!("Applying input settings…"));
         let backend = self.backend.borrow().clone();
         let weak = Rc::downgrade(self);
         run_in_thread(self.closed.clone(), move || {
             let backend = backend.ok_or_else(|| "Input settings require a running tessel-wc session.".to_string())?;
-            backend.save_all(&updates, &expected, &gestures, &gestures_expected, window_drag.as_deref(), &window_drag_expected, snap_barrier)
+            backend.save_everything(&updates, &expected, &gestures, &gestures_expected, window_drag.as_deref(), &window_drag_expected, snap_barrier,
+                                    mouse_buttons.as_ref().map(|(wanted, expected)| (wanted, expected)))
                 .map_err(|e| e.to_string())
         }, move |result| if let Some(t) = weak.upgrade() { t.applied(result) });
     }
@@ -1096,6 +1388,7 @@ impl InputControls {
                 self.load_gestures();
                 self.load_window_drag();
                 self.load_snap_barrier();
+                self.load_mouse_buttons();
                 self.render();
                 self.status.set_text(&tr!("Input settings applied and saved."));
             }
@@ -1135,7 +1428,7 @@ impl InputControls {
                 self.selector.set_selected(index as u32);
             }
         }
-        if (setting.target == "windowDrag" || setting.target == "snapBarrier") && selected.0 != "non-touch" {
+        if (setting.target == "windowDrag" || setting.target == "snapBarrier" || setting.target == "mouseButtons") && selected.0 != "non-touch" {
             if let Some(index) = self.profiles.borrow().iter().position(|(n, _, _)| n == "non-touch") {
                 self.selector.set_selected(index as u32);
             }
@@ -1178,6 +1471,7 @@ pub fn build_page_with(host: &Host, backend: Option<InputConfig>, loader: Option
     page.add_target("touchpadGestures", &controller.gesture_root);
     page.add_target("windowDrag", &controller.window_drag_root);
     page.add_target("snapBarrier", &controller.snap_barrier_root);
+    page.add_target("mouseButtons", &controller.mouse_buttons_root);
     page.set_controller(controller);
     page
 }

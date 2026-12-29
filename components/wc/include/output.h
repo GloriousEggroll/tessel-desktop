@@ -78,6 +78,15 @@ struct output *output_nearest_to_cursor(void);
 struct output *output_get_adjacent(struct output *output,
 	enum lab_edge edge, bool wrap);
 
+/**
+ * output_get_cycled() - Tessel: the next (@step 1) or previous (@step -1)
+ * output after @output in the order of their connector names, compared as
+ * people count ("DP-2" before "DP-10"), wrapping around. Only usable outputs
+ * in the layout count; the arrangement of the outputs does not matter.
+ * Returns NULL when there is no other one.
+ */
+struct output *output_get_cycled(struct output *output, int step);
+
 bool output_is_usable(struct output *output);
 void output_update_usable_area(struct output *output);
 void output_update_all_usable_areas(bool layout_changed);

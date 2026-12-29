@@ -12,6 +12,8 @@ pub mod workspace_settings;
 pub mod input_config;
 pub mod gesture_config;
 pub mod window_drag_config;
+pub mod find_pointer_config;
+pub mod mouse_buttons_config;
 pub mod input_devices;
 pub mod mouse_polling;
 pub mod keyboard_config;

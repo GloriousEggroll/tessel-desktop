@@ -122,6 +122,7 @@ parse_privileged_interface(const char *name)
 		"ext_image_copy_capture_manager_v1",
 		"ext_output_image_capture_source_manager_v1",
 		"tessel_global_shortcuts_manager_v1",
+		"tessel_workspace_capture_source_manager_v1",
 	};
 
 	static_assert(ARRAY_SIZE(ifaces) <= 32,
@@ -810,6 +811,40 @@ fill_tablet_button_map(xmlNode *node)
 	tablet_button_mapping_add(map_from, map_to);
 }
 
+/*
+ * Tessel: <mouse><buttonMap button="Task" to="Middle"/>: a mouse button that
+ * acts as another one, for applications and mouse bindings alike. Buttons
+ * are named as in mouse bindings (also by their event code, e.g. "0x118").
+ */
+static void
+fill_mouse_button_map(xmlNode *node)
+{
+	char buf[256];
+	uint32_t from = UINT32_MAX, to = UINT32_MAX;
+	if (lab_xml_get_string(node, "button", buf, sizeof(buf))) {
+		from = mousebind_button_from_str(buf, NULL);
+	}
+	if (lab_xml_get_string(node, "to", buf, sizeof(buf))) {
+		to = mousebind_button_from_str(buf, NULL);
+	}
+	if (from == UINT32_MAX || to == UINT32_MAX) {
+		wlr_log(WLR_ERROR, "Invalid <mouse><buttonMap>: needs 'button' and 'to'");
+		return;
+	}
+	for (size_t i = 0; i < rc.mouse_button_map_count; i++) {
+		if (rc.mouse_button_map[i].from == from) {
+			rc.mouse_button_map[i].to = to;
+			return;
+		}
+	}
+	if (rc.mouse_button_map_count == BUTTON_MAP_MAX) {
+		wlr_log(WLR_ERROR, "Too many <mouse><buttonMap> entries");
+		return;
+	}
+	rc.mouse_button_map[rc.mouse_button_map_count++] =
+		(struct button_map_entry){ .from = from, .to = to };
+}
+
 static int
 get_accel_profile(const char *s)
 {
@@ -1278,6 +1313,8 @@ entry(xmlNode *node, char *nodename, char *content)
 		fill_font(node);
 	} else if (!strcasecmp(nodename, "map.tablet")) {
 		fill_tablet_button_map(node);
+	} else if (!strcasecmp(nodename, "buttonMap.mouse")) {
+		fill_mouse_button_map(node);
 
 	/* handle nodes without content, e.g. <keyboard><default /> */
 	} else if (!strcmp(nodename, "default.keyboard")) {
@@ -1376,6 +1413,10 @@ entry(xmlNode *node, char *nodename, char *content)
 	} else if (!strcasecmp(nodename, "raiseOnFocusDelay.focus")) {
 		long val = strtol(content, NULL, 10);
 		rc.raise_on_focus_delay_ms = val > 0 ? (uint32_t)val : 0;
+	} else if (!strcasecmp(nodename, "ctrl.findPointer")) {
+		set_bool(content, &rc.find_pointer_ctrl);
+	} else if (!strcasecmp(nodename, "shake.findPointer")) {
+		set_bool(content, &rc.find_pointer_shake);
 	} else if (!strcasecmp(nodename, "doubleClickTime.mouse")) {
 		long doubleclick_time_parsed = strtol(content, NULL, 10);
 		if (doubleclick_time_parsed > 0) {
@@ -1748,6 +1789,9 @@ rcxml_init(void)
 	rc.snap_edge_range_outer = 10;
 	rc.snap_edge_corner_range = 50;
 	rc.snap_edge_barrier = 100;
+	rc.mouse_button_map_count = 0;
+	rc.find_pointer_ctrl = false;
+	rc.find_pointer_shake = false;
 	rc.snap_overlay_enabled = true;
 	rc.snap_overlay_delay_inner = 500;
 	rc.snap_overlay_delay_outer = 500;

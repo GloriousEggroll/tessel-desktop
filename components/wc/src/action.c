@@ -23,6 +23,7 @@
 #include "cycle.h"
 #include "debug.h"
 #include "input/keyboard.h"
+#include "input/send-keys.h"
 #include "input/key-state.h"
 #include "focus-stealing.h"
 #include "labwc.h"
@@ -144,7 +145,8 @@ struct action_arg_list {
 	X(TOGGLE_SHOW_DESKTOP, "ToggleShowDesktop") \
 	X(WARP_CURSOR, "WarpCursor") \
 	X(HIDE_CURSOR, "HideCursor") \
-	X(DEBUG_TOGGLE_KEY_STATE_INDICATOR, "DebugToggleKeyStateIndicator")
+	X(DEBUG_TOGGLE_KEY_STATE_INDICATOR, "DebugToggleKeyStateIndicator") \
+	X(SEND_KEYS, "SendKeys")
 
 /*
  * Will expand to:
@@ -500,6 +502,17 @@ action_arg_from_xml_node(struct action *action, const char *nodename, const char
 			goto cleanup;
 		}
 		if (!strcmp(argument, "direction")) {
+			/*
+			 * Tessel: "next" and "previous" go through the
+			 * outputs in the order of their connector names,
+			 * wrapping around (output_get_cycled()).
+			 */
+			if (!strcasecmp(content, "next")
+					|| !strcasecmp(content, "previous")) {
+				action_arg_add_int(action, "cycle",
+					!strcasecmp(content, "next") ? 1 : -1);
+				goto cleanup;
+			}
 			enum lab_edge edge = lab_edge_parse(content,
 				/*tiled*/ false, /*any*/ false);
 			if (edge == LAB_EDGE_NONE) {
@@ -512,6 +525,17 @@ action_arg_from_xml_node(struct action *action, const char *nodename, const char
 		}
 		if (!strcmp(argument, "wrap")) {
 			action_arg_add_bool(action, argument, parse_bool(content, false));
+			goto cleanup;
+		}
+		break;
+	case ACTION_TYPE_SEND_KEYS:
+		if (!strcmp(argument, "keys")) {
+			if (send_keys_valid(content)) {
+				action_arg_add_str(action, argument, content);
+			} else {
+				nag_log(WLR_ERROR, "Invalid argument for action %s: '%s' (%s)",
+					action_names[action->type], argument, content);
+			}
 			goto cleanup;
 		}
 		break;
@@ -676,6 +700,9 @@ action_is_valid(struct action *action)
 		break;
 	case ACTION_TYPE_PLACE_ON_OUTPUT:
 		arg_name = "output";
+		break;
+	case ACTION_TYPE_SEND_KEYS:
+		arg_name = "keys";
 		break;
 	case ACTION_TYPE_IF:
 	case ACTION_TYPE_FOR_EACH:
@@ -1025,8 +1052,11 @@ get_target_output(struct output *output, struct action *action)
 	const char *output_name = action_get_str(action, "output", NULL);
 	struct output *target = NULL;
 
+	int cycle = action_get_int(action, "cycle", 0);
 	if (output_name) {
 		target = output_from_name(output_name);
+	} else if (cycle) {
+		target = output_get_cycled(output, cycle);
 	} else {
 		enum lab_edge edge =
 			action_get_int(action, "direction", LAB_EDGE_NONE);
@@ -1427,6 +1457,9 @@ run_action(struct view *view, struct action *action,
 		}
 		break;
 	}
+	case ACTION_TYPE_SEND_KEYS:
+		send_keys(action_get_str(action, "keys", ""));
+		break;
 	case ACTION_TYPE_FIT_TO_OUTPUT:
 		if (!view) {
 			break;

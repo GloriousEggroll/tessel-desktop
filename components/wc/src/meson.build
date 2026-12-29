@@ -8,6 +8,7 @@ labwc_sources = files(
   'desktop.c',
   'dnd.c',
   'edges.c',
+  'find-pointer.c',
   'focus-stealing.c',
   'global-shortcuts.c',
   'idle.c',
@@ -37,6 +38,7 @@ labwc_sources = files(
   'view-impl-common.c',
   'window-rules.c',
   'workspaces.c',
+  'workspace-capture.c',
   'xdg.c',
   'xdg-popup.c',
 )

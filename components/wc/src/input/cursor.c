@@ -24,6 +24,7 @@
 #include "config/rcxml.h"
 #include "cycle.h"
 #include "dnd.h"
+#include "find-pointer.h"
 #include "focus-stealing.h"
 #include "idle.h"
 #include "input/gestures.h"
@@ -36,6 +37,7 @@
 #include "output.h"
 #include "resistance.h"
 #include "resize-outlines.h"
+#include "session-lock.h"
 #include "ssd.h"
 #include "view.h"
 #include "tiling.h"
@@ -164,7 +166,7 @@ handle_request_set_cursor(struct wl_listener *listener, void *data)
 	 * Omit cursor notifications when the current cursor is
 	 * invisible, e.g. on touch input.
 	 */
-	if (!seat->cursor_visible) {
+	if (!seat->cursor_visible || find_pointer_cursor_hidden()) {
 		return;
 	}
 
@@ -223,7 +225,7 @@ handle_request_set_shape(struct wl_listener *listener, void *data)
 	 * Omit set shape when the current cursor is
 	 * invisible, e.g. on touch input.
 	 */
-	if (!seat->cursor_visible) {
+	if (!seat->cursor_visible || find_pointer_cursor_hidden()) {
 		return;
 	}
 
@@ -455,7 +457,7 @@ cursor_set(struct seat *seat, enum lab_cursors cursor)
 		return;
 	}
 
-	if (seat->cursor_visible) {
+	if (seat->cursor_visible && !find_pointer_cursor_hidden()) {
 		wlr_cursor_set_xcursor(seat->cursor, seat->xcursor_manager,
 			cursor_names[cursor]);
 	}
@@ -478,7 +480,8 @@ cursor_update_image(struct seat *seat)
 {
 	enum lab_cursors cursor = seat->server_cursor;
 
-	if (!seat->cursor_visible) {
+	/* Also while find-pointer.c shows a bigger copy of it */
+	if (!seat->cursor_visible || find_pointer_cursor_hidden()) {
 		wlr_cursor_unset_image(seat->cursor);
 		return;
 	}
@@ -1003,6 +1006,7 @@ preprocess_cursor_motion(struct seat *seat, struct wlr_pointer *pointer,
 	if (notify) {
 		wlr_seat_pointer_notify_motion(seat->wlr_seat, time_msec, sx, sy);
 	}
+	find_pointer_notify_motion(seat, time_msec);
 }
 
 static double get_natural_scroll_factor(struct wlr_input_device *wlr_input_device)
@@ -1101,7 +1105,9 @@ handle_motion_absolute(struct wl_listener *listener, void *data)
 static void
 process_release_mousebinding(struct cursor_context *ctx, uint32_t button)
 {
-	if (server.input_mode == LAB_INPUT_STATE_CYCLE) {
+	/* Tessel: no mouse binding acts over the lock screen ("All" would) */
+	if (server.input_mode == LAB_INPUT_STATE_CYCLE
+			|| server.session_lock_manager->locked) {
 		return;
 	}
 
@@ -1170,7 +1176,8 @@ static bool
 process_press_mousebinding(struct cursor_context *ctx,
 		uint32_t button)
 {
-	if (server.input_mode == LAB_INPUT_STATE_CYCLE) {
+	if (server.input_mode == LAB_INPUT_STATE_CYCLE
+			|| server.session_lock_manager->locked) {
 		return false;
 	}
 
@@ -1421,25 +1428,35 @@ handle_button(struct wl_listener *listener, void *data)
 	struct wlr_pointer_button_event *event = data;
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
+	find_pointer_notify_button();
+
+	/* Tessel: <mouse><buttonMap>, a button that acts as another one */
+	uint32_t button = event->button;
+	for (size_t i = 0; i < rc.mouse_button_map_count; i++) {
+		if (rc.mouse_button_map[i].from == event->button) {
+			button = rc.mouse_button_map[i].to;
+			break;
+		}
+	}
 
 	bool notify;
 	switch (event->state) {
 	case WL_POINTER_BUTTON_STATE_PRESSED:
-		notify = cursor_process_button_press(seat, event->button,
+		notify = cursor_process_button_press(seat, button,
 			event->time_msec);
 		if (notify) {
 			wlr_seat_pointer_notify_button(seat->wlr_seat, event->time_msec,
-				event->button, event->state);
+				button, event->state);
 		}
 		break;
 	case WL_POINTER_BUTTON_STATE_RELEASED:
-		notify = cursor_process_button_release(seat, event->button,
+		notify = cursor_process_button_release(seat, button,
 			event->time_msec);
 		if (notify) {
 			wlr_seat_pointer_notify_button(seat->wlr_seat, event->time_msec,
-				event->button, event->state);
+				button, event->state);
 		}
-		cursor_finish_button_release(seat, event->button);
+		cursor_finish_button_release(seat, button);
 		break;
 	}
 }
@@ -1567,6 +1584,8 @@ handle_axis(struct wl_listener *listener, void *data)
 	struct wlr_pointer_axis_event *event = data;
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
+	/* Ctrl+scroll (zoom) is not a request to find the pointer */
+	find_pointer_notify_button();
 
 	/* input->scroll_factor is set for pointer/touch devices */
 	assert(event->pointer->base.type == WLR_INPUT_DEVICE_POINTER

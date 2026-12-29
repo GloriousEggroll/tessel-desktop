@@ -160,6 +160,12 @@ struct rcxml {
 	/* mouse */
 	long doubleclick_time;     /* in ms */
 	struct wl_list mousebinds; /* struct mousebind.link */
+	/* Tessel: <mouse><buttonMap button="" to=""/>, buttons that act as others */
+	uint16_t mouse_button_map_count;
+	struct button_map_entry mouse_button_map[BUTTON_MAP_MAX];
+	/* Tessel: <findPointer ctrl="" shake=""/> */
+	bool find_pointer_ctrl;
+	bool find_pointer_shake;
 
 	/* touchpad */
 	struct wl_list gesturebinds; /* struct gesturebind.link */

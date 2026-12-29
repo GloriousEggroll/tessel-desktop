@@ -307,6 +307,45 @@ keysym, modifiers and a mode, and gets `pressed` and `released`.
 `t/global-shortcuts/run.sh` (meson test `global-shortcuts`, skipped without Xwayland) checks this in
 a headless session with XTEST keys.
 
+## All displays as one capture source (issue #119; not in upstream labwc)
+
+`src/workspace-capture.c` implements `tessel-workspace-capture-v1` (`protocols/`; the portal has a
+copy in `components/portal/protocols/`, keep the two the same): one `ext_image_capture_source_v1`
+for the whole output layout, which xdg-desktop-portal-tessel's ScreenCast offers as "Entire
+workspace". Sessions use it with `ext-image-copy-capture-v1` like an output source.
+
+- The image is the bounding box of the enabled outputs in the layout, in layout (logical)
+  coordinates, times the largest output scale, scaled down so that neither side exceeds 16384
+  pixels. Each output goes to its place at that scale (a 1x screen next to a 2x one is enlarged,
+  so the 2x one keeps all its detail); rotated and flipped outputs are drawn upright; parts of the
+  box no output covers are black. The image is 8-bit RGB, in the output's own format and modifiers
+  when that is `XRGB8888`/`ARGB8888`, otherwise in one the driver chooses.
+- Nothing is rendered twice: while a session runs, every output's committed buffer is copied into
+  the image (GPU blit, only the output's own frame damage, one pixel wider for the filter), and
+  each copy is a frame of the source with that damage in image coordinates. ext-image-copy-capture
+  then copies only the damage into the client's buffer, so the stream gets frames as fast as the
+  fastest output draws and none when nothing changes; the client's own frame rate limit paces it.
+  A capture request with old damage is answered from the image without waiting for an output.
+- While the source runs, the outputs compose every frame (no direct scan-out, as with the output
+  sources of wlroots) and, with `paint_cursors`, use software cursors, so the cursor is in their
+  buffers and therefore in the image, also when it sits across two outputs. As in wlroots, the
+  first session to start decides about the cursor.
+- The first frame waits until every output drew once (at most 250 ms; an output that does not
+  draw stays black).
+- When outputs are added, removed, moved, scaled, rotated, switched on or off or change their
+  mode, the image follows the new layout from the next idle moment (one update for a burst of
+  changes): with a new size it sends new buffer constraints, so the portal renegotiates the
+  PipeWire stream to the new size; the image is cleared and redrawn from every output's next
+  frame. Without any enabled output the last image and size stay until one is back. After a GPU
+  reset the image is made again with the new renderer.
+- The image (up to 16384x16384) exists only while a session runs.
+- Privileged like the output source: not offered to sandboxed clients; `<privilegedInterfaces>`
+  can hide it (`tessel_workspace_capture_source_manager_v1`).
+- Colour: the outputs' buffers are copied as they are. An HDR output's PQ content is not tone
+  mapped into the 8-bit image.
+
+`components/portal/tests/workspace/run.sh` checks it end to end (see the portal's TESSEL.md).
+
 ## Moving a window without holding a button
 
 The tiling socket request `move-window <id>` (`id` from the `windows` reply; every reply has
@@ -362,6 +401,21 @@ Keyboard: Super+Ctrl+Shift+Left/Right (built-in defaults, `MoveToOutput` with `d
 `wrap="yes"`; Super+Shift+Left/Right swap tiles while tiling is on). Test: `t/send-output/run.sh`
 (meson test `send-window-output`): a private headless session with two outputs and a normal, a
 maximized and a fullscreen Wayland window.
+
+### The next or previous display (issue #115; not in upstream labwc)
+
+`MoveToOutput` and `FocusOutput` take `direction="next"` and `direction="previous"` besides
+`left`/`right`/`up`/`down`: the output after (before) the window's own one, in the order of the
+connector names compared as people count (`DP-1`, `DP-2`, `DP-10`, `HDMI-A-1`; `output_get_cycled()`
+in `src/output.c`), wrapping around (`wrap` does not matter). Where the outputs are arranged does
+not matter, so a window cycles through all of them like a list. Only outputs in the layout count:
+not mirrors (issue #85), not turned off ones. Tessel has no other numbering of displays: Settings >
+Displays names them by make, model and connector, and lists them in the compositor's order, which
+changes with hot plugging, so connector names are the order that stays. The window keeps its state
+as with any `MoveToOutput`. No keys by default (Super+Shift+Left/Right swap tiles while tiling is
+on); Settings > Keyboard Shortcuts > Add Shortcut > Move window to another monitor offers "Move window
+to the next monitor" and "Move window to the previous monitor" (written without `wrap`), and so does
+Mouse & Touchpad > Extra mouse buttons. Test: `t/input-extras/run.sh` (meson test `input-extras`).
 
 ## Mirroring a display (issue #85)
 
@@ -511,8 +565,75 @@ away from the edge. Not applied to absolute pointers, to windows Tessel tiling a
 "snap to output" moves (`interactive_edge_barrier()` in `src/interactive.c`, called from
 `handle_motion()`). Stock labwc ignores the extra element.
 
+## Extra mouse buttons (issue #117; not in upstream labwc)
+
+- Mouse bindings name buttons beyond `Left` … `Task` by their Linux event code, decimal or hex:
+  `<mousebind button="0x118" action="Press">` is the ninth button (codes `0x100` to `0x2ff`,
+  `mousebind_button_from_str()`). Mice report buttons 9 to 16 as `0x118` to `0x11f`.
+- `<mouse><buttonMap button="Task" to="Middle"/></mouse>`: a button that acts as another one, for
+  applications and mouse bindings alike (`handle_button()` in `src/input/cursor.c`; up to 16, the
+  last one of a button wins). Buttons are named as in mouse bindings.
+- The action `SendKeys keys="C-c"` (keys as in `<keybind key="">`; `src/input/send-keys.c`): when a
+  compositor key binding has exactly these keys, its actions run (so a button can open the
+  application menu or take a screenshot); otherwise the keys are pressed and released for the
+  focused window, with these modifiers only (Shift or AltGr added when the keymap needs them for
+  a key, a key of another layout uses that layout for the moment), then the held modifiers are sent
+  again. Applications' global shortcuts (tessel-global-shortcuts-v1) do not see these keys. A
+  binding whose keys run SendKeys again does not loop.
+- No mouse binding acts while the session is locked (a binding of context `All` matched the lock
+  screen before).
+- Global Settings > Mouse & Touchpad > Mouse defaults > Extra mouse buttons writes these (context
+  `All`, action `Press`, and `buttonMap … to="Middle"` for a middle click) between
+  `<!-- Tessel mouse buttons begin -->` and `<!-- Tessel mouse buttons end -->` in `<mouse>`, before
+  the window drag block; the block holds `<default/>` when `<mouse>` has no bindings of its own, so
+  the default mouse bindings stay (`components/settings/system/src/mouse_buttons_config.rs`).
+  Buttons it offers: `Side` and up (left, right and middle are not offered), recorded by pressing
+  them on the page.
+
+Test: `t/input-extras/run.sh`: a button sends Ctrl+C (the window gets the keys, not the button),
+`Task` becomes a middle click, `0x118` runs its binding, SendKeys of a bound key runs the binding,
+an unbound button reaches the window.
+
+## Finding the pointer (issue #114; not in upstream labwc)
+
+`<findPointer ctrl="yes" shake="yes"/>` (also as elements; both `no` by default, `src/find-pointer.c`):
+
+- `ctrl`: pressing and releasing Ctrl (left or right) alone, within 600 ms, shows two rings that
+  close in on the pointer (0.7 s). Ctrl still reaches the application as always. Nothing is shown
+  when another key or a button was held when Ctrl went down, when a key, button or scroll came
+  while it was held, or when it was held longer.
+- `shake`: moving the pointer back and forth quickly (the path in 0.8 s is 3.5 times the diagonal
+  of the box it covers, at least 30 px) shows it three times as big: it grows in 0.12 s, stays while
+  the shaking goes on and 0.6 s after, and shrinks in 0.25 s. Shown is the theme's arrow at its
+  biggest fitting size, scaled to three times the pointer's size and the output's scale; meanwhile
+  the cursor itself is hidden (also what clients set), and afterwards set again.
+- Both are scene buffers above everything at the pointer, which never take input or the focus, and
+  follow the pointer. With both off nothing is created and the input hooks return at once; nothing
+  runs between effects. A reconfigure ends a bigger pointer.
+
+Global Settings > Accessibility > Find the pointer sets them. Test: `t/input-extras/run.sh` checks
+both with `WLR_HEADLESS_DUMP` (what is drawn), Ctrl in chords, held, with a click, and both off.
+
 ## Taking a new upstream release
 
 Diff the new labwc (and wlroots) release against the one imported in commit 1 and apply that diff
 here; conflicts are in the files Tessel changed. Build and test with
 `distribution/fedora/build.sh tessel-wc` (it runs the unit tests).
+
+## Custom snap layouts (issue #114)
+
+Settings > Desktop Behavior > Snap layouts now splits a screen freely (any area side by side or top
+and bottom, borders dragged, areas removed, layouts saved by name, an editor over the whole screen).
+No compositor change was needed: it writes plain `<region output="…">` elements in its managed
+`<!-- tessel snap layouts … -->` block of rc.xml, which `src/regions.c` already handles for any set of
+rectangles (edge drags pick the nearest area, any modifier while dragging the area under the
+pointer, Super+Arrow moves between areas). Areas of an equal grid keep their `tessel-<column>-<row>`
+names; other areas are named by their place in the split tree (`tessel-1-2`, `tessel-2`, …), so a
+window snapped into an area follows it when a border moves (the reconfigure evacuates and
+re-matches by name). The space around a snapped window is `<core><gap>` (Settings: Window gap and
+Gapless): the full gap at the screen's edges and half of it on either side of a border between
+areas (`view_get_region_snap_box()` in src/view.c).
+
+Tests: `t/snap-zones/run.sh` (meson test `snap-zones`): a wide centre with two stacked areas on
+either side, windows dragged to the edges into each area with a gap of 12 and of 0, and a snapped
+window following its area when the borders move.

@@ -13,6 +13,7 @@
 #include <assert.h>
 #include <drm_fourcc.h>
 #include <glib.h>
+#include <stdlib.h>
 #include <strings.h>
 #include <wlr/backend/wayland.h>
 #include <wlr/config.h>
@@ -1694,6 +1695,58 @@ output_get_adjacent(struct output *output, enum lab_edge edge, bool wrap)
 	}
 
 	return output;
+}
+
+/* Usable and in the layout: not a mirror, not turned off */
+static bool
+output_is_cyclable(struct output *output)
+{
+	return output_is_usable(output)
+		&& wlr_output_layout_get(server.output_layout, output->wlr_output);
+}
+
+static int
+compare_connector_keys(const void *a, const void *b)
+{
+	const struct output *x = *(struct output *const *)a;
+	const struct output *y = *(struct output *const *)b;
+	gchar *kx = g_utf8_collate_key_for_filename(x->wlr_output->name, -1);
+	gchar *ky = g_utf8_collate_key_for_filename(y->wlr_output->name, -1);
+	int result = strcmp(kx, ky);
+	g_free(kx);
+	g_free(ky);
+	return result ? result : strcmp(x->wlr_output->name, y->wlr_output->name);
+}
+
+struct output *
+output_get_cycled(struct output *output, int step)
+{
+	if (!output_is_usable(output) || !step) {
+		return NULL;
+	}
+	size_t count = 0;
+	struct output *o;
+	wl_list_for_each(o, &server.outputs, link) {
+		count++;
+	}
+	struct output **sorted = znew_n(*sorted, count + 1);
+	size_t n = 0;
+	wl_list_for_each(o, &server.outputs, link) {
+		if (output_is_cyclable(o) || o == output) {
+			sorted[n++] = o;
+		}
+	}
+	qsort(sorted, n, sizeof(*sorted), compare_connector_keys);
+	struct output *result = NULL;
+	for (size_t i = 0; i < n; i++) {
+		if (sorted[i] == output) {
+			size_t next = (i + n + (step > 0 ? 1 : n - 1)) % n;
+			result = sorted[next] == output ? NULL : sorted[next];
+			break;
+		}
+	}
+	free(sorted);
+	return result;
 }
 
 bool

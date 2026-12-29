@@ -3,6 +3,7 @@
 #include "config/mousebind.h"
 #include <assert.h>
 #include <linux/input-event-codes.h>
+#include <stdlib.h>
 #include <strings.h>
 #include <wlr/util/log.h>
 #include "common/list.h"
@@ -44,6 +45,17 @@ mousebind_button_from_str(const char *str, uint32_t *modifiers)
 		return BTN_BACK;
 	} else if (!strcasecmp(str, "Task")) {
 		return BTN_TASK;
+	} else if (*str >= '0' && *str <= '9') {
+		/*
+		 * Tessel: any other button by its Linux event code, decimal
+		 * or hex ("0x118" is the ninth mouse button), for mice with
+		 * more buttons than the names above.
+		 */
+		char *end;
+		unsigned long code = strtoul(str, &end, 0);
+		if (!*end && code >= BTN_MISC && code <= KEY_MAX) {
+			return code;
+		}
 	}
 invalid:
 	wlr_log(WLR_ERROR, "unknown button (%s)", str);

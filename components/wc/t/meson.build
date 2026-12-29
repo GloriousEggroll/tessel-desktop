@@ -327,3 +327,29 @@ if have_resize_pacing_test
     )
   endif
 endif
+
+# Issues #115, #117 and #114: MoveToOutput next/previous, extra mouse buttons
+# (buttonMap, button codes, SendKeys) and finding the pointer. See
+# input-extras/run.sh.
+input_extras_wayland_client = dependency('wayland-client', required: false)
+have_input_extras_test = input_extras_wayland_client.found()
+if have_input_extras_test
+  input_extras_protocols = []
+  foreach name, xml : {
+    'xdg-shell': wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
+    'virtual-pointer': meson.current_source_dir() / 'mirror/wlr-virtual-pointer-unstable-v1.xml',
+    'virtual-keyboard': meson.current_source_dir() / 'held-keys/virtual-keyboard-unstable-v1.xml',
+  }
+    input_extras_protocols += custom_target('input_extras_@0@_c'.format(name), input: xml,
+      output: 'input-extras-@BASENAME@-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    input_extras_protocols += custom_target('input_extras_@0@_h'.format(name), input: xml,
+      output: 'input-extras-@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  input_extras_client = executable(
+    'input-extras-client',
+    sources: ['input-extras/client.c'] + input_extras_protocols,
+    dependencies: [input_extras_wayland_client],
+  )
+endif

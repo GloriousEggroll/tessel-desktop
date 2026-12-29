@@ -67,8 +67,10 @@
 #include "decorations.h"
 #include "desktop-entry.h"
 #include "global-shortcuts.h"
+#include "workspace-capture.h"
 #include "idle.h"
 #include "input/keyboard.h"
+#include "find-pointer.h"
 #include "labwc.h"
 #include "layers.h"
 #include "magnifier.h"
@@ -124,6 +126,7 @@ reload_config_and_theme(void)
 	cycle_finish(/*switch_focus*/ false);
 	menu_reconfigure();
 	seat_reconfigure();
+	find_pointer_reconfigure();
 	regions_reconfigure();
 	resize_indicator_reconfigure();
 	kde_server_decoration_update_default();
@@ -810,6 +813,8 @@ server_init(void)
 	wlr_screencopy_manager_v1_create(server.wl_display);
 	wlr_ext_image_copy_capture_manager_v1_create(server.wl_display, 1);
 	wlr_ext_output_image_capture_source_manager_v1_create(server.wl_display, 1);
+	/* issue #119: all outputs as one capture source */
+	workspace_capture_init();
 
 	server.toplevel_capture.manager =
 		wlr_ext_foreign_toplevel_image_capture_source_manager_v1_create(
@@ -957,6 +962,7 @@ server_finish(void)
 	global_shortcuts_finish();
 
 	nag_finish();
+	find_pointer_finish();
 	seat_finish();
 	output_finish();
 	xdg_shell_finish();

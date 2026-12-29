@@ -18,6 +18,7 @@
 #include "idle.h"
 #include "input/ime.h"
 #include "input/key-state.h"
+#include "find-pointer.h"
 #include "labwc.h"
 #include "menu/menu.h"
 #include "session-lock.h"
@@ -758,6 +759,9 @@ handle_key(struct wl_listener *listener, void *data)
 			&& !input_method_emulates_keyboard(keyboard)) {
 		global_shortcuts_release(event->keycode, event->time_msec);
 	}
+
+	/* Tessel: Ctrl pressed and released alone shows where the pointer is */
+	find_pointer_notify_key(keyboard, event);
 
 	enum lab_key_handled handled =
 		handle_compositor_keybindings(keyboard, event);

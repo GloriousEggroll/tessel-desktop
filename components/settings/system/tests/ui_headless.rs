@@ -3,7 +3,7 @@
 //! `components/settings/tests/headless.sh`. Every file the pages write
 //! is a scratch copy; every runner, device list, polling backend and account
 //! service is a fake. Under plain `cargo test` it skips itself.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -122,6 +122,22 @@ fn wait(condition: impl Fn() -> bool, seconds: f64) -> bool {
         settle(0.02);
     }
     condition()
+}
+
+/// The first widget of type `T` under `widget`, depth first.
+fn find_widget<T: IsA<gtk::Widget>>(widget: &impl IsA<gtk::Widget>) -> Option<T> {
+    let node: &gtk::Widget = widget.upcast_ref();
+    if let Some(found) = node.downcast_ref::<T>() {
+        return Some(found.clone());
+    }
+    let mut child = node.first_child();
+    while let Some(item) = child {
+        if let Some(found) = find_widget::<T>(&item) {
+            return Some(found);
+        }
+        child = item.next_sibling();
+    }
+    None
 }
 
 fn texts(widget: &impl IsA<gtk::Widget>) -> Vec<String> {
@@ -742,8 +758,8 @@ fn shortcuts_move_window_to_another_monitor(app: &gtk::Application) -> Result<()
     settle(0.05);
     check!(!dialog.command_part.is_visible() && dialog.monitor_part.is_visible());
     let labels: Vec<String> = dialog.targets.iter().map(|t| t.2.clone()).collect();
-    check!(labels[..4] == ["Move window to the monitor on the left", "Move window to the monitor on the right", "Move window to the monitor above",
-                           "Move window to the monitor below"], "{labels:?}");
+    check!(labels[..6] == ["Move window to the monitor on the left", "Move window to the monitor on the right", "Move window to the monitor above",
+                           "Move window to the monitor below", "Move window to the next monitor", "Move window to the previous monitor"], "{labels:?}");
     // Then each connected monitor by its connector (the private compositor's output).
     let headless = dialog.targets.iter().position(|t| t.1 == "HEADLESS-1").ok_or(format!("no HEADLESS-1 in {:?}", dialog.targets))?;
     check!(dialog.targets[headless].2.starts_with("Move window to monitor HEADLESS-1"), "{:?}", dialog.targets[headless]);
@@ -781,6 +797,18 @@ fn shortcuts_move_window_to_another_monitor(app: &gtk::Application) -> Result<()
     settle(0.1);
     check!(read(&rc).contains("<keybind key=\"W-C-S-1\"><action name=\"MoveToOutput\" output=\"HEADLESS-1\"/></keybind>"), "{}", read(&rc));
     check!(listed("W-C-S-1").is_some_and(|s| s.translated() == "Move window to monitor HEADLESS-1" && s.group == "Windows"));
+    // The next monitor (issue #115): by connector name, wrapping; no key is shipped for it.
+    let dialog = c.open_add();
+    settle(0.05);
+    dialog.kind.set_selected(1);
+    let next = dialog.targets.iter().position(|t| t.0 == "next").ok_or("no next monitor")?;
+    dialog.monitor.set_selected(next as u32);
+    check!(dialog.monitor_action() == gs_system::labwc_settings::Action::new("MoveToOutput", &[("direction", "next")]));
+    dialog.set("W-C-S-2");
+    check!(dialog.submit());
+    settle(0.1);
+    check!(read(&rc).contains("<keybind key=\"W-C-S-2\"><action name=\"MoveToOutput\" direction=\"next\"/></keybind>"), "{}", read(&rc));
+    check!(listed("W-C-S-2").is_some_and(|s| s.translated() == "Move window to the next monitor" && s.group == "Windows" && s.custom()));
     // The cheat sheet lists them in the Windows column.
     let sheet = CheatSheet::with_store(&base.app, Some(store.clone()));
     sheet.present();
@@ -1740,6 +1768,53 @@ fn accessibility_writes_gsettings_and_cursor_environment(app: &gtk::Application)
     Ok(())
 }
 
+/// Issue #114: "Find the pointer" writes tessel-wc's `<findPointer>` and asks
+/// for one reload per change; both switches are off by default.
+fn accessibility_find_pointer_writes_rc_xml(app: &gtk::Application) -> Result<(), String> {
+    let base = Base::new(app, "a11y-find");
+    let rc = base.root.join("rc.xml");
+    let original = "<?xml version=\"1.0\"?>\n<labwc_config>\n  <mouse><default/></mouse>\n</labwc_config>\n";
+    std::fs::write(&rc, original).unwrap();
+    let reloads = Rc::new(Cell::new(0));
+    let r2 = reloads.clone();
+    let reconfigure: gs_system::labwc_settings::Reconfigure = Rc::new(move |done| {
+        r2.set(r2.get() + 1);
+        if let Some(done) = done { done(true, String::new()) }
+    });
+    let mut backend = AccessibilityBackend::new(Some(base.root.join("environment")), Some(Rc::new(|_argv, _done| {})));
+    backend.orca = Some(false);
+    let page = base.show(gs_system::accessibility_page::build_page_find_pointer(Some(backend), Some(rc.clone()), reconfigure));
+    let c = page.controller::<AccessibilityPage>().unwrap();
+    check!(!c.find_pointer_ctrl.is_active() && !c.find_pointer_shake.is_active() && c.find_pointer_ctrl.is_sensitive());
+    check!(read(&rc) == original && reloads.get() == 0, "opening the page wrote: {}", read(&rc));
+    c.find_pointer_ctrl.set_active(true);
+    check!(read(&rc).contains("<findPointer ctrl=\"yes\" shake=\"no\"/>"), "{}", read(&rc));
+    check!(reloads.get() == 1);
+    c.find_pointer_shake.set_active(true);
+    check!(read(&rc).contains("<findPointer ctrl=\"yes\" shake=\"yes\"/>") && reloads.get() == 2, "{}", read(&rc));
+    check!(!c.status.has_css_class("error"), "{}", c.status.text());
+    // Changed elsewhere: refused, and the switches show the file.
+    std::fs::write(&rc, original.replace("</labwc_config>", "  <findPointer ctrl=\"no\" shake=\"yes\"/>\n</labwc_config>")).unwrap();
+    c.find_pointer_shake.set_active(false);
+    settle(0.1);
+    check!(c.status.has_css_class("error"), "{} / {} / {}", c.status.text(), read(&rc), reloads.get());
+    check!(!c.find_pointer_ctrl.is_active() && c.find_pointer_shake.is_active());
+    check!(reloads.get() == 2);
+    c.find_pointer_shake.set_active(false);
+    check!(read(&rc) == original && reloads.get() == 3, "{}", read(&rc));
+    for key in ["a11y-find-pointer-ctrl", "a11y-find-pointer-shake"] {
+        check!(page.search_targets.borrow().contains_key(key), "missing target {key}");
+    }
+    // A broken rc.xml: the switches cannot be used.
+    std::fs::write(&rc, "<labwc_config><findPointer/><findPointer/></labwc_config>").unwrap();
+    let broken = gs_system::accessibility_page::build_page_find_pointer(None, Some(rc.clone()), Rc::new(|_| {}));
+    let b = broken.controller::<AccessibilityPage>().unwrap();
+    check!(!b.find_pointer_ctrl.is_sensitive() && b.status.has_css_class("error"));
+    base.keep(page);
+    base.keep(broken);
+    Ok(())
+}
+
 fn night_light_saves_and_controls_the_unit_and_warns_about_hdr(app: &gtk::Application) -> Result<(), String> {
     let base = Base::new(app, "night");
     let store = NightLightStore::new(Some(&base.root.join("night.json")), Some(&base.root.join("weather.json")));
@@ -2269,6 +2344,103 @@ fn input_window_drag_card_applies_with_the_page(app: &gtk::Application) -> Resul
     Ok(())
 }
 
+/// Issue #117: the extra mouse buttons card lists the side buttons, records
+/// another button, and writes its block with the page's Apply.
+fn input_mouse_buttons_card_applies_with_the_page(app: &gtk::Application) -> Result<(), String> {
+    use gs_system::mouse_buttons_config::Binding;
+    let f = InputFixture::new(app, "input-mouse-buttons");
+    *f.controller.applications.borrow_mut() = Rc::new(Vec::new);
+    let choice = |c: &InputControls, button: u32| c.control(&format!("mouseButton-{button}")).and_then(|c| c.dropdown().cloned());
+    f.select("touchpad");
+    check!(choice(&f.controller, 0x113).is_none(), "mouse buttons are shown with Mouse defaults");
+    f.controller.reveal_setting(&setting("mouseButtons"));
+    settle(0.1);
+    check!(f.controller.selected.borrow().0 == "non-touch" && f.controller.mouse_buttons_root.is_mapped());
+    let shown = texts(&f.controller.mouse_buttons_root);
+    for wanted in ["Extra mouse buttons", "Back side button", "Forward side button", "Another button"] {
+        check!(shown.iter().any(|t| t == wanted), "{wanted} missing: {shown:?}");
+    }
+    let side = choice(&f.controller, 0x113).ok_or("no side button control")?;
+    let model = side.model().unwrap();
+    let names: Vec<String> = (0..model.n_items()).map(|i| model.item(i).and_downcast::<gtk::StringObject>().unwrap().string().to_string()).collect();
+    check!(names[..4] == ["Default (the application decides)", "Middle click", "Keyboard shortcut", "Run a command or application"], "{names:?}");
+    check!(names.iter().any(|n| n == "Move window to the next monitor") && names.len() == 16, "{names:?}");
+    check!(side.selected() == 0 && !f.controller.has_pending());
+    // Middle click, then back: no edit.
+    side.set_selected(1);
+    check!(f.controller.has_pending());
+    settle(0.1);
+    choice(&f.controller, 0x113).unwrap().set_selected(0);
+    check!(!f.controller.has_pending(), "picking the value it had is no edit");
+    settle(0.1);
+    // A keyboard shortcut opens the key dialog; its key is kept.
+    choice(&f.controller, 0x113).unwrap().set_selected(2);
+    settle(0.1);
+    let dialog = f.controller.mouse_button_dialog.borrow().clone().ok_or("no key dialog")?;
+    check!(dialog.window.is_visible());
+    dialog.window.close();
+    settle(0.1);
+    f.controller.set_mouse_button_keys(0x113, "C-c");
+    settle(0.1);
+    check!(texts(&f.controller.mouse_buttons_root).iter().any(|t| t == "Sends Ctrl + C."), "{:?}", texts(&f.controller.mouse_buttons_root));
+    // Another button, recorded with “Press a button…”: left and right cannot be used.
+    let capture = f.controller.mouse_button_capture.borrow().clone().ok_or("no capture")?;
+    capture.button.emit_clicked();
+    check!(capture.listening());
+    capture.record(1);
+    check!(capture.button.label().unwrap() == "That button cannot be used. Try another.");
+    capture.button.emit_clicked();
+    capture.record(13);
+    settle(0.1);
+    let thirteen = choice(&f.controller, 0x118).ok_or("button 13 was not listed")?;
+    check!(texts(&f.controller.mouse_buttons_root).iter().any(|t| t == "Button 13"));
+    // Run a command: an entry appears.
+    thirteen.set_selected(3);
+    settle(0.1);
+    let entry = find_widget::<gtk::Entry>(&f.controller.mouse_buttons_root).ok_or("no command entry")?;
+    entry.set_text("tessel-files --new-window");
+    choice(&f.controller, 0x114).unwrap().set_selected(4);
+    settle(0.1);
+    f.controller.apply_button.emit_clicked();
+    check!(wait(|| !f.controller.busy.get(), 2.0));
+    settle(0.1);
+    let text = read(&f.path);
+    check!(f.reload_count() == 1 && !f.controller.has_pending(), "{}", f.controller.status.text());
+    check!(f.backend.load_mouse_buttons().unwrap() == vec![(0x113, Binding::Keys("C-c".into())), (0x114, Binding::Action("next-workspace".into())),
+                                                            (0x118, Binding::Command("tessel-files --new-window".into()))], "{text}");
+    check!(text.contains("<mousebind button=\"280\" action=\"Press\"><action name=\"Execute\" command=\"tessel-files --new-window\"/></mousebind>"), "{text}");
+    check!(text[..text.find("<mouse>").unwrap()] == INPUT[..INPUT.find("<mouse>").unwrap()]);
+    check!(choice(&f.controller, 0x118).is_some(), "the page shows what was saved");
+    // An empty key is refused at Apply.
+    choice(&f.controller, 0x113).unwrap().set_selected(0);
+    settle(0.1);
+    choice(&f.controller, 0x114).unwrap().set_selected(2);
+    settle(0.1);
+    if let Some(dialog) = f.controller.mouse_button_dialog.borrow().clone() { dialog.window.close() }
+    settle(0.1);
+    f.controller.apply_button.emit_clicked();
+    check!(wait(|| !f.controller.busy.get(), 2.0));
+    check!(f.controller.status.text().contains("Choose a key combination"), "{}", f.controller.status.text());
+    check!(f.reload_count() == 1);
+    // Every button back to Default removes the block.
+    for button in [0x113, 0x114, 0x118] {
+        if let Some(control) = choice(&f.controller, button) { control.set_selected(0) }
+        settle(0.1);
+    }
+    f.controller.apply_button.emit_clicked();
+    check!(wait(|| !f.controller.busy.get(), 2.0));
+    settle(0.1);
+    check!(f.unchanged(), "{}", read(&f.path));
+    // A block edited by hand is reported; device settings still work.
+    std::fs::write(&f.path, INPUT.replace("</mouse>", "<!-- Tessel mouse buttons begin --></mouse>")).unwrap();
+    f.controller.reload();
+    settle(0.1);
+    check!(f.controller.mouse_buttons.borrow().is_none() && choice(&f.controller, 0x113).is_none());
+    check!(texts(&f.controller.mouse_buttons_root).iter().any(|t| t.contains("edited by hand")));
+    check!(f.controller.state.borrow().is_some());
+    Ok(())
+}
+
 fn snapping_input() -> String {
     INPUT.replace("  <hdrOutputs>", "  <snapping>\n    <range inner=\"20\" outer=\"10\"/>\n    <cornerRange>40</cornerRange>\n  </snapping>\n  <hdrOutputs>")
 }
@@ -2682,7 +2854,8 @@ fn every_section_builds_with_search_targets(app: &gtk::Application) -> Result<()
         ("keyboard", &["keyboard-layouts", "keyboard-switch", "keyboard-compose", "keyboard-level3", "keyboard-esperanto", "keyboard-caps", "keyboard-ctrl", "keyboard-repeat-delay", "keyboard-repeat-rate",
                        "keyboard-automatic", "automatic", "layout", "size", "devices"]),
         ("shortcuts", &["shortcuts-list", "shortcuts-search", "shortcuts-reset", "shortcuts-custom", "shortcuts-apps", "search"]),
-        ("accessibility", &["a11y-text", "a11y-contrast", "a11y-motion", "a11y-cursor-size", "a11y-large-cursor", "a11y-screen-reader"]),
+        ("accessibility", &["a11y-text", "a11y-contrast", "a11y-motion", "a11y-cursor-size", "a11y-large-cursor", "a11y-screen-reader",
+                            "a11y-find-pointer-ctrl", "a11y-find-pointer-shake"]),
         ("defaultapps", &["default-browser", "default-mail", "default-files", "default-terminal", "default-editor", "default-documents",
                           "default-images", "default-video", "default-music", "default-archives"]),
         ("autostart", &["autostart-apps", "autostart-add", "autostart-system"]),
@@ -2753,6 +2926,7 @@ fn main() {
         ("autostart_lists_entries_and_switches_write_private_files", autostart_lists_entries_and_switches_write_private_files),
         ("autostart_add_edit_and_remove", autostart_add_edit_and_remove),
         ("accessibility_writes_gsettings_and_cursor_environment", accessibility_writes_gsettings_and_cursor_environment),
+        ("accessibility_find_pointer_writes_rc_xml", accessibility_find_pointer_writes_rc_xml),
         ("night_light_saves_and_controls_the_unit_and_warns_about_hdr", night_light_saves_and_controls_the_unit_and_warns_about_hdr),
         ("night_light_is_disabled_when_every_output_is_hdr", night_light_is_disabled_when_every_output_is_hdr),
         ("input_browsing_does_not_write_and_controls_reflect_capabilities", input_browsing_does_not_write_and_controls_reflect_capabilities),
@@ -2769,6 +2943,7 @@ fn main() {
         ("input_gesture_card_shows_rc_and_applies_with_the_page", input_gesture_card_shows_rc_and_applies_with_the_page),
         ("input_gestures_without_a_section_and_search", input_gestures_without_a_section_and_search),
         ("input_window_drag_card_applies_with_the_page", input_window_drag_card_applies_with_the_page),
+        ("input_mouse_buttons_card_applies_with_the_page", input_mouse_buttons_card_applies_with_the_page),
         ("input_snap_barrier_applies_with_the_page", input_snap_barrier_applies_with_the_page),
         ("input_snap_barrier_reconfigures_the_private_compositor", input_snap_barrier_reconfigures_the_private_compositor),
         ("workspace_controls_load_apply_and_report_errors", workspace_controls_load_apply_and_report_errors),

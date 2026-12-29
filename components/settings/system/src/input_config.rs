@@ -267,6 +267,11 @@ impl InputConfig {
     /// The window drag mode (see [`window_drag_config`]).
     pub fn load_window_drag(&self) -> Result<String> { window_drag_config::read_mode(&self.0.read()?) }
 
+    /// What the extra mouse buttons do (see [`crate::mouse_buttons_config`]).
+    pub fn load_mouse_buttons(&self) -> Result<crate::mouse_buttons_config::ButtonState> {
+        crate::mouse_buttons_config::read_state(&self.0.read()?)
+    }
+
     /// The display border resistance in pixels (see [`window_drag_config::read_barrier`]).
     pub fn load_snap_barrier(&self) -> Result<i64> { window_drag_config::read_barrier(&self.0.read()?) }
 
@@ -279,8 +284,20 @@ impl InputConfig {
     pub fn save_all(&self, updates: &Updates, expected: &InputState, gestures: &GestureUpdates,
                     gestures_expected: &GestureState, window_drag: Option<&str>, window_drag_expected: &str,
                     snap_barrier: Option<(i64, i64)>) -> Result<InputState> {
+        self.save_everything(updates, expected, gestures, gestures_expected, window_drag, window_drag_expected, snap_barrier, None)
+    }
+
+    /// [`InputConfig::save_all`] that also sets the extra mouse buttons
+    /// (`(wanted, expected)`, None keeps them), read back with
+    /// [`InputConfig::load_mouse_buttons`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_everything(&self, updates: &Updates, expected: &InputState, gestures: &GestureUpdates,
+                           gestures_expected: &GestureState, window_drag: Option<&str>, window_drag_expected: &str,
+                           snap_barrier: Option<(i64, i64)>,
+                           mouse_buttons: Option<(&crate::mouse_buttons_config::ButtonState, &crate::mouse_buttons_config::ButtonState)>)
+                           -> Result<InputState> {
         let original = self.0.read()?;
-        if updates.is_empty() && gestures.is_empty() && window_drag.is_none() && snap_barrier.is_none() {
+        if updates.is_empty() && gestures.is_empty() && window_drag.is_none() && snap_barrier.is_none() && mouse_buttons.is_none() {
             return read_state(&original);
         }
         let mut updated = original.clone();
@@ -295,6 +312,9 @@ impl InputConfig {
         }
         if let Some((pixels, expected)) = snap_barrier {
             updated = window_drag_config::with_barrier(&updated, pixels, expected)?;
+        }
+        if let Some((wanted, expected)) = mouse_buttons {
+            updated = crate::mouse_buttons_config::with_state(&updated, wanted, expected)?;
         }
         self.0.commit(&original, &updated, "Could not reload tessel-wc; the previous input settings were restored.")?;
         read_state(&updated)
@@ -512,6 +532,36 @@ Tap-to-click:            n/a
         assert!(config.load_gestures().unwrap().present);
         let error = config.save_all(&vec![], &config.load().unwrap(), &vec![("gesture-swipe-3-up".into(), "close".into())], &saved, None, "super", None).unwrap_err();
         assert!(error.is_runtime() && error.message().contains("changed elsewhere"));
+        assert_eq!(*calls.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn mouse_buttons_save_with_device_settings_in_one_reload() {
+        use crate::mouse_buttons_config::Binding;
+        let folder = scratch("input-mouse-buttons");
+        let path = folder.join("rc.xml");
+        std::fs::write(&path, CONFIG).unwrap();
+        let calls = Arc::new(Mutex::new(0));
+        let counter = calls.clone();
+        let config = InputConfig::at(&path, folder.join("backups"), Arc::new(move || {
+            *counter.lock().unwrap() += 1;
+            Ok(())
+        }));
+        assert!(config.load_mouse_buttons().unwrap().is_empty());
+        let wanted = vec![(0x113, Binding::Keys("C-c".into())), (0x114, Binding::Middle)];
+        config.save_everything(&vec![update("non-touch", "non-touch", &[("leftHanded", Some("yes"))])], &config.load().unwrap(),
+                               &vec![], &GestureState::default(), None, "super", None, Some((&wanted, &Vec::new()))).unwrap();
+        assert_eq!(*calls.lock().unwrap(), 1);
+        assert_eq!(config.load_mouse_buttons().unwrap(), wanted);
+        assert_eq!(config.load().unwrap().match_profile("non-touch", "non-touch").get("leftHanded"), Some("yes"));
+        // Changed elsewhere: refused, nothing written.
+        let error = config.save_everything(&vec![], &config.load().unwrap(), &vec![], &GestureState::default(), None, "super", None,
+                                           Some((&Vec::new(), &Vec::new()))).unwrap_err();
+        assert!(error.message().contains("changed elsewhere"), "{}", error.message());
+        assert_eq!(*calls.lock().unwrap(), 1);
+        config.save_everything(&vec![], &config.load().unwrap(), &vec![], &GestureState::default(), None, "super", None,
+                               Some((&Vec::new(), &wanted))).unwrap();
+        assert!(config.load_mouse_buttons().unwrap().is_empty());
         assert_eq!(*calls.lock().unwrap(), 2);
     }
 

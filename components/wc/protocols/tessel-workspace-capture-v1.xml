@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="tessel_workspace_capture_v1">
+  <copyright>
+    Copyright © 2026 The Tessel desktop authors
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of this software and associated documentation files (the "Software"),
+    to deal in the Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, sublicense,
+    and/or sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice (including the next
+    paragraph) shall be included in all copies or substantial portions of the
+    Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+  </copyright>
+
+  <description summary="capture all displays as one image">
+    A source for ext-image-copy-capture-v1 that covers the whole output
+    layout: every enabled output at its configured position, in one image.
+    Keep components/wc/protocols and components/portal/protocols the same.
+  </description>
+
+  <interface name="tessel_workspace_capture_source_manager_v1" version="1">
+    <description summary="the whole output layout as a capture source">
+      The source's image is the bounding box of all enabled outputs in the
+      layout. Its size is that box, in layout coordinates, times the largest
+      output scale (reduced so that neither side exceeds 16384 pixels). Every
+      output is drawn into its own place in the box at that scale; parts of
+      the box no output covers are black.
+
+      When outputs are added, removed, moved, scaled, rotated or change their
+      mode, the image follows the new layout: the source sends new buffer
+      constraints when its size changes, and full damage.
+    </description>
+
+    <request name="create_source">
+      <description summary="get the workspace capture source">
+        All sources created here are the same source.
+      </description>
+      <arg name="source" type="new_id" interface="ext_image_capture_source_v1"/>
+    </request>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        Sources created from it are not affected.
+      </description>
+    </request>
+  </interface>
+</protocol>
