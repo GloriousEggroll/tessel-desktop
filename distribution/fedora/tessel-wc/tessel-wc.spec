@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 29c9cff64f655170e2e736a47403cf4a0b09a93a}
+%{!?commit:%global commit 725ace956a41243144b7228f7753961a1f44fe75}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        26%{?dist}
+Release:        27%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-27
+- The keyboard follows a Wine/Proton window reliably on a busy machine; the X11 focus test no longer fails on slow builders (#107)
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-26
 - Interactive resizing waits for the window to draw each size, keeps the opposite edge still, synchronises X11 apps through _NET_WM_SYNC_REQUEST and rounds X11 windows exactly at fractional scales (#131)
 
