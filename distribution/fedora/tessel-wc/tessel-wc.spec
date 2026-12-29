@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 725ace956a41243144b7228f7753961a1f44fe75}
+%{!?commit:%global commit badc390608d13bcad19323de975b663b7f546f2e}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        27%{?dist}
+Release:        28%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-28
+- The global shortcuts test no longer fails at random on build machines
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-27
 - The keyboard follows a Wine/Proton window reliably on a busy machine; the X11 focus test no longer fails on slow builders (#107)
 
