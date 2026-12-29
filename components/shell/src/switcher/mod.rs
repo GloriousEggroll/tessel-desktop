@@ -4,6 +4,7 @@
 pub mod audio;
 pub mod backend;
 pub mod compositor;
+pub mod config;
 pub mod model;
 pub mod overview;
 pub mod ui;
@@ -50,6 +51,7 @@ pub struct WindowSwitcher {
     /// tessel-wc's control socket, for moving windows to other displays.
     sender: RefCell<Rc<dyn Sender>>,
     probe: Cell<u64>,
+    config_path: RefCell<Option<std::path::PathBuf>>,
     me: RefCell<Weak<WindowSwitcher>>,
 }
 
@@ -85,7 +87,8 @@ impl WindowSwitcher {
             modifiers_idle: RefCell::new(None), gesture_closed: Cell::new(false), last_alt: Cell::new(false),
             keyboard: RefCell::new(None), display: display.clone(), seat_handler: RefCell::new(None),
             catalog_monitor: RefCell::new(None), catalog_timer: RefCell::new(None), refresh_theme: RefCell::new(None),
-            sender: RefCell::new(Rc::new(compositor::SocketSender::session())), probe: Cell::new(0), me: RefCell::new(Weak::new()),
+            sender: RefCell::new(Rc::new(compositor::SocketSender::session())), probe: Cell::new(0), config_path: RefCell::new(None),
+            me: RefCell::new(Weak::new()),
         });
         *switcher.me.borrow_mut() = Rc::downgrade(&switcher);
         *cell.borrow_mut() = Rc::downgrade(&switcher);
@@ -271,6 +274,8 @@ impl WindowSwitcher {
         self.mode.set(Mode::Keyboard);
         let view = self.ensure_view();
         view.set_mode(Mode::Keyboard);
+        // Read each time, so Global Settings' choice applies to the next Alt+Tab.
+        view.set_previews(config::load(&self.config_path()).window_previews);
         self.render();
         view.show(self.active_monitor());
         self.do_refresh_theme();
@@ -392,6 +397,16 @@ impl WindowSwitcher {
         self.do_refresh_theme();
         self.probe_moves();
         true
+    }
+
+    /// The switcher's options (`~/.config/tessel/shell/switcher.json`).
+    fn config_path(&self) -> std::path::PathBuf {
+        self.config_path.borrow().clone().unwrap_or_else(config::config_path)
+    }
+
+    /// Read the options from `path` instead (tests).
+    pub fn set_config_path(&self, path: Option<std::path::PathBuf>) {
+        *self.config_path.borrow_mut() = path;
     }
 
     /// The control socket to move windows through (tests: a private fake).

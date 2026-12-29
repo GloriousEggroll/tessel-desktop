@@ -23,6 +23,7 @@ pub mod theme_share;
 pub mod util;
 pub mod window_options;
 pub mod window_positions;
+pub mod window_switcher;
 pub mod workspace_rules;
 pub mod workspaces;
 

@@ -130,6 +130,7 @@ pub struct DesktopControls {
     pub window_positions: Rc<crate::window_positions::WindowPositionsGroup>,
     pub window_options: Rc<crate::window_options::WindowOptionsGroup>,
     pub workspace_rules: Rc<crate::workspace_rules::WorkspaceRulesGroup>,
+    pub window_switcher: Rc<crate::window_switcher::WindowSwitcherGroup>,
 }
 
 impl DesktopControls {
@@ -138,7 +139,8 @@ impl DesktopControls {
                snap_options: Option<&crate::snap_layouts::SnapOptions>,
                position_options: Option<&crate::window_positions::PositionOptions>,
                rule_options: Option<&crate::workspace_rules::RuleOptions>,
-               window_options: Option<&crate::window_options::WindowOptionsOptions>) -> Result<Rc<Self>, String> {
+               window_options: Option<&crate::window_options::WindowOptionsOptions>,
+               switcher_options: Option<&crate::window_switcher::SwitcherOptions>) -> Result<Rc<Self>, String> {
         let workspace = match workspace_factory {
             Some(factory) => factory()?,
             None => crate::workspaces::default_workspace_controls()?,
@@ -159,6 +161,8 @@ impl DesktopControls {
         widget.append(&card);
         let window_options = crate::window_options::WindowOptionsGroup::new(window_options.cloned().unwrap_or_default());
         widget.append(&window_options.widget);
+        let window_switcher = crate::window_switcher::WindowSwitcherGroup::new(switcher_options.cloned().unwrap_or_default());
+        widget.append(&window_switcher.widget);
         let snap_layouts = crate::snap_layouts::SnapLayoutsGroup::new(snap_options.cloned().unwrap_or_default());
         if tiling.enabled_switch() != tiling.switch() {
             snap_layouts.watch_tiling(&tiling.enabled_switch());
@@ -168,7 +172,7 @@ impl DesktopControls {
         widget.append(&window_positions.widget);
         widget.append(&authentication.widget);
         Ok(Rc::new(Self { workspace, tiling, authentication, count, widget, tiling_card: card, snap_layouts, window_positions,
-                     window_options, workspace_rules }))
+                     window_options, workspace_rules, window_switcher }))
     }
 
     pub fn refresh(&self) {
@@ -177,6 +181,7 @@ impl DesktopControls {
         self.snap_layouts.refresh();
         self.window_positions.refresh();
         self.window_options.refresh();
+        self.window_switcher.refresh();
         self.workspace_rules.refresh();
         self.authentication.refresh();
     }
@@ -226,6 +231,7 @@ pub struct DockPageOptions {
     pub window_positions: Option<crate::window_positions::PositionOptions>,
     pub workspace_rules: Option<crate::workspace_rules::RuleOptions>,
     pub window_options: Option<crate::window_options::WindowOptionsOptions>,
+    pub window_switcher: Option<crate::window_switcher::SwitcherOptions>,
 }
 
 /// One embedded page; `page.controller::<DockPage>()` gives the live
@@ -280,7 +286,7 @@ impl DockPage {
             Some(DesktopControls::new(self.options.workspace_factory.as_ref(), self.options.tiling_factory.as_ref(),
                                       self.options.authentication_factory.as_ref(), self.options.snap_layouts.as_ref(),
                                       self.options.window_positions.as_ref(), self.options.workspace_rules.as_ref(),
-                                      self.options.window_options.as_ref())?)
+                                      self.options.window_options.as_ref(), self.options.window_switcher.as_ref())?)
         } else {
             None
         };
@@ -442,6 +448,8 @@ impl DockPage {
                 page.add_target("title_button_desk", &extra.window_options.desk);
                 page.add_target("title_middle_click", &extra.window_options.middle);
                 page.add_target("focus_stealing", &extra.window_options.stealing);
+                page.add_target("window_previews", &extra.window_switcher.previews);
+                page.add_target("activities_overview", &extra.window_switcher.activities);
             }
         }
     }

@@ -190,13 +190,22 @@ struct GaplessInner {
     runner: Runner,
     widget: gtk::Box,
     switch: gtk::Switch,
+    gap: gtk::SpinButton,
     error: gtk::Label,
     control: RefCell<Option<AsyncSwitch>>,
     loading: Cell<bool>,
+    gap_updating: Cell<bool>,
+    gap_busy: Cell<bool>,
+    gap_pending: RefCell<Option<glib::SourceId>>,
 }
 
+/// Gapless and the window gap: the space between tiled windows, windows
+/// snapped to edges or snap layout areas, and the screen edges.
 #[derive(Clone)]
 pub struct GaplessControls(Rc<GaplessInner>);
+
+/// Gap changes from the spin button are applied this long after the last one.
+pub const GAP_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(400);
 
 impl GaplessControls {
     pub fn new(backend: Arc<TilingConfig>, runner: Runner) -> Self {
@@ -204,29 +213,67 @@ impl GaplessControls {
         let (row, switch, _) = row(&tr!("Gapless"), &tr!(
             "Remove spacing between tiled windows and at screen edges. Reserved panel space is kept. Applies immediately."));
         widget.append(&row);
+        let gap_row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        let description = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).hexpand(true).build();
+        description.append(&gtk::Label::builder().label(tr!("Window gap")).xalign(0.0).build());
+        description.append(&gtk::Label::builder().label(tr!(
+            "Space in pixels between tiled windows, windows snapped to edges or snap layout areas, and the screen edges. Off while Gapless is on."))
+            .xalign(0.0).wrap(true).max_width_chars(40).css_classes(["settings-muted", "detail", "gs-row-subtitle"]).build());
+        gap_row.append(&description);
+        let gap = gtk::SpinButton::with_range(0.0, crate::config::MAX_GAP as f64, 1.0);
+        gap.set_numeric(true);
+        gap.set_width_chars(3);
+        gap.set_valign(gtk::Align::Center);
+        gap.set_sensitive(false);
+        accessible(&gap, &tr!("Window gap"));
+        gap_row.append(&gap);
+        widget.append(&gap_row);
         let error = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(40).visible(false).css_classes(["error"]).build();
         widget.append(&error);
-        let this = Self(Rc::new(GaplessInner { backend: backend.clone(), runner, widget, switch: switch.clone(), error,
-                                               control: RefCell::new(None), loading: Cell::new(false) }));
+        let this = Self(Rc::new(GaplessInner { backend: backend.clone(), runner, widget, switch: switch.clone(), gap: gap.clone(),
+                                               error, control: RefCell::new(None), loading: Cell::new(false),
+                                               gap_updating: Cell::new(false), gap_busy: Cell::new(false),
+                                               gap_pending: RefCell::new(None) }));
         let weak = Rc::downgrade(&this.0);
         let finished: Finished = Rc::new(move |_, _, error| {
             if let Some(inner) = weak.upgrade() {
                 let text = error.map(|e| e.0).unwrap_or_default();
                 inner.error.set_text(&text);
                 inner.error.set_visible(!text.is_empty());
+                GaplessControls(inner).refresh_gap();
             }
         });
         let apply: Apply = Arc::new(move |enabled| backend.set_gapless(enabled).map(|_| Value::Null));
         this.0.control.replace(Some(AsyncSwitch::new(&switch, apply, finished, runner)));
+        let weak = Rc::downgrade(&this.0);
+        gap.connect_value_changed(move |_| {
+            let Some(inner) = weak.upgrade() else { return };
+            if inner.gap_updating.get() {
+                return;
+            }
+            if let Some(source) = inner.gap_pending.take() {
+                source.remove();
+            }
+            let weak = Rc::downgrade(&inner);
+            let source = glib::timeout_add_local_once(GAP_DEBOUNCE, move || {
+                if let Some(inner) = weak.upgrade() {
+                    inner.gap_pending.replace(None);
+                    GaplessControls(inner).apply_gap();
+                }
+            });
+            inner.gap_pending.replace(Some(source));
+        });
         this.refresh();
         this
     }
 
     pub fn widget(&self) -> &gtk::Box { &self.0.widget }
     pub fn switch(&self) -> &gtk::Switch { &self.0.switch }
+    /// The Window gap spin button.
+    pub fn gap(&self) -> &gtk::SpinButton { &self.0.gap }
     pub fn error(&self) -> &gtk::Label { &self.0.error }
     fn control(&self) -> AsyncSwitch { self.0.control.borrow().clone().unwrap() }
-    pub fn busy(&self) -> bool { self.control().busy() }
+    pub fn busy(&self) -> bool { self.control().busy() || self.0.gap_busy.get() || self.0.gap_pending.borrow().is_some() }
     pub fn updating(&self) -> bool { self.control().updating() }
 
     pub fn refresh(&self) {
@@ -246,12 +293,58 @@ impl GaplessControls {
                     this.0.error.set_text(&error.0);
                     this.0.error.set_visible(true);
                     this.0.switch.set_sensitive(false);
+                    this.0.gap.set_sensitive(false);
                 }
                 Ok(preferences) => {
                     this.control().show(matches!(preferences.get("gapless"), Some(Value::Bool(true))));
                     this.0.switch.set_sensitive(true);
+                    this.refresh_gap();
                 }
             }
+        });
+    }
+
+    /// Read the gap again; the spin button is off while Gapless is on.
+    fn refresh_gap(&self) {
+        if self.0.gap_busy.get() || self.0.gap_pending.borrow().is_some() {
+            return;
+        }
+        let backend = self.0.backend.clone();
+        let this = self.clone();
+        self.0.runner.run(move || backend.gap(), move |result| {
+            if this.0.gap_busy.get() || this.0.gap_pending.borrow().is_some() {
+                return;
+            }
+            match result {
+                Ok(gap) => {
+                    this.0.gap_updating.set(true);
+                    this.0.gap.set_value(gap as f64);
+                    this.0.gap_updating.set(false);
+                    this.0.gap.set_sensitive(!this.0.switch.is_active() && !this.control().busy());
+                }
+                Err(_) => this.0.gap.set_sensitive(false),
+            }
+        });
+    }
+
+    /// Apply the spin button's gap now (it waits [`GAP_DEBOUNCE`] otherwise).
+    pub fn apply_gap(&self) {
+        if let Some(source) = self.0.gap_pending.take() {
+            source.remove();
+        }
+        if self.0.gap_busy.get() {
+            return;
+        }
+        self.0.gap_busy.set(true);
+        let gap = self.0.gap.value_as_int() as i64;
+        let backend = self.0.backend.clone();
+        let this = self.clone();
+        self.0.runner.run(move || backend.set_gap(gap), move |result| {
+            this.0.gap_busy.set(false);
+            let text = result.err().map(|e| e.0).unwrap_or_default();
+            this.0.error.set_text(&text);
+            this.0.error.set_visible(!text.is_empty());
+            this.refresh_gap();
         });
     }
 }

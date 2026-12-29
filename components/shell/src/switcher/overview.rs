@@ -84,6 +84,29 @@ pub fn layout_limits(width: i32, height: i32, count: usize) -> Layout {
     }
 }
 
+/// The window pictures of Alt+Tab with previews: logical width × height.
+pub const SWITCHER_PREVIEW: (i32, i32) = (200, 125);
+/// A card's width with its padding and the grid spacing, and a row's height
+/// with the picture (the icon, name and title below it).
+const PREVIEW_CELL: i64 = SWITCHER_PREVIEW.0 as i64 + 34;
+const PREVIEW_ROW: i64 = SWITCHER_PREVIEW.1 as i64 + 122;
+
+/// `layout_limits` for Alt+Tab with window pictures: wider cards, up to five
+/// columns, and about two and a half rows before the list scrolls.
+pub fn preview_limits(width: i32, height: i32, count: usize) -> Layout {
+    let available_width = (width as i64 - 48).max(1);
+    let available_height = (height as i64 - 48).max(1);
+    let count = count as i64;
+    let columns = count.max(1).min(5).min(floordiv(available_width - 36, PREVIEW_CELL).max(1));
+    let panel_width = available_width.min((columns * PREVIEW_CELL + 36).max(360));
+    let content_height = (available_height - 118).max(32).min(PREVIEW_ROW * 5 / 2);
+    let natural_height = ((count.max(1) + columns - 1) / columns) * PREVIEW_ROW + 118;
+    Layout {
+        width: panel_width as i32, height: available_height.min(natural_height).min(content_height + 118) as i32,
+        columns: columns as i32, content_height: content_height as i32, preview_height: SWITCHER_PREVIEW.1,
+    }
+}
+
 // ------------------------------------------------------------------ capture
 
 pub enum CaptureFrame {
@@ -121,6 +144,16 @@ pub fn thumbnail(frame: &Frame, limit: (f64, f64)) -> Option<gdk::Texture> {
     Some(gdk::MemoryTexture::new(width, height, gdk::MemoryFormat::B8g8r8a8Premultiplied, &bytes, stride).upcast())
 }
 
+/// The capture queue: windows named in `order` first (in its order), then
+/// the rest as listed.
+fn capture_order<T>(windows: Vec<(T, Key)>, order: &[Key]) -> Vec<T> {
+    let mut ranked: Vec<(usize, usize, T)> = windows.into_iter().enumerate()
+        .map(|(index, (handle, key))| (order.iter().position(|k| *k == key).unwrap_or(usize::MAX), index, handle))
+        .collect();
+    ranked.sort_by_key(|(rank, index, _)| (*rank, *index));
+    ranked.into_iter().map(|(_, _, handle)| handle).collect()
+}
+
 enum Step {
     Desktop,
     Windows,
@@ -136,6 +169,10 @@ struct CaptureInner {
     window_deadline: Cell<Option<Instant>>,
     overall: RefCell<Option<glib::SourceId>>,
     closed: Cell<bool>,
+    /// Window pictures are scaled to fit this (Activities: 640×400).
+    window_limit: Cell<(f64, f64)>,
+    /// Windows with these identities are captured first, in this order.
+    order: RefCell<Vec<Key>>,
 }
 
 /// `OverviewCapture(callback, finished)`: `start(connector)`, `close()`.
@@ -148,7 +185,19 @@ impl OverviewCapture {
             client: RefCell::new(None), callback: RefCell::new(Some(Box::new(callback))),
             finished: RefCell::new(Some(Box::new(finished))), pending: RefCell::new(None), queue: RefCell::new(Vec::new()),
             step: RefCell::new(Step::Desktop), window_deadline: Cell::new(None), overall: RefCell::new(None), closed: Cell::new(false),
+            window_limit: Cell::new((640., 400.)), order: RefCell::new(Vec::new()),
         }))
+    }
+
+    /// Scale window pictures to fit `width`×`height` (before `start`).
+    pub fn set_window_limit(&self, width: f64, height: f64) {
+        self.0.window_limit.set((width.max(1.), height.max(1.)));
+    }
+
+    /// Capture the windows with these identities first, in this order (the
+    /// Alt+Tab switcher: the cards nearest the selection fill in first).
+    pub fn set_order(&self, order: Vec<Key>) {
+        *self.0.order.borrow_mut() = order;
     }
 
     pub fn is_closed(&self) -> bool {
@@ -234,11 +283,12 @@ impl OverviewCapture {
         let (identities, keys) = {
             let c = client.borrow();
             let listed: Vec<_> = c.model.listed().iter().filter(|t| !t.closed).collect();
-            (listed.iter().map(|t| preview_key(t.app_id.as_deref().unwrap_or(""), t.title.as_deref().unwrap_or(""))).collect::<Vec<_>>(),
-             c.model.listed().iter().map(|t| t.key).collect::<Vec<_>>())
+            let identity = |t: &tessel_wayland::model::ListedToplevel| preview_key(t.app_id.as_deref().unwrap_or(""), t.title.as_deref().unwrap_or(""));
+            (listed.iter().map(|t| identity(t)).collect::<Vec<_>>(),
+             c.model.listed().iter().map(|t| (t.key, identity(t))).collect::<Vec<_>>())
         };
         self.emit(CaptureFrame::Identities(identities));
-        let mut queue = keys;
+        let mut queue = capture_order(keys, &self.0.order.borrow());
         queue.reverse();
         *self.0.queue.borrow_mut() = queue;
         self.0.window_deadline.set(Some(Instant::now() + Duration::from_secs(10)));
@@ -309,7 +359,7 @@ impl OverviewCapture {
                         Some(key) => {
                             let listed = client.borrow().model.listed_toplevel(key).filter(|t| !t.closed).cloned();
                             if let Some(listed) = listed {
-                                if let Some(texture) = thumbnail(&frame, (640., 400.)) {
+                                if let Some(texture) = thumbnail(&frame, self.0.window_limit.get()) {
                                     let k = preview_key(listed.app_id.as_deref().unwrap_or(""), listed.title.as_deref().unwrap_or(""));
                                     self.emit(CaptureFrame::Window { key: k, texture });
                                 }
@@ -555,6 +605,36 @@ mod tests {
         assert_eq!(layout_limits(1280, 720, 40), Layout { width: 740, height: 562, columns: 4, content_height: 444, preview_height: -1 });
         assert_eq!(layout_limits(320, 240, 5), Layout { width: 272, height: 192, columns: 1, content_height: 74, preview_height: -1 });
         assert_eq!(layout_limits(1024, 768, 0), Layout { width: 360, height: 246, columns: 1, content_height: 444, preview_height: -1 });
+    }
+
+    #[test]
+    fn alt_tab_pictures_fit_small_and_large_monitors() {
+        for (width, height) in [(640, 480), (1280, 720), (1920, 1080), (3840, 2160)] {
+            for count in [0, 1, 3, 8, 40] {
+                let layout = preview_limits(width, height, count);
+                assert!(layout.width <= width - 48 && layout.height <= height - 48, "{width}x{height} {count}: {layout:?}");
+                assert!(layout.columns >= 1 && layout.columns <= 5);
+                assert!(layout.columns as i64 * PREVIEW_CELL + 36 <= layout.width as i64 || layout.columns == 1);
+                assert_eq!(layout.preview_height, SWITCHER_PREVIEW.1);
+            }
+        }
+        // Three windows on a 1080p display: one row of three, no scrolling.
+        let three = preview_limits(1920, 1080, 3);
+        assert_eq!((three.columns, three.width, three.height), (3, 738, 365));
+        // Many windows: five columns, and the list scrolls after about two and a half rows.
+        let many = preview_limits(1920, 1080, 40);
+        assert_eq!((many.columns, many.content_height), (5, 617));
+        // Alt+Tab without pictures is unchanged.
+        assert_eq!(layout_limits(1280, 720, 3).preview_height, -1);
+    }
+
+    #[test]
+    fn windows_named_in_the_order_are_captured_first() {
+        let windows = vec![(1, preview_key("a", "1")), (2, preview_key("b", "2")), (3, preview_key("c", "3")), (4, preview_key("d", "4"))];
+        assert_eq!(capture_order(windows.clone(), &[]), vec![1, 2, 3, 4]);
+        assert_eq!(capture_order(windows.clone(), &[preview_key("c", "3"), preview_key("a", "1")]), vec![3, 1, 2, 4]);
+        // Unknown identities in the order change nothing.
+        assert_eq!(capture_order(windows, &[preview_key("x", "9"), preview_key("d", "4")]), vec![4, 1, 2, 3]);
     }
 
     #[test]

@@ -1,5 +1,6 @@
-//! Desktop Behavior "Snap layouts": per-screen grids of areas that windows
-//! snap into. `$XDG_CONFIG_HOME/tessel/snap-layouts.json` is the source of
+//! Desktop Behavior "Snap layouts": per-screen areas that windows snap into,
+//! from equal grids to any split of the screen (see [`zones`]), and layouts
+//! saved by name. `$XDG_CONFIG_HOME/tessel/snap-layouts.json` is the source of
 //! truth; rc.xml gets a managed `<regions>` block of tessel-wc regions limited to
 //! one output each, regenerated from it ([`sync_rc`]).
 use std::cell::{Cell, RefCell};
@@ -9,119 +10,26 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use gtk::prelude::*;
-use gtk::{cairo, gdk, glib};
+use gtk::{gdk, glib};
 use serde_json::{json, Map, Value};
 use tessel_core::tr;
 use tessel_displays::compat::fsx::{self, Replace};
-use tessel_displays::labwc::{html_escape, labwc_config_path, lock_rc, rc_lock_path, reconfigure_labwc, BlockWrite};
+use tessel_displays::labwc::{labwc_config_path, lock_rc, rc_lock_path, reconfigure_labwc, BlockWrite};
+
+#[path = "snap_zones.rs"]
+pub mod zones;
+#[path = "snap_editor.rs"]
+pub mod editor;
+
+pub use editor::{When, ZoneEditor};
+pub use zones::{split, Axis, Divider, Layout, Rect, Zone, MAX_AREAS, MAX_COLUMNS, MAX_ROWS, MIN_AREA};
 
 pub const SNAP_BEGIN: &str = "<!-- tessel snap layouts begin -->";
 pub const SNAP_END: &str = "<!-- tessel snap layouts end -->";
-pub const MAX_COLUMNS: usize = 6;
-pub const MAX_ROWS: usize = 4;
-/// The smallest area, in percent of the screen.
-pub const MIN_AREA: u32 = 10;
 /// Keyboard divider moves are applied this long after the last key.
 pub const DEBOUNCE: Duration = Duration::from_millis(300);
 
 // ------------------------------------------------------------------- model
-
-/// `count` integer percentages summing to 100; the remainder goes to the
-/// middle ones (33/34/33).
-pub fn split(count: usize) -> Vec<u32> {
-    let count = count.max(1);
-    let base = 100 / count as u32;
-    let extra = (100 % count as u32) as usize;
-    let start = (count - extra) / 2;
-    (0..count).map(|i| base + u32::from(i >= start && i < start + extra)).collect()
-}
-
-fn valid_sizes(sizes: &[u32], max: usize) -> bool {
-    (1..=max).contains(&sizes.len()) && sizes.iter().all(|s| *s >= MIN_AREA || sizes.len() == 1)
-        && sizes.iter().sum::<u32>() == 100
-}
-
-/// Move the divider after `sizes[index]` by `delta` percent; both areas
-/// next to it stay at least [`MIN_AREA`]. False when nothing moved.
-pub fn move_divider(sizes: &mut [u32], index: usize, delta: i32) -> bool {
-    if index + 1 >= sizes.len() {
-        return false;
-    }
-    let (before, after) = (sizes[index] as i32, sizes[index + 1] as i32);
-    let (low, high) = (MIN_AREA as i32 - before, after - MIN_AREA as i32);
-    if low > high {
-        return false;
-    }
-    let delta = delta.clamp(low, high);
-    if delta == 0 {
-        return false;
-    }
-    sizes[index] = (before + delta) as u32;
-    sizes[index + 1] = (after - delta) as u32;
-    true
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Axis {
-    Columns,
-    Rows,
-}
-
-/// One screen's areas: column widths and row heights in percent.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Layout {
-    pub columns: Vec<u32>,
-    pub rows: Vec<u32>,
-}
-
-impl Default for Layout {
-    fn default() -> Self { Self::equal(1, 1) }
-}
-
-impl Layout {
-    pub fn equal(columns: usize, rows: usize) -> Self {
-        Self { columns: split(columns.clamp(1, MAX_COLUMNS)), rows: split(rows.clamp(1, MAX_ROWS)) }
-    }
-
-    /// One area: the screen keeps tessel-wc's halves at the edges.
-    pub fn is_default(&self) -> bool { self.columns.len() == 1 && self.rows.len() == 1 }
-
-    pub fn valid(&self) -> bool { valid_sizes(&self.columns, MAX_COLUMNS) && valid_sizes(&self.rows, MAX_ROWS) }
-
-    pub fn sizes(&self, axis: Axis) -> &[u32] {
-        match axis { Axis::Columns => &self.columns, Axis::Rows => &self.rows }
-    }
-
-    pub fn sizes_mut(&mut self, axis: Axis) -> &mut Vec<u32> {
-        match axis { Axis::Columns => &mut self.columns, Axis::Rows => &mut self.rows }
-    }
-
-    /// A saved `{"columns": […], "rows": […]}`; None when it is not valid.
-    pub fn from_value(value: &Value) -> Option<Self> {
-        let sizes = |key: &str| -> Option<Vec<u32>> {
-            value.get(key)?.as_array()?.iter().map(|v| v.as_u64().filter(|n| *n <= 100).map(|n| n as u32)).collect()
-        };
-        let layout = Self { columns: sizes("columns")?, rows: sizes("rows")? };
-        layout.valid().then_some(layout)
-    }
-
-    /// `<region …/>` lines for `output`, column by column.
-    pub fn regions(&self, output: &str) -> Vec<String> {
-        let name = html_escape(output);
-        let mut lines = Vec::new();
-        let mut x = 0;
-        for (column, width) in self.columns.iter().enumerate() {
-            let mut y = 0;
-            for (row, height) in self.rows.iter().enumerate() {
-                lines.push(format!("<region name=\"tessel-{}-{}\" output=\"{name}\" x=\"{x}%\" y=\"{y}%\" width=\"{width}%\" height=\"{height}%\"/>",
-                                   column + 1, row + 1));
-                y += height;
-            }
-            x += width;
-        }
-        lines
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Preset {
@@ -136,7 +44,7 @@ pub enum Preset {
     Custom,
 }
 
-/// The "Layout" drop-down, in order.
+/// The presets of the "Layout" drop-down, in order; saved layouts follow, Custom is last.
 pub const PRESETS: [Preset; 9] = [Preset::Halves, Preset::Columns2, Preset::Columns3, Preset::Columns4, Preset::Rows2,
                                   Preset::Rows3, Preset::Grid2x2, Preset::Grid3x2, Preset::Custom];
 
@@ -178,12 +86,22 @@ impl Preset {
     }
 }
 
+/// The longest name of a saved layout, in characters.
+pub const MAX_NAME: usize = 60;
+
 /// `snap-layouts.json`: unknown keys are kept, invalid entries read as the default.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SnapLayouts {
     pub data: Map<String, Value>,
     /// Valid, non-default layouts by connector.
     pub outputs: BTreeMap<String, Layout>,
+    /// Layouts saved by name (`"layouts": [{"name": …, …}]`), in order.
+    pub saved: Vec<(String, Layout)>,
+}
+
+fn layout_name(value: &Value) -> Option<String> {
+    let name = value.get("name")?.as_str()?.trim();
+    (!name.is_empty()).then(|| name.chars().take(MAX_NAME).collect())
 }
 
 impl SnapLayouts {
@@ -197,7 +115,15 @@ impl SnapLayouts {
                 .filter_map(|(name, value)| Some((name.clone(), Layout::from_value(value)?)))
                 .filter(|(_, layout)| !layout.is_default()).collect()
         }).unwrap_or_default();
-        Self { data, outputs }
+        let mut saved: Vec<(String, Layout)> = Vec::new();
+        for entry in data.get("layouts").and_then(Value::as_array).into_iter().flatten() {
+            if let (Some(name), Some(layout)) = (layout_name(entry), Layout::from_value(entry)) {
+                if !layout.is_default() && !saved.iter().any(|(n, _)| *n == name) {
+                    saved.push((name, layout));
+                }
+            }
+        }
+        Self { data, outputs, saved }
     }
 
     /// A missing or unreadable file is no layouts.
@@ -222,9 +148,58 @@ impl SnapLayouts {
         if !entry.is_object() {
             *entry = json!({});
         }
-        entry["columns"] = json!(layout.columns);
-        entry["rows"] = json!(layout.rows);
+        let Value::Object(entry) = entry else { unreachable!() };
+        layout.write(entry);
         self.outputs.insert(output.to_owned(), layout.clone());
+    }
+
+    /// The name of a saved layout equal to `layout`.
+    pub fn name_of(&self, layout: &Layout) -> Option<&str> {
+        self.saved.iter().find(|(_, saved)| saved == layout).map(|(name, _)| name.as_str())
+    }
+
+    fn layouts_array(&mut self) -> &mut Vec<Value> {
+        if !self.data.get("layouts").is_some_and(Value::is_array) {
+            self.data.insert("layouts".into(), json!([]));
+        }
+        let Some(Value::Array(list)) = self.data.get_mut("layouts") else { unreachable!() };
+        list
+    }
+
+    /// Save `layout` under `name` (trimmed), replacing one of that name.
+    /// False for an empty name or a layout that is the default or not valid.
+    pub fn save_named(&mut self, name: &str, layout: &Layout) -> bool {
+        let Some(name) = layout_name(&json!({"name": name})) else { return false };
+        if layout.is_default() || !layout.valid() {
+            return false;
+        }
+        let list = self.layouts_array();
+        let found = list.iter_mut().find(|entry| layout_name(entry).as_deref() == Some(name.as_str()) && entry.is_object());
+        match found {
+            Some(Value::Object(entry)) => layout.write(entry),
+            _ => {
+                let mut entry = Map::new();
+                entry.insert("name".into(), json!(name));
+                layout.write(&mut entry);
+                list.push(Value::Object(entry));
+            }
+        }
+        match self.saved.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, saved)) => *saved = layout.clone(),
+            None => self.saved.push((name, layout.clone())),
+        }
+        true
+    }
+
+    /// Forget the layout saved as `name`; screens using it keep it.
+    pub fn remove_named(&mut self, name: &str) -> bool {
+        let before = self.saved.len();
+        self.saved.retain(|(n, _)| n != name);
+        if self.saved.len() == before {
+            return false;
+        }
+        self.layouts_array().retain(|entry| layout_name(entry).as_deref() != Some(name));
+        true
     }
 
     pub fn to_json(&self) -> String {
@@ -235,6 +210,9 @@ impl SnapLayouts {
         data.extend(self.data.clone());
         if !data.get("outputs").is_some_and(Value::is_object) {
             data.insert("outputs".into(), json!({}));
+        }
+        if data.get("layouts").and_then(Value::as_array).is_some_and(Vec::is_empty) {
+            data.shift_remove("layouts");
         }
         let mut text = serde_json::to_string_pretty(&Value::Object(data)).unwrap_or_default();
         text.push('\n');
@@ -416,6 +394,25 @@ pub fn display_screens() -> Vec<Screen> {
     }).collect()
 }
 
+/// GDK's monitor with this connector name.
+pub fn display_monitor(connector: &str) -> Option<gdk::Monitor> {
+    let model = gdk::Display::default()?.monitors();
+    (0..model.n_items()).filter_map(|i| model.item(i).and_downcast::<gdk::Monitor>())
+        .find(|monitor| monitor.connector().is_some_and(|c| c == connector))
+}
+
+/// The preview's size for a screen of `width` × `height`: wide screens get a wider preview.
+pub fn preview_size(width: i32, height: i32) -> (i32, i32) {
+    let (width, height) = (width.max(1) as f64, height.max(1) as f64);
+    let (w, h) = if height > width {
+        ((270.0 * width / height).round().max(90.0), 270.0)
+    } else {
+        let w = (150.0 * width / height).clamp(360.0, 540.0);
+        (w.round(), (w * height / width).round().clamp(100.0, 270.0))
+    };
+    (w as i32, h as i32)
+}
+
 pub type Reconfigure = Rc<dyn Fn() -> (bool, Option<String>)>;
 pub type ScreenList = Rc<dyn Fn() -> Vec<Screen>>;
 
@@ -434,8 +431,33 @@ const CSS: &str = "\
 .tessel-snap-preview separator.tessel-snap-divider:hover { background-color: alpha(@theme_selected_bg_color, .35); }
 .tessel-snap-preview separator.tessel-snap-divider:focus-visible { background-color: alpha(@theme_selected_bg_color, .6); outline: none; }
 .tessel-snap-preview label.tessel-snap-size { font-size: 9.5pt; }
+.tessel-snap-large label.tessel-snap-size { font-size: 18pt; font-weight: bold; }
+window.tessel-snap-screen { background-color: alpha(black, .45); }
+window.tessel-snap-screen .tessel-snap-bar { padding: 12px 16px; border-radius: 14px; background-color: @theme_bg_color; }
 ";
-const HANDLE: i32 = 12;
+/// The area buttons draw nothing of their own (the preview does): above the
+/// Tessel theme's button style, which is above application CSS.
+const ZONE_CSS: &str = "\
+.tessel-snap-preview button.tessel-snap-zone, .tessel-snap-preview button.tessel-snap-zone:hover,
+.tessel-snap-preview button.tessel-snap-zone:active, .tessel-snap-preview button.tessel-snap-zone:checked {
+  background: none; box-shadow: none; border: none; min-width: 0; min-height: 0; padding: 0; border-radius: 5px; }
+.tessel-snap-preview button.tessel-snap-zone:focus-visible { outline: 2px solid @theme_selected_bg_color; outline-offset: -3px; }
+";
+
+/// What the "Layout" drop-down offers at one position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Preset(Preset),
+    Saved(String),
+    Custom,
+}
+
+/// The full-screen editor of one screen.
+pub struct ScreenEditor {
+    pub window: gtk::Window,
+    pub editor: Rc<ZoneEditor>,
+    pub done: gtk::Button,
+}
 
 /// The "Snap layouts" card of Desktop Behavior.
 pub struct SnapLayoutsGroup {
@@ -445,9 +467,19 @@ pub struct SnapLayoutsGroup {
     pub layout: gtk::DropDown,
     pub columns: gtk::SpinButton,
     pub rows: gtk::SpinButton,
+    pub columns_caption: gtk::Label,
+    pub rows_caption: gtk::Label,
+    /// The editor in the card; `preview` and `overlay` are its parts.
+    pub editor: Rc<ZoneEditor>,
     pub preview: gtk::DrawingArea,
     pub overlay: gtk::Overlay,
+    pub edit_on_screen: gtk::Button,
+    pub save: gtk::MenuButton,
+    pub save_name: gtk::Entry,
+    pub save_confirm: gtk::Button,
+    pub delete_saved: gtk::Button,
     pub hint: gtk::Label,
+    pub gap_note: gtk::Label,
     pub tiling_note: gtk::Label,
     pub error: gtk::Label,
     config: PathBuf,
@@ -456,15 +488,14 @@ pub struct SnapLayoutsGroup {
     screen_list: ScreenList,
     data: RefCell<SnapLayouts>,
     screens: RefCell<Vec<Screen>>,
+    choices: RefCell<Vec<Choice>>,
     /// The screen being edited and its layout.
     editing: RefCell<Option<String>>,
     current: RefCell<Layout>,
-    dividers: RefCell<Vec<(Axis, usize, gtk::Separator)>>,
-    labels: RefCell<Vec<(usize, usize, gtk::Label)>>,
+    on_screen: RefCell<Option<ScreenEditor>>,
     updating: Cell<bool>,
     rc_failed: Cell<bool>,
     pending: RefCell<Option<glib::SourceId>>,
-    drag: RefCell<Option<(Axis, usize, Layout)>>,
     monitor_watch: RefCell<Option<(gio::ListModel, glib::SignalHandlerId)>>,
     tiling_watch: RefCell<Option<(gtk::Switch, glib::SignalHandlerId)>>,
     me: Weak<Self>,
@@ -488,66 +519,92 @@ fn spin(max: usize, name: &str) -> gtk::SpinButton {
     spin
 }
 
-fn running(sizes: &[u32], count: usize) -> u32 { sizes.iter().take(count).sum() }
+fn muted(text: &str) -> gtk::Label {
+    gtk::Label::builder().label(text).xalign(0.0).wrap(true).max_width_chars(60).css_classes(["settings-muted"]).build()
+}
 
 impl SnapLayoutsGroup {
     pub fn new(options: SnapOptions) -> Rc<Self> {
         let watch_display = options.screens.is_none();
         let widget = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).css_classes(["settings-card"]).build();
         tessel_gtk::utils::css_once(&WidgetExt::display(&widget), "tessel-snap-layouts", CSS, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        tessel_gtk::utils::css_once(&WidgetExt::display(&widget), "tessel-snap-zones", ZONE_CSS, gtk::STYLE_PROVIDER_PRIORITY_USER + 4);
         let heading = gtk::Box::new(gtk::Orientation::Horizontal, 9);
         heading.add_css_class("settings-section-heading");
         heading.append(&gtk::Label::builder().label(tr!("Snap layouts")).xalign(0.0).css_classes(["settings-section-title"]).build());
         widget.append(&heading);
-        widget.append(&gtk::Label::builder().label(tr!("Split a screen into areas that windows snap into."))
-            .xalign(0.0).wrap(true).max_width_chars(60).css_classes(["settings-muted"]).build());
+        widget.append(&muted(&tr!("Split a screen into areas that windows snap into.")));
         let grid = gtk::Grid::builder().column_spacing(16).row_spacing(12).build();
         let screen = gtk::DropDown::from_strings(&[]);
         screen.set_valign(gtk::Align::Center);
         screen.set_halign(gtk::Align::End);
         let screen_caption = caption(&tr!("Screen"));
         accessible_label(&screen, &tr!("Screen"));
-        let labels: Vec<String> = PRESETS.iter().map(|p| p.label()).collect();
-        let layout = gtk::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
+        let layout = gtk::DropDown::from_strings(&[]);
         layout.set_valign(gtk::Align::Center);
-        layout.set_halign(gtk::Align::End);
         accessible_label(&layout, &tr!("Layout"));
+        let save_name = gtk::Entry::builder().placeholder_text(tr!("Layout name")).max_length(MAX_NAME as i32).activates_default(true).build();
+        accessible_label(&save_name, &tr!("Layout name"));
+        let save_confirm = gtk::Button::builder().label(tr!("Save")).css_classes(["suggested-action"]).build();
+        let save_box = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).margin_top(6).margin_bottom(6)
+            .margin_start(6).margin_end(6).build();
+        save_box.append(&save_name);
+        save_box.append(&save_confirm);
+        let popover = gtk::Popover::builder().child(&save_box).build();
+        let save = gtk::MenuButton::builder().label(tr!("Save as…")).popover(&popover).valign(gtk::Align::Center).build();
+        save.set_tooltip_text(Some(&tr!("Keep this layout under a name, to use it again on any screen")));
+        let delete_saved = gtk::Button::builder().icon_name("user-trash-symbolic").valign(gtk::Align::Center).visible(false).build();
+        delete_saved.set_tooltip_text(Some(&tr!("Delete this saved layout")));
+        accessible_label(&delete_saved, &tr!("Delete this saved layout"));
+        let layout_box = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).halign(gtk::Align::End).build();
+        layout_box.append(&layout);
+        layout_box.append(&delete_saved);
+        layout_box.append(&save);
         let columns = spin(MAX_COLUMNS, &tr!("Columns"));
         let rows = spin(MAX_ROWS, &tr!("Rows"));
+        let (columns_caption, rows_caption) = (caption(&tr!("Columns")), caption(&tr!("Rows")));
         for (row, (label, control)) in [(screen_caption.clone(), screen.clone().upcast::<gtk::Widget>()),
-                                        (caption(&tr!("Layout")), layout.clone().upcast()),
-                                        (caption(&tr!("Columns")), columns.clone().upcast()),
-                                        (caption(&tr!("Rows")), rows.clone().upcast())].into_iter().enumerate() {
+                                        (caption(&tr!("Layout")), layout_box.upcast()),
+                                        (columns_caption.clone(), columns.clone().upcast()),
+                                        (rows_caption.clone(), rows.clone().upcast())].into_iter().enumerate() {
             grid.attach(&label, 0, row as i32, 1, 1);
             grid.attach(&control, 1, row as i32, 1, 1);
         }
         widget.append(&grid);
-        let preview = gtk::DrawingArea::new();
-        accessible_label(&preview, &tr!("Preview"));
-        let overlay = gtk::Overlay::builder().halign(gtk::Align::Center).css_classes(["tessel-snap-preview"]).build();
-        overlay.set_child(Some(&preview));
-        widget.append(&overlay);
-        let hint = gtk::Label::builder()
-            .label(tr!("Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area. Super+Arrow keys move it between areas."))
-            .xalign(0.0).wrap(true).max_width_chars(60).css_classes(["settings-muted"]).build();
+        let editor = ZoneEditor::new(false);
+        editor.overlay.set_halign(gtk::Align::Center);
+        widget.append(&editor.overlay);
+        let edit_on_screen = gtk::Button::builder().label(tr!("Edit on screen")).build();
+        edit_on_screen.set_tooltip_text(Some(&tr!("Show the areas over the whole screen to edit them there")));
+        let actions = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).halign(gtk::Align::Center).build();
+        actions.append(&editor.actions);
+        actions.append(&edit_on_screen);
+        widget.append(&actions);
+        widget.append(&muted(&tr!("Click an area to split or remove it. Drag the borders between areas to resize them.")));
+        let hint = muted(&tr!("Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area. Super+Arrow keys move it between areas."));
         widget.append(&hint);
-        let tiling_note = gtk::Label::builder().label(tr!("Snap layouts apply to windows that are not tiled."))
-            .xalign(0.0).wrap(true).max_width_chars(60).visible(false).css_classes(["settings-muted"]).build();
+        let gap_note = muted(&tr!("The space between areas is the Window gap under Window Tiling."));
+        widget.append(&gap_note);
+        let tiling_note = muted(&tr!("Snap layouts apply to windows that are not tiled."));
+        tiling_note.set_visible(false);
         widget.append(&tiling_note);
         let error = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(60).visible(false).css_classes(["error"]).build();
         widget.append(&error);
         let config = options.config.unwrap_or_else(config_path);
+        let (preview, overlay) = (editor.area.clone(), editor.overlay.clone());
         let this = Rc::new_cyclic(|me| Self {
-            me: me.clone(), widget, screen, screen_caption, layout, columns, rows, preview, overlay, hint, tiling_note, error,
+            me: me.clone(), widget, screen, screen_caption, layout, columns, rows, columns_caption, rows_caption, editor, preview,
+            overlay, edit_on_screen, save, save_name, save_confirm, delete_saved, hint, gap_note, tiling_note, error,
             data: RefCell::new(SnapLayouts::load(&config)), config,
             rc: options.rc.unwrap_or_else(|| Rc::new(labwc_config_path)),
             reconfigure: options.reconfigure.unwrap_or_else(|| Rc::new(reconfigure_labwc)),
             screen_list: options.screens.unwrap_or_else(|| Rc::new(display_screens)),
-            screens: RefCell::default(), editing: RefCell::default(), current: RefCell::default(), dividers: RefCell::default(),
-            labels: RefCell::default(), updating: Cell::new(false), rc_failed: Cell::new(false), pending: RefCell::default(),
-            drag: RefCell::default(), monitor_watch: RefCell::default(), tiling_watch: RefCell::default(),
+            screens: RefCell::default(), choices: RefCell::default(), editing: RefCell::default(), current: RefCell::default(),
+            on_screen: RefCell::default(), updating: Cell::new(false), rc_failed: Cell::new(false), pending: RefCell::default(),
+            monitor_watch: RefCell::default(), tiling_watch: RefCell::default(),
         });
         this.connect(watch_display);
+        this.rebuild_choices();
         this.refresh_screens();
         this
     }
@@ -567,7 +624,13 @@ impl SnapLayoutsGroup {
             if this.updating.get() {
                 return;
             }
-            if let Some(layout) = PRESETS.get(dropdown.selected() as usize).and_then(|p| p.layout()) {
+            let choice = this.choices.borrow().get(dropdown.selected() as usize).cloned();
+            let layout = match choice {
+                Some(Choice::Preset(preset)) => preset.layout(),
+                Some(Choice::Saved(name)) => this.data.borrow().saved.iter().find(|(n, _)| *n == name).map(|(_, l)| l.clone()),
+                _ => None,
+            };
+            if let Some(layout) = layout {
                 this.set_current(layout, When::Now);
             }
         });
@@ -582,33 +645,43 @@ impl SnapLayoutsGroup {
             });
         }
         let weak = Rc::downgrade(self);
-        self.preview.set_draw_func(move |area, context, width, height| {
+        self.editor.connect_changed(Rc::new(move |layout, when| {
             if let Some(this) = weak.upgrade() {
-                this.draw(area, context, width as f64, height as f64);
+                this.set_current(layout, when);
             }
-        });
+        }));
         let weak = Rc::downgrade(self);
-        self.overlay.connect_get_child_position(move |_, child| weak.upgrade().and_then(|this| this.child_position(child)));
-        let drag = gtk::GestureDrag::new();
-        let weak = Rc::downgrade(self);
-        drag.connect_drag_begin(move |gesture, x, y| {
-            if !weak.upgrade().is_some_and(|this| this.begin_drag(x, y)) {
-                gesture.set_state(gtk::EventSequenceState::Denied);
-            }
-        });
-        let weak = Rc::downgrade(self);
-        drag.connect_drag_update(move |_, dx, dy| {
+        self.edit_on_screen.connect_clicked(move |_| {
             if let Some(this) = weak.upgrade() {
-                this.update_drag(dx, dy);
+                this.open_on_screen();
             }
         });
         let weak = Rc::downgrade(self);
-        drag.connect_drag_end(move |_, _, _| {
+        let save = move || {
             if let Some(this) = weak.upgrade() {
-                this.end_drag();
+                let name = this.save_name.text().to_string();
+                if this.save_layout(&name) {
+                    this.save.popdown();
+                }
+            }
+        };
+        let again = save.clone();
+        self.save_confirm.connect_clicked(move |_| save());
+        self.save_name.connect_activate(move |_| again());
+        let weak = Rc::downgrade(self);
+        self.save.popover().unwrap().connect_show(move |_| {
+            if let Some(this) = weak.upgrade() {
+                let name = this.data.borrow().name_of(&this.current()).map(str::to_owned).unwrap_or_default();
+                this.save_name.set_text(&name);
+                this.save_name.grab_focus();
             }
         });
-        self.overlay.add_controller(drag);
+        let weak = Rc::downgrade(self);
+        self.delete_saved.connect_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.delete_layout();
+            }
+        });
         if watch_display {
             if let Some(display) = gdk::Display::default() {
                 let model = display.monitors();
@@ -641,21 +714,27 @@ impl SnapLayoutsGroup {
     pub fn current(&self) -> Layout { self.current.borrow().clone() }
     pub fn editing(&self) -> Option<String> { self.editing.borrow().clone() }
     pub fn saved(&self) -> SnapLayouts { self.data.borrow().clone() }
-    pub fn preset(&self) -> Preset { PRESETS.get(self.layout.selected() as usize).copied().unwrap_or(Preset::Custom) }
-    pub fn dividers(&self) -> Vec<(Axis, usize, gtk::Separator)> { self.dividers.borrow().clone() }
-    pub fn size_labels(&self) -> Vec<String> { self.labels.borrow().iter().map(|(_, _, l)| l.text().to_string()).collect() }
+    pub fn choices(&self) -> Vec<Choice> { self.choices.borrow().clone() }
+    pub fn choice(&self) -> Choice { self.choices.borrow().get(self.layout.selected() as usize).cloned().unwrap_or(Choice::Custom) }
+    pub fn preset(&self) -> Preset { if let Choice::Preset(preset) = self.choice() { preset } else { Preset::Custom } }
+    pub fn dividers(&self) -> Vec<(Axis, usize, gtk::Separator)> { self.editor.dividers() }
+    pub fn size_labels(&self) -> Vec<String> { self.editor.size_labels() }
     pub fn has_pending(&self) -> bool { self.pending.borrow().is_some() }
+    pub fn screen_editor(&self) -> Option<(gtk::Window, Rc<ZoneEditor>, gtk::Button)> {
+        self.on_screen.borrow().as_ref().map(|s| (s.window.clone(), s.editor.clone(), s.done.clone()))
+    }
 
     /// Read the JSON and the screens again (page activation).
     pub fn refresh(&self) {
         self.flush();
         *self.data.borrow_mut() = SnapLayouts::load(&self.config);
+        self.rebuild_choices();
         self.refresh_screens();
     }
 
     /// Rebuild the screen list, keeping the selected screen when it is still there.
     pub fn refresh_screens(&self) {
-        if self.drag.borrow().is_some() {
+        if self.editor.dragging() || self.screen_editor().is_some_and(|(_, editor, _)| editor.dragging()) {
             return;
         }
         self.flush();
@@ -670,7 +749,8 @@ impl SnapLayoutsGroup {
         let several = list.len() > 1;
         self.screen.set_visible(several);
         self.screen_caption.set_visible(several);
-        for widget in [self.layout.upcast_ref::<gtk::Widget>(), self.columns.upcast_ref(), self.rows.upcast_ref()] {
+        for widget in [self.layout.upcast_ref::<gtk::Widget>(), self.columns.upcast_ref(), self.rows.upcast_ref(),
+                       self.editor.actions.upcast_ref(), self.edit_on_screen.upcast_ref(), self.save.upcast_ref()] {
             widget.set_sensitive(!list.is_empty());
         }
         *self.screens.borrow_mut() = list;
@@ -682,276 +762,72 @@ impl SnapLayoutsGroup {
     fn load_selected(&self) {
         let screen = self.selected_screen();
         let layout = screen.as_ref().map(|s| self.data.borrow().layout(&s.connector)).unwrap_or_default();
-        *self.editing.borrow_mut() = screen.as_ref().map(|s| s.connector.clone());
-        let (width, height) = screen.map(|s| (s.width.max(1) as f64, s.height.max(1) as f64)).unwrap_or((16.0, 9.0));
-        let (width, height) = if height > width {
-            ((270.0 * width / height).round().max(90.0), 270.0)
-        } else {
-            (360.0, (360.0 * height / width).round().clamp(120.0, 270.0))
-        };
-        self.preview.set_content_width(width as i32);
-        self.preview.set_content_height(height as i32);
+        let connector = screen.as_ref().map(|s| s.connector.clone());
+        if *self.editing.borrow() != connector {
+            self.close_on_screen();
+        }
+        *self.editing.borrow_mut() = connector;
+        let (width, height) = screen.map(|s| preview_size(s.width, s.height)).unwrap_or_else(|| preview_size(16, 9));
+        self.preview.set_content_width(width);
+        self.preview.set_content_height(height);
         *self.current.borrow_mut() = layout;
-        self.sync_controls(true);
+        self.sync_controls();
     }
 
-    /// What the preview draws: the default shows tessel-wc's two halves.
-    fn shown(&self) -> Layout {
-        let current = self.current.borrow();
-        if current.is_default() { Layout::equal(2, 1) } else { current.clone() }
-    }
-
-    fn sync_controls(&self, rebuild: bool) {
-        let current = self.current();
+    /// The drop-down's entries: presets, the saved layouts, Custom.
+    fn rebuild_choices(&self) {
+        let mut choices: Vec<Choice> = PRESETS.iter().filter(|p| **p != Preset::Custom).map(|p| Choice::Preset(*p)).collect();
+        choices.extend(self.data.borrow().saved.iter().map(|(name, _)| Choice::Saved(name.clone())));
+        choices.push(Choice::Custom);
+        let labels: Vec<String> = choices.iter().map(|choice| match choice {
+            Choice::Preset(preset) => preset.label(),
+            Choice::Saved(name) => name.clone(),
+            Choice::Custom => Preset::Custom.label(),
+        }).collect();
         self.updating.set(true);
-        let preset = Preset::of(&current);
-        self.layout.set_selected(PRESETS.iter().position(|p| *p == preset).unwrap_or(PRESETS.len() - 1) as u32);
-        self.columns.set_value(current.columns.len() as f64);
-        self.rows.set_value(current.rows.len() as f64);
+        self.layout.set_model(Some(&gtk::StringList::new(&labels.iter().map(String::as_str).collect::<Vec<_>>())));
         self.updating.set(false);
-        if rebuild {
-            self.rebuild_children();
-        }
-        self.update_children();
-        self.preview.queue_draw();
-        self.overlay.queue_allocate();
+        *self.choices.borrow_mut() = choices;
+        self.sync_controls();
     }
 
-    fn rebuild_children(&self) {
-        for (_, _, divider) in self.dividers.take() {
-            self.overlay.remove_overlay(&divider);
-        }
-        for (_, _, label) in self.labels.take() {
-            self.overlay.remove_overlay(&label);
-        }
+    fn sync_controls(&self) {
         let current = self.current();
-        let shown = self.shown();
-        for column in 0..shown.columns.len() {
-            for row in 0..shown.rows.len() {
-                let label = gtk::Label::builder().can_target(false).ellipsize(gtk::pango::EllipsizeMode::End)
-                    .css_classes(["tessel-snap-size"]).build();
-                self.overlay.add_overlay(&label);
-                self.labels.borrow_mut().push((column, row, label));
-            }
-        }
-        if current.is_default() {
-            return;
-        }
-        for axis in [Axis::Columns, Axis::Rows] {
-            let count = current.sizes(axis).len();
-            for index in 0..count.saturating_sub(1) {
-                let orientation = if axis == Axis::Columns { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
-                let divider = gtk::Separator::builder().orientation(orientation).focusable(true).focus_on_click(true)
-                    .css_classes(["tessel-snap-divider"]).build();
-                divider.set_cursor_from_name(Some(if axis == Axis::Columns { "col-resize" } else { "row-resize" }));
-                let name = if axis == Axis::Columns {
-                    tr!("Border between columns {value1} and {value2}", value1 = index + 1, value2 = index + 2)
-                } else {
-                    tr!("Border between rows {value1} and {value2}", value1 = index + 1, value2 = index + 2)
-                };
-                accessible_label(&divider, &name);
-                let help = tr!("Drag or use the arrow keys to resize the areas.");
-                divider.set_tooltip_text(Some(&help));
-                divider.update_property(&[gtk::accessible::Property::Description(&help)]);
-                let keys = gtk::EventControllerKey::new();
-                let weak = self.me.clone();
-                keys.connect_key_pressed(move |_, key, _, _| {
-                    let delta = match (axis, key) {
-                        (Axis::Columns, gdk::Key::Left | gdk::Key::KP_Left) | (Axis::Rows, gdk::Key::Up | gdk::Key::KP_Up) => -1,
-                        (Axis::Columns, gdk::Key::Right | gdk::Key::KP_Right) | (Axis::Rows, gdk::Key::Down | gdk::Key::KP_Down) => 1,
-                        _ => return glib::Propagation::Proceed,
-                    };
-                    if let Some(this) = weak.upgrade() {
-                        this.move_divider(axis, index, delta);
-                    }
-                    glib::Propagation::Stop
-                });
-                divider.add_controller(keys);
-                self.overlay.add_overlay(&divider);
-                self.dividers.borrow_mut().push((axis, index, divider));
-            }
-        }
-    }
-
-    fn update_children(&self) {
-        let current = self.current();
-        let shown = self.shown();
-        let grid = shown.columns.len() > 1 && shown.rows.len() > 1;
-        for (column, row, label) in self.labels.borrow().iter() {
-            let (width, height) = (shown.columns[*column], shown.rows[*row]);
-            let text = if grid {
-                format!("{} × {}", tr!("{value1}%", value1 = width), tr!("{value1}%", value1 = height))
-            } else if shown.columns.len() > 1 {
-                tr!("{value1}%", value1 = width)
-            } else {
-                tr!("{value1}%", value1 = height)
-            };
-            label.set_text(&text);
-        }
-        for (axis, index, divider) in self.dividers.borrow().iter() {
-            let sizes = current.sizes(*axis);
-            let position = running(sizes, index + 1);
-            let low = running(sizes, *index) + MIN_AREA;
-            let high = running(sizes, index + 2) - MIN_AREA;
-            divider.update_property(&[gtk::accessible::Property::ValueNow(position as f64),
-                                      gtk::accessible::Property::ValueMin(low as f64),
-                                      gtk::accessible::Property::ValueMax(high as f64),
-                                      gtk::accessible::Property::ValueText(&tr!("{value1}%", value1 = position))]);
-        }
-    }
-
-    fn child_position(&self, child: &gtk::Widget) -> Option<gdk::Rectangle> {
-        let (width, height) = (self.preview.width(), self.preview.height());
-        if width <= 0 || height <= 0 {
-            return None;
-        }
-        let current = self.current();
-        let at = |sizes: &[u32], count: usize, length: i32| (length as f64 * running(sizes, count) as f64 / 100.0).round() as i32;
-        if let Some((axis, index, _)) = self.dividers.borrow().iter().find(|(_, _, d)| d.upcast_ref::<gtk::Widget>() == child) {
-            return Some(match axis {
-                Axis::Columns => gdk::Rectangle::new(at(&current.columns, index + 1, width) - HANDLE / 2, 0, HANDLE, height),
-                Axis::Rows => gdk::Rectangle::new(0, at(&current.rows, index + 1, height) - HANDLE / 2, width, HANDLE),
-            });
-        }
-        let shown = self.shown();
-        let labels = self.labels.borrow();
-        let (column, row, label) = labels.iter().find(|(_, _, l)| l.upcast_ref::<gtk::Widget>() == child)?;
-        let (x0, x1) = (at(&shown.columns, *column, width), at(&shown.columns, column + 1, width));
-        let (y0, y1) = (at(&shown.rows, *row, height), at(&shown.rows, row + 1, height));
-        let (minimum_width, natural_width, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
-        let label_width = natural_width.min(x1 - x0 - 8).max(minimum_width);
-        let (_, natural_height, _, _) = label.measure(gtk::Orientation::Vertical, label_width);
-        Some(gdk::Rectangle::new(x0 + (x1 - x0 - label_width) / 2, y0 + (y1 - y0 - natural_height) / 2, label_width, natural_height))
-    }
-
-    #[allow(deprecated)]
-    fn draw(&self, area: &gtk::DrawingArea, context: &cairo::Context, width: f64, height: f64) {
-        let foreground = area.color();
-        let accent = area.style_context().lookup_color("theme_selected_bg_color").unwrap_or(foreground);
-        let rgba = |color: &gdk::RGBA, alpha: f64| (color.red() as f64, color.green() as f64, color.blue() as f64, alpha);
-        let rounded = |x: f64, y: f64, w: f64, h: f64, r: f64| {
-            let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
-            context.new_sub_path();
-            context.arc(x + w - r, y + r, r, -std::f64::consts::FRAC_PI_2, 0.0);
-            context.arc(x + w - r, y + h - r, r, 0.0, std::f64::consts::FRAC_PI_2);
-            context.arc(x + r, y + h - r, r, std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
-            context.arc(x + r, y + r, r, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2);
-            context.close_path();
+        let choice = match Preset::of(&current) {
+            Preset::Custom => self.data.borrow().name_of(&current).map(|n| Choice::Saved(n.to_owned())).unwrap_or(Choice::Custom),
+            preset => Choice::Preset(preset),
         };
-        let set = |(r, g, b, a): (f64, f64, f64, f64)| context.set_source_rgba(r, g, b, a);
-        rounded(0.5, 0.5, width - 1.0, height - 1.0, 8.0);
-        set(rgba(&foreground, 0.05));
-        let _ = context.fill_preserve();
-        set(rgba(&foreground, 0.35));
-        context.set_line_width(1.0);
-        let _ = context.stroke();
-        let current = self.current();
-        let default = current.is_default();
-        let shown = self.shown();
-        let at = |sizes: &[u32], count: usize, length: f64| length * running(sizes, count) as f64 / 100.0;
-        for column in 0..shown.columns.len() {
-            for row in 0..shown.rows.len() {
-                let (x0, x1) = (at(&shown.columns, column, width), at(&shown.columns, column + 1, width));
-                let (y0, y1) = (at(&shown.rows, row, height), at(&shown.rows, row + 1, height));
-                rounded(x0 + 4.0, y0 + 4.0, x1 - x0 - 8.0, y1 - y0 - 8.0, 5.0);
-                let tint = if default { 0.06 } else if (column + row) % 2 == 0 { 0.22 } else { 0.32 };
-                set(rgba(&accent, tint));
-                let _ = context.fill_preserve();
-                set(rgba(&accent, if default { 0.45 } else { 0.7 }));
-                if default {
-                    context.set_dash(&[4.0, 3.0], 0.0);
-                }
-                let _ = context.stroke();
-                context.set_dash(&[], 0.0);
-            }
+        let index = self.choices.borrow().iter().position(|c| *c == choice).unwrap_or(self.choices.borrow().len().saturating_sub(1));
+        let grid = current.as_grid();
+        self.updating.set(true);
+        self.layout.set_selected(index as u32);
+        if let Some((columns, rows)) = &grid {
+            self.columns.set_value(columns.len() as f64);
+            self.rows.set_value(rows.len() as f64);
         }
-        if default {
-            return;
+        self.updating.set(false);
+        // Columns and Rows make equal grids; a layout of other splits hides them.
+        for widget in [self.columns.upcast_ref::<gtk::Widget>(), self.rows.upcast_ref(), self.columns_caption.upcast_ref(),
+                       self.rows_caption.upcast_ref()] {
+            widget.set_visible(grid.is_some());
         }
-        // A grip on each divider.
-        set(rgba(&foreground, 0.55));
-        context.set_line_width(3.0);
-        context.set_line_cap(cairo::LineCap::Round);
-        for index in 1..current.columns.len() {
-            let x = at(&current.columns, index, width).round();
-            context.move_to(x, height / 2.0 - 10.0);
-            context.line_to(x, height / 2.0 + 10.0);
-        }
-        for index in 1..current.rows.len() {
-            let y = at(&current.rows, index, height).round();
-            context.move_to(width / 2.0 - 10.0, y);
-            context.line_to(width / 2.0 + 10.0, y);
-        }
-        let _ = context.stroke();
-    }
-
-    fn divider_at(&self, x: f64, y: f64) -> Option<(Axis, usize, gtk::Separator)> {
-        let (width, height) = (self.preview.width() as f64, self.preview.height() as f64);
-        let current = self.current();
-        self.dividers.borrow().iter().map(|(axis, index, divider)| {
-            let (point, length) = if *axis == Axis::Columns { (x, width) } else { (y, height) };
-            let distance = (point - length * running(current.sizes(*axis), index + 1) as f64 / 100.0).abs();
-            (distance, (*axis, *index, divider.clone()))
-        }).filter(|(distance, _)| *distance <= HANDLE as f64 / 2.0 + 2.0)
-            .min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, found)| found)
-    }
-
-    fn begin_drag(&self, x: f64, y: f64) -> bool {
-        let Some((axis, index, divider)) = self.divider_at(x, y) else { return false };
-        divider.grab_focus();
-        self.drag.replace(Some((axis, index, self.current())));
-        true
-    }
-
-    fn update_drag(&self, dx: f64, dy: f64) {
-        let Some((axis, index, start)) = self.drag.borrow().clone() else { return };
-        let (offset, length) = if axis == Axis::Columns { (dx, self.preview.width()) } else { (dy, self.preview.height()) };
-        if length <= 0 {
-            return;
-        }
-        let mut layout = start;
-        move_divider(layout.sizes_mut(axis), index, (offset * 100.0 / length as f64).round() as i32);
-        if layout != self.current() {
-            self.set_current(layout, When::Later);
+        self.delete_saved.set_visible(matches!(choice, Choice::Saved(_)));
+        self.save.set_sensitive(!current.is_default() && !self.screens.borrow().is_empty());
+        self.editor.set_layout(&current);
+        if let Some(on_screen) = self.on_screen.borrow().as_ref() {
+            on_screen.editor.set_layout(&current);
         }
     }
 
-    fn end_drag(&self) {
-        if self.drag.take().is_some() {
-            self.apply_now();
-        }
-    }
+    /// Move the `number`th border along `axis` by `delta` percent as a key press does (applied after [`DEBOUNCE`]).
+    pub fn move_divider(&self, axis: Axis, number: usize, delta: i32) -> bool { self.editor.move_divider(axis, number, delta) }
 
-    /// Move a divider by `delta` percent as a key press does (applied after [`DEBOUNCE`]).
-    pub fn move_divider(&self, axis: Axis, index: usize, delta: i32) -> bool {
-        let mut layout = self.current();
-        if !move_divider(layout.sizes_mut(axis), index, delta) {
-            return false;
-        }
-        self.set_current(layout, When::Debounced);
-        true
-    }
+    /// A mouse drag of a border from start to end, `offset` in pixels.
+    pub fn drag_divider(&self, axis: Axis, number: usize, offset: f64) -> bool { self.editor.drag_divider(axis, number, offset) }
 
-    /// A mouse drag of a divider from start to end, `offset` in pixels.
-    pub fn drag_divider(&self, axis: Axis, index: usize, offset: f64) -> bool {
-        let Some((_, _, divider)) = self.dividers.borrow().iter().find(|(a, i, _)| *a == axis && *i == index).cloned() else {
-            return false;
-        };
-        divider.grab_focus();
-        self.drag.replace(Some((axis, index, self.current())));
-        if axis == Axis::Columns { self.update_drag(offset, 0.0) } else { self.update_drag(0.0, offset) }
-        self.end_drag();
-        true
-    }
-
-    fn set_current(&self, layout: Layout, when: When) {
-        let shape = {
-            let current = self.current.borrow();
-            current.columns.len() != layout.columns.len() || current.rows.len() != layout.rows.len()
-                || current.is_default() != layout.is_default()
-        };
+    pub fn set_current(&self, layout: Layout, when: When) {
         *self.current.borrow_mut() = layout;
-        self.sync_controls(shape);
+        self.sync_controls();
         match when {
             When::Now => self.apply_now(),
             When::Debounced => self.schedule(),
@@ -1002,6 +878,111 @@ impl SnapLayoutsGroup {
         self.show_error(result.err().map(|error| tr!("Could not apply the snap layout: {error}", error = error)));
     }
 
+    /// Keep the current layout under `name` (the drop-down then shows it).
+    pub fn save_layout(&self, name: &str) -> bool {
+        self.flush();
+        let mut data = self.data.borrow().clone();
+        if !data.save_named(name, &self.current()) {
+            return false;
+        }
+        if let Err(error) = data.save(&self.config) {
+            self.show_error(Some(tr!("Could not save the snap layout: {error}", error = error)));
+            return false;
+        }
+        *self.data.borrow_mut() = data;
+        self.show_error(None);
+        self.rebuild_choices();
+        true
+    }
+
+    /// Forget the saved layout the drop-down shows; screens keep their areas.
+    pub fn delete_layout(&self) -> bool {
+        let Choice::Saved(name) = self.choice() else { return false };
+        let mut data = self.data.borrow().clone();
+        if !data.remove_named(&name) {
+            return false;
+        }
+        if let Err(error) = data.save(&self.config) {
+            self.show_error(Some(tr!("Could not save the snap layout: {error}", error = error)));
+            return false;
+        }
+        *self.data.borrow_mut() = data;
+        self.rebuild_choices();
+        true
+    }
+
+    /// The editor over the whole screen being edited (Escape or Done closes it).
+    pub fn open_on_screen(&self) -> Option<gtk::Window> {
+        if let Some((window, _, _)) = self.screen_editor() {
+            window.present();
+            return Some(window);
+        }
+        let connector = self.editing()?;
+        let editor = ZoneEditor::new(true);
+        editor.area.set_hexpand(true);
+        editor.area.set_vexpand(true);
+        editor.select(self.editor.selected());
+        let weak = self.me.clone();
+        editor.connect_changed(Rc::new(move |layout, when| {
+            if let Some(this) = weak.upgrade() {
+                this.set_current(layout, when);
+            }
+        }));
+        editor.set_layout(&self.current());
+        let window = gtk::Window::builder().title(tr!("Snap layout editor")).decorated(false)
+            .css_classes(["tessel-snap-screen"]).build();
+        if let Some(parent) = self.widget.root().and_downcast::<gtk::Window>() {
+            window.set_transient_for(Some(&parent));
+        }
+        let done = gtk::Button::builder().label(tr!("Done")).css_classes(["suggested-action"]).build();
+        let bar = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(12).halign(gtk::Align::Center)
+            .valign(gtk::Align::End).margin_bottom(64).css_classes(["tessel-snap-bar"]).build();
+        let label = self.selected_screen().map(|s| s.label).unwrap_or_else(|| connector.clone());
+        bar.append(&gtk::Label::builder().label(label).css_classes(["heading"]).build());
+        bar.append(&editor.actions);
+        bar.append(&done);
+        let root = gtk::Overlay::new();
+        root.set_child(Some(&editor.overlay));
+        root.add_overlay(&bar);
+        window.set_child(Some(&root));
+        let keys = gtk::EventControllerKey::new();
+        let shown = window.clone();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gdk::Key::Escape {
+                shown.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        window.add_controller(keys);
+        let shown = window.clone();
+        done.connect_clicked(move |_| shown.close());
+        let weak = self.me.clone();
+        window.connect_close_request(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.flush();
+                if let Some(on_screen) = this.on_screen.take() {
+                    this.editor.select(on_screen.editor.selected());
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        match display_monitor(&connector) {
+            Some(monitor) => window.fullscreen_on_monitor(&monitor),
+            None => window.fullscreen(),
+        }
+        self.on_screen.replace(Some(ScreenEditor { window: window.clone(), editor, done }));
+        window.present();
+        Some(window)
+    }
+
+    fn close_on_screen(&self) {
+        let window = self.on_screen.borrow().as_ref().map(|s| s.window.clone());
+        if let Some(window) = window {
+            window.close();
+        }
+    }
+
     fn show_error(&self, message: Option<String>) {
         self.error.set_text(message.as_deref().unwrap_or(""));
         self.error.set_visible(message.is_some());
@@ -1011,17 +992,13 @@ impl SnapLayoutsGroup {
     pub fn rc_in_sync(&self) -> bool { rc_in_sync(&(self.rc)(), &self.data.borrow()) }
 }
 
-#[derive(Clone, Copy)]
-enum When {
-    Now,
-    Debounced,
-    Later,
-}
-
 impl Drop for SnapLayoutsGroup {
     fn drop(&mut self) {
         if self.pending.borrow().is_some() {
             self.apply_now();
+        }
+        if let Some(on_screen) = self.on_screen.take() {
+            on_screen.window.destroy();
         }
         if let Some((model, id)) = self.monitor_watch.take() {
             model.disconnect(id);
@@ -1046,7 +1023,7 @@ mod tests {
 
     fn example() -> SnapLayouts {
         let mut layouts = SnapLayouts::default();
-        layouts.set("HDMI-A-1", &Layout { columns: vec![60, 40], rows: vec![100] });
+        layouts.set("HDMI-A-1", &Layout::grid(vec![60, 40], vec![100]));
         layouts.set("DP-2", &Preset::Rows3.layout().unwrap());
         layouts
     }
@@ -1064,13 +1041,13 @@ mod tests {
     #[test]
     fn presets_give_equal_percentages() {
         let shapes: Vec<_> = PRESETS.iter().map(|p| p.layout()).collect();
-        assert_eq!(shapes[0], Some(Layout { columns: vec![100], rows: vec![100] }));
-        assert_eq!(Preset::Columns2.layout().unwrap().columns, [50, 50]);
-        assert_eq!(Preset::Columns3.layout().unwrap().columns, [33, 34, 33]);
-        assert_eq!(Preset::Columns4.layout().unwrap().columns, [25, 25, 25, 25]);
-        assert_eq!(Preset::Rows3.layout().unwrap(), Layout { columns: vec![100], rows: vec![33, 34, 33] });
-        assert_eq!(Preset::Grid2x2.layout().unwrap(), Layout { columns: vec![50, 50], rows: vec![50, 50] });
-        assert_eq!(Preset::Grid3x2.layout().unwrap(), Layout { columns: vec![33, 34, 33], rows: vec![50, 50] });
+        assert_eq!(shapes[0], Some(Layout::default()));
+        assert_eq!(Preset::Columns2.layout().unwrap().as_grid().unwrap().0, [50, 50]);
+        assert_eq!(Preset::Columns3.layout().unwrap().as_grid().unwrap().0, [33, 34, 33]);
+        assert_eq!(Preset::Columns4.layout().unwrap().as_grid().unwrap().0, [25, 25, 25, 25]);
+        assert_eq!(Preset::Rows3.layout().unwrap(), Layout::grid(vec![100], vec![33, 34, 33]));
+        assert_eq!(Preset::Grid2x2.layout().unwrap(), Layout::grid(vec![50, 50], vec![50, 50]));
+        assert_eq!(Preset::Grid3x2.layout().unwrap(), Layout::grid(vec![33, 34, 33], vec![50, 50]));
         assert_eq!(Preset::Custom.layout(), None);
         assert_eq!(split(6), [16, 17, 17, 17, 17, 16]);
         for preset in PRESETS {
@@ -1078,7 +1055,7 @@ mod tests {
                 assert_eq!(Preset::of(&layout), preset);
             }
         }
-        assert_eq!(Preset::of(&Layout { columns: vec![60, 40], rows: vec![100] }), Preset::Custom);
+        assert_eq!(Preset::of(&Layout::grid(vec![60, 40], vec![100])), Preset::Custom);
         assert_eq!(Preset::of(&Layout::equal(5, 1)), Preset::Custom);
         assert_eq!(Preset::of(&Layout::default()), Preset::Halves);
     }
@@ -1089,8 +1066,8 @@ mod tests {
             for rows in 1..=MAX_ROWS {
                 let layout = Layout::equal(columns, rows);
                 assert!(layout.valid(), "{columns}x{rows}");
-                assert_eq!(layout.columns.iter().sum::<u32>(), 100);
-                assert_eq!(layout.rows.iter().sum::<u32>(), 100);
+                let (c, r) = layout.as_grid().unwrap();
+                assert_eq!((c.iter().sum::<u32>(), r.iter().sum::<u32>()), (100, 100));
                 let regions = layout.regions("X");
                 assert_eq!(regions.len(), columns * rows);
                 // Coverage of every percent cell exactly once.
@@ -1114,26 +1091,6 @@ mod tests {
     }
 
     #[test]
-    fn divider_moves_clamp_at_the_smallest_area() {
-        let mut sizes = vec![33, 34, 33];
-        assert!(move_divider(&mut sizes, 0, 5));
-        assert_eq!(sizes, [38, 29, 33]);
-        assert!(move_divider(&mut sizes, 0, 50));
-        assert_eq!(sizes, [57, 10, 33]);
-        assert!(!move_divider(&mut sizes, 0, 1));
-        assert!(!move_divider(&mut sizes, 1, -1));
-        assert!(move_divider(&mut sizes, 1, 100));
-        assert_eq!(sizes, [57, 33, 10]);
-        assert!(move_divider(&mut sizes, 0, -100));
-        assert_eq!(sizes, [10, 80, 10]);
-        assert!(!move_divider(&mut sizes, 2, 1));
-        assert!(!move_divider(&mut sizes, 0, 0));
-        assert_eq!(sizes.iter().sum::<u32>(), 100);
-        let mut broken = vec![5, 5, 90];
-        assert!(!move_divider(&mut broken, 0, 1));
-    }
-
-    #[test]
     fn json_round_trip_keeps_unknown_keys_and_ignores_invalid_entries() {
         let text = r#"{"version": 1, "future": {"a": 1}, "outputs": {
             "DP-2": {"columns": [50, 50], "rows": [100], "note": "kept"},
@@ -1147,7 +1104,7 @@ mod tests {
         assert_eq!(layouts.outputs.keys().collect::<Vec<_>>(), ["DP-2"]);
         assert_eq!(layouts.layout("BAD-1"), Layout::default());
         layouts.set("HDMI-A-1", &Preset::Columns3.layout().unwrap());
-        layouts.set("DP-2", &Layout { columns: vec![60, 40], rows: vec![100] });
+        layouts.set("DP-2", &Layout::grid(vec![60, 40], vec![100]));
         let again = SnapLayouts::parse(&layouts.to_json());
         assert_eq!(again, layouts);
         assert_eq!(again.data["future"], json!({"a": 1}));
@@ -1271,5 +1228,65 @@ mod tests {
         assert!(sync_rc_with(&rc, &example(), fail, &|| (true, None)).is_err());
         assert_eq!(std::fs::read_to_string(&rc).unwrap(), USER_RC);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn wide_centre() -> Layout {
+        let mut layout = Layout::grid(vec![25, 50, 25], vec![100]);
+        layout.split_area(&[0], Axis::Rows).unwrap();
+        layout.split_area(&[2], Axis::Rows).unwrap();
+        layout
+    }
+
+    #[test]
+    fn named_layouts_are_saved_replaced_and_removed() {
+        let mut layouts = SnapLayouts::parse(r#"{"layouts": [{"name": " Kept ", "columns": [50, 50], "rows": [100], "icon": "x"},
+            {"name": "", "columns": [50, 50], "rows": [100]}, {"name": "Broken", "columns": [5, 95], "rows": [100]}, 7]}"#);
+        assert_eq!(layouts.saved, [("Kept".to_owned(), Preset::Columns2.layout().unwrap())]);
+        assert!(!layouts.save_named("  ", &wide_centre()));
+        assert!(!layouts.save_named("Default", &Layout::default()));
+        assert!(layouts.save_named("Ultrawide", &wide_centre()));
+        assert_eq!(layouts.name_of(&wide_centre()), Some("Ultrawide"));
+        // The same name replaces it, keeping the entry's other keys.
+        assert!(layouts.save_named("Kept", &Preset::Rows2.layout().unwrap()));
+        let again = SnapLayouts::parse(&layouts.to_json());
+        assert_eq!(again.saved, [("Kept".to_owned(), Preset::Rows2.layout().unwrap()), ("Ultrawide".to_owned(), wide_centre())]);
+        let list = again.data["layouts"].as_array().unwrap();
+        assert_eq!(list[0], json!({"name": " Kept ", "rows": [50, 50], "icon": "x", "columns": [100]}));
+        assert_eq!(list.len(), 5);
+        assert_eq!(list[4]["zones"]["sizes"], json!([25, 50, 25]));
+        let mut again = again;
+        assert!(again.remove_named("Kept") && !again.remove_named("Kept"));
+        assert_eq!(again.saved.len(), 1);
+        assert!(!again.to_json().contains("Kept"));
+        assert!(again.remove_named("Ultrawide"));
+        // Only the broken entries are left; they are kept as they were.
+        assert_eq!(SnapLayouts::parse(&again.to_json()).data["layouts"].as_array().unwrap().len(), 3);
+        let mut empty = SnapLayouts::default();
+        empty.save_named("A", &wide_centre());
+        empty.remove_named("A");
+        assert!(!empty.to_json().contains("layouts"));
+    }
+
+    #[test]
+    fn a_tree_layout_is_saved_for_its_screen_and_written_as_regions() {
+        let mut layouts = SnapLayouts::default();
+        layouts.set("DP-1", &wide_centre());
+        let again = SnapLayouts::parse(&layouts.to_json());
+        assert_eq!(again.layout("DP-1"), wide_centre());
+        assert!(again.data["outputs"]["DP-1"].get("columns").is_none());
+        let block = block_text(&again.outputs).unwrap();
+        assert!(block.contains("<region name=\"tessel-2\" output=\"DP-1\" x=\"25%\" y=\"0%\" width=\"50%\" height=\"100%\"/>"), "{block}");
+        assert_eq!(block.matches("<region ").count(), 5);
+        // Back to a grid: the columns / rows form again.
+        layouts.set("DP-1", &Preset::Columns3.layout().unwrap());
+        assert_eq!(layouts.data["outputs"]["DP-1"], json!({"columns": [33, 34, 33], "rows": [100]}));
+    }
+
+    #[test]
+    fn previews_follow_the_screen_shape() {
+        assert_eq!(preview_size(1920, 1080), (360, 203));
+        assert_eq!(preview_size(7680, 2160), (533, 150));
+        assert_eq!(preview_size(1080, 1920), (152, 270));
+        assert_eq!(preview_size(0, 0), (360, 270));
     }
 }

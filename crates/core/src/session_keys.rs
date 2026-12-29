@@ -56,6 +56,10 @@ pub fn keybindings() -> Vec<(String, &'static str, &'static str, String)> {
     // also one that draws its own title bar (Steam, games): Alt+Space is
     // left to games.
     rows.push(("W-m".to_owned(), "ShowMenu", "menu", "client-menu".to_owned()));
+    // Activities, every open window at once (Plasma's Overview key; Super
+    // alone opens the application menu). Window tiling, when on, parks the
+    // window with it instead.
+    rows.push(execute("W-w", format!("{SHELL_CLI} show-activities")));
     rows
 }
 

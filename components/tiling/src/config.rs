@@ -310,6 +310,8 @@ fn json_line(value: &Map<String, Value>) -> Vec<u8> {
 /// `TilingConfig`: every change runs under the lock and rolls back on failure.
 /// The gap between tiles when gaps are on and none was set before.
 pub const DEFAULT_GAP: i64 = 10;
+/// The largest window gap Settings offers, in pixels.
+pub const MAX_GAP: i64 = 64;
 
 pub struct TilingConfig {
     /// Explicit rc.xml (tests); `None` = the running compositor's session config.
@@ -458,15 +460,6 @@ impl TilingConfig {
         if is_true(preferences.get("gapless")) == enabled {
             return Ok(());
         }
-        let (path, fallback) = self.session_path(&self.call_command("status")?)?;
-        let existed = path.exists();
-        let before = if existed { Some(read(&path)?) } else { None };
-        let original = match (&before, &fallback) {
-            (Some(data), _) => data.clone(),
-            (None, Some(fallback)) => read(fallback)?,
-            (None, None) => b"<labwc_config/>".to_vec(),
-        };
-        let mode = if existed { Self::mode_of(&path)? } else { 0o600 };
         // Turning gaps on with no spacing to go back to (the saved one was 0)
         // uses the default, so there is a gap to drag between tiles.
         let gap = if enabled { Some(0) } else {
@@ -475,25 +468,92 @@ impl TilingConfig {
                 value => as_int(value).map(|gap| if gap == 0 { DEFAULT_GAP } else { gap }),
             }
         };
+        let (path, fallback) = self.session_path(&self.call_command("status")?)?;
         let gap = gap.ok_or_else(|| Error("Invalid window gap.".into()))?;
+        self.apply_gap(&path, fallback.as_deref(), gap, &|previous_gap| {
+            let mut desired = preferences.clone();
+            desired.insert("gapless".into(), enabled.into());
+            if enabled {
+                desired.insert("gapped_spacing".into(), previous_gap.into());
+            }
+            self.write(&self.preferences, &json_line(&desired), 0o600)
+        })
+    }
+
+    /// The window gap in pixels: tessel-wc's `<core><gap>`, or with Gapless on
+    /// the spacing turning it off gives back. It is the space between tiled
+    /// windows, between windows snapped to edges or snap layout areas, and at
+    /// the screen edges.
+    pub fn gap(&self) -> Result<i64> {
+        let preferences = self.load_preferences()?;
+        if is_true(preferences.get("gapless")) {
+            return match preferences.get("gapped_spacing") {
+                None => Ok(DEFAULT_GAP),
+                value => as_int(value).filter(|gap| *gap >= 0).map(|gap| if gap == 0 { DEFAULT_GAP } else { gap })
+                    .ok_or_else(|| Error("Invalid window gap.".into())),
+            };
+        }
+        let (path, fallback) = self.session_path(&self.call_command("status")?)?;
+        let data = if path.exists() {
+            read(&path)?
+        } else if let Some(fallback) = &fallback {
+            read(fallback)?
+        } else {
+            return Ok(0);
+        };
+        Ok(with_gap(&data, 0)?.1)
+    }
+
+    /// Set the window gap (0 to [`MAX_GAP`] px). With Gapless on it is kept
+    /// for when Gapless is turned off.
+    pub fn set_gap(&self, gap: i64) -> Result<()> {
+        if !(0..=MAX_GAP).contains(&gap) {
+            return Err("Invalid window gap.".into());
+        }
+        let _lock = Lock::acquire(&self.state_dir)?;
+        let preferences = self.load_preferences()?;
+        if is_true(preferences.get("gapless")) {
+            if as_int(preferences.get("gapped_spacing")) == Some(gap) {
+                return Ok(());
+            }
+            let mut desired = preferences;
+            desired.insert("gapped_spacing".into(), gap.into());
+            if let Some(parent) = self.preferences.parent() {
+                fs::create_dir_all(parent).map_err(|e| io_error(e, parent))?;
+            }
+            return self.write(&self.preferences, &json_line(&desired), 0o600);
+        }
+        let (path, fallback) = self.session_path(&self.call_command("status")?)?;
+        self.apply_gap(&path, fallback.as_deref(), gap, &|_| Ok(()))
+    }
+
+    /// Write `gap` into rc.xml (backed up first) and reload; `after` runs once
+    /// the compositor has it, with the gap before. A failure restores rc.xml.
+    fn apply_gap(&self, path: &Path, fallback: Option<&Path>, gap: i64, after: &dyn Fn(i64) -> Result<()>) -> Result<()> {
+        let existed = path.exists();
+        let before = if existed { Some(read(path)?) } else { None };
+        let original = match (&before, fallback) {
+            (Some(data), _) => data.clone(),
+            (None, Some(fallback)) => read(fallback)?,
+            (None, None) => b"<labwc_config/>".to_vec(),
+        };
+        let mode = if existed { Self::mode_of(path)? } else { 0o600 };
         let (updated, previous_gap) = with_gap(&original, gap)?;
-        let mut desired = preferences;
-        desired.insert("gapless".into(), enabled.into());
-        if enabled {
-            desired.insert("gapped_spacing".into(), previous_gap.into());
+        if existed && updated == original {
+            return after(previous_gap);
         }
         let backup = self.state_dir.join(format!("gap-{}.xml", utc_stamp()));
         self.write(&backup, &original, 0o600)?;
-        if current(&path)? != before {
+        if current(path)? != before {
             return Err("The tessel-wc configuration changed. Try again.".into());
         }
-        self.write(&path, &updated, mode)?;
-        let result = self.reload().and_then(|_| self.write(&self.preferences, &json_line(&desired), 0o600));
+        self.write(path, &updated, mode)?;
+        let result = self.reload().and_then(|_| after(previous_gap));
         if let Err(error) = result {
-            if read(&path)? == updated {
+            if read(path)? == updated {
                 match &before {
-                    Some(before) => self.write(&path, before, mode)?,
-                    None => fs::remove_file(&path).map_err(|e| io_error(e, &path))?,
+                    Some(before) => self.write(path, before, mode)?,
+                    None => fs::remove_file(path).map_err(|e| io_error(e, path))?,
                 }
                 self.reload()?;
             }
@@ -910,6 +970,62 @@ mod tests {
             assert_eq!(config.set_gapless(false).unwrap_err().0, "Invalid window gap.", "{value}");
         }
         assert_eq!(fs::read(&path).unwrap(), b"<labwc_config/>");
+    }
+
+    #[test]
+    fn the_window_gap_is_set_in_rc_xml_or_kept_for_after_gapless() {
+        let root = crate::testing::scratch("gap-size");
+        let path = root.join("rc.xml");
+        fs::write(&path, b"<labwc_config><core gap=\"10\"><decoration>server</decoration></core><regions/></labwc_config>").unwrap();
+        let reloads = Arc::new(Mutex::new(0));
+        let counter = reloads.clone();
+        let reload: Reload = Arc::new(move || {
+            *counter.lock().unwrap() += 1;
+            Ok(())
+        });
+        let call: Call = Arc::new(|_: &str| Ok(reply(json!({"compositor_pid": 42}))));
+        let config = TilingConfig::new(Some(path.clone()), Some(root.clone()), Some(root.clone()), Some(call), Some(reload), None);
+        assert_eq!(config.gap().unwrap(), 10);
+        config.set_gap(24).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(),
+                   "<labwc_config><core><decoration>server</decoration><gap>24</gap></core><regions/></labwc_config>");
+        assert_eq!((config.gap().unwrap(), *reloads.lock().unwrap()), (24, 1));
+        // The same gap again: nothing to reload.
+        config.set_gap(24).unwrap();
+        assert_eq!(*reloads.lock().unwrap(), 1);
+        assert!(!config.preferences.exists());
+        for wrong in [-1, MAX_GAP + 1] {
+            assert_eq!(config.set_gap(wrong).unwrap_err().0, "Invalid window gap.");
+        }
+        // Gapless keeps a new gap for when it is turned off.
+        config.set_gapless(true).unwrap();
+        assert_eq!(with_gap(&fs::read(&path).unwrap(), 0).unwrap().1, 0);
+        assert_eq!(config.gap().unwrap(), 24);
+        config.set_gap(6).unwrap();
+        assert_eq!(with_gap(&fs::read(&path).unwrap(), 0).unwrap().1, 0);
+        assert_eq!((config.gap().unwrap(), *reloads.lock().unwrap()), (6, 2));
+        config.set_gapless(false).unwrap();
+        assert_eq!(with_gap(&fs::read(&path).unwrap(), 0).unwrap().1, 6);
+        assert_eq!(config.gap().unwrap(), 6);
+        // No rc.xml yet: the compositor's default of none.
+        let empty = TilingConfig::new(Some(root.join("none.xml")), Some(root.clone()), Some(root.join("other")),
+                                      Some(Arc::new(|_: &str| Ok(Map::new()))), noop_reload(), None);
+        assert_eq!(empty.gap().unwrap(), 0);
+        empty.set_gap(8).unwrap();
+        assert_eq!(empty.gap().unwrap(), 8);
+    }
+
+    #[test]
+    fn a_failed_reload_restores_the_gap() {
+        let root = crate::testing::scratch("gap-size-fail");
+        let path = root.join("rc.xml");
+        let original = b"<labwc_config><core><gap>13</gap></core></labwc_config>";
+        fs::write(&path, original).unwrap();
+        let reload: Reload = Arc::new(|| Err("Reload failed".into()));
+        let call: Call = Arc::new(|_: &str| Ok(Map::new()));
+        let config = TilingConfig::new(Some(path.clone()), Some(root.clone()), Some(root.clone()), Some(call), Some(reload), None);
+        assert!(config.set_gap(30).is_err());
+        assert_eq!(fs::read(&path).unwrap(), original);
     }
 
     // ---- outline toggle (test_outline.py)

@@ -139,6 +139,15 @@ fn shortcut_popup_controls_and_search(runner: Runner) {
     assert_eq!(visible, ["Switch to workspace 3", "Move window to workspace 3 and follow", "Move window to workspace 3 without following"]);
     popup.search().set_text("");
     assert!(wait_for(|| rows.iter().all(|r| r.is_visible()), 2.0));
+    // Window gap (issue #114): the spin button writes rc.xml's gap.
+    let gap = controls.gapless().gap().clone();
+    assert!(wait_for(|| gap.is_sensitive() && gap.value_as_int() == 12, 3.0), "{} {}", gap.is_sensitive(), gap.value_as_int());
+    gap.set_value(20.0);
+    assert!(controls.gapless().busy(), "waits for more changes");
+    controls.gapless().apply_gap();
+    assert!(wait_for(|| !controls.gapless().busy(), 3.0));
+    assert_eq!(with_gap(&std::fs::read(f.root.join("rc.xml")).unwrap(), 0).unwrap().1, 20);
+    assert!(!controls.gapless().error().is_visible());
     // Gapless: immediate apply on the scratch rc.xml.
     controls.gapless().switch().set_active(true);
     assert!(wait_for(|| !controls.gapless().busy(), 3.0));
@@ -146,7 +155,9 @@ fn shortcut_popup_controls_and_search(runner: Runner) {
     let rc = std::fs::read(f.root.join("rc.xml")).unwrap();
     assert_eq!(with_gap(&rc, 0).unwrap().1, 0);
     let prefs: Value = serde_json::from_str(&std::fs::read_to_string(f.root.join("config.json")).unwrap()).unwrap();
-    assert_eq!(prefs, json!({"gapless": true, "gapped_spacing": 12, "keys": {"W-q": "W-x"}}), "other preferences, and the chosen keys, are kept");
+    assert_eq!(prefs, json!({"gapless": true, "gapped_spacing": 20, "keys": {"W-q": "W-x"}}), "other preferences, and the chosen keys, are kept");
+    // The gap Gapless gives back shows, and waits.
+    assert!(wait_for(|| !gap.is_sensitive() && gap.value_as_int() == 20, 3.0));
     // Tiling off, then a failing enable reverts the switch and shows the error.
     controls.enabled_switch().set_active(false);
     assert!(wait_for(|| !controls.busy() && !f.state.lock().unwrap().enabled, 3.0));

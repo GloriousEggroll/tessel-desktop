@@ -23,7 +23,7 @@ use gs_desktop::dock::{self, DockPage, DockPageOptions, TilingPart, WorkspacePar
 use gs_desktop::layout::{LayoutOptions, LayoutSettings};
 use gs_desktop::layout_presets::{self as presets, Preset, PresetIcon, TilingBackend, WorkspaceBackend, WorkspaceState};
 use gs_desktop::icon_themes;
-use gs_desktop::snap_layouts::{self as snap, Axis, Preset as SnapPreset};
+use gs_desktop::snap_layouts::{self as snap, Axis, Choice as SnapChoice, Preset as SnapPreset};
 use gs_desktop::util::Runner;
 use gs_desktop::window_positions::{self as positions, Windows};
 use gs_desktop::workspace_rules as rules;
@@ -1425,7 +1425,9 @@ fn dock_fx_positions(app: &gtk::Application, section: &str, tiling: Option<dock:
     let options = DockPageOptions { bridge_factory: Some(offline_factory(store.clone())), workspace_factory: Some(workspace),
                                     tiling_factory: Some(tiling), authentication_factory: Some(authentication),
                                     snap_layouts: Some(snap_layouts), window_positions: Some(window_positions),
-                                    workspace_rules: Some(workspace_rules), window_options: Some(window_options) };
+                                    workspace_rules: Some(workspace_rules), window_options: Some(window_options),
+                                    window_switcher: Some(gs_desktop::window_switcher::SwitcherOptions {
+                                        path: Some(dir.join("tessel/shell/switcher.json")) }) };
     let page = dock::create_page(Some(app.clone()), section, options).unwrap();
     show(&test_host, &page);
     let dock = page.controller::<DockPage>().unwrap();
@@ -2965,6 +2967,16 @@ fn snap_screenshot(fx: &DockFx, name: &str) {
     }
 }
 
+/// grim of the whole session (the full-screen snap editor).
+fn snap_screenshot_of_screen(name: &str) {
+    settle(0.5);
+    let path = screenshot(name);
+    if let Some(proof) = std::env::var_os("SNAP_PROOF").map(PathBuf::from) {
+        std::fs::create_dir_all(&proof).unwrap();
+        std::fs::copy(&path, proof.join(format!("{name}.png"))).unwrap();
+    }
+}
+
 fn snap_tests(app: &gtk::Application) {
     run("snap_layouts_group_lists_both_screens_and_writes_three_rows", || {
         let fx = dock_fx(app, "desktop", None);
@@ -3023,13 +3035,13 @@ fn snap_tests(app: &gtk::Application) {
         let group = fx.dock.extra_controls().unwrap().snap_layouts.clone();
         group.columns.set_value(3.0);
         assert_eq!(group.preset(), SnapPreset::Columns3);
-        assert_eq!(group.current().columns, [33, 34, 33]);
+        assert_eq!(group.current().as_grid().unwrap().0, [33, 34, 33]);
         assert_eq!(fx.snap_reloads.get(), 1);
         // Keyboard moves wait for the debounce.
         assert!(group.move_divider(Axis::Columns, 0, 1));
         assert!(group.move_divider(Axis::Columns, 0, 1));
         assert!(group.has_pending());
-        assert_eq!(group.current().columns, [35, 32, 33]);
+        assert_eq!(group.current().as_grid().unwrap().0, [35, 32, 33]);
         assert_eq!(group.preset(), SnapPreset::Custom);
         assert_eq!(group.size_labels(), ["35%", "32%", "33%"]);
         assert_eq!(fx.snap_reloads.get(), 1);
@@ -3039,14 +3051,14 @@ fn snap_tests(app: &gtk::Application) {
         assert!(std::fs::read_to_string(&fx.rc).unwrap().contains("x=\"35%\" y=\"0%\" width=\"32%\""));
         // A mouse drag of the second divider far right stops at 10 %.
         assert!(group.drag_divider(Axis::Columns, 1, 2000.0));
-        assert_eq!(group.current().columns, [35, 55, 10]);
+        assert_eq!(group.current().as_grid().unwrap().0, [35, 55, 10]);
         assert_eq!(fx.snap_reloads.get(), 3);
         // A drag back to equal thirds is the preset again.
         let width = group.preview.width() as f64;
         assert!(width > 100.0);
         assert!(group.drag_divider(Axis::Columns, 1, -(width * 0.23)));
         assert!(group.drag_divider(Axis::Columns, 0, -(width * 0.02)));
-        assert_eq!(group.current().columns, [33, 34, 33]);
+        assert_eq!(group.current().as_grid().unwrap().0, [33, 34, 33]);
         assert_eq!(group.preset(), SnapPreset::Columns3);
         // A real key press on a focused divider.
         let (_, _, divider) = group.dividers()[0].clone();
@@ -3062,6 +3074,154 @@ fn snap_tests(app: &gtk::Application) {
         select_preset(&group, SnapPreset::Rows2);
         assert!(group.error.is_visible());
         assert_eq!(saved_outputs(&fx.snap_config)[connectors()[0].as_str()]["rows"], json!([50, 50]));
+        fx.done();
+    });
+    run("snap_layouts_editor_splits_areas_into_the_wide_centre_layout", || {
+        let fx = dock_fx(app, "desktop", None);
+        let group = fx.dock.extra_controls().unwrap().snap_layouts.clone();
+        let output = connectors()[0].clone();
+        // One area: the whole screen is chosen, so it can be split right away.
+        assert_eq!(group.editor.selected(), Some(vec![]));
+        assert!(group.editor.split_columns.is_sensitive() && !group.editor.remove.is_sensitive());
+        group.editor.split_columns.emit_clicked();
+        assert_eq!(group.preset(), SnapPreset::Columns2);
+        assert_eq!(fx.snap_reloads.get(), 1);
+        // 25 / 50 / 25: split the right half, then move the borders.
+        group.editor.select(Some(vec![1]));
+        group.editor.split_columns.emit_clicked();
+        assert_eq!(group.current().as_grid().unwrap().0, [50, 25, 25]);
+        assert!(group.move_divider(Axis::Columns, 0, -25));
+        group.flush();
+        assert_eq!(group.current().as_grid().unwrap().0, [25, 50, 25]);
+        // Stack two areas on either side with the area buttons and the actions.
+        let buttons = group.editor.zone_buttons();
+        assert_eq!(buttons.len(), 3);
+        buttons[0].1.emit_clicked();
+        assert_eq!(group.editor.selected(), Some(vec![0]));
+        assert!(group.editor.split_rows.is_sensitive() && group.editor.remove.is_sensitive());
+        group.editor.split_rows.emit_clicked();
+        assert_eq!(group.editor.selected(), Some(vec![0, 0]));
+        let right = group.editor.zone_buttons().into_iter().find(|(path, _)| *path == vec![2]).unwrap();
+        right.1.emit_clicked();
+        group.editor.split_rows.emit_clicked();
+        assert_eq!(group.preset(), SnapPreset::Custom);
+        assert_eq!(group.choice(), SnapChoice::Custom);
+        assert!(!group.columns.is_visible() && !group.rows.is_visible() && !group.columns_caption.is_visible());
+        assert_eq!(group.size_labels(), ["25% × 50%", "25% × 50%", "50%", "25% × 50%", "25% × 50%"]);
+        let dividers = group.dividers();
+        assert_eq!(dividers.iter().map(|(axis, number, _)| (*axis, *number)).collect::<Vec<_>>(),
+                   [(Axis::Columns, 0), (Axis::Columns, 1), (Axis::Rows, 0), (Axis::Rows, 1)]);
+        assert!(dividers.iter().all(|(_, _, d)| d.is_focusable()));
+        settle(0.2);
+        // A border between stacked areas spans only its column.
+        let (_, _, left_rows) = dividers[2].clone();
+        let width = group.preview.width();
+        assert!(width > 300 && left_rows.width() < width / 3, "{width} {}", left_rows.width());
+        assert_eq!(saved_outputs(&fx.snap_config)[output.as_str()], json!({"zones": {"split": "columns", "sizes": [25, 50, 25],
+            "children": [{"split": "rows", "sizes": [50, 50], "children": [{}, {}]}, {},
+                         {"split": "rows", "sizes": [50, 50], "children": [{}, {}]}]}}));
+        let rc = std::fs::read_to_string(&fx.rc).unwrap();
+        assert_eq!(rc.matches("<region ").count(), 5, "{rc}");
+        assert!(rc.contains(&format!("<region name=\"tessel-2\" output=\"{output}\" x=\"25%\" y=\"0%\" width=\"50%\" height=\"100%\"/>")));
+        assert!(rc.contains(&format!("<region name=\"tessel-3-2\" output=\"{output}\" x=\"75%\" y=\"50%\" width=\"25%\" height=\"50%\"/>")));
+        // Drag the left column's border up; the right one stays.
+        let height = group.preview.height() as f64;
+        assert!(group.drag_divider(Axis::Rows, 0, -height * 0.2));
+        assert_eq!(group.size_labels(), ["25% × 30%", "25% × 70%", "50%", "25% × 50%", "25% × 50%"]);
+        let reloads = fx.snap_reloads.get();
+        // Remove the centre: the left column takes its place.
+        let centre = group.editor.zone_buttons().into_iter().find(|(path, _)| *path == vec![1]).unwrap();
+        centre.1.emit_clicked();
+        group.editor.remove.emit_clicked();
+        assert_eq!(fx.snap_reloads.get(), reloads + 1);
+        assert_eq!(group.size_labels(), ["75% × 30%", "75% × 70%", "25% × 50%", "25% × 50%"]);
+        assert_eq!(group.editor.selected(), Some(vec![0, 1]));
+        // Back to a preset: Columns and Rows come back.
+        select_preset(&group, SnapPreset::Grid2x2);
+        assert!(group.columns.is_visible() && group.rows.is_visible());
+        assert_eq!(group.dividers().len(), 2);
+        assert!(!group.error.is_visible());
+        fx.done();
+    });
+    run("snap_layouts_saved_layouts_are_offered_and_deleted", || {
+        let fx = dock_fx(app, "desktop", None);
+        let group = fx.dock.extra_controls().unwrap().snap_layouts.clone();
+        assert!(!group.save.is_sensitive());
+        select_preset(&group, SnapPreset::Columns3);
+        group.editor.select(Some(vec![0]));
+        group.editor.split_rows.emit_clicked();
+        assert!(group.save.is_sensitive() && !group.delete_saved.is_visible());
+        group.save.popup();
+        settle(0.1);
+        assert_eq!(group.save_name.text(), "");
+        group.save_name.set_text("  Ultrawide  ");
+        group.save_confirm.emit_clicked();
+        settle(0.1);
+        assert_eq!(group.choice(), SnapChoice::Saved("Ultrawide".into()));
+        assert!(group.delete_saved.is_visible());
+        let names = dropdown_names(&group.layout);
+        assert_eq!(names[8..], ["Ultrawide".to_owned(), "Custom".into()], "{names:?}");
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&fx.snap_config).unwrap()).unwrap();
+        assert_eq!(saved["layouts"][0]["name"], json!("Ultrawide"));
+        assert_eq!(saved["layouts"][0]["zones"]["sizes"], json!([33, 34, 33]));
+        let custom = group.current();
+        // On another screen, the saved layout is one choice away.
+        group.screen.set_selected(1);
+        assert_eq!(group.preset(), SnapPreset::Halves);
+        group.layout.set_selected(8);
+        assert_eq!(group.current(), custom);
+        assert_eq!(saved_outputs(&fx.snap_config)[connectors()[1].as_str()]["zones"]["sizes"], json!([33, 34, 33]));
+        // Saving under the same name replaces it.
+        assert!(group.move_divider(Axis::Columns, 0, 2));
+        group.flush();
+        assert_eq!(group.choice(), SnapChoice::Custom);
+        assert!(group.save_layout("Ultrawide"));
+        assert_eq!(dropdown_names(&group.layout).len(), 10);
+        assert_eq!(group.choice(), SnapChoice::Saved("Ultrawide".into()));
+        // Read again by a new page.
+        group.refresh();
+        assert_eq!(group.choice(), SnapChoice::Saved("Ultrawide".into()));
+        group.delete_saved.emit_clicked();
+        assert_eq!(dropdown_names(&group.layout).len(), 9);
+        assert_eq!(group.choice(), SnapChoice::Custom);
+        // The screen keeps its areas.
+        assert_eq!(saved_outputs(&fx.snap_config)[connectors()[1].as_str()]["zones"]["sizes"], json!([35, 32, 33]));
+        assert!(!group.save_layout(""));
+        fx.done();
+    });
+    run("snap_layouts_edit_on_screen_covers_the_screen_and_edits_the_same_layout", || {
+        let fx = dock_fx(app, "desktop", None);
+        let group = fx.dock.extra_controls().unwrap().snap_layouts.clone();
+        select_preset(&group, SnapPreset::Columns3);
+        group.edit_on_screen.emit_clicked();
+        let (window, editor, done) = group.screen_editor().expect("editor window");
+        assert!(wait(|| window.is_fullscreen() && editor.area.width() > 600), "{} {}", window.is_fullscreen(), editor.area.width());
+        let monitor = snap::display_monitor(&connectors()[0]).expect("monitor");
+        assert_eq!((editor.area.width(), editor.area.height()), (monitor.geometry().width(), monitor.geometry().height()));
+        assert_eq!(editor.size_labels(), ["33%", "34%", "33%"]);
+        // A change there is the card's, and saved.
+        editor.zone_buttons()[1].1.emit_clicked();
+        editor.split_rows.emit_clicked();
+        assert_eq!(group.current(), editor.layout());
+        assert_eq!(group.size_labels(), ["33%", "34% × 50%", "34% × 50%", "33%"]);
+        assert_eq!(saved_outputs(&fx.snap_config)[connectors()[0].as_str()]["zones"]["sizes"], json!([33, 34, 33]));
+        // A drag of a border in pixels of the screen.
+        let width = editor.area.width() as f64;
+        assert!(editor.drag_divider(Axis::Columns, 0, -width * 0.08));
+        assert_eq!(group.size_labels()[0], "25%");
+        snap_screenshot_of_screen("snap-on-screen");
+        // And the other way: the card's change shows there.
+        assert!(group.move_divider(Axis::Columns, 1, 1));
+        assert_eq!(editor.layout(), group.current());
+        done.emit_clicked();
+        assert!(wait(|| group.screen_editor().is_none()));
+        assert!(!group.has_pending());
+        assert_eq!(group.editor.selected(), Some(vec![1, 0]));
+        // Escape closes it too.
+        let window = group.open_on_screen().unwrap();
+        assert!(wait(|| window.is_visible()));
+        window.close();
+        assert!(wait(|| group.screen_editor().is_none()));
         fx.done();
     });
     run("snap_layouts_note_follows_window_tiling_and_a_single_screen_hides_the_choice", || {
@@ -3085,7 +3245,8 @@ fn snap_tests(app: &gtk::Application) {
                              std::env::var("LANGUAGE").map(|l| format!("-{l}")).unwrap_or_default());
         let screens: snap::ScreenList = Rc::new(|| vec![
             snap::Screen { connector: "HDMI-A-1".into(), label: "HDMI-A-1 · Wide monitor".into(), width: 2560, height: 1440 },
-            snap::Screen { connector: "DP-2".into(), label: "DP-2 · Rotated monitor".into(), width: 1080, height: 1920 }]);
+            snap::Screen { connector: "DP-2".into(), label: "DP-2 · Rotated monitor".into(), width: 1080, height: 1920 },
+            snap::Screen { connector: "DP-3".into(), label: "DP-3 · Super-ultrawide monitor".into(), width: 7680, height: 2160 }]);
         let fx = dock_fx_with(app, "desktop", None, Some(screens));
         let _style = gs_base::style::install(&fx.host.window);
         fx.host.window.set_default_size(900, 760);
@@ -3096,6 +3257,18 @@ fn snap_tests(app: &gtk::Application) {
         select_preset(&group, SnapPreset::Rows3);
         assert!(group.move_divider(Axis::Rows, 0, 7));
         snap_screenshot(&fx, &format!("snap-portrait-{suffix}"));
+        group.screen.set_selected(2);
+        assert_eq!(group.preview.content_width(), 533);
+        select_preset(&group, SnapPreset::Columns3);
+        assert!(group.move_divider(Axis::Columns, 0, -8));
+        assert!(group.move_divider(Axis::Columns, 1, 8));
+        group.flush();
+        for path in [vec![0], vec![2]] {
+            group.editor.select(Some(path));
+            group.editor.split_rows.emit_clicked();
+        }
+        group.editor.select(Some(vec![1]));
+        snap_screenshot(&fx, &format!("snap-ultrawide-{suffix}"));
         fx.done();
     });
 }
@@ -3415,6 +3588,31 @@ fn position_tests(app: &gtk::Application) {
         std::fs::write(&fx.rc, "<labwc_config><mouse>").unwrap();
         fx.page.activate();
         assert!(group.error.is_visible() && !group.above.is_sensitive());
+        fx.done();
+    });
+    run("window_switcher_previews_are_saved_for_the_shell_and_activities_is_explained", || {
+        let fx = dock_fx(app, "desktop", None);
+        let group = fx.dock.extra_controls().unwrap().window_switcher.clone();
+        let path = fx.dir.join("tessel/shell/switcher.json");
+        // Off by default, with no file written by looking.
+        assert!(!group.previews.is_active() && !path.exists());
+        group.previews.set_active(true);
+        assert!(tessel_shell::switcher::config::load(&path).window_previews);
+        assert!(!group.error.is_visible());
+        // Written elsewhere (by hand): the page shows it when it is opened again.
+        std::fs::write(&path, "{\"window_previews\": false, \"later\": 1}").unwrap();
+        fx.page.activate();
+        assert!(!group.previews.is_active());
+        group.previews.set_active(true);
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved, json!({"window_previews": true, "later": 1}));
+        // Activities and its key are described on the card; search finds both rows.
+        assert!(group.activities.text().contains("Super+W") && group.activities.text().contains("Activities"));
+        for name in ["window_previews", "activities_overview"] {
+            assert!(fx.page.search_targets.borrow().contains_key(name), "{name}");
+        }
+        let shot = positions_screenshot_of(&fx, &group.widget, "window-switcher");
+        assert!(shot.is_file());
         fx.done();
     });
     run("window_positions_screenshots", || {

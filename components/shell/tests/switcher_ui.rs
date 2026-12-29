@@ -347,6 +347,135 @@ fn real_window_capture_and_overview_cleanup(ui: &mut Ui) {
     target.destroy();
 }
 
+/// Issue #126: Alt+Tab with window pictures. The switcher shows at once with
+/// icons, the pictures (Activities' capture) follow, and closing frees them.
+fn alt_tab_previews_fill_in_after_icons_and_are_freed(ui: &mut Ui) {
+    use tessel_shell::switcher::overview::{layout_limits, preview_limits, SWITCHER_PREVIEW};
+    use tessel_shell::switcher::ui::PREVIEW_DELAY;
+    ui.replace(true, false);
+    let titles = ["Alt+Tab preview target one", "Alt+Tab preview target two", "Alt+Tab preview target three"];
+    let targets: Vec<gtk::Window> = titles.iter().enumerate().map(|(i, t)| target_window(&ui.app, t, 700 - i as i32 * 120, 420)).collect();
+    settle(0.3);
+    let app_id = ui.app.application_id().unwrap().to_string();
+    let list: Vec<Item> = titles.iter().enumerate().map(|(i, t)| Item {
+        id: i.to_string(), name: "Preview test".into(), title: t.to_string(), app_id: app_id.clone(),
+        icon: Some(gio::ThemedIcon::new("utilities-terminal").upcast()), ..Default::default()
+    }).collect();
+    let all_pictures = |v: &SwitcherView| v.cards.borrow().values().all(|c| c.preview.paintable().is_some());
+    let no_pictures = |v: &SwitcherView| v.cards.borrow().values().all(|c| c.preview.paintable().is_none());
+    ui.view.set_mode(Mode::Keyboard);
+    ui.view.set_previews(true);
+    check!(ui.view.previews());
+    ui.view.render(&list, Some("1"));
+    let t0 = Instant::now();
+    ui.view.show(Some(ui.monitors[0].clone()));
+    let shown_us = t0.elapsed().as_micros();
+    // Shown at once, with icons where the pictures will be; nothing captured yet.
+    check!(ui.view.window.is_visible());
+    check!(ui.view.capture.borrow().is_none());
+    for c in ui.view.cards.borrow().values() {
+        check!(c.preview_layer.is_visible() && c.preview.paintable().is_none() && c.fallback.is_visible());
+    }
+    let mut mapped = None;
+    let mut first = None;
+    let mut filled = None;
+    while t0.elapsed() < Duration::from_secs(4) && filled.is_none() {
+        settle(0.005);
+        if mapped.is_none() && ui.view.window.is_mapped() {
+            mapped = Some(t0.elapsed().as_millis());
+        }
+        if first.is_none() && ui.view.cards.borrow().values().any(|c| c.preview.paintable().is_some()) {
+            first = Some(t0.elapsed().as_millis());
+        }
+        if all_pictures(&ui.view) {
+            filled = Some(t0.elapsed().as_millis());
+        }
+    }
+    println!("alt_tab_previews show_call_us={shown_us} mapped_ms={mapped:?} first_picture_ms={first:?} all_pictures_ms={filled:?}");
+    check!(mapped.is_some_and(|m| m < 500), "{mapped:?}");
+    check!(first.is_some_and(|f| f as u128 >= PREVIEW_DELAY.as_millis()), "{first:?}");
+    check!(filled.is_some(), "pictures never arrived");
+    for c in ui.view.cards.borrow().values() {
+        let texture = c.preview.paintable().unwrap();
+        check!(texture.intrinsic_width() <= SWITCHER_PREVIEW.0 && texture.intrinsic_height() <= SWITCHER_PREVIEW.1,
+               "{}x{}", texture.intrinsic_width(), texture.intrinsic_height());
+        check!(!c.fallback.is_visible());
+    }
+    // The selected window was taken first; the window stays a panel, not a full-screen layer.
+    let geometry = ui.monitors[0].geometry();
+    let limits = preview_limits(geometry.width(), geometry.height(), list.len());
+    check!(ui.view.columns() == limits.columns, "{}", ui.view.columns());
+    check!(ui.view.window.width() < geometry.width() && ui.view.window.height() < geometry.height(),
+           "{}x{}", ui.view.window.width(), ui.view.window.height());
+    let _ = Command::new("grim").args(["-o", &ui.monitors[0].connector().unwrap(), &format!("{}/tessel-alt-tab-previews.png", std::env::var("TMPDIR").unwrap())]).status();
+    // Closing frees every picture and stops the capture.
+    ui.view.dismiss();
+    check!(ui.view.capture.borrow().is_none());
+    check!(no_pictures(&ui.view));
+    // A quick Alt+Tab (released before the delay) captures nothing at all.
+    ui.view.render(&list, Some("0"));
+    ui.view.show(Some(ui.monitors[0].clone()));
+    settle(0.03);
+    ui.view.dismiss();
+    settle(PREVIEW_DELAY.as_secs_f64() + 0.25);
+    check!(ui.view.capture.borrow().is_none() && no_pictures(&ui.view));
+    // Option off: icons only, no capture, the old layout.
+    ui.view.set_previews(false);
+    ui.view.render(&list, Some("0"));
+    ui.view.show(Some(ui.monitors[0].clone()));
+    settle(PREVIEW_DELAY.as_secs_f64() + 0.3);
+    check!(ui.view.capture.borrow().is_none() && no_pictures(&ui.view));
+    for c in ui.view.cards.borrow().values() {
+        check!(!c.preview_layer.is_visible());
+    }
+    check!(ui.view.columns() == layout_limits(geometry.width(), geometry.height(), list.len()).columns);
+    // Turned on while open: the pictures follow.
+    ui.view.set_previews(true);
+    check!(until(|| all_pictures(&ui.view), 3.0), "pictures after turning previews on");
+    // Alt+Tab pressed in Activities becomes the switcher: pictures again, Activities' freed.
+    ui.view.dismiss();
+    ui.view.set_mode(Mode::Activities);
+    ui.view.show(Some(ui.monitors[0].clone()));
+    check!(until(|| all_pictures(&ui.view), 3.0), "Activities pictures");
+    ui.view.set_mode(Mode::Keyboard);
+    check!(ui.view.capture.borrow().is_none() && no_pictures(&ui.view));
+    check!(until(|| all_pictures(&ui.view), 3.0), "pictures after Activities became Alt+Tab");
+    ui.view.dismiss();
+    check!(no_pictures(&ui.view));
+    for t in targets {
+        t.destroy();
+    }
+}
+
+/// The controller reads the option at every Alt+Tab (Global Settings writes it).
+fn alt_tab_reads_the_previews_option_each_time(ui: &mut Ui) {
+    use tessel_shell::switcher::{backend::WinInfo, WindowSwitcher};
+    let window = |id: &str, title: &str| WinInfo { id: id.into(), app_id: "org.example.Test".into(), title: title.into(), ..Default::default() };
+    let path = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap()).join("switcher-option/switcher.json");
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    // GLib watches only the application folders that exist when it first
+    // reads them: create the one a later test installs an entry into.
+    std::fs::create_dir_all(std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("applications")).unwrap();
+    let mut seen = Vec::new();
+    for on in [None, Some(true), Some(false), Some(true)] {
+        if let Some(on) = on {
+            tessel_shell::switcher::config::save(&path, &tessel_shell::switcher::config::SwitcherConfig { window_previews: on }).unwrap();
+        }
+        // A fresh switcher each time: one that closed ignores Tab until Alt is pressed again.
+        let backend = Rc::new(FakeWindows(RefCell::new(vec![window("1:1", "One"), window("1:2", "Two")])));
+        let factory: tessel_shell::switcher::BackendFactory = Box::new(move |_, _| backend as Rc<dyn tessel_shell::switcher::backend::Backend>);
+        let audio: tessel_shell::switcher::AudioFactory = Rc::new(|_| Rc::new(Silent) as Rc<dyn tessel_shell::switcher::audio::Audio>);
+        let switcher = WindowSwitcher::new(&ui.app, Some(factory), Some(audio), WindowSwitcher::default_view_factory(Rc::new(|_| None)), None);
+        switcher.set_config_path(Some(path.clone()));
+        check!(switcher.step(false));
+        seen.push(switcher.view.borrow().as_ref().unwrap().previews());
+        switcher.close();
+        settle(0.05);
+    }
+    check!(seen == [false, true, false, true], "{seen:?}");
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
 fn overview_visual_layout(ui: &mut Ui) {
     ui.replace(true, true);
     let names = ["Project notes", "Music library", "Files and folders", "Desktop settings"];
@@ -1307,6 +1436,8 @@ fn main() {
         ("mute_click_does_not_activate_or_close", mute_click_does_not_activate_or_close),
         ("real_window_capture_and_overview_cleanup", real_window_capture_and_overview_cleanup),
         ("overview_visual_layout", overview_visual_layout),
+        ("alt_tab_previews_fill_in_after_icons_and_are_freed", alt_tab_previews_fill_in_after_icons_and_are_freed),
+        ("alt_tab_reads_the_previews_option_each_time", alt_tab_reads_the_previews_option_each_time),
         ("real_daemon_starts_switcher_and_forwards_socket_commands", real_daemon_starts_switcher_and_forwards_socket_commands),
         ("real_daemon_frosted_blur_survives_repeated_shell_cycles", real_daemon_frosted_blur_survives_repeated_shell_cycles),
         ("real_daemon_desktop_context_menu_blur_survives_open_and_dismiss", real_daemon_desktop_context_menu_blur_survives_open_and_dismiss),

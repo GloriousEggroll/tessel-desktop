@@ -2,7 +2,8 @@
 //! click-away backdrops, cards and layout. Activation and keyboard policy live
 //! in the controller (switcher/mod.rs).
 
-use super::overview::{layout_limits, overview_layout, preview_key, unique_preview_target, CaptureFrame, Key, OverviewCapture, Stage};
+use super::overview::{layout_limits, overview_layout, preview_key, preview_limits, unique_preview_target, CaptureFrame, Key, OverviewCapture,
+                      Stage, SWITCHER_PREVIEW};
 use gtk::prelude::*;
 use gtk::{gdk, gio, pango};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -254,8 +255,16 @@ pub struct SwitcherView {
     here: Zone,
     menu: RefCell<Option<(gtk::Popover, String, Vec<(String, gtk::Button)>)>>,
     notice_source: RefCell<Option<glib::SourceId>>,
+    /// Alt+Tab shows window pictures above the names (the switcher's option).
+    previews: Cell<bool>,
+    /// The Alt+Tab capture starts once the switcher has stayed open briefly.
+    preview_source: RefCell<Option<glib::SourceId>>,
     me: RefCell<Weak<SwitcherView>>,
 }
+
+/// How long Alt+Tab stays open before window pictures are taken: a quick
+/// Alt+Tab to the previous window never captures anything.
+pub const PREVIEW_DELAY: std::time::Duration = std::time::Duration::from_millis(120);
 
 fn all_edges() -> [Edge; 4] {
     [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right]
@@ -342,6 +351,7 @@ impl SwitcherView {
             zones: RefCell::default(),
             here: Zone { monitor: None, backdrop: None, zone: here_zone, name: here_name },
             menu: RefCell::new(None), notice_source: RefCell::new(None),
+            previews: Cell::new(false), preview_source: RefCell::new(None),
             me: RefCell::new(Weak::new()),
         });
         *view.me.borrow_mut() = Rc::downgrade(&view);
@@ -431,7 +441,81 @@ impl SwitcherView {
             self.cancel_drag();
             self.close_menu();
         }
+        if mode == Mode::Keyboard && self.previews.get() && self.window.get_visible() && self.capture.borrow().is_none() {
+            // Activities turned into Alt+Tab: its pictures were freed.
+            self.queue_previews();
+        }
         self.update_hint();
+    }
+
+    /// Alt+Tab shows window pictures (`on`) or only icons. Activities always
+    /// has pictures.
+    pub fn set_previews(&self, on: bool) {
+        if on == self.previews.get() {
+            return;
+        }
+        self.previews.set(on);
+        if self.mode.get() == Mode::Keyboard {
+            if !on {
+                self.stop_capture();
+            } else if self.window.get_visible() {
+                self.queue_previews();
+            }
+        }
+        self.size.set(None);
+        self.layout();
+    }
+
+    pub fn previews(&self) -> bool {
+        self.previews.get()
+    }
+
+    /// Alt+Tab with pictures: the cards show icons at once and pictures as
+    /// they arrive.
+    fn keyboard_previews(&self) -> bool {
+        self.previews.get() && self.mode.get() == Mode::Keyboard
+    }
+
+    fn queue_previews(&self) {
+        if let Some(source) = self.preview_source.borrow_mut().take() {
+            source.remove();
+        }
+        let weak = self.me.borrow().clone();
+        let source = glib::timeout_add_local_once(PREVIEW_DELAY, move || {
+            if let Some(v) = weak.upgrade() {
+                v.preview_source.borrow_mut().take();
+                v.start_previews();
+            }
+        });
+        *self.preview_source.borrow_mut() = Some(source);
+    }
+
+    /// Activities' capture, for the Alt+Tab cards: no desktop picture, small
+    /// window pictures, the selected window and those after it first. It
+    /// runs on the main loop in steps (each picture has 1.2 s, all of them
+    /// 10 s); closing the switcher stops it and frees the pictures.
+    fn start_previews(&self) {
+        if self.closed.get() || !self.keyboard_previews() || !self.window.get_visible() || self.capture.borrow().is_some() {
+            return;
+        }
+        let order = {
+            let items = self.items.borrow();
+            let start = self.selected.borrow().as_ref().and_then(|s| items.iter().position(|i| i.id == *s)).unwrap_or(0);
+            let mut order: Vec<Key> = items.iter().skip(start).chain(items.iter().take(start))
+                .map(|i| preview_key(&i.app_id, &i.title)).collect();
+            order.dedup();
+            order
+        };
+        let weak = self.me.borrow().clone();
+        let capture = OverviewCapture::new(move |frame| {
+            if let Some(v) = weak.upgrade() {
+                v.captured(frame);
+            }
+        }, || {});
+        capture.set_window_limit(SWITCHER_PREVIEW.0 as f64, SWITCHER_PREVIEW.1 as f64);
+        capture.set_order(order);
+        *self.capture.borrow_mut() = Some(capture.clone());
+        capture.start("");
     }
 
     fn hint_text(&self) -> String {
@@ -1082,8 +1166,15 @@ impl SwitcherView {
         let geometry = self.monitor.borrow().as_ref().map(|m| m.geometry());
         let (width, height) = geometry.map(|g| (g.width(), g.height())).unwrap_or((1024, 768));
         let activities = self.mode.get() == Mode::Activities;
+        let previews = self.keyboard_previews();
         let count = self.items.borrow().len();
-        let limits = if activities { overview_layout(width, height, count) } else { layout_limits(width, height, count) };
+        let limits = if activities {
+            overview_layout(width, height, count)
+        } else if previews {
+            preview_limits(width, height, count)
+        } else {
+            layout_limits(width, height, count)
+        };
         if limits.columns != self.columns.get() {
             self.columns.set(limits.columns);
             self.grid.set_min_children_per_line(limits.columns as u32);
@@ -1109,10 +1200,18 @@ impl SwitcherView {
             }
             card.name.set_visible(!activities);
             content.set_margin_top(if activities { 0 } else if has_close { 16 } else { 0 });
-            card.preview.set_visible(activities);
-            card.preview_layer.set_visible(activities);
-            card.preview.set_size_request(-1, if activities { limits.preview_height } else { -1 });
-            card.image.set_pixel_size(if activities { 24 } else { 44 });
+            card.preview.set_visible(activities || previews);
+            card.preview_layer.set_visible(activities || previews);
+            let (picture_width, picture_height) = if activities {
+                (-1, limits.preview_height)
+            } else if previews {
+                SWITCHER_PREVIEW
+            } else {
+                (-1, -1)
+            };
+            card.preview.set_size_request(picture_width, picture_height);
+            card.fallback.set_pixel_size(if previews { 48 } else { 72 });
+            card.image.set_pixel_size(if activities || previews { 24 } else { 44 });
         }
         self.grid.set_valign(if activities { gtk::Align::Center } else { gtk::Align::Start });
         let size = if activities { (width, height) } else { (limits.width, limits.height) };
@@ -1196,7 +1295,11 @@ impl SwitcherView {
             *self.present_source.borrow_mut() = Some(id);
             capture.start(&connector);
         } else {
+            self.stop_capture();
             self.present();
+            if self.keyboard_previews() {
+                self.queue_previews();
+            }
         }
     }
 
@@ -1222,7 +1325,8 @@ impl SwitcherView {
     }
 
     fn captured(&self, frame: CaptureFrame) {
-        if self.closed.get() || self.mode.get() != Mode::Activities || self.capture.borrow().is_none() {
+        let wanted = self.mode.get() == Mode::Activities || self.keyboard_previews();
+        if self.closed.get() || !wanted || self.capture.borrow().is_none() {
             return;
         }
         match frame {
@@ -1234,7 +1338,7 @@ impl SwitcherView {
                 *self.identities.borrow_mut() = counts;
             }
             CaptureFrame::Desktop(texture) => {
-                if !self.window.get_visible() {
+                if self.mode.get() == Mode::Activities && !self.window.get_visible() {
                     *self.desktop_texture.borrow_mut() = Some(texture);
                     self.present();
                 }
@@ -1257,8 +1361,10 @@ impl SwitcherView {
     }
 
     fn stop_capture(&self) {
-        if let Some(source) = self.present_source.borrow_mut().take() {
-            source.remove();
+        for slot in [&self.present_source, &self.preview_source] {
+            if let Some(source) = slot.borrow_mut().take() {
+                source.remove();
+            }
         }
         if let Some(capture) = self.capture.borrow_mut().take() {
             capture.close();
