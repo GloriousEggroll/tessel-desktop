@@ -99,8 +99,13 @@ changes still apply.
   when it already has it (its client set it while the Alt+Tab overlay held the keyboard; no FocusIn
   would come). New `wlr_xwayland_cancel_focus_offer()`, called by `handle_focus_change()` in
   src/seat.c when the keyboard goes to a surface that is not X11: a late answer to an earlier offer is
-  refused instead of taking the keyboard back from the window just chosen. Present in wlroots 0.20.2
-  and master. Test: `t/x11-focus/run.sh` (meson test `x11-focus`).
+  refused instead of taking the keyboard back from the window just chosen. `x11_event_handler()`
+  also handles, in the check after each dispatch (mask 0), the events xcb already queued
+  (`xcb_poll_for_queued_event()`, never the socket): the blocking round trip of the offer let xcb
+  read the game's FocusIn into its queue, epoll did not wake for it, and it waited for the next X
+  event while the keys went to the previous window (mostly on a loaded machine; the x11-focus test
+  failed on the COPR i386 builder). Reading the socket there instead would loop as long as X sends
+  events. Present in wlroots 0.20.2 and master. Test: `t/x11-focus/run.sh` (meson test `x11-focus`).
 - `types/scene/wlr_scene.c` `wlr_scene_output_direct_scanout_failed()`, `src/common/scene-helpers.c`: a direct
   scan-out that passed its test commit but whose real commit failed left the output showing its last frame while
   the program kept drawing: frame callbacks were still sent, every new buffer tried the scan-out again and failed

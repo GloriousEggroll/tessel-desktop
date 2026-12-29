@@ -43,7 +43,7 @@ env -i PATH=/usr/bin:/bin HOME="$D/home" XDG_RUNTIME_DIR="$D/rt" XDG_CONFIG_HOME
 	${ASAN_OPTIONS:+ASAN_OPTIONS="$ASAN_OPTIONS"} ${WLR_XWAYLAND:+WLR_XWAYLAND="$WLR_XWAYLAND"} \
 	${WINE_WINDOW_DEBUG:+WINE_WINDOW_DEBUG=1} \
 	WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-	timeout 220 "$WC" ${XF_DEBUG:+-d} -C "$D/cfg" -s "$D/session.sh" > "$D/wc.log" 2>&1
+	timeout -k 10 220 "$WC" ${XF_DEBUG:+-d} -C "$D/cfg" -s "$D/session.sh" > "$D/wc.log" 2>&1
 rc=$?
 
 echo "--- compositor exit $rc; checks:"

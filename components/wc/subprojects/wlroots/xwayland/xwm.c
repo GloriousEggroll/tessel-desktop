@@ -723,6 +723,8 @@ void wlr_xwayland_surface_offer_focus(struct wlr_xwayland_surface *xsurface) {
 	xcb_get_input_focus_reply_t *reply = xcb_get_input_focus_reply(
 		xwm->xcb_conn, xcb_get_input_focus(xwm->xcb_conn), NULL);
 	bool has_focus = reply && reply->focus == xsurface->window_id;
+	wlr_log(WLR_DEBUG, "X11 focus: offered to 0x%"PRIx32", X focus is on 0x%"PRIx32,
+		xsurface->window_id, reply ? reply->focus : 0);
 	free(reply);
 	if (has_focus) {
 		xwm_set_focused_window(xwm, xsurface);
@@ -735,6 +737,7 @@ void wlr_xwayland_surface_offer_focus(struct wlr_xwayland_surface *xsurface) {
 void wlr_xwayland_cancel_focus_offer(struct wlr_xwayland *xwayland) {
 	struct wlr_xwm *xwm = xwayland->xwm;
 	if (xwm) {
+		wlr_log(WLR_DEBUG, "X11 focus: offer cancelled");
 		xwm->offered_focus = xwm->focus_surface;
 	}
 }
@@ -2218,6 +2221,8 @@ static bool validate_focus_serial(uint32_t last_focus_seq, uint32_t event_seq) {
 
 static void xwm_handle_focus_in(struct wlr_xwm *xwm,
 		xcb_focus_in_event_t *ev) {
+	wlr_log(WLR_DEBUG, "X11 focus: FocusIn 0x%"PRIx32" mode %d detail %d sequence %"PRIu32" (last %"PRIu32")",
+		ev->event, ev->mode, ev->detail, ((xcb_generic_event_t *)ev)->full_sequence, xwm->last_focus_seq);
 	// Ignore pointer focus change events
 	if (ev->detail == XCB_NOTIFY_DETAIL_POINTER) {
 		return;
@@ -2243,6 +2248,8 @@ static void xwm_handle_focus_in(struct wlr_xwm *xwm,
 	// https://github.com/swaywm/wlroots/issues/2324
 	if (!validate_focus_serial(xwm->last_focus_seq,
 			((xcb_generic_event_t *)ev)->full_sequence)) {
+		wlr_log(WLR_DEBUG, "X11 focus: FocusIn 0x%"PRIx32" ignored as stale (sequence %"PRIu32", last %"PRIu32")",
+			ev->event, ((xcb_generic_event_t *)ev)->full_sequence, xwm->last_focus_seq);
 		return;
 	}
 
@@ -2251,9 +2258,13 @@ static void xwm_handle_focus_in(struct wlr_xwm *xwm,
 	// https://github.com/swaywm/sway/issues/1865
 	if (xsurface && ((xwm->focus_surface && xsurface->pid == xwm->focus_surface->pid) ||
 			(xwm->offered_focus && xsurface->pid == xwm->offered_focus->pid))) {
+		wlr_log(WLR_DEBUG, "X11 focus: FocusIn 0x%"PRIx32" accepted", ev->event);
 		xwm_set_focused_window(xwm, xsurface);
 		wl_signal_emit_mutable(&xsurface->events.focus_in, NULL);
 	} else {
+		wlr_log(WLR_DEBUG, "X11 focus: FocusIn 0x%"PRIx32" refused (focused 0x%"PRIx32", offered 0x%"PRIx32")",
+			ev->event, xwm->focus_surface ? xwm->focus_surface->window_id : 0,
+			xwm->offered_focus ? xwm->offered_focus->window_id : 0);
 		// Try to prevent clients from changing focus between
 		// applications, by refocusing the previous surface.
 		xwm_focus_window(xwm, xwm->focus_surface);
@@ -2316,11 +2327,12 @@ static void xwm_handle_unhandled_event(struct wlr_xwm *xwm, xcb_generic_event_t 
 #endif
 }
 
-static int read_x11_events(struct wlr_xwm *xwm) {
+static int read_x11_events(struct wlr_xwm *xwm, bool queued_only) {
 	int count = 0;
 
 	xcb_generic_event_t *event;
-	while ((event = xcb_poll_for_event(xwm->xcb_conn))) {
+	while ((event = queued_only ? xcb_poll_for_queued_event(xwm->xcb_conn) :
+			xcb_poll_for_event(xwm->xcb_conn))) {
 		count++;
 
 		if (xwm->xwayland->user_event_handler &&
@@ -2399,7 +2411,21 @@ static int x11_event_handler(int fd, uint32_t mask, void *data) {
 
 	int count = 0;
 	if (mask & WL_EVENT_READABLE) {
-		count = read_x11_events(xwm);
+		count = read_x11_events(xwm, false);
+		if (count) {
+			xwm_schedule_flush(xwm);
+		}
+	} else if (mask == 0) {
+		// Tessel: mask 0 is the check after each dispatch (the source is
+		// checked, see xwm_create()). A blocking reply outside this handler,
+		// such as the round trip of wlr_xwayland_surface_offer_focus(), lets
+		// xcb read the events that came before it into its queue; the socket
+		// is empty then, so epoll would not wake for them until the next X
+		// event. A Wine game's FocusIn waited so, and the keyboard did not
+		// follow the game (#107, mostly on a loaded machine). Only what xcb
+		// already queued: reading the socket here would never end while X
+		// keeps sending events, and nothing else would run.
+		count = read_x11_events(xwm, true);
 		if (count) {
 			xwm_schedule_flush(xwm);
 		}

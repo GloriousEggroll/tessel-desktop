@@ -92,13 +92,28 @@ def click(x, y):
     pointer.do(f"up {LEFT}")
 
 
+def answers_done():
+    """Every WM_TAKE_FOCUS since the last check was answered. A loaded
+    machine (a package build) can delay a game's answer that is due at once
+    by a second: until it comes, the keyboard rightly stays where it was."""
+    lines = game.since(answers_done.mark)
+    return "take-focus" not in lines or "answered" in lines[len(lines) - lines[::-1].index("take-focus"):]
+
+
+answers_done.mark = 0
+
+
 def typed_into(text, why):
     """An A typed now reaches that window (only)"""
+    if not until(answers_done, 10):
+        check(False, f"{why}: the game answers WM_TAKE_FOCUS", game.since(answers_done.mark))
+    time.sleep(0.2)
     b, g = browser.mark(), game.mark()
     key(KEY_A)
     to_browser = until(lambda: f"key {KEY_A} 1" in browser.since(b), 1.0)
     to_game = until(lambda: f"key {X_KEY_A}" in game.since(g), 0.5)
     where = ("browser" if to_browser else "") + ("game" if to_game else "")
+    answers_done.mark = game.mark()
     check(where == text, f"{why}: a key goes to the {text}", f"it went to: {where or 'nobody'}")
 
 
@@ -184,7 +199,7 @@ try:
     switcher = switcher_open()
     mark = game.mark()
     game.do("activate")
-    check(game.wait("focus-in", mark, 2), "the game takes the X focus during Alt+Tab", game.since(mark))
+    check(game.wait("focus-in", mark, 5), "the game takes the X focus during Alt+Tab", game.since(mark))
     switcher_choose(switcher, "browser")
     time.sleep(0.5)
     typed_into("browser", "the game asked for the focus during Alt+Tab, then the browser")

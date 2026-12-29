@@ -6,7 +6,8 @@
  *   wine-window CLASS
  * Prints "at X Y" (where it is) and "ready" once mapped, then one line
  * per event:
- *   "take-focus" (a WM_TAKE_FOCUS came), "focus-in", "focus-out",
+ *   "take-focus" (a WM_TAKE_FOCUS came), "answered" (it set the input
+ *   focus on itself for the WM_TAKE_FOCUS messages so far), "focus-in", "focus-out",
  *   "key KEYCODE" (a key press reached it)
  * Commands on stdin, one per line, each answered by "ok":
  *   delay MS     answer later WM_TAKE_FOCUS messages after MS milliseconds
@@ -121,6 +122,7 @@ main(int argc, char *argv[])
 			answer_at = -1;
 			XSetInputFocus(dpy, win, RevertToParent, answer_time);
 			XFlush(dpy);
+			puts("answered");
 		}
 		int timeout = answer_at < 0 ? -1 : (int)(answer_at - now_msec());
 		if (poll(fds, 2, timeout < 0 && answer_at >= 0 ? 0 : timeout) < 0) {
