@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit f6b6debe7c0ed16afceb5929adfcadeacb4c2ee5}
+%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        57%{?dist}
+Release:        58%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,10 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-58
+- The application menu's Favorites are their own list, apart from the dock's pins; a tile's right-click menu pins or unpins it on the dock
+- The menu leaves room for its session buttons on short screens
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-57
 - The application menu's lock, log out, sleep, restart and power off buttons are a row of icons along its bottom, with tooltips
 

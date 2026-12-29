@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit f5ed46ea344ead7867e75c139cd72fc71fcca92a}
+%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        29%{?dist}
+Release:        30%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,12 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-30
+- Move a window, or the focus, to the next or previous monitor (MoveToOutput/FocusOutput direction="next"/"previous")
+- Extra mouse buttons: numeric button codes, <mouse><buttonMap>, and the SendKeys action; no mouse binding runs over the lock screen
+- Find the pointer: rings after pressing Ctrl alone, a bigger pointer when the mouse is shaken (both off by default)
+- tessel-workspace-capture-v1: all displays as one screen-share source
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-29
 - The X11 focus test no longer fails on the i386 builder
 

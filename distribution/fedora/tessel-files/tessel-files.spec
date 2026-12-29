@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
+%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-files
 Version:        0.1.0
-Release:        29%{?dist}
+Release:        30%{?dist}
 Summary:        Tessel file manager
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,10 @@ install -Dm644 packaging/defaults/usr/share/polkit-1/rules.d/50-tessel-take-owne
 %{_datadir}/polkit-1/rules.d/50-tessel-take-ownership.rules
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-30
+- Add to Bookmarks in a folder's right-click menu
+- File operations show overall progress and the time left
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-29
 - Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
 

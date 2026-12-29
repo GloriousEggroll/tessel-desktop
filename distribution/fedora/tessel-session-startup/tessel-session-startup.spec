@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
+%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-session-startup
 Version:        0.1.0
-Release:        27%{?dist}
+Release:        28%{?dist}
 Summary:        Tessel session: tessel-wc configuration, autostart and login entry
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -135,6 +135,9 @@ install -Dm644 packaging/defaults/etc/xdg/autostart/tessel-icon-theme.desktop %{
 %config(noreplace) %{_sysconfdir}/xdg/autostart/tessel-icon-theme.desktop
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-28
+- New default keys: Activities on Super+Shift+W, next/previous monitor on Super+Shift+Left/Right (while tiling is off), the snap layout editor on Super+Shift+T
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-27
 - Fixes a leftover GTK 3 theme (such as Breeze from KDE) at login so GTK 3 apps follow the light/dark style; requires adw-gtk3-theme (#109)
 

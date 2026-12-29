@@ -3,11 +3,11 @@
 # repository (xdg-desktop-portal-wlr 0.8.4); see components/portal/TESSEL.md.
 # It shares no file, bus name or configuration with xdg-desktop-portal-wlr, so
 # both can be installed side by side.
-%{!?commit:%global commit 5b4f1f46226e6a0c176574fe95bb2edba468f561}
+%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
 
 Name:           xdg-desktop-portal-tessel
 Version:        0.8.4
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        xdg-desktop-portal backend for the Tessel desktop
 
 License:        MIT
@@ -93,6 +93,10 @@ cd components/portal
 
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-8
+- Screen sharing can share all displays as one stream ("All screens")
+- Selecting sources for an unknown session no longer frees a pointer that is no session
+
 * Sat Dec 19 2026 GloriousEggroll <tcrider84@gmail.com> - 0.8.4-7
 - Release held global shortcuts when the portal is stopped
 

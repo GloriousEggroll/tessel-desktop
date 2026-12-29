@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
+%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-capture-picker
 Version:        0.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Tessel screen-share picker
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -75,6 +75,9 @@ install -Dm644 packaging/defaults/etc/xdg/xdg-desktop-portal-tessel/config %{bui
 %config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-tessel/config
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
+- The Screens page offers "All screens": every display in one stream
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-7
 - Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
 
