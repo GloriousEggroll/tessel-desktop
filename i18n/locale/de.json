@@ -3546,5 +3546,9 @@
   "About {value1}": "Über {value1}",
   "Change shortcuts…": "Tastenkürzel ändern…",
   "Could not read the keyboard shortcuts: {error}": "Die Tastenkürzel konnten nicht gelesen werden: {error}",
-  "All screens": "Alle Bildschirme"
+  "All screens": "Alle Bildschirme",
+  "Open the snap layout editor": "Editor für Einrast-Layouts öffnen",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Aktivitäten zeigt alle offenen Fenster auf einmal. Öffnen Sie sie mit Super+Shift+W, der Aktivitäten-Schaltfläche des Docks, einer Wischgeste mit drei oder vier Fingern nach oben oder einer aktiven Ecke. Die Taste lässt sich unter Tastenkürzel ändern.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right und Super+Shift+Left verschieben das aktive Fenster auf den nächsten oder vorherigen Bildschirm, in der Reihenfolge ihrer Anschlussnamen, solange die Fensterkachelung aus ist. Die Tasten lassen sich unter Tastenkürzel ändern.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Ziehen Sie ein Fenster an einen Bildschirmrand oder halten Sie beim Ziehen die Umschalttaste gedrückt, um es in einen Bereich des Layouts einrasten zu lassen. Die Tasten unten lassen das aktive Fenster einrasten oder öffnen den Layout-Editor auf dem Bildschirm unter dem Mauszeiger."
 }

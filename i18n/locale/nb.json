@@ -3216,5 +3216,9 @@
   "About {value1}": "Om {value1}",
   "Change shortcuts…": "Endre snarveier…",
   "Could not read the keyboard shortcuts: {error}": "Kunne ikke lese tastatursnarveiene: {error}",
-  "All screens": "Alle skjermer"
+  "All screens": "Alle skjermer",
+  "Open the snap layout editor": "Åpne redigering av festeoppsett",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Aktiviteter viser alle åpne vinduer samtidig. Åpne den med Super+Shift+W, Aktiviteter-knappen i dokken, et sveip oppover med tre eller fire fingre eller et aktivt hjørne. Tasten kan endres under Tastatursnarveier.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right og Super+Shift+Left flytter det aktive vinduet til neste eller forrige skjerm, i rekkefølgen til kontaktnavnene deres, mens vindusflislegging er slått av. Tastene kan endres under Tastatursnarveier.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Dra et vindu til en skjermkant, eller hold Shift nede mens du drar, for å feste det i et område av oppsettet. Tastene nedenfor fester det aktive vinduet eller åpner oppsettredigeringen på skjermen under pekeren."
 }

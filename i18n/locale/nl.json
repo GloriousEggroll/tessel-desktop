@@ -3216,5 +3216,9 @@
   "About {value1}": "Over {value1}",
   "Change shortcuts…": "Sneltoetsen wijzigen…",
   "Could not read the keyboard shortcuts: {error}": "De sneltoetsen konden niet worden gelezen: {error}",
-  "All screens": "Alle schermen"
+  "All screens": "Alle schermen",
+  "Open the snap layout editor": "Editor voor vastklikindelingen openen",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Activiteiten toont alle geopende vensters tegelijk. Open het met Super+Shift+W, de knop Activiteiten in het dock, omhoog vegen met drie of vier vingers of een actieve hoek. De toets is te wijzigen bij Sneltoetsen.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right en Super+Shift+Left verplaatsen het actieve venster naar het volgende of vorige scherm, in de volgorde van hun aansluitingsnamen, zolang het tegelen van vensters uit staat. De toetsen zijn te wijzigen bij Sneltoetsen.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Sleep een venster naar een schermrand, of houd Shift ingedrukt tijdens het slepen, om het in een gebied van de indeling te klikken. De toetsen hieronder klikken het actieve venster vast of openen de indelingseditor op het scherm onder de aanwijzer."
 }

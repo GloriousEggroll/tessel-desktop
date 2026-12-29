@@ -76,6 +76,7 @@ pub const SUITE_ACTIONS: &[(&str, &str, &str)] = &[
     ("session-menu", "System", "Open the session menu"), ("terminal", "Launchers", "Open a terminal"),
     ("files", "Launchers", "Open the file manager"), ("settings", "Launchers", "Open Settings"),
     ("shortcuts", "System", "Show keyboard shortcuts"), ("power-button", "System", "Power button"),
+    ("snap-editor", "Windows", "Open the snap layout editor"),
     ("lock", "System", "Lock screen"),
     ("play-pause", "Media", "Play or pause media"), ("pause", "Media", "Pause media"),
     ("next", "Media", "Next track"), ("previous", "Media", "Previous track"), ("stop", "Media", "Stop media"),
@@ -1128,8 +1129,8 @@ pub(crate) mod tests {
         // Stale: the file no longer has C-A-t there.
         assert!(store.reset(&terminal, None).unwrap_err().is_runtime());
         // A tiling shortcut on the default key does not block either.
-        std::fs::write(&path, rekey(&suite_rc(), "W-C-Left", "W-S-Left")).unwrap();
-        let left = store.load().unwrap().into_iter().find(|i| i.key == "W-S-Left").unwrap();
+        std::fs::write(&path, rekey(&suite_rc(), "W-C-Left", "W-S-Down")).unwrap();
+        let left = store.load().unwrap().into_iter().find(|i| i.key == "W-S-Down").unwrap();
         assert_eq!(store.reset(&left, None).unwrap(), None);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), suite_rc());
         assert_eq!(*reloads.borrow(), 2);
@@ -1470,7 +1471,8 @@ pub(crate) mod tests {
             assert_eq!((item.group.as_str(), item.description.as_str(), item.source.as_str(), item.editable(), item.active),
                        ("Windows", text, "default", true, true));
         }
-        // The tiling keys Super+Shift+Left/Right (swap tiles) are not taken.
+        // tessel-wc's own defaults leave Super+Shift+Left/Right (tessel-configure-session's
+        // previous/next monitor, tiling's swap tiles) alone.
         assert!(!shipped.iter().any(|(k, _)| normalize(k) == normalize("W-S-Left") || normalize(k) == normalize("W-S-Right")));
         // Nor does tiling or tessel-configure-session's block use the new keys.
         let new_keys = ["W-C-S-Left", "W-C-S-Right", "W-C-S-Up", "W-C-S-Down"].map(normalize);
@@ -1489,8 +1491,8 @@ pub(crate) mod tests {
     }
 
     /// Issue #115: the next and previous monitor (by connector name, wrapping)
-    /// can be added; no key is shipped for them, as Super+Shift+Left/Right
-    /// swap tiles while tiling is on.
+    /// can be added on other keys too; tessel-wc's own defaults have no key
+    /// for them (tessel-configure-session's block does, see below).
     #[test]
     fn next_and_previous_monitor_can_be_added() {
         assert_eq!(move_to_output("next", ""), Action::new("MoveToOutput", &[("direction", "next")]));
@@ -1516,6 +1518,56 @@ pub(crate) mod tests {
             store.remove(&find(&store, key), None).unwrap();
         }
         assert_eq!(text(&path), suite_rc());
+    }
+
+    /// Issues #115, #114 and #126: the suite block's Super+Shift+Left/Right
+    /// (previous/next monitor), Super+Shift+T (snap layout editor) and
+    /// Super+Shift+W (Activities) are listed by name, move and reset like any
+    /// suite row; tiling's swap keys take Super+Shift+Left/Right while it is
+    /// on, and the monitor rows are listed as off then.
+    #[test]
+    fn monitor_snap_editor_and_activities_keys_are_suite_shortcuts() {
+        let items = collect(suite_rc().as_bytes(), &tiling(), Some(&defaults())).unwrap();
+        let get = |key: &str| items.iter().find(|i| i.key == key && !i.shadowed).unwrap_or_else(|| panic!("{key}")).clone();
+        for (key, group, text) in [("W-S-Left", "Windows", "Move window to the previous monitor"),
+                                   ("W-S-Right", "Windows", "Move window to the next monitor"),
+                                   ("W-S-t", "Windows", "Open the snap layout editor"),
+                                   ("W-S-w", "Windows", "Show all open windows (Activities)")] {
+            let item = get(key);
+            assert_eq!((item.group.as_str(), item.translated(), item.source.as_str(), item.default_key.as_str(), item.active, item.editable()),
+                       (group, text.to_owned(), "user", key, true, true), "{key}");
+        }
+        // Tiling on, with its swap keys: they win, and the monitor rows stay listed, off.
+        let swap = tessel_tiling::bindings::BINDINGS.iter().filter(|b| ["W-S-Left", "W-S-Right", "W-w"].contains(&b.key.as_str()))
+            .map(|b| format!("<keybind key=\"{}\"><action name=\"Tiling\" command=\"{}\"/></keybind>\n    ", b.key, b.command)).collect::<String>();
+        assert_eq!((swap.matches("swap").count(), swap.matches("park").count()), (2, 1), "{swap}");
+        let on = suite_rc().replace("<!-- Tessel Tiling keyboard end -->", &format!("{swap}<!-- Tessel Tiling keyboard end -->"));
+        let items = collect(on.as_bytes(), &tiling_bindings(), Some(&defaults())).unwrap();
+        for (key, text, swapped) in [("W-S-Left", "Move window to the previous monitor", "Swap window left"),
+                                     ("W-S-Right", "Move window to the next monitor", "Swap window right")] {
+            let now: Vec<_> = items.iter().filter(|i| i.key == key).collect();
+            assert_eq!(now.len(), 2, "{key}: {now:?}");
+            let tiled = now.iter().find(|i| !i.shadowed).unwrap();
+            assert_eq!((tiled.source.as_str(), tiled.translated(), tiled.active), ("tiling", swapped.to_owned(), true));
+            let off = now.iter().find(|i| i.shadowed).unwrap();
+            assert_eq!((off.translated(), off.active, off.editable()), (text.to_owned(), false, true));
+        }
+        // Super+W is tiling's (park window) alone; Activities stays on Super+Shift+W and works.
+        let park: Vec<_> = items.iter().filter(|i| i.key == "W-w").map(|i| (i.source.as_str(), i.translated(), i.shadowed)).collect();
+        assert_eq!(park, [("tiling", "Park window (keep the application running)".to_owned(), false)]);
+        let activities = items.iter().find(|i| i.key == "W-S-w").unwrap();
+        assert!(activities.active && !activities.shadowed);
+        // Moved and reset like any row of the block.
+        let (path, store, reloads, _env) = store_on(&suite_rc(), "shortcut-suite-new-keys");
+        for (key, other) in [("W-S-Left", "W-C-A-Left"), ("W-S-t", "W-C-A-t"), ("W-S-w", "W-C-A-w")] {
+            store.rebind(&find(&store, key), other, None).unwrap();
+            let moved = find(&store, other);
+            assert!(moved.changed() && moved.default_key == key, "{moved:?}");
+            assert!(!store.load().unwrap().iter().any(|i| i.key == key && i.source == "user"), "{key} still bound");
+            assert_eq!(store.reset(&moved, None).unwrap(), None);
+            assert_eq!(text(&path), suite_rc(), "{key}");
+        }
+        assert_eq!(*reloads.borrow(), 6);
     }
 
     #[test]

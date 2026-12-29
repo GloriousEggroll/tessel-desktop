@@ -586,7 +586,8 @@ fn startup_apps_section_is_in_the_sidebar_and_opens() {
 }
 
 /// Issue #127: rc.xml as tessel-configure-session writes it, with the area
-/// capture moved to Super+Shift+S and window tiling on (Super+W parks then).
+/// capture moved to Super+Shift+S and window tiling on (Super+W parks, and
+/// Super+Shift+Left swaps tiles instead of moving to the previous monitor).
 #[cfg(feature = "pages")]
 fn info_rc(area_key: &str) -> String {
     format!(r#"<?xml version="1.0"?>
@@ -607,11 +608,15 @@ fn info_rc(area_key: &str) -> String {
     <keybind key="C-A-Left"><action name="GoToDesktop" to="left"/></keybind>
     <keybind key="W-1"><action name="GoToDesktop" to="1"/></keybind>
     <keybind key="W-S-1"><action name="SendToDesktop" to="1"/></keybind>
-    <keybind key="W-w"><action name="Execute" command="/usr/bin/tessel-shell-cli show-activities"/></keybind>
+    <keybind key="W-S-w"><action name="Execute" command="/usr/bin/tessel-shell-cli show-activities"/></keybind>
+    <keybind key="W-S-Left"><action name="MoveToOutput" direction="previous"/></keybind>
+    <keybind key="W-S-Right"><action name="MoveToOutput" direction="next"/></keybind>
+    <keybind key="W-S-t"><action name="Execute" command="/usr/bin/tessel-action snap-editor"/></keybind>
     <!-- Tessel keybindings end -->
     <!-- Tessel Tiling keyboard begin -->
     <keybind key="W-t"><action name="Tiling" command="float"/></keybind>
     <keybind key="W-w"><action name="Tiling" command="park"/></keybind>
+    <keybind key="W-S-Left"><action name="Tiling" command="swap l"/></keybind>
     <!-- Tessel Tiling keyboard end -->
   </keyboard>
 </labwc_config>
@@ -675,8 +680,8 @@ fn info_buttons_show_current_shortcuts_and_open_keyboard_shortcuts() {
         ("capture", Some(("Capture an area", "Super + Shift + S", ""))),
         ("workspaces", Some(("Switch to workspace 1", "Super + 1", ""))),
         ("tiling", Some(("Toggle this window between tiled and floating", "Super + T", ""))),
-        ("snap", Some(("Snap window to the left", "Super + Left", ""))),
-        ("switcher", Some(("Show all open windows (Activities)", "Super + W", "Off while tiling is on"))),
+        ("snap", Some(("Open the snap layout editor", "Super + Shift + T", ""))),
+        ("switcher", Some(("Show all open windows (Activities)", "Super + Shift + W", ""))),
         ("app-menu", Some(("Open the application menu", "Left Super", ""))),
         ("lock", Some(("Lock screen", "Super + L", ""))),
         ("find-pointer", None),
@@ -770,6 +775,119 @@ fn info_buttons_show_current_shortcuts_and_open_keyboard_shortcuts() {
     settle(0.3);
 }
 
+/// The full-screen snap layout editor of the Desktop Behavior page, if open.
+#[cfg(feature = "pages")]
+fn snap_editor(window: &GlobalSettingsWindow) -> Option<(gtk::Window, gtk::Button)> {
+    let page = window.page("behavior")?;
+    let dock = page.controller::<tessel_settings::gs_desktop::dock::DockPage>()?;
+    dock.extra_controls()?.snap_layouts.screen_editor().map(|(editor, _, done)| (editor, done))
+}
+
+#[cfg(feature = "pages")]
+fn monitor_of(window: &gtk::Window) -> Option<String> {
+    let surface = window.surface()?;
+    WidgetExt::display(window).monitor_at_surface(&surface)?.connector().map(|c| c.to_string())
+}
+
+#[cfg(feature = "pages")]
+fn wait_until(seconds: f64, condition: impl Fn() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs_f64(seconds);
+    while Instant::now() < end {
+        if condition() {
+            return true;
+        }
+        settle(0.05);
+    }
+    condition()
+}
+
+/// Issue #114: `tessel-settings --snap-editor[=CONNECTOR]` (Super+Shift+T)
+/// opens the full-screen snap layout editor on that screen, or on the one
+/// under the pointer. Not running: Settings stays hidden and Done closes it
+/// too. Running: it goes to Desktop Behavior under the editor and stays.
+/// Needs OUTPUTS=2 and wtype.
+#[cfg(feature = "pages")]
+fn snap_editor_opens_full_screen_on_the_requested_or_pointer_screen() {
+    use tessel_settings::app::GlobalSettingsApplication;
+    let display = gdk::Display::default().unwrap();
+    assert!(display.monitors().n_items() >= 2, "run with OUTPUTS=2");
+    let app = GlobalSettingsApplication::new("org.tessel.TestSnapEditor", None, None);
+    app.app.register(gio::Cancellable::NONE).unwrap();
+    let hold = app.app.hold();
+    let run = |args: &[&str]| app.command_line(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), None);
+    let opened_on = |window: &GlobalSettingsWindow, connector: &str| wait_until(4.0, || {
+        snap_editor(window).is_some_and(|(editor, _)| editor.is_visible() && editor.is_fullscreen()
+                                        && monitor_of(&editor).as_deref() == Some(connector))
+    });
+
+    // Not running: the editor alone, on HEADLESS-2; Done closes Settings too.
+    assert_eq!(run(&["--snap-editor=HEADLESS-2"]), 0);
+    let window = app.window.borrow().clone().expect("a Settings window");
+    assert!(opened_on(&window, "HEADLESS-2"), "editor on {:?}", snap_editor(&window).and_then(|(e, _)| monitor_of(&e)));
+    assert!(!window.window.is_visible(), "Settings is shown behind the editor");
+    assert_eq!(window.current_section().as_deref(), Some("behavior"));
+    let (editor, done) = snap_editor(&window).unwrap();
+    assert_eq!(editor.transient_for(), None);
+    done.emit_clicked();
+    assert!(wait_until(2.0, || window.closed.get()), "Settings stays after Done");
+
+    // Running and shown: Desktop Behavior under the editor on HEADLESS-1; Escape keeps Settings open.
+    app.show(Some("audio"));
+    settle(0.3);
+    let window = app.window.borrow().clone().unwrap();
+    assert_eq!(run(&["--snap-editor", "HEADLESS-1"]), 0);
+    assert!(opened_on(&window, "HEADLESS-1"), "editor on {:?}", snap_editor(&window).and_then(|(e, _)| monitor_of(&e)));
+    assert_eq!(window.current_section().as_deref(), Some("behavior"));
+    let (editor, _) = snap_editor(&window).unwrap();
+    assert_eq!(editor.transient_for().as_ref(), Some(window.window.upcast_ref::<gtk::Window>()));
+    // Escape, as the editor's key handler does: it closes the editor window.
+    editor.close();
+    settle(0.4);
+    assert!(snap_editor(&window).is_none());
+    assert!(!window.closed.get() && window.window.is_visible(), "Settings closed with the editor");
+    assert_eq!(window.current_section().as_deref(), Some("behavior"));
+    window.window.close();
+    assert!(wait_until(2.0, || window.closed.get()));
+
+    // No screen named: the one under the pointer. F12/F11 warp the pointer onto the screen on the
+    // right/left (tessel-wc may place HEADLESS-2 left of HEADLESS-1).
+    let monitors = display.monitors();
+    let mut placed: Vec<(i32, String)> = (0..monitors.n_items()).filter_map(|i| monitors.item(i).and_downcast::<gdk::Monitor>())
+        .filter_map(|m| m.connector().map(|c| (m.geometry().x(), c.to_string()))).collect();
+    placed.sort();
+    let (left, right) = (placed[0].1.clone(), placed[placed.len() - 1].1.clone());
+    assert_ne!(left, right, "{placed:?}");
+    let root = std::env::var("GS_ROOT").unwrap();
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
+    assert!(runtime.starts_with(&root), "not the private session");
+    let rc = std::path::Path::new(&root).join("cfg/rc.xml");
+    std::fs::write(&rc, r#"<?xml version="1.0"?>
+<labwc_config>
+  <keyboard>
+    <keybind key="F12"><action name="WarpCursor" to="output" x="1500" y="300"/></keybind>
+    <keybind key="F11"><action name="WarpCursor" to="output" x="-2000" y="300"/></keybind>
+  </keyboard>
+</labwc_config>
+"#).unwrap();
+    assert!(std::process::Command::new("/usr/bin/tessel-wc").arg("--reconfigure").status().unwrap().success());
+    settle(0.8);
+    let key = |name: &str| assert!(std::process::Command::new("wtype").args(["-k", name]).status().unwrap().success(), "wtype {name}");
+    for (warp, args, connector) in [("F12", &["--snap-editor"][..], right.as_str()), ("F11", &["--snap-editor=bogus"][..], left.as_str()),
+                                    ("F12", &["--snap-editor="][..], right.as_str())] {
+        key(warp);
+        settle(0.3);
+
+        assert_eq!(run(args), 0);
+        let window = app.window.borrow().clone().unwrap();
+        assert!(opened_on(&window, connector), "{args:?}: editor on {:?}", snap_editor(&window).and_then(|(e, _)| monitor_of(&e)));
+        assert!(!window.window.is_visible());
+        snap_editor(&window).unwrap().0.close();
+        assert!(wait_until(2.0, || window.closed.get()), "{args:?}: Settings stays after the editor closed");
+    }
+    drop(hold);
+    settle(0.1);
+}
+
 fn main() {
     if std::env::var("GS_HEADLESS").as_deref() != Ok("1") {
         eprintln!("shell_headless: run through tests/run_headless.sh (private compositor only); skipping");
@@ -799,6 +917,8 @@ fn main() {
         ("every_real_section_builds_in_one_window", every_real_section_builds_in_one_window),
         #[cfg(feature = "pages")]
         ("info_buttons_show_current_shortcuts_and_open_keyboard_shortcuts", info_buttons_show_current_shortcuts_and_open_keyboard_shortcuts),
+        #[cfg(feature = "pages")]
+        ("snap_editor_opens_full_screen_on_the_requested_or_pointer_screen", snap_editor_opens_full_screen_on_the_requested_or_pointer_screen),
     ];
     let mut failed = 0;
     for (name, check) in checks {

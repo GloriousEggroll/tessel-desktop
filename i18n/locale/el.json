@@ -3216,5 +3216,9 @@
   "About {value1}": "Σχετικά με: {value1}",
   "Change shortcuts…": "Αλλαγή συντομεύσεων…",
   "Could not read the keyboard shortcuts: {error}": "Δεν ήταν δυνατή η ανάγνωση των συντομεύσεων πληκτρολογίου: {error}",
-  "All screens": "Όλες οι οθόνες"
+  "All screens": "Όλες οι οθόνες",
+  "Open the snap layout editor": "Άνοιγμα του επεξεργαστή διάταξης προσκόλλησης",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Οι Δραστηριότητες δείχνουν όλα τα ανοιχτά παράθυρα μαζί. Ανοίξτε τις με Super+Shift+W, με το κουμπί Δραστηριότητες της μπάρας, με σάρωση προς τα πάνω με τρία ή τέσσερα δάχτυλα ή με μια ενεργή γωνία. Το πλήκτρο αλλάζει στις Συντομεύσεις πληκτρολογίου.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Τα Super+Shift+Right και Super+Shift+Left μετακινούν το ενεργό παράθυρο στην επόμενη ή την προηγούμενη οθόνη, με τη σειρά των ονομάτων των θυρών τους, όσο η παράθεση παραθύρων είναι απενεργοποιημένη. Τα πλήκτρα αλλάζουν από τις Συντομεύσεις πληκτρολογίου.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Σύρετε ένα παράθυρο σε μια άκρη της οθόνης ή κρατήστε πατημένο το Shift καθώς σύρετε, για να κουμπώσει σε μια περιοχή της διάταξης. Τα παρακάτω πλήκτρα κουμπώνουν το ενεργό παράθυρο ή ανοίγουν τον επεξεργαστή διάταξης στην οθόνη κάτω από τον δείκτη."
 }

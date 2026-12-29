@@ -412,10 +412,14 @@ not matter, so a window cycles through all of them like a list. Only outputs in 
 not mirrors (issue #85), not turned off ones. Tessel has no other numbering of displays: Settings >
 Displays names them by make, model and connector, and lists them in the compositor's order, which
 changes with hot plugging, so connector names are the order that stays. The window keeps its state
-as with any `MoveToOutput`. No keys by default (Super+Shift+Left/Right swap tiles while tiling is
-on); Settings > Keyboard Shortcuts > Add Shortcut > Move window to another monitor offers "Move window
-to the next monitor" and "Move window to the previous monitor" (written without `wrap`), and so does
-Mouse & Touchpad > Extra mouse buttons. Test: `t/input-extras/run.sh` (meson test `input-extras`).
+as with any `MoveToOutput`. tessel-wc's own defaults have no keys for them; Tessel's session
+(`tessel-configure-session`'s keybinding block) binds Super+Shift+Right to `next` and
+Super+Shift+Left to `previous`. Window tiling's block comes later in rc.xml and binds the same keys
+to swap tiles; tessel-wc keeps the last keybind of a key (`deduplicate_key_bindings()`), so tiling's
+win while it is on and the monitor keys work again once it is off. Settings > Keyboard Shortcuts >
+Add Shortcut > Move window to another monitor offers "Move window to the next monitor" and "Move
+window to the previous monitor" (written without `wrap`), and so does Mouse & Touchpad > Extra mouse
+buttons. Test: `t/input-extras/run.sh` (also the suite keys under and without a tiling block).
 
 ## Mirroring a display (issue #85)
 

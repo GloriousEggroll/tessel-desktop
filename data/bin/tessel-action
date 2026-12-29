@@ -45,8 +45,8 @@ files() {
 }
 
 settings() {
-    run tessel-settings
-    if have tessel-settings; then exec tessel-settings; fi
+    run tessel-settings "$@"
+    if have tessel-settings; then exec tessel-settings "$@"; fi
 }
 
 media() {
@@ -113,6 +113,8 @@ case "${1:-}" in
     shortcuts) run tessel-settings --shortcuts ;;
     files) files ;;
     settings) settings ;;
+    # The full-screen snap layout editor on the screen under the pointer.
+    snap-editor) settings --snap-editor ;;
     play-pause|pause|next|previous|stop) media "$1" ;;
     volume-up|volume-down|fine-volume-up|fine-volume-down|toggle-mute) volume "$1" ;;
     brightness-up|brightness-down) brightness "$1" ;;

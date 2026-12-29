@@ -3395,5 +3395,9 @@
   "About {value1}": "关于{value1}",
   "Change shortcuts…": "更改快捷键…",
   "Could not read the keyboard shortcuts: {error}": "无法读取键盘快捷键：{error}",
-  "All screens": "所有屏幕"
+  "All screens": "所有屏幕",
+  "Open the snap layout editor": "打开贴靠布局编辑器",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "“活动”会一次显示所有打开的窗口。可按 Super+Shift+W、点击程序坞的“活动”按钮、用三指或四指向上轻扫，或使用触发角打开。可在“键盘快捷键”中更改按键。",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "窗口平铺关闭时，Super+Shift+Right 和 Super+Shift+Left 会按接口名称的顺序将当前窗口移到下一个或上一个显示器。可在键盘快捷键中更改这些按键。",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "将窗口拖到屏幕边缘，或拖动时按住 Shift，即可将其吸附到布局的某个区域。下面的按键可吸附当前窗口，或在指针所在的屏幕上打开布局编辑器。"
 }

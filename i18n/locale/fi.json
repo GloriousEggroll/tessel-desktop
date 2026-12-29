@@ -3216,5 +3216,9 @@
   "About {value1}": "Tietoja: {value1}",
   "Change shortcuts…": "Muuta pikanäppäimiä…",
   "Could not read the keyboard shortcuts: {error}": "Pikanäppäimiä ei voitu lukea: {error}",
-  "All screens": "Kaikki näytöt"
+  "All screens": "Kaikki näytöt",
+  "Open the snap layout editor": "Avaa kiinnitysasettelun muokkain",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Toiminnot näyttää kaikki avoimet ikkunat kerralla. Avaa se näppäimillä Super+Shift+W, telakan Toiminnot-painikkeella, pyyhkäisemällä ylöspäin kolmella tai neljällä sormella tai aktiivisesta kulmasta. Näppäintä voi muuttaa Pikanäppäimissä.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right ja Super+Shift+Left siirtävät aktiivisen ikkunan seuraavalle tai edelliselle näytölle liitäntöjen nimien järjestyksessä, kun ikkunoiden ruudutus on pois päältä. Näppäimiä voi muuttaa pikanäppäinasetuksista.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Vedä ikkuna näytön reunaan tai pidä vaihtonäppäintä painettuna vetäessäsi, niin se kiinnittyy asettelun alueeseen. Alla olevat näppäimet kiinnittävät aktiivisen ikkunan tai avaavat asettelun muokkaimen osoittimen alla olevalle näytölle."
 }

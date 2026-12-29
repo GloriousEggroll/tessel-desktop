@@ -498,6 +498,8 @@ pub struct SnapLayoutsGroup {
     pending: RefCell<Option<glib::SourceId>>,
     monitor_watch: RefCell<Option<(gio::ListModel, glib::SignalHandlerId)>>,
     tiling_watch: RefCell<Option<(gtk::Switch, glib::SignalHandlerId)>>,
+    /// The pointer's screen being found for [`Self::edit_screen`].
+    probe: RefCell<Option<Rc<tessel_dock::ui::menu_probe::MenuProbe>>>,
     me: Weak<Self>,
 }
 
@@ -603,7 +605,7 @@ impl SnapLayoutsGroup {
             screen_list: options.screens.unwrap_or_else(|| Rc::new(display_screens)),
             screens: RefCell::default(), choices: RefCell::default(), editing: RefCell::default(), current: RefCell::default(),
             on_screen: RefCell::default(), updating: Cell::new(false), rc_failed: Cell::new(false), pending: RefCell::default(),
-            monitor_watch: RefCell::default(), tiling_watch: RefCell::default(),
+            monitor_watch: RefCell::default(), tiling_watch: RefCell::default(), probe: RefCell::default(),
         });
         this.connect(watch_display);
         this.rebuild_choices();
@@ -913,6 +915,43 @@ impl SnapLayoutsGroup {
         true
     }
 
+    /// Edit the screen called `connector` (a connector name such as DP-1);
+    /// false when there is no such screen.
+    pub fn select_screen(&self, connector: &str) -> bool {
+        let Some(index) = self.screens.borrow().iter().position(|s| s.connector == connector) else { return false };
+        // The drop-down's handler loads it (and closes an editor of another screen).
+        self.screen.set_selected(index as u32);
+        self.editing().as_deref() == Some(connector)
+    }
+
+    /// `tessel-settings --snap-editor[=CONNECTOR]` (Super+Shift+T, issue #114):
+    /// the full-screen editor on `connector`, or, when that is empty or not a
+    /// screen, on the screen under the pointer. Wayland tells no client where
+    /// the pointer is, so with several screens an invisible layer surface
+    /// without an output is shown for a moment and tessel-wc puts it on the
+    /// pointer's output, as the dock's Super key does for the application
+    /// menu. `opened` gets the editor (None when there is no screen).
+    pub fn edit_screen(self: &Rc<Self>, connector: &str, application: Option<&gtk::Application>,
+                       opened: Box<dyn FnOnce(Option<gtk::Window>)>) {
+        self.refresh_screens();
+        if self.select_screen(connector) || self.screens.borrow().len() <= 1 {
+            opened(self.open_on_screen());
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        let probe = tessel_dock::ui::menu_probe::MenuProbe::start(application, false, Box::new(move |monitor, _| {
+            let Some(this) = weak.upgrade() else { return opened(None) };
+            this.probe.replace(None);
+            if let Some(connector) = monitor.and_then(|m| m.connector()) {
+                this.select_screen(&connector);
+            }
+            opened(this.open_on_screen());
+        }));
+        if let Some(old) = self.probe.replace(Some(probe)) {
+            old.cancel();
+        }
+    }
+
     /// The editor over the whole screen being edited (Escape or Done closes it).
     pub fn open_on_screen(&self) -> Option<gtk::Window> {
         if let Some((window, _, _)) = self.screen_editor() {
@@ -933,7 +972,8 @@ impl SnapLayoutsGroup {
         editor.set_layout(&self.current());
         let window = gtk::Window::builder().title(tr!("Snap layout editor")).decorated(false)
             .css_classes(["tessel-snap-screen"]).build();
-        if let Some(parent) = self.widget.root().and_downcast::<gtk::Window>() {
+        // Settings opened only for the editor (Super+Shift+T) stays hidden: no parent then.
+        if let Some(parent) = self.widget.root().and_downcast::<gtk::Window>().filter(|w| w.is_visible()) {
             window.set_transient_for(Some(&parent));
         }
         let done = gtk::Button::builder().label(tr!("Done")).css_classes(["suggested-action"]).build();
@@ -1001,6 +1041,9 @@ impl Drop for SnapLayoutsGroup {
         }
         if let Some(on_screen) = self.on_screen.take() {
             on_screen.window.destroy();
+        }
+        if let Some(probe) = self.probe.take() {
+            probe.cancel();
         }
         if let Some((model, id)) = self.monitor_watch.take() {
             model.disconnect(id);

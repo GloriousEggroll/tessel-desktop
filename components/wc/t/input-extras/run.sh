@@ -1,5 +1,5 @@
 #!/bin/sh
-# Issues #115, #117 and #114 (find the pointer) in a private headless
+# Issues #115 (also its Super+Shift+Left/Right under a tiling block), #117 and #114 (find the pointer) in a private headless
 # tessel-wc with three outputs: own XDG_RUNTIME_DIR, HOME and config, no
 # D-Bus. See check.py.
 #   run.sh <tessel-wc> <input-extras-client>
@@ -18,6 +18,10 @@ cat > "$D/cfg/rc.xml" <<XML
     <keybind key="F9"><action name="MoveToOutput" direction="next"/></keybind>
     <keybind key="F10"><action name="MoveToOutput" direction="previous"/></keybind>
     <keybind key="F8"><action name="Execute" command="touch $D/f8"/></keybind>
+    <!-- Tessel keybindings begin: as tessel-configure-session writes them (#115). -->
+    <keybind key="W-S-Left"><action name="MoveToOutput" direction="previous"/></keybind>
+    <keybind key="W-S-Right"><action name="MoveToOutput" direction="next"/></keybind>
+    <!-- Tessel keybindings end -->
   </keyboard>
   <mouse>
     <default/>

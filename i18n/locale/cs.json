@@ -3216,5 +3216,9 @@
   "About {value1}": "O funkci {value1}",
   "Change shortcuts…": "Změnit zkratky…",
   "Could not read the keyboard shortcuts: {error}": "Klávesové zkratky nelze načíst: {error}",
-  "All screens": "Všechny obrazovky"
+  "All screens": "Všechny obrazovky",
+  "Open the snap layout editor": "Otevřít editor rozvržení přichycení",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Činnosti zobrazí všechna otevřená okna najednou. Otevřete je klávesami Super+Shift+W, tlačítkem Činnosti v doku, přejetím třemi nebo čtyřmi prsty nahoru nebo aktivním rohem. Klávesu lze změnit v Klávesových zkratkách.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right a Super+Shift+Left přesunou aktivní okno na další nebo předchozí monitor v pořadí názvů jejich konektorů, pokud je dlaždicové uspořádání oken vypnuté. Klávesy lze změnit v Klávesových zkratkách.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Přetáhněte okno k okraji obrazovky nebo při tažení podržte Shift a okno se přichytí do oblasti rozvržení. Klávesy níže přichytí aktivní okno nebo otevřou editor rozvržení na obrazovce pod ukazatelem."
 }

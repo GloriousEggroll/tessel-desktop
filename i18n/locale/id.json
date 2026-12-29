@@ -3216,5 +3216,9 @@
   "About {value1}": "Tentang {value1}",
   "Change shortcuts…": "Ubah pintasan…",
   "Could not read the keyboard shortcuts: {error}": "Pintasan papan ketik tidak dapat dibaca: {error}",
-  "All screens": "Semua layar"
+  "All screens": "Semua layar",
+  "Open the snap layout editor": "Buka penyunting tata letak tempel",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Aktivitas menampilkan semua jendela yang terbuka sekaligus. Buka dengan Super+Shift+W, tombol Aktivitas di dok, usapan ke atas dengan tiga atau empat jari, atau sudut aktif. Tombolnya dapat diubah di Pintasan Papan Ketik.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right dan Super+Shift+Left memindahkan jendela yang aktif ke monitor berikutnya atau sebelumnya, menurut urutan nama konektornya, selama penataan jendela berubin nonaktif. Tombolnya dapat diubah di Pintasan Papan Ketik.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Seret jendela ke tepi layar, atau tahan Shift saat menyeret, untuk menempelkannya ke area tata letak. Tombol di bawah menempelkan jendela yang aktif, atau membuka penyunting tata letak di layar di bawah penunjuk."
 }

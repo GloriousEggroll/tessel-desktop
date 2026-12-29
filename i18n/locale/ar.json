@@ -3216,5 +3216,9 @@
   "About {value1}": "حول {value1}",
   "Change shortcuts…": "تغيير الاختصارات…",
   "Could not read the keyboard shortcuts: {error}": "تعذّرت قراءة اختصارات لوحة المفاتيح: {error}",
-  "All screens": "كل الشاشات"
+  "All screens": "كل الشاشات",
+  "Open the snap layout editor": "فتح محرر تخطيط الإلحاق",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "تعرض «الأنشطة» كل النوافذ المفتوحة دفعة واحدة. افتحها بالضغط على Super+Shift+W، أو بزر «الأنشطة» في الشريط، أو بالسحب لأعلى بثلاثة أصابع أو أربعة، أو بزاوية نشطة. يمكنك تغيير المفتاح من «اختصارات لوحة المفاتيح».",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "ينقل Super+Shift+Right وSuper+Shift+Left النافذة النشطة إلى الشاشة التالية أو السابقة، بترتيب أسماء منافذها، ما دام ترتيب النوافذ متجانبةً متوقفًا. يمكن تغيير المفاتيح من اختصارات لوحة المفاتيح.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "اسحب نافذة إلى حافة الشاشة، أو اضغط مع الاستمرار على Shift أثناء السحب، لتثبيتها في منطقة من التخطيط. تثبّت المفاتيح أدناه النافذة النشطة، أو تفتح محرر التخطيط على الشاشة التي يقع تحتها المؤشر."
 }

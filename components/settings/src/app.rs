@@ -1,5 +1,5 @@
 //! `global_settings.py`: the GApplication (`org.tessel.GlobalSettings`).
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -26,6 +26,9 @@ pub struct GlobalSettingsApplication {
     pub app: gtk::Application,
     pub window: Rc<RefCell<Option<GlobalSettingsWindow>>>,
     pub cheat_sheet: Rc<RefCell<Option<Rc<dyn CheatSheet>>>>,
+    /// The window was made only for the snap layout editor (`--snap-editor`)
+    /// and is not shown: closing the editor closes it too.
+    pub editor_only: Rc<Cell<bool>>,
     window_factory: WindowFactory,
     cheat_factory: CheatSheetFactory,
 }
@@ -43,6 +46,7 @@ impl GlobalSettingsApplication {
             app: app.clone(),
             window: Rc::default(),
             cheat_sheet: Rc::default(),
+            editor_only: Rc::default(),
             window_factory: window_factory.unwrap_or_else(|| default_window_factory(None)),
             cheat_factory: cheat_factory.unwrap_or_else(|| Rc::new(crate::default_cheat_sheet)),
         };
@@ -85,6 +89,8 @@ impl GlobalSettingsApplication {
             self.app.quit();
         } else if args.shortcuts {
             self.toggle_shortcuts();
+        } else if let Some(connector) = args.snap_editor.as_deref() {
+            self.open_snap_editor(connector);
         } else if args.find.is_none() {
             self.show(args.section.as_deref());
             if let (Some(section), Some(key)) = (args.section.as_deref(), args.key.as_deref()) {
@@ -110,7 +116,63 @@ impl GlobalSettingsApplication {
         self.raise(sheet.window());
     }
 
+    /// `--snap-editor[=CONNECTOR]` (Super+Shift+T, issue #114): the
+    /// full-screen snap layout editor. An open Settings window goes to
+    /// Desktop Behavior's snap layouts under it and stays as it is when the
+    /// editor closes. Without one, Settings stays hidden behind the editor and
+    /// closing the editor (Done or Escape) closes it too, as if only the
+    /// editor had been opened. Without a screen to edit, the window is shown
+    /// at the snap layouts.
+    pub fn open_snap_editor(&self, connector: &str) {
+        let existing = self.window.borrow().clone().filter(|w| !w.closed.get());
+        let hidden = existing.as_ref().is_none_or(|w| !w.window.is_visible());
+        let window = match existing {
+            Some(window) => window,
+            None => {
+                let window = (self.window_factory)(&self.app);
+                *self.window.borrow_mut() = Some(window.clone());
+                window
+            }
+        };
+        if hidden {
+            self.editor_only.set(true);
+        } else {
+            window.show_setting("behavior", "snap_layouts");
+        }
+        let this = self.clone();
+        window.clone().open_snap_editor(connector, Box::new(move |editor| {
+            let Some(editor) = editor else {
+                this.show(None);
+                window.show_setting("behavior", "snap_layouts");
+                return;
+            };
+            // Done and Escape close the editor window.
+            let only = this.editor_only.clone();
+            editor.connect_close_request(move |_| {
+                if only.get() && !window.closed.get() {
+                    only.set(false);
+                    let window = window.clone();
+                    glib::idle_add_local_once(move || {
+                        if window.window.is_realized() {
+                            window.window.close();
+                        } else {
+                            // Never shown: GTK ignores close() on it.
+                            window.cleanup();
+                            window.window.destroy();
+                        }
+                    });
+                }
+                glib::Propagation::Proceed
+            });
+            // Run from a key while Settings was open: bring the editor to the front.
+            let id = this.app.application_id().map(|s| s.to_string()).unwrap_or_default();
+            glib::idle_add_local_once(move || tessel_gtk::utils::raise_window(&id, &editor, |w| w.get_visible()));
+        }));
+    }
+
     pub fn show(&self, section: Option<&str>) {
+        // Shown now: closing a snap layout editor no longer closes it.
+        self.editor_only.set(false);
         let existing = self.window.borrow().clone();
         let window = match existing.filter(|w| !w.closed.get()) {
             Some(window) => window,

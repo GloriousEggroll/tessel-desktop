@@ -3216,5 +3216,9 @@
   "About {value1}": "Despre {value1}",
   "Change shortcuts…": "Schimbați comenzile rapide…",
   "Could not read the keyboard shortcuts: {error}": "Nu s-au putut citi scurtăturile de tastatură: {error}",
-  "All screens": "Toate ecranele"
+  "All screens": "Toate ecranele",
+  "Open the snap layout editor": "Deschide editorul de aspecte de fixare",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Activități arată toate ferestrele deschise deodată. Deschideți-l cu Super+Shift+W, cu butonul Activități din dock, glisând în sus cu trei sau patru degete ori cu un colț activ. Tasta se poate schimba în Scurtături de tastatură.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right și Super+Shift+Left mută fereastra activă pe monitorul următor sau anterior, în ordinea numelor conectorilor, cât timp aranjarea ferestrelor în mozaic este oprită. Tastele se pot schimba din Scurtături de tastatură.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Trageți o fereastră la o margine a ecranului sau țineți Shift apăsat în timp ce trageți, pentru a o fixa într-o zonă a aranjamentului. Tastele de mai jos fixează fereastra activă sau deschid editorul de aspect pe ecranul de sub indicator."
 }

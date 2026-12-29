@@ -3546,5 +3546,9 @@
   "About {value1}": "Acerca de {value1}",
   "Change shortcuts…": "Cambiar atajos…",
   "Could not read the keyboard shortcuts: {error}": "No se pudieron leer los atajos de teclado: {error}",
-  "All screens": "Todas las pantallas"
+  "All screens": "Todas las pantallas",
+  "Open the snap layout editor": "Abrir el editor de diseños de ajuste",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Actividades muestra todas las ventanas abiertas a la vez. Ábrelo con Super+Shift+W, con el botón Actividades del dock, deslizando hacia arriba con tres o cuatro dedos o con una esquina activa. La tecla se puede cambiar en Atajos de teclado.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right y Super+Shift+Left mueven la ventana activa al monitor siguiente o anterior, en el orden de los nombres de sus conectores, mientras el mosaico de ventanas está desactivado. Los atajos de teclado permiten cambiar las teclas.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Arrastre una ventana a un borde de la pantalla, o mantenga Mayús mientras arrastra, para ajustarla a un área de la disposición. Las teclas de abajo ajustan la ventana activa o abren el editor de diseños en la pantalla bajo el puntero."
 }

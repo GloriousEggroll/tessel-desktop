@@ -8,6 +8,8 @@ pub mod window;
 pub use gs_base;
 #[cfg(feature = "pages")]
 pub use gs_system;
+#[cfg(feature = "pages")]
+pub use gs_desktop;
 use std::rc::Rc;
 
 /// `shortcuts_page.CheatSheet(app)` from gs-system.

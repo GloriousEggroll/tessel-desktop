@@ -450,6 +450,26 @@ impl GlobalSettingsWindow {
         }
     }
 
+    /// Desktop Behavior's full-screen snap layout editor on the screen
+    /// `connector`, or the one under the pointer when it is empty or unknown
+    /// (`--snap-editor`, issue #114). `opened` gets the editor window, or
+    /// None when the page or its screens are missing.
+    #[cfg(feature = "pages")]
+    pub fn open_snap_editor(&self, connector: &str, opened: Box<dyn FnOnce(Option<gtk::Window>)>) {
+        if let Err(error) = self.show_section("behavior") {
+            eprintln!("tessel-settings: {error}");
+        }
+        let group = self.page("behavior").and_then(|page| page.controller::<gs_desktop::dock::DockPage>())
+            .and_then(|page| page.extra_controls()).map(|controls| controls.snap_layouts.clone());
+        match group {
+            Some(group) => group.edit_screen(connector, self.window.application().as_ref(), opened),
+            None => opened(None),
+        }
+    }
+
+    #[cfg(not(feature = "pages"))]
+    pub fn open_snap_editor(&self, _connector: &str, opened: Box<dyn FnOnce(Option<gtk::Window>)>) { opened(None) }
+
     fn open_setting(&self, index: usize) {
         let setting = self.search_index.items[index].clone();
         let _ = self.show_section(setting.section);

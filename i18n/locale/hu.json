@@ -3216,5 +3216,9 @@
   "About {value1}": "Névjegy: {value1}",
   "Change shortcuts…": "Billentyűparancsok módosítása…",
   "Could not read the keyboard shortcuts: {error}": "A billentyűparancsok nem olvashatók: {error}",
-  "All screens": "Minden képernyő"
+  "All screens": "Minden képernyő",
+  "Open the snap layout editor": "Az illesztési elrendezés szerkesztőjének megnyitása",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "A Tevékenységek egyszerre mutatja az összes nyitott ablakot. Megnyitható a Super+Shift+W billentyűkkel, a dokk Tevékenységek gombjával, három vagy négy ujjas felfelé húzással vagy egy aktív sarokkal. A billentyű a Gyorsbillentyűk között módosítható.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "A Super+Shift+Right és a Super+Shift+Left az aktív ablakot a következő vagy az előző monitorra helyezi, a csatlakozóik nevének sorrendjében, amíg az ablakok csempézése ki van kapcsolva. A billentyűk a Gyorsbillentyűk között módosíthatók.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Húzzon egy ablakot a képernyő szélére, vagy húzás közben tartsa lenyomva a Shiftet, hogy az elrendezés egy területére illessze. Az alábbi billentyűk az aktív ablakot illesztik, vagy megnyitják az elrendezésszerkesztőt a mutató alatti képernyőn."
 }

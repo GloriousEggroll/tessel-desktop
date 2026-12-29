@@ -3216,5 +3216,9 @@
   "About {value1}": "Acerca de {value1}",
   "Change shortcuts…": "Alterar atalhos…",
   "Could not read the keyboard shortcuts: {error}": "Não foi possível ler os atalhos de teclado: {error}",
-  "All screens": "Todos os ecrãs"
+  "All screens": "Todos os ecrãs",
+  "Open the snap layout editor": "Abrir o editor de esquemas de encaixe",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Atividades mostra todas as janelas abertas de uma vez. Abra-o com Super+Shift+W, com o botão Atividades da doca, deslizando para cima com três ou quatro dedos ou com um canto ativo. A tecla pode ser alterada em Atalhos de teclado.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right e Super+Shift+Left movem a janela em foco para o monitor seguinte ou anterior, pela ordem dos nomes dos conectores, enquanto a disposição em mosaico das janelas estiver desligada. As teclas podem ser alteradas em Atalhos de teclado.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Arraste uma janela até um limite do ecrã, ou mantenha Shift premido enquanto arrasta, para a encaixar numa área do esquema. As teclas abaixo encaixam a janela em foco ou abrem o editor de esquemas no ecrã por baixo do ponteiro."
 }

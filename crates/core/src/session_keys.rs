@@ -56,10 +56,18 @@ pub fn keybindings() -> Vec<(String, &'static str, &'static str, String)> {
     // also one that draws its own title bar (Steam, games): Alt+Space is
     // left to games.
     rows.push(("W-m".to_owned(), "ShowMenu", "menu", "client-menu".to_owned()));
-    // Activities, every open window at once (Plasma's Overview key; Super
-    // alone opens the application menu). Window tiling, when on, parks the
-    // window with it instead.
-    rows.push(execute("W-w", format!("{SHELL_CLI} show-activities")));
+    // Activities, every open window at once (issue #126; Super alone opens
+    // the application menu). Super+Shift+W, so it works with window tiling
+    // on too: tiling parks the window with Super+W.
+    rows.push(execute("W-S-w", format!("{SHELL_CLI} show-activities")));
+    // The next and previous monitor, by connector name and wrapping around
+    // (issue #115). Window tiling, when on, swaps tiles with these keys: its
+    // block comes later in rc.xml, and tessel-wc keeps the last keybind of a
+    // key, so they work again as soon as tiling is turned off.
+    rows.push(("W-S-Left".to_owned(), "MoveToOutput", "direction", "previous".to_owned()));
+    rows.push(("W-S-Right".to_owned(), "MoveToOutput", "direction", "next".to_owned()));
+    // The full-screen snap layout editor on the screen under the pointer (issue #114).
+    rows.push(action("W-S-t", "snap-editor"));
     rows
 }
 
@@ -271,5 +279,31 @@ mod gesture_tests {
                    format!(r#"<gesture type="swipe" fingers="4" direction="up"><action name="Execute" command="{SHELL_CLI} show-activities"/></gesture>"#));
         assert_eq!(gesture_xml("pinch", 4, "in", "show-desktop").unwrap(),
                    r#"<gesture type="pinch" fingers="4" direction="in"><action name="ToggleShowDesktop"/></gesture>"#);
+    }
+}
+
+#[cfg(test)]
+mod keybinding_tests {
+    use super::*;
+
+    fn row(key: &str) -> (String, &'static str, &'static str, String) {
+        keybindings().into_iter().find(|row| row.0 == key).unwrap_or_else(|| panic!("{key} is not shipped"))
+    }
+
+    /// Issues #126, #115 and #114: Activities on Super+Shift+W, the next and
+    /// previous monitor on Super+Shift+Right/Left, the snap layout editor on
+    /// Super+Shift+T; Super+W is left to window tiling (park window).
+    #[test]
+    fn activities_monitors_and_the_snap_editor_have_their_keys() {
+        assert_eq!(row("W-S-w"), ("W-S-w".into(), "Execute", "command", format!("{SHELL_CLI} show-activities")));
+        assert_eq!(row("W-S-Left"), ("W-S-Left".into(), "MoveToOutput", "direction", "previous".into()));
+        assert_eq!(row("W-S-Right"), ("W-S-Right".into(), "MoveToOutput", "direction", "next".into()));
+        assert_eq!(row("W-S-t"), ("W-S-t".into(), "Execute", "command", format!("{ACTION} snap-editor")));
+        let keys: Vec<String> = keybindings().into_iter().map(|row| row.0.to_lowercase()).collect();
+        assert!(!keys.contains(&"w-w".to_owned()), "{keys:?}");
+        let mut unique = keys.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), keys.len(), "a key is shipped twice: {keys:?}");
     }
 }

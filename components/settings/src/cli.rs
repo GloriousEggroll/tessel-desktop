@@ -13,6 +13,10 @@ pub struct Arguments {
     pub key: Option<String>,
     /// `--find QUERY`: print the matching settings as JSON and exit.
     pub find: Option<String>,
+    /// `--snap-editor[=CONNECTOR]`: open Desktop Behavior's snap layouts and
+    /// their full-screen editor on that screen; "" for the screen under the
+    /// pointer (Super+Shift+T, issue #114).
+    pub snap_editor: Option<String>,
 }
 
 /// `Err((exit code, stdout text, stderr text))` = argparse's SystemExit.
@@ -37,8 +41,12 @@ fn error(message: &str) -> Exit {
 /// scripts use them, not people.
 const LONG: [&str; 6] = ["--help", "--section", "--shortcuts", "--quit", "--key", "--find"];
 
+/// Only whole, for the keybinding that runs it: not an abbreviation, so
+/// argparse's texts for the others (`--s`) stay as they were.
+const SNAP_EDITOR: &str = "--snap-editor";
+
 fn resolve(option: &str) -> Result<Option<&'static str>, Exit> {
-    if let Some(exact) = LONG.iter().find(|o| **o == option) {
+    if let Some(exact) = LONG.iter().chain([&SNAP_EDITOR]).find(|o| **o == option) {
         return Ok(Some(exact));
     }
     if !option.starts_with("--") || option.len() < 3 {
@@ -98,6 +106,19 @@ pub fn parse(argv: &[String]) -> Result<Arguments, Exit> {
                 }
                 args.section = Some(value);
             }
+            "--snap-editor" => {
+                let value = match explicit {
+                    Some(value) => value,
+                    None => match argv.get(index) {
+                        Some(next) if !next.starts_with('-') => {
+                            index += 1;
+                            next.clone()
+                        }
+                        _ => String::new(),
+                    },
+                };
+                args.snap_editor = Some(value.trim().to_owned());
+            }
             "--key" | "--find" => {
                 let value = match explicit {
                     Some(value) => value,
@@ -152,6 +173,14 @@ mod tests {
         assert!(err.ends_with("tessel-settings: error: ambiguous option: --s could match --section, --shortcuts\n"));
         let (_, _, err) = parse(&v(&["extra"])).unwrap_err();
         assert!(err.ends_with("error: unrecognized arguments: extra\n"));
+        // The snap layout editor (issue #114): the screen is optional, the option is never abbreviated.
+        assert_eq!(parse(&v(&["--snap-editor"])).unwrap().snap_editor.as_deref(), Some(""));
+        assert_eq!(parse(&v(&["--snap-editor=DP-2"])).unwrap().snap_editor.as_deref(), Some("DP-2"));
+        assert_eq!(parse(&v(&["--snap-editor", "HDMI-A-1"])).unwrap().snap_editor.as_deref(), Some("HDMI-A-1"));
+        let both = parse(&v(&["--snap-editor", "--section", "dock"])).unwrap();
+        assert_eq!((both.snap_editor.as_deref(), both.section.as_deref()), (Some(""), Some("dock")));
+        assert_eq!(parse(&v(&[])).unwrap().snap_editor, None);
+        assert!(parse(&v(&["--snap"])).unwrap_err().2.ends_with("error: unrecognized arguments: --snap\n"));
         let (_, _, err) = parse(&v(&["--section"])).unwrap_err();
         assert!(err.ends_with("error: argument --section: expected one argument\n"));
         let (_, _, err) = parse(&v(&["--quit=1"])).unwrap_err();

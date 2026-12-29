@@ -8,6 +8,10 @@ headless tessel-wc with three outputs (HEADLESS-1..3) and run.sh's rc.xml:
 - #115: MoveToOutput direction="next"/"previous" (F9/F10) cycles a window
   through the outputs by connector name, wrapping around, also when the
   outputs are arranged in another order (with wlr-randr).
+- #115: the suite's Super+Shift+Left/Right (MoveToOutput previous/next)
+  move the window; with a window tiling block after the suite block (its
+  swap keys, here commands that leave a file) the tiling bindings run
+  instead and the window stays; without the block again, they move it.
 - #117: <mouse><buttonMap>, mouse bindings of buttons by event code
   ("0x118") and the SendKeys action (to the focused window, or a compositor
   key binding of those keys).
@@ -218,6 +222,43 @@ def main():
         time.sleep(0.5)
     else:
         print("skipped: no wlr-randr, the order is not checked with the outputs rearranged")
+    # The suite's Super+Shift+Left/Right, then under a tiling block (later in rc.xml: it wins), then without it.
+    def chord(code):
+        inp("press 125", "press 42", "mods 65", f"press {code}", f"release {code}", "release 42", "release 125", "mods 0")
+
+    request(f"send-window-output {window('ie-win')['id']} HEADLESS-1")
+    on("HEADLESS-1")
+    chord(106)
+    check(on("HEADLESS-2") is not None, "Super+Shift+Right (suite block) moves the window to the next output", json.dumps(window("ie-win")))
+    chord(105)
+    check(on("HEADLESS-1") is not None, "Super+Shift+Left (suite block) moves it back", json.dumps(window("ie-win")))
+    rc = os.path.join(D, "cfg", "rc.xml")
+    with open(rc) as f:
+        suite_only = f.read()
+    tiling = ('    <!-- Tessel Tiling keyboard begin -->\n'
+              f'    <keybind key="W-S-Left"><action name="Execute" command="touch {D}/swap-l"/></keybind>\n'
+              f'    <keybind key="W-S-Right"><action name="Execute" command="touch {D}/swap-r"/></keybind>\n'
+              '    <!-- Tessel Tiling keyboard end -->\n  </keyboard>')
+    with open(rc, "w") as f:
+        f.write(suite_only.replace("  </keyboard>", tiling, 1))
+    subprocess.run([WC, "--reconfigure"], timeout=10, check=False)
+    time.sleep(0.8)
+    chord(106)
+    check(wait(lambda: os.path.exists(os.path.join(D, "swap-r"))), "with the tiling block, Super+Shift+Right runs tiling's binding")
+    time.sleep(0.3)
+    check(window("ie-win")["output_name"] == "HEADLESS-1", "and the window stays on its output", json.dumps(window("ie-win")))
+    chord(105)
+    check(wait(lambda: os.path.exists(os.path.join(D, "swap-l"))), "with the tiling block, Super+Shift+Left runs tiling's binding")
+    with open(rc, "w") as f:
+        f.write(suite_only)
+    subprocess.run([WC, "--reconfigure"], timeout=10, check=False)
+    time.sleep(0.8)
+    os.unlink(os.path.join(D, "swap-r"))
+    chord(106)
+    check(on("HEADLESS-2") is not None, "tiling block gone: Super+Shift+Right moves the window to the next output again",
+          json.dumps(window("ie-win")))
+    check(not os.path.exists(os.path.join(D, "swap-r")), "and tiling's binding no longer runs")
+
     request(f"send-window-output {window('ie-win')['id']} HEADLESS-1")
     w = on("HEADLESS-1")
     area = w["workarea"]

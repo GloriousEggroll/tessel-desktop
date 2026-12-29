@@ -3216,5 +3216,9 @@
   "About {value1}": "{value1} hakkında",
   "Change shortcuts…": "Kısayolları değiştir…",
   "Could not read the keyboard shortcuts: {error}": "Klavye kısayolları okunamadı: {error}",
-  "All screens": "Tüm ekranlar"
+  "All screens": "Tüm ekranlar",
+  "Open the snap layout editor": "Yaslama düzeni düzenleyicisini aç",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Etkinlikler tüm açık pencereleri bir arada gösterir. Super+Shift+W ile, rıhtımdaki Etkinlikler düğmesiyle, üç veya dört parmakla yukarı kaydırarak ya da etkin bir köşeyle açın. Tuş, Klavye Kısayolları'ndan değiştirilebilir.",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Pencere döşeme kapalıyken Super+Shift+Right ve Super+Shift+Left etkin pencereyi, bağlantı noktası adlarının sırasına göre sonraki veya önceki monitöre taşır. Tuşlar Klavye Kısayolları'ndan değiştirilebilir.",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Bir pencereyi yerleşimin bir alanına yapıştırmak için ekran kenarına sürükleyin veya sürüklerken Shift tuşunu basılı tutun. Aşağıdaki tuşlar etkin pencereyi yapıştırır veya işaretçinin altındaki ekranda düzen düzenleyicisini açar."
 }

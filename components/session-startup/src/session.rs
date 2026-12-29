@@ -1672,26 +1672,66 @@ mod new_user_tests {
         assert_eq!(system_keyboard_lines(&keyboard("de", "no dead", ""), "", ""), None);
     }
 
-    /// Issue #126: Super+W opens Activities, for new and existing users; a
-    /// Super+W of the user's own wins.
+    /// Issue #126: Super+Shift+W opens Activities, for new and existing
+    /// users; a Super+Shift+W of the user's own wins. Super+W stays free for
+    /// window tiling's "park window".
     #[test]
-    fn super_w_opens_activities_unless_the_user_bound_it() {
+    fn super_shift_w_opens_activities_unless_the_user_bound_it() {
         let cli = tessel_core::session_keys::SHELL_CLI;
-        let row = format!("<keybind key=\"W-w\"><action name=\"Execute\" command=\"{cli} show-activities\"/></keybind>");
+        let row = format!("<keybind key=\"W-S-w\"><action name=\"Execute\" command=\"{cli} show-activities\"/></keybind>");
         let home = home("activities");
         let (files, _) = plan(&home).unwrap();
         let rc = file(&files, "rc.xml");
         assert_eq!(rc.matches(&row).count(), 1, "{rc}");
-        // Nothing else of the block, the template or tessel-wc's own defaults uses the key.
-        assert_eq!(rc.matches("key=\"W-w\"").count(), 1, "{rc}");
-        let shipped = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../wc/docs/rc.xml.all")).unwrap();
-        assert!(!shipped.to_lowercase().contains("key=\"w-w\""));
+        // Nothing else of the block, the template or tessel-wc's own defaults uses the key, nor Super+W.
+        assert_eq!(rc.matches("key=\"W-S-w\"").count(), 1, "{rc}");
+        assert_eq!(rc.to_lowercase().matches("key=\"w-w\"").count(), 0, "{rc}");
+        let shipped = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../wc/docs/rc.xml.all")).unwrap().to_lowercase();
+        assert!(!shipped.contains("key=\"w-s-w\"") && !shipped.contains("key=\"s-w-w\""));
         let (existing, skipped) = edit_rc("<labwc_config><keyboard><default/></keyboard></labwc_config>", &home).unwrap();
         assert!(existing.contains(&row) && skipped.is_empty(), "{existing}");
-        let own = "<labwc_config><keyboard><default/>\n    <keybind key=\"W-w\"><action name=\"Execute\" command=\"my-browser\"/></keybind>\n  </keyboard></labwc_config>";
+        let own = "<labwc_config><keyboard><default/>\n    <keybind key=\"W-S-w\"><action name=\"Execute\" command=\"my-browser\"/></keybind>\n  </keyboard></labwc_config>";
         let (kept, skipped) = edit_rc(own, &home).unwrap();
-        assert!(kept.contains("command=\"my-browser\"") && !kept.contains(&row) && kept.matches("key=\"W-w\"").count() == 1, "{kept}");
-        assert_eq!(skipped, vec!["W-w".to_owned()]);
+        assert!(kept.contains("command=\"my-browser\"") && !kept.contains(&row) && kept.matches("key=\"W-S-w\"").count() == 1, "{kept}");
+        assert_eq!(skipped, vec!["W-S-w".to_owned()]);
+        // A Super+W of the user's own is left alone, and Activities is still written on Super+Shift+W.
+        let browser = own.replace("W-S-w", "W-w");
+        let (kept, skipped) = edit_rc(&browser, &home).unwrap();
+        assert!(kept.contains("<keybind key=\"W-w\"><action name=\"Execute\" command=\"my-browser\"/>") && kept.contains(&row), "{kept}");
+        assert!(skipped.is_empty());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    /// Issues #115 and #114: Super+Shift+Left/Right move the window to the
+    /// previous/next monitor and Super+Shift+T opens the snap layout editor,
+    /// for new and existing users. Window tiling's block, written after the
+    /// suite block, keeps Super+Shift+Left/Right (swap tiles) while it is on;
+    /// keys of the user's own win.
+    #[test]
+    fn monitor_and_snap_editor_keys_are_shipped_before_the_tiling_block() {
+        let action = tessel_core::session_keys::ACTION;
+        let previous = "<keybind key=\"W-S-Left\"><action name=\"MoveToOutput\" direction=\"previous\"/></keybind>";
+        let next = "<keybind key=\"W-S-Right\"><action name=\"MoveToOutput\" direction=\"next\"/></keybind>";
+        let editor = format!("<keybind key=\"W-S-t\"><action name=\"Execute\" command=\"{action} snap-editor\"/></keybind>");
+        let home = home("monitors");
+        let (files, _) = plan(&home).unwrap();
+        let rc = file(&files, "rc.xml");
+        for row in [previous, next, editor.as_str()] {
+            assert_eq!(rc.matches(row).count(), 1, "{row}\n{rc}");
+        }
+        // With tiling's block (as tessel-tiling writes it), the suite rows stay and come first.
+        let tiling = format!("<labwc_config><keyboard><default/>\n    {TESSEL_TILING_BEGIN}\n    <keybind key=\"W-S-Left\"><action name=\"Tiling\" command=\"swap l\"/></keybind>\n    \
+                              <keybind key=\"W-S-Right\"><action name=\"Tiling\" command=\"swap r\"/></keybind>\n    {TESSEL_TILING_END}\n  </keyboard></labwc_config>");
+        let (text, skipped) = edit_rc(&tiling, &home).unwrap();
+        assert!(skipped.is_empty(), "{skipped:?}");
+        let swap = text.find("command=\"swap l\"").unwrap();
+        assert!(text.find(previous).unwrap() < swap && text.find(next).unwrap() < swap, "{text}");
+        // Keys of the user's own outside the blocks win.
+        let own = "<labwc_config><keyboard><default/>\n    <keybind key=\"W-S-Left\"><action name=\"Execute\" command=\"mine\"/></keybind>\n    \
+                   <keybind key=\"W-S-t\"><action name=\"Execute\" command=\"terminal\"/></keybind>\n  </keyboard></labwc_config>";
+        let (kept, skipped) = edit_rc(own, &home).unwrap();
+        assert_eq!(skipped, vec!["W-S-Left".to_owned(), "W-S-t".to_owned()]);
+        assert!(kept.contains(next) && !kept.contains(previous) && !kept.contains(&editor), "{kept}");
         std::fs::remove_dir_all(&home).unwrap();
     }
 
@@ -1861,7 +1901,7 @@ mod keybinding_table_tests {
     #[test]
     fn keybinding_rows_are_rendered_unchanged() {
         let rows = keybindings();
-        assert_eq!(rows.len(), 45);
+        assert_eq!(rows.len(), 48);
         let row = |i: usize| (rows[i].0.as_str(), rows[i].1.as_str());
         assert_eq!(row(0), ("W-l", format!(r#"<action name="Execute" command="{LOCK}"/>"#).as_str()));
         assert_eq!(row(1), ("C-A-Delete", format!(r#"<action name="Execute" command="{ACTION} session-menu"/>"#).as_str()));
@@ -1879,8 +1919,12 @@ mod keybinding_table_tests {
         assert_eq!(row(33), ("W-S-1", r#"<action name="SendToDesktop" to="1"/>"#));
         assert_eq!(row(42), ("W-S-0", r#"<action name="SendToDesktop" to="10"/>"#));
         // Activities (issue #126), after the window menu.
-        assert_eq!(row(44), ("W-w", format!(r#"<action name="Execute" command="{}"/>"#,
-                                             format!("{} show-activities", tessel_core::session_keys::SHELL_CLI)).as_str()));
+        assert_eq!(row(44), ("W-S-w", format!(r#"<action name="Execute" command="{}"/>"#,
+                                               format!("{} show-activities", tessel_core::session_keys::SHELL_CLI)).as_str()));
+        // The previous and next monitor (issue #115), the snap layout editor (issue #114).
+        assert_eq!(row(45), ("W-S-Left", r#"<action name="MoveToOutput" direction="previous"/>"#));
+        assert_eq!(row(46), ("W-S-Right", r#"<action name="MoveToOutput" direction="next"/>"#));
+        assert_eq!(row(47), ("W-S-t", format!(r#"<action name="Execute" command="{ACTION} snap-editor"/>"#).as_str()));
         let keys: Vec<&str> = rows.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(keys[..19], ["W-l", "C-A-Delete", "W-Return", "W-slash", "W-e", "W-i", "XF86PowerOff", "XF86AudioPlay", "XF86AudioPause",
                                 "XF86AudioNext", "XF86AudioPrev", "XF86AudioStop", "XF86AudioLowerVolume", "XF86AudioRaiseVolume",

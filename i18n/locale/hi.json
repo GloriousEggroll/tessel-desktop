@@ -3216,5 +3216,9 @@
   "About {value1}": "{value1} के बारे में",
   "Change shortcuts…": "शॉर्टकट बदलें…",
   "Could not read the keyboard shortcuts: {error}": "कीबोर्ड शॉर्टकट पढ़े नहीं जा सके: {error}",
-  "All screens": "सभी स्क्रीन"
+  "All screens": "सभी स्क्रीन",
+  "Open the snap layout editor": "स्नैप लेआउट संपादक खोलें",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "गतिविधियाँ सभी खुली विंडो एक साथ दिखाती है। इसे Super+Shift+W, डॉक के गतिविधियाँ बटन, तीन या चार उँगलियों से ऊपर की ओर स्वाइप, या किसी हॉट कॉर्नर से खोलें। कुंजी कीबोर्ड शॉर्टकट में बदली जा सकती है।",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "विंडो टाइलिंग बंद रहने पर Super+Shift+Right और Super+Shift+Left सक्रिय विंडो को उनके कनेक्टर नामों के क्रम में अगले या पिछले मॉनिटर पर ले जाती हैं। कीबोर्ड शॉर्टकट में कुंजियाँ बदली जा सकती हैं।",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "किसी विंडो को लेआउट के किसी हिस्से में जमाने के लिए उसे स्क्रीन के किनारे तक खींचें, या खींचते समय Shift दबाए रखें। नीचे दी गई कुंजियाँ सक्रिय विंडो को जमाती हैं, या पॉइंटर के नीचे वाली स्क्रीन पर लेआउट संपादक खोलती हैं।"
 }

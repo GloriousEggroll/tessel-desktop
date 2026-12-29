@@ -3216,5 +3216,9 @@
   "About {value1}": "Про «{value1}»",
   "Change shortcuts…": "Змінити комбінації клавіш…",
   "Could not read the keyboard shortcuts: {error}": "Не вдалося прочитати комбінації клавіш: {error}",
-  "All screens": "Усі екрани"
+  "All screens": "Усі екрани",
+  "Open the snap layout editor": "Відкрити редактор макетів прив’язування",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "Огляд показує всі відкриті вікна одночасно. Відкрийте його клавішами Super+Shift+W, кнопкою «Огляд» на панелі, проведенням угору трьома чи чотирма пальцями або через активний кут. Клавішу можна змінити в розділі «Клавіатурні скорочення».",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "Super+Shift+Right і Super+Shift+Left переміщують активне вікно на наступний або попередній монітор у порядку назв їхніх роз’ємів, поки мозаїчне розташування вікон вимкнено. Клавіші можна змінити в розділі «Клавіатурні скорочення».",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "Перетягніть вікно до краю екрана або утримуйте Shift під час перетягування, щоб прикріпити його до області макета. Клавіші нижче прикріплюють активне вікно або відкривають редактор макета на екрані під вказівником."
 }

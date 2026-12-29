@@ -3607,7 +3607,7 @@ fn position_tests(app: &gtk::Application) {
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(saved, json!({"window_previews": true, "later": 1}));
         // Activities and its key are described on the card; search finds both rows.
-        assert!(group.activities.text().contains("Super+W") && group.activities.text().contains("Activities"));
+        assert!(group.activities.text().contains("Super+Shift+W") && group.activities.text().contains("Activities"));
         for name in ["window_previews", "activities_overview"] {
             assert!(fx.page.search_targets.borrow().contains_key(name), "{name}");
         }

@@ -162,13 +162,37 @@ mod tests {
 
     #[test]
     fn a_key_shadowed_by_tiling_says_so() {
-        // Activities is on Super+W; tiling parks the window with it while it is on.
-        let off = info(&shipped_rc(None), &["Show all open windows (Activities)", "Park window (keep the application running)"]);
-        assert_eq!(keys(&off[0]), [("Super + W".to_string(), KeyState::On)]);
-        assert_eq!(keys(&off[1]), [("Super + W".to_string(), KeyState::WithTiling)]);
-        let on = info(&shipped_rc(Some(&tiling_block())), &["Show all open windows (Activities)", "Park window (keep the application running)"]);
-        assert_eq!(keys(&on[0]), [("Super + W".to_string(), KeyState::OffWhileTiling)]);
-        assert_eq!(keys(&on[1]), [("Super + W".to_string(), KeyState::On)]);
+        // Super+Shift+Left moves the window to the previous monitor; tiling swaps tiles with it while it is on.
+        let ids = ["Move window to the previous monitor", "Swap window left"];
+        let off = info(&shipped_rc(None), &ids);
+        assert_eq!(keys(&off[0]), [("Super + Shift + Left".to_string(), KeyState::On)]);
+        assert_eq!(keys(&off[1]), [("Super + Shift + Left".to_string(), KeyState::WithTiling)]);
+        let on = info(&shipped_rc(Some(&tiling_block())), &ids);
+        assert_eq!(keys(&on[0]), [("Super + Shift + Left".to_string(), KeyState::OffWhileTiling)]);
+        assert_eq!(keys(&on[1]), [("Super + Shift + Left".to_string(), KeyState::On)]);
+    }
+
+    /// Issue #126: Activities is on Super+Shift+W, which tiling leaves alone:
+    /// it works with tiling on or off, and Super+W parks the window with tiling on.
+    #[test]
+    fn activities_works_with_tiling_on_or_off() {
+        let ids = ["Show all open windows (Activities)", "Park window (keep the application running)"];
+        for (rc, park) in [(shipped_rc(None), KeyState::WithTiling), (shipped_rc(Some(&tiling_block())), KeyState::On)] {
+            let found = info(&rc, &ids);
+            assert_eq!(keys(&found[0]), [("Super + Shift + W".to_string(), KeyState::On)]);
+            assert_eq!(keys(&found[1]), [("Super + W".to_string(), park)]);
+        }
+    }
+
+    /// Issue #114: the snap layouts info lists the editor's key.
+    #[test]
+    fn snap_layouts_list_the_editor_key() {
+        let snap = gs_base::info::feature("snap").unwrap();
+        assert!(snap.ids.contains(&"Open the snap layout editor"));
+        for rc in [shipped_rc(None), shipped_rc(Some(&tiling_block()))] {
+            let found = info(&rc, &["Open the snap layout editor"]);
+            assert_eq!(keys(&found[0]), [("Super + Shift + T".to_string(), KeyState::On)]);
+        }
     }
 
     #[test]

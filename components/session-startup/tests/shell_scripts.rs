@@ -124,6 +124,22 @@ fn settings_opens_global_settings() {
     assert_eq!(t.log(), "tessel-settings \n");
 }
 
+/// Super+Shift+T (issue #114): Global Settings' full-screen snap layout editor.
+#[test]
+fn snap_editor_opens_the_snap_layout_editor() {
+    let Some(t) = action() else { return };
+    let lib = t.home.join(".local/lib/tessel");
+    write(&lib.join("tessel-settings"), &format!("#!/bin/sh\necho \"tessel-settings $*\" >> \"{}\"\n", t.log.display()));
+    chmod(&lib.join("tessel-settings"), 0o755);
+    let output = t.run(&["snap-editor"], &[]);
+    assert_eq!(t.log(), "tessel-settings --snap-editor\n", "{output:?}");
+    fs::remove_file(lib.join("tessel-settings")).unwrap();
+    let _ = fs::remove_file(&t.log);
+    t.tool("tessel-settings");
+    t.run(&["snap-editor"], &[]);
+    assert_eq!(t.log(), "tessel-settings --snap-editor\n");
+}
+
 #[test]
 fn lock_starts_the_lock_unit() {
     let Some(t) = action() else { return };

@@ -41,7 +41,7 @@ impl WindowSwitcherGroup {
         gs_base::info::add_feature(&title, "switcher");
         widget.append(&heading);
         let activities = gtk::Label::builder()
-            .label(tr!("Activities shows every open window at once. Open it with Super+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key."))
+            .label(tr!("Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key."))
             .xalign(0.0).wrap(true).max_width_chars(60).css_classes(["settings-muted"]).build();
         widget.append(&activities);
         let previews = gtk::Switch::builder().valign(gtk::Align::Center).halign(gtk::Align::End).build();

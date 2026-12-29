@@ -3216,5 +3216,9 @@
   "About {value1}": "เกี่ยวกับ {value1}",
   "Change shortcuts…": "เปลี่ยนปุ่มลัด…",
   "Could not read the keyboard shortcuts: {error}": "อ่านปุ่มลัดแป้นพิมพ์ไม่ได้: {error}",
-  "All screens": "ทุกหน้าจอ"
+  "All screens": "ทุกหน้าจอ",
+  "Open the snap layout editor": "เปิดตัวแก้ไขเลย์เอาต์การจัดวางหน้าต่าง",
+  "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "กิจกรรมแสดงหน้าต่างที่เปิดอยู่ทั้งหมดในครั้งเดียว เปิดได้ด้วย Super+Shift+W ปุ่มกิจกรรมบนแท่น การปัดขึ้นด้วยสามหรือสี่นิ้ว หรือมุมร้อน เปลี่ยนปุ่มได้ที่ปุ่มลัดแป้นพิมพ์",
+  "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "ขณะที่ปิดการเรียงหน้าต่างแบบไทล์ Super+Shift+Right และ Super+Shift+Left จะย้ายหน้าต่างที่ใช้งานอยู่ไปยังจอภาพถัดไปหรือก่อนหน้า ตามลำดับชื่อพอร์ตเชื่อมต่อ เปลี่ยนปุ่มได้ในแป้นพิมพ์ลัด",
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "ลากหน้าต่างไปที่ขอบหน้าจอ หรือกด Shift ค้างไว้ขณะลาก เพื่อให้หน้าต่างติดเข้ากับพื้นที่หนึ่งของเลย์เอาต์ ปุ่มด้านล่างทำให้หน้าต่างที่ใช้งานอยู่ติดเข้าที่ หรือเปิดตัวแก้ไขเลย์เอาต์บนหน้าจอที่อยู่ใต้ตัวชี้"
 }
