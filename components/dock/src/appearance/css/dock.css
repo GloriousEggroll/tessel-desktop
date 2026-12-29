@@ -165,6 +165,9 @@ window.tessel-dock-settings { background: @theme_bg_color; color: @theme_fg_colo
 }
 .tessel-dock-app-menu button.tessel-dock-app-menu-session-button:hover { background: rgba(255,255,255,0.08); }
 .tessel-dock-app-menu .tessel-dock-app-menu-session-title { font-size: 10.5pt; font-weight: 600; }
+.tessel-dock-app-menu button.tessel-dock-app-menu-footer-button { padding: 8px; min-width: 20px; min-height: 20px; }
+.tessel-dock-app-menu .tessel-dock-app-menu-footer separator.tessel-dock-app-menu-session-separator { min-width: 1px; min-height: 0; margin: 6px 4px; }
+.tessel-dock-app-menu .tessel-dock-start-user { font-size: 10.5pt; font-weight: 600; }
 .tessel-dock-app-menu separator.tessel-dock-app-menu-session-separator { min-height: 1px; margin: 2px 10px; }
 .tessel-dock-app-menu entry {
   background: rgba(255,255,255,0.055); border-color: rgba(255,255,255,0.10);

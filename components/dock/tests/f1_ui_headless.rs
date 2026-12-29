@@ -731,23 +731,27 @@ fn search_pin_unpin_and_launch(monitor: &gdk::Monitor) -> Result<(), String> {
     ensure!(fake.last() == Some(("settings".into(), "".into())), "settings");
     ensure!(w.popup.has_css_class("tessel-dock-palette-f1-applications"), "menu class");
     fake.menu().close();
-    // The session buttons sit under the categories, in the bottom corner.
+    // The session buttons are a row of icons along the menu's bottom; the
+    // tooltip has the title, then the detail line of the session popup.
     let w = open(&fake)?;
-    // One row each as in the session popup: icon, title and its detail line.
     let buttons: Vec<gtk::Button> = children(&w.session).into_iter().filter_map(|b| b.downcast::<gtk::Button>().ok()).collect();
-    let words = |b: &gtk::Button| -> Vec<String> {
-        children(&b.child().and_then(|row| row.last_child()).expect("words")).into_iter()
-            .filter_map(|l| l.downcast::<gtk::Label>().ok()).map(|l| l.text().to_string()).collect()
-    };
-    let titles: Vec<String> = buttons.iter().map(|b| words(b)[0].clone()).collect();
+    let tip = |b: &gtk::Button| b.tooltip_text().map(|t| t.to_string()).unwrap_or_default();
+    let titles: Vec<String> = buttons.iter().map(|b| tip(b).lines().next().unwrap_or_default().to_owned()).collect();
     ensure!(titles == ["System Information", "Lock Screen", "Switch User", "Log Out", "Sleep", "Restart", "Power Off"], "{titles:?}");
-    ensure!(words(&buttons[5]) == ["Restart", "Restart the PC."], "{:?}", words(&buttons[5]));
-    ensure!(w.session.orientation() == gtk::Orientation::Vertical, "listed vertically");
-    ensure!(w.session.width() <= 280, "the column keeps its width: {}", w.session.width());
+    ensure!(tip(&buttons[5]) == "Restart\nRestart the PC.", "{:?}", tip(&buttons[5]));
+    ensure!(buttons.iter().all(|b| b.child().is_some_and(|c| c.is::<gtk::Image>())), "icons only");
+    ensure!(buttons.iter().all(|b| b.accessible_role() == gtk::AccessibleRole::Button), "buttons");
+    ensure!(w.session.orientation() == gtk::Orientation::Horizontal, "in a row");
     ensure!(w.session.get_visible() && !buttons[2].get_visible(), "Switch User waits for a display manager");
     settle(0.3);
-    let (corner, list) = (w.session.compute_bounds(&w.content).unwrap(), w.categories.compute_bounds(&w.content).unwrap());
-    ensure!(corner.x() == list.x() && corner.y() >= list.y() + list.height(), "session actions at {corner:?}, categories at {list:?}");
+    let (row, list, menu) = (w.session.compute_bounds(&w.content).unwrap(), w.categories.compute_bounds(&w.content).unwrap(), w.content.allocation());
+    ensure!(row.y() >= list.y() + list.height() && row.x() > list.x() + list.width(), "session actions at {row:?}, categories at {list:?}");
+    // Under the body: the last row, or just above the search on a bottom dock.
+    let search = w.search.compute_bounds(&w.content).unwrap();
+    let below_body = if search.y() > list.y() { row.y() + row.height() <= search.y() } else { row.y() >= search.y() + search.height() };
+    ensure!(below_body, "along the bottom: {row:?} in {menu:?}, search {search:?}");
+    screenshot("menu-session-row.png");
+    ensure!(w.categories.width() <= 200, "the category column keeps its width: {}", w.categories.width());
     buttons[5].emit_clicked();
     ensure!(fake.last() == Some(("session".into(), "restart".into())), "{:?}", fake.last());
     ensure!(!fake.menu().is_open(), "a session action closes the menu");
@@ -1351,7 +1355,8 @@ fn start_menu_layout_search_and_keyboard(monitor: &gdk::Monitor) -> Result<(), S
 
     // The session buttons, and without them.
     let w = open(&fake)?;
-    let shown: Vec<String> = buttons(&w.session).iter().filter(|b| b.get_visible()).filter_map(|b| b.tooltip_text()).map(|t| t.to_string()).collect();
+    let shown: Vec<String> = buttons(&w.session).iter().filter(|b| b.get_visible()).filter_map(|b| b.tooltip_text())
+        .map(|t| t.lines().next().unwrap_or_default().to_owned()).collect();
     ensure!(shown == ["System Information", "Lock Screen", "Log Out", "Sleep", "Restart", "Power Off"], "{shown:?}");
     buttons(&w.session)[1].emit_clicked();
     ensure!(fake.last() == Some(("session".into(), "lock".into())) && !fake.menu().is_open(), "{:?}", fake.last());

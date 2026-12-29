@@ -147,15 +147,15 @@ pub(super) fn layout(menu: &AppMenu, host: &Rc<dyn MenuHost>, popup: &gtk::Windo
     user.set_ellipsize(pango::EllipsizeMode::End);
     user.add_css_class("tessel-dock-start-user");
     footer.append(&user);
-    let settings = footer_button("emblem-system-symbolic", &tr!("Dock settings"));
+    let settings = footer_button("emblem-system-symbolic", &tr!("Dock settings"), "");
     let weak_host = Rc::downgrade(host);
     settings.connect_clicked(move |_| if let Some(host) = weak_host.upgrade() { host.show_settings() });
     footer.append(&settings);
     let session = gtk::Box::new(gtk::Orientation::Horizontal, 2);
     session.set_visible(host.session_buttons());
     if host.session_buttons() {
-        for (action, title, icon, _detail) in SESSION_ACTIONS {
-            let button = footer_button(icon, &tr!(title));
+        for (action, title, icon, detail) in SESSION_ACTIONS {
+            let button = footer_button(icon, &tr!(title), &tr!(detail));
             session.append(&button);
             menu.connect_session_button(host, &button, action);
         }
@@ -182,11 +182,15 @@ pub(super) fn layout(menu: &AppMenu, host: &Rc<dyn MenuHost>, popup: &gtk::Windo
     Layout { widgets, category_rows: Vec::new(), search_at_bottom: false, fit: Box::new(fit) }
 }
 
-fn footer_button(icon: &str, title: &str) -> gtk::Button {
+/// An icon button of a menu's bottom row; its tooltip is the title and,
+/// when given, the detail line under it.
+pub(super) fn footer_button(icon: &str, title: &str, detail: &str) -> gtk::Button {
     let button = gtk::Button::new();
     button.set_child(Some(&named_image(icon, 18)));
     button.add_css_class("tessel-dock-app-menu-session-button");
-    button.set_tooltip_text(Some(title));
+    button.add_css_class("tessel-dock-app-menu-footer-button");
+    let tooltip = if detail.is_empty() { title.to_owned() } else { format!("{title}\n{detail}") };
+    button.set_tooltip_text(Some(&tooltip));
     accessible_name(&button, title);
     button
 }

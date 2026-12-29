@@ -94,18 +94,8 @@ fn usable_height(metrics: &MenuMetrics) -> i32 {
     160.max(metrics.monitor_height - reserved - metrics.headroom - 16)
 }
 
-/// The tallest the menu's body may be on this screen. The body grows from
-/// `app_menu_size`'s height up to this to show the categories and the session
-/// actions together.
-pub fn body_height_cap(metrics: &MenuMetrics, text_scale: f64) -> i32 {
-    120.max(scaled(MENU_BODY_MAX_HEIGHT, text_scale).min(usable_height(metrics) - 160))
-}
-
 /// Width of the category column.
 pub const CATEGORY_SIDE_WIDTH: i32 = 180;
-/// Its width with the session actions under the categories, whose detail
-/// lines then wrap as they do in the session popup.
-pub const SESSION_SIDE_WIDTH: i32 = 260;
 
 /// Results read left to right, top to bottom; the incomplete final row is
 /// padded with `None` so the FlowBox keeps its column count.
@@ -532,6 +522,8 @@ pub fn scroll_value(lower: f64, upper: f64, page: f64, value: f64, dx: f64, dy: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A wider category column (the session actions were once in it).
+    const WIDE_SIDE: i32 = 260;
     use crate::core::app_catalog::AppInfoData;
 
     fn metrics(width: i32, height: i32) -> MenuMetrics {
@@ -543,7 +535,7 @@ mod tests {
     fn app_menu_size_follows_monitor() {
         for (width, height) in [(1280, 720), (1920, 1080), (3840, 2160)] {
             let m = MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(width, height) };
-            for side in [CATEGORY_SIDE_WIDTH, SESSION_SIDE_WIDTH] {
+            for side in [CATEGORY_SIDE_WIDTH, WIDE_SIDE] {
                 let (body_width, body_height, columns) = app_menu_size(&m, width - 32, 0, side, 1.0);
                 assert!(body_height <= height - 160, "{width}");
                 assert!(body_height >= 120);
@@ -556,15 +548,15 @@ mod tests {
         // 1920x1080, bottom dock 56 + gap 8: 600 tall; 180 + 25 + 408 + 16 wide.
         let m = MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(1920, 1080) };
         assert_eq!(app_menu_size(&m, 1888, 34, CATEGORY_SIDE_WIDTH, 1.0), (629, 600, 3));
-        assert_eq!(app_menu_size(&m, 1888, 34, SESSION_SIDE_WIDTH, 1.0), (709, 600, 3));
+        assert_eq!(app_menu_size(&m, 1888, 34, WIDE_SIDE, 1.0), (709, 600, 3));
         // 1280x720: the height leaves room for the header and search.
         let small = MenuMetrics { dock_height: 56, edge_gap: 8, ..metrics(1280, 720) };
-        assert_eq!(app_menu_size(&small, 1248, 34, SESSION_SIDE_WIDTH, 1.0), (709, 480, 3));
+        assert_eq!(app_menu_size(&small, 1248, 34, WIDE_SIDE, 1.0), (709, 480, 3));
         // Larger text grows the tiles and the height, still three columns.
-        let (wide, tall, columns) = app_menu_size(&metrics(3840, 2160), 3808, 0, scaled(SESSION_SIDE_WIDTH, 1.5), 1.5);
+        let (wide, tall, columns) = app_menu_size(&metrics(3840, 2160), 3808, 0, scaled(WIDE_SIDE, 1.5), 1.5);
         assert_eq!((wide, tall, columns), (390 + 25 + 3 * 204 + 16, 900, 3));
         // A narrow screen shrinks the width to what is available.
-        assert_eq!(app_menu_size(&metrics(640, 1080), 608, 32, SESSION_SIDE_WIDTH, 1.0).0, 576);
+        assert_eq!(app_menu_size(&metrics(640, 1080), 608, 32, WIDE_SIDE, 1.0).0, 576);
         // Tiny screens keep the floor values and three columns.
         assert_eq!(app_menu_size(&metrics(300, 200), 100, 50, CATEGORY_SIDE_WIDTH, 1.0), (200, 120, 3));
         // Bars on the same output reserve their zones; a vertical dock does not add its own.
@@ -573,9 +565,6 @@ mod tests {
         let short = MenuMetrics { horizontal: false, reserved: 40, ..metrics(1920, 700) };
         assert_eq!(app_menu_size(&short, 1500, 0, CATEGORY_SIDE_WIDTH, 1.0).1, 700 - 40 - 16 - 160);
         // At the default size the body does not grow for the session actions.
-        assert_eq!(body_height_cap(&m, 1.0), 600);
-        assert_eq!(body_height_cap(&small, 1.0), 480);
-        assert_eq!(body_height_cap(&metrics(3840, 2160), 2.0), 1200);
     }
 
     #[test]
