@@ -3301,5 +3301,15 @@
   "Caps Lock behavior": "Caps Lock の動作",
   "Ctrl position": "Ctrl の位置",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Caps Lock を Esc などの別のキーにするか、Esc と入れ替えます。",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl を Caps Lock の位置などへ移動します。この設定と Caps Lock の動作の両方が Caps Lock を変更する場合は、どちらか一方だけを選んでください。"
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl を Caps Lock の位置などへ移動します。この設定と Caps Lock の動作の両方が Caps Lock を変更する場合は、どちらか一方だけを選んでください。",
+  "Add to Bookmarks": "ブックマークに追加",
+  "{done} of {total} files": "{done} / {total} ファイル",
+  "{done} of {total} items": "{done} / {total} 項目",
+  "{done} of {total} done": "{done} / {total} 完了",
+  "Less than a minute left": "残り 1 分未満",
+  "About 1 minute left": "残り約 1 分",
+  "About {count} minutes left": "残り約 {count} 分",
+  "About 1 hour left": "残り約 1 時間",
+  "About {count} hours left": "残り約 {count} 時間",
+  "More than a day left": "残り 1 日以上"
 }

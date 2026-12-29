@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "ลักษณะการทำงานของ Caps Lock",
   "Ctrl position": "ตำแหน่งของ Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "ทำให้ Caps Lock เป็นปุ่มอื่น เช่น Esc หรือสลับกับ Esc",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "ย้าย Ctrl เช่น ไปไว้ที่ Caps Lock หากทั้งตัวเลือกนี้และลักษณะการทำงานของ Caps Lock เปลี่ยน Caps Lock ให้เลือกเพียงอย่างเดียว"
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "ย้าย Ctrl เช่น ไปไว้ที่ Caps Lock หากทั้งตัวเลือกนี้และลักษณะการทำงานของ Caps Lock เปลี่ยน Caps Lock ให้เลือกเพียงอย่างเดียว",
+  "Add to Bookmarks": "เพิ่มในที่คั่นหน้า",
+  "{done} of {total} files": "{done} จาก {total} ไฟล์",
+  "{done} of {total} items": "{done} จาก {total} รายการ",
+  "{done} of {total} done": "เสร็จ {done} จาก {total}",
+  "Less than a minute left": "เหลือไม่ถึงหนึ่งนาที",
+  "About 1 minute left": "เหลือประมาณ 1 นาที",
+  "About {count} minutes left": "เหลือประมาณ {count} นาที",
+  "About 1 hour left": "เหลือประมาณ 1 ชั่วโมง",
+  "About {count} hours left": "เหลือประมาณ {count} ชั่วโมง",
+  "More than a day left": "เหลือมากกว่าหนึ่งวัน"
 }

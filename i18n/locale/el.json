@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Συμπεριφορά του Caps Lock",
   "Ctrl position": "Θέση του Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Κάντε το Caps Lock ένα άλλο πλήκτρο, όπως το Esc, ή αντιμεταθέστε το με το Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Μετακινήστε το Ctrl, για παράδειγμα στο Caps Lock. Όταν αυτή η ρύθμιση και η συμπεριφορά του Caps Lock αλλάζουν και οι δύο το Caps Lock, επιλέξτε μόνο μία από αυτές."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Μετακινήστε το Ctrl, για παράδειγμα στο Caps Lock. Όταν αυτή η ρύθμιση και η συμπεριφορά του Caps Lock αλλάζουν και οι δύο το Caps Lock, επιλέξτε μόνο μία από αυτές.",
+  "Add to Bookmarks": "Προσθήκη στους σελιδοδείκτες",
+  "{done} of {total} files": "{done} από {total} αρχεία",
+  "{done} of {total} items": "{done} από {total} στοιχεία",
+  "{done} of {total} done": "{done} από {total} ολοκληρώθηκαν",
+  "Less than a minute left": "Απομένει λιγότερο από ένα λεπτό",
+  "About 1 minute left": "Απομένει περίπου 1 λεπτό",
+  "About {count} minutes left": "Απομένουν περίπου {count} λεπτά",
+  "About 1 hour left": "Απομένει περίπου 1 ώρα",
+  "About {count} hours left": "Απομένουν περίπου {count} ώρες",
+  "More than a day left": "Απομένει πάνω από μία ημέρα"
 }

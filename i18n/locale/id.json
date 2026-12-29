@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Perilaku Caps Lock",
   "Ctrl position": "Posisi Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Jadikan Caps Lock tombol lain, seperti Esc, atau tukar dengan Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Pindahkan Ctrl, misalnya ke Caps Lock. Jika pengaturan ini dan perilaku Caps Lock sama-sama mengubah Caps Lock, pilih salah satunya saja."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Pindahkan Ctrl, misalnya ke Caps Lock. Jika pengaturan ini dan perilaku Caps Lock sama-sama mengubah Caps Lock, pilih salah satunya saja.",
+  "Add to Bookmarks": "Tambahkan ke Markah",
+  "{done} of {total} files": "{done} dari {total} berkas",
+  "{done} of {total} items": "{done} dari {total} item",
+  "{done} of {total} done": "{done} dari {total} selesai",
+  "Less than a minute left": "Kurang dari satu menit lagi",
+  "About 1 minute left": "Sekitar 1 menit lagi",
+  "About {count} minutes left": "Sekitar {count} menit lagi",
+  "About 1 hour left": "Sekitar 1 jam lagi",
+  "About {count} hours left": "Sekitar {count} jam lagi",
+  "More than a day left": "Lebih dari sehari lagi"
 }

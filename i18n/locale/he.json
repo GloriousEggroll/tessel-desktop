@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "התנהגות Caps Lock",
   "Ctrl position": "מיקום Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "הפיכת Caps Lock למקש אחר, כמו Esc, או החלפתו עם Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "העברת Ctrl, למשל אל Caps Lock. אם גם הגדרה זו וגם התנהגות Caps Lock משנות את Caps Lock, יש לבחור רק אחת מהן."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "העברת Ctrl, למשל אל Caps Lock. אם גם הגדרה זו וגם התנהגות Caps Lock משנות את Caps Lock, יש לבחור רק אחת מהן.",
+  "Add to Bookmarks": "הוספה לסימניות",
+  "{done} of {total} files": "{done} מתוך {total} קבצים",
+  "{done} of {total} items": "{done} מתוך {total} פריטים",
+  "{done} of {total} done": "הושלמו {done} מתוך {total}",
+  "Less than a minute left": "נותרה פחות מדקה",
+  "About 1 minute left": "נותרה בערך דקה אחת",
+  "About {count} minutes left": "נותרו בערך {count} דקות",
+  "About 1 hour left": "נותרה בערך שעה אחת",
+  "About {count} hours left": "נותרו בערך {count} שעות",
+  "More than a day left": "נותר יותר מיום"
 }

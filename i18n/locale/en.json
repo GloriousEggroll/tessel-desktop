@@ -1272,5 +1272,15 @@
   "Caps Lock behavior": "Caps Lock behavior",
   "Ctrl position": "Ctrl position",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Make Caps Lock another key, such as Esc, or swap it with Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.",
+  "Add to Bookmarks": "Add to Bookmarks",
+  "{done} of {total} files": "{done} of {total} files",
+  "{done} of {total} items": "{done} of {total} items",
+  "{done} of {total} done": "{done} of {total} done",
+  "Less than a minute left": "Less than a minute left",
+  "About 1 minute left": "About 1 minute left",
+  "About {count} minutes left": "About {count} minutes left",
+  "About 1 hour left": "About 1 hour left",
+  "About {count} hours left": "About {count} hours left",
+  "More than a day left": "More than a day left"
 }

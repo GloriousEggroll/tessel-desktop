@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Caps Lock का व्यवहार",
   "Ctrl position": "Ctrl की स्थिति",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Caps Lock को कोई दूसरी कुंजी बनाएँ, जैसे Esc, या इसे Esc से बदलें।",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl को हटाएँ, उदाहरण के लिए Caps Lock पर। जब यह और Caps Lock का व्यवहार दोनों Caps Lock को बदलें, तो उनमें से केवल एक चुनें।"
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl को हटाएँ, उदाहरण के लिए Caps Lock पर। जब यह और Caps Lock का व्यवहार दोनों Caps Lock को बदलें, तो उनमें से केवल एक चुनें।",
+  "Add to Bookmarks": "बुकमार्क में जोड़ें",
+  "{done} of {total} files": "{total} में से {done} फ़ाइलें",
+  "{done} of {total} items": "{total} में से {done} आइटम",
+  "{done} of {total} done": "{total} में से {done} पूरा",
+  "Less than a minute left": "एक मिनट से कम शेष",
+  "About 1 minute left": "लगभग 1 मिनट शेष",
+  "About {count} minutes left": "लगभग {count} मिनट शेष",
+  "About 1 hour left": "लगभग 1 घंटा शेष",
+  "About {count} hours left": "लगभग {count} घंटे शेष",
+  "More than a day left": "एक दिन से अधिक शेष"
 }

@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Caps Lock-adfærd",
   "Ctrl position": "Ctrl-placering",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Gør Caps Lock til en anden tast, f.eks. Esc, eller byt den om med Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Flyt Ctrl, f.eks. til Caps Lock. Hvis både denne indstilling og Caps Lock-adfærd ændrer Caps Lock, så vælg kun én af dem."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Flyt Ctrl, f.eks. til Caps Lock. Hvis både denne indstilling og Caps Lock-adfærd ændrer Caps Lock, så vælg kun én af dem.",
+  "Add to Bookmarks": "Føj til bogmærker",
+  "{done} of {total} files": "{done} af {total} filer",
+  "{done} of {total} items": "{done} af {total} elementer",
+  "{done} of {total} done": "{done} af {total} færdig",
+  "Less than a minute left": "Mindre end et minut tilbage",
+  "About 1 minute left": "Cirka 1 minut tilbage",
+  "About {count} minutes left": "Cirka {count} minutter tilbage",
+  "About 1 hour left": "Cirka 1 time tilbage",
+  "About {count} hours left": "Cirka {count} timer tilbage",
+  "More than a day left": "Mere end en dag tilbage"
 }

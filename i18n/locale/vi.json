@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Hành vi của Caps Lock",
   "Ctrl position": "Vị trí phím Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Biến Caps Lock thành một phím khác, chẳng hạn Esc, hoặc hoán đổi nó với Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Di chuyển Ctrl, ví dụ sang Caps Lock. Khi cả tùy chọn này và Hành vi của Caps Lock đều thay đổi Caps Lock, chỉ chọn một trong hai."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Di chuyển Ctrl, ví dụ sang Caps Lock. Khi cả tùy chọn này và Hành vi của Caps Lock đều thay đổi Caps Lock, chỉ chọn một trong hai.",
+  "Add to Bookmarks": "Thêm vào dấu trang",
+  "{done} of {total} files": "{done} trên {total} tệp",
+  "{done} of {total} items": "{done} trên {total} mục",
+  "{done} of {total} done": "Đã xong {done} trên {total}",
+  "Less than a minute left": "Còn chưa đến một phút",
+  "About 1 minute left": "Còn khoảng 1 phút",
+  "About {count} minutes left": "Còn khoảng {count} phút",
+  "About 1 hour left": "Còn khoảng 1 giờ",
+  "About {count} hours left": "Còn khoảng {count} giờ",
+  "More than a day left": "Còn hơn một ngày"
 }

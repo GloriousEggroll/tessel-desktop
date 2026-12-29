@@ -3452,5 +3452,15 @@
   "Caps Lock behavior": "Verhalten der Feststelltaste",
   "Ctrl position": "Position der Strg-Taste",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Machen Sie die Feststelltaste zu einer anderen Taste, etwa Esc, oder tauschen Sie sie mit Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Verschiebt Strg, zum Beispiel auf die Feststelltaste. Wenn diese Einstellung und das Verhalten der Feststelltaste beide die Feststelltaste ändern, wählen Sie nur eine davon."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Verschiebt Strg, zum Beispiel auf die Feststelltaste. Wenn diese Einstellung und das Verhalten der Feststelltaste beide die Feststelltaste ändern, wählen Sie nur eine davon.",
+  "Add to Bookmarks": "Zu Lesezeichen hinzufügen",
+  "{done} of {total} files": "{done} von {total} Dateien",
+  "{done} of {total} items": "{done} von {total} Elementen",
+  "{done} of {total} done": "{done} von {total} erledigt",
+  "Less than a minute left": "Weniger als eine Minute verbleibend",
+  "About 1 minute left": "Etwa 1 Minute verbleibend",
+  "About {count} minutes left": "Etwa {count} Minuten verbleibend",
+  "About 1 hour left": "Etwa 1 Stunde verbleibend",
+  "About {count} hours left": "Etwa {count} Stunden verbleibend",
+  "More than a day left": "Mehr als ein Tag verbleibend"
 }

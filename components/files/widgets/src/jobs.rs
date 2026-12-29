@@ -11,6 +11,7 @@ use gtk::prelude::*;
 use gtk::pango;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use tessel_core::tr;
 use tessel_gtk::utils::{accessible, image, set_margins};
 
@@ -45,6 +46,10 @@ pub struct JobEntry {
     pub detail: RefCell<String>,
     /// `None` pulses an activity bar.
     pub fraction: Cell<Option<f64>>,
+    /// The line under the bar: how much of the whole job is done, time left.
+    pub status: RefCell<String>,
+    /// Time left, estimated from the job's own progress.
+    pub eta: RefCell<Eta>,
     origin: Option<glib::WeakRef<gtk::Window>>,
     /// Free slot for the caller (Python `entry.cut_generation`).
     pub cut_generation: Cell<Option<u64>>,
@@ -55,6 +60,7 @@ impl JobEntry {
     pub fn new(ident: u64, title: &str, job: Option<Rc<dyn JobHandle>>, origin: Option<&gtk::Window>) -> Self {
         Self {
             ident, title: title.to_string(), job: RefCell::new(job), detail: RefCell::new(String::new()), fraction: Cell::new(None),
+            status: RefCell::new(String::new()), eta: RefCell::new(Eta::default()),
             origin: origin.map(|w| w.downgrade()), cut_generation: Cell::new(None), cancelled: Cell::new(false),
         }
     }
@@ -79,6 +85,87 @@ impl JobEntry {
         if let Some(job) = job {
             job.cancel();
         }
+    }
+}
+
+/// No time left is shown before a job has run this long…
+const ETA_WARMUP: Duration = Duration::from_secs(3);
+/// …the rate is measured over at least this much time…
+const ETA_SAMPLE: Duration = Duration::from_millis(500);
+/// …and follows changes of speed with this time constant.
+const ETA_SMOOTHING: f64 = 8.0;
+/// A shown estimate counts down and is recomputed this often.
+const ETA_HOLD: Duration = Duration::from_secs(2);
+
+/// Time left of a job from how fast its done amount (bytes or files) grows:
+/// an exponentially smoothed rate, nothing shown until there is enough data,
+/// and a shown estimate that counts down between recomputations.
+#[derive(Debug, Default)]
+pub struct Eta {
+    start: Option<(Instant, f64)>,
+    last: Option<(Instant, f64)>,
+    rate: Option<f64>,
+    shown: Option<(Instant, Duration)>,
+}
+
+impl Eta {
+    /// The time left after `done` of `total` at `now`, or `None` while unknown.
+    pub fn sample(&mut self, now: Instant, done: f64, total: f64) -> Option<Duration> {
+        if total <= 0.0 {
+            return None;
+        }
+        let done = done.clamp(0.0, total);
+        let Some((started, start_done)) = self.start else {
+            self.start = Some((now, done));
+            self.last = Some((now, done));
+            return None;
+        };
+        let (last_at, last_done) = self.last.unwrap_or((started, start_done));
+        let step = now.saturating_duration_since(last_at);
+        if step >= ETA_SAMPLE {
+            let seconds = step.as_secs_f64();
+            let instant = ((done - last_done) / seconds).max(0.0);
+            self.rate = Some(match self.rate {
+                // The first rate is the average since the start, not one step's.
+                None => ((done - start_done) / now.saturating_duration_since(started).as_secs_f64()).max(0.0),
+                Some(rate) => rate + (instant - rate) * (1.0 - (-seconds / ETA_SMOOTHING).exp()),
+            });
+            self.last = Some((now, done));
+        }
+        if done >= total {
+            return Some(Duration::ZERO);
+        }
+        if now.saturating_duration_since(started) < ETA_WARMUP || done <= start_done {
+            return None;
+        }
+        if let Some((at, left)) = self.shown {
+            let since = now.saturating_duration_since(at);
+            if since < ETA_HOLD {
+                return Some(left.saturating_sub(since));
+            }
+        }
+        let rate = self.rate.filter(|r| *r > 0.0)?;
+        let left = Duration::from_secs_f64(((total - done) / rate).min(1e7));
+        self.shown = Some((now, left));
+        Some(left)
+    }
+}
+
+/// "About 3 minutes left" and the like, rounded as a person would.
+pub fn format_time_left(left: Duration) -> String {
+    let minutes = (left.as_secs_f64() / 60.0).round() as u64;
+    if left < Duration::from_secs(60) {
+        tr!("Less than a minute left")
+    } else if minutes <= 1 {
+        tr!("About 1 minute left")
+    } else if minutes < 50 {
+        tr!("About {count} minutes left", count = minutes)
+    } else if minutes < 90 {
+        tr!("About 1 hour left")
+    } else if minutes < 24 * 60 {
+        tr!("About {count} hours left", count = (minutes as f64 / 60.0).round() as u64)
+    } else {
+        tr!("More than a day left")
     }
 }
 
@@ -179,11 +266,19 @@ impl JobManager {
     }
 
     pub fn update(&self, entry: &Rc<JobEntry>, detail: Option<&str>, fraction: Option<f64>) {
+        self.update_status(entry, detail, fraction, None);
+    }
+
+    /// `update`, and the line under the bar when `status` is given.
+    pub fn update_status(&self, entry: &Rc<JobEntry>, detail: Option<&str>, fraction: Option<f64>, status: Option<&str>) {
         if !self.contains(entry) {
             return;
         }
         if let Some(detail) = detail {
             entry.detail.replace(detail.to_string());
+        }
+        if let Some(status) = status {
+            entry.status.replace(status.to_string());
         }
         entry.fraction.set(fraction);
         self.emit(Change::Progress, entry);
@@ -228,7 +323,7 @@ impl JobManager {
     }
 }
 
-type Row = (gtk::Box, gtk::Label, gtk::ProgressBar, gtk::Button);
+type Row = (gtk::Box, gtk::Label, gtk::ProgressBar, gtk::Button, gtk::Label);
 
 struct ButtonInner {
     button: gtk::MenuButton,
@@ -298,7 +393,14 @@ impl JobsButton {
 
     /// `(row, title, progress, cancel)` widgets for a job id.
     pub fn row(&self, ident: u64) -> Option<(gtk::Box, gtk::Label, gtk::ProgressBar, gtk::Button)> {
-        self.0.rows.borrow().iter().find(|(i, _)| *i == ident).map(|(_, r)| r.clone())
+        self.0.rows.borrow().iter().find(|(i, _)| *i == ident).map(|(_, (row, title, progress, cancel, _))| {
+            (row.clone(), title.clone(), progress.clone(), cancel.clone())
+        })
+    }
+
+    /// The line under a job's bar (files and bytes done, time left).
+    pub fn status_label(&self, ident: u64) -> Option<gtk::Label> {
+        self.0.rows.borrow().iter().find(|(i, _)| *i == ident).map(|(_, row)| row.4.clone())
     }
 
     /// `list(button.rows)`.
@@ -337,12 +439,23 @@ impl JobsButton {
         row.append(&line);
         let progress = gtk::ProgressBar::builder().hexpand(true).build();
         row.append(&progress);
+        let status = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).visible(false).build();
+        status.add_css_class("caption");
+        status.add_css_class("dim-label");
+        row.append(&status);
         self.0.list.append(&row);
-        self.0.rows.borrow_mut().push((entry.ident, (row, title, progress, cancel)));
+        self.0.rows.borrow_mut().push((entry.ident, (row, title, progress, cancel, status)));
         self.update(entry);
     }
 
     fn update(&self, entry: &JobEntry) {
+        if let Some(label) = self.status_label(entry.ident) {
+            let status = entry.status.borrow();
+            if label.text().as_str() != status.as_str() {
+                label.set_text(&status);
+            }
+            label.set_visible(!status.is_empty());
+        }
         let Some((_row, title, progress, cancel)) = self.row(entry.ident) else { return };
         let detail = entry.detail.borrow().clone();
         let mut text = entry.title.clone();
@@ -468,4 +581,71 @@ pub fn ask_keep_running(parent: Option<&gtk::Window>, callback: impl FnOnce(Opti
     window.present();
     keep.grab_focus();
     window
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(start: Instant, seconds: f64) -> Instant {
+        start + Duration::from_secs_f64(seconds)
+    }
+
+    #[test]
+    fn eta_waits_for_enough_data_then_follows_the_rate() {
+        let start = Instant::now();
+        let mut eta = Eta::default();
+        // 10 units a second out of 1000.
+        assert_eq!(eta.sample(start, 0.0, 1000.0), None);
+        assert_eq!(eta.sample(at(start, 1.0), 10.0, 1000.0), None, "not before the warm-up");
+        assert_eq!(eta.sample(at(start, 2.5), 25.0, 1000.0), None);
+        let left = eta.sample(at(start, 3.0), 30.0, 1000.0).unwrap().as_secs_f64();
+        assert!((left - 97.0).abs() < 1.0, "{left}");
+        // Nothing done at all: no estimate.
+        let mut idle = Eta::default();
+        idle.sample(start, 5.0, 10.0);
+        assert_eq!(idle.sample(at(start, 10.0), 5.0, 10.0), None);
+        assert_eq!(Eta::default().sample(start, 0.0, 0.0), None);
+    }
+
+    #[test]
+    fn eta_is_smoothed_and_counts_down_between_updates() {
+        let start = Instant::now();
+        let mut eta = Eta::default();
+        let mut done = 0.0;
+        for tick in 0..=40 {
+            // Steady 100 units a second, sampled every 75 ms like the operations.
+            let t = tick as f64 * 0.075;
+            done = t * 100.0;
+            eta.sample(at(start, t), done, 10_000.0);
+        }
+        let t = 3.0;
+        let first = eta.sample(at(start, t), done, 10_000.0).unwrap().as_secs_f64();
+        assert!((first - 97.0).abs() < 2.0, "{first}");
+        // One stalled second: the shown estimate keeps counting down.
+        let held = eta.sample(at(start, t + 1.0), done, 10_000.0).unwrap().as_secs_f64();
+        assert!((held - (first - 1.0)).abs() < 0.01, "{held} {first}");
+        // A burst at ten times the speed for a second moves the estimate a little, not all the way.
+        let mut now = t + 2.0;
+        for _ in 0..2 {
+            done += 500.0;
+            eta.sample(at(start, now), done, 10_000.0);
+            now += 0.5;
+        }
+        let after = eta.sample(at(start, now + 2.0), done, 10_000.0).unwrap().as_secs_f64();
+        let naive = (10_000.0 - done) / 1000.0;
+        assert!(after > naive * 2.0, "the burst was followed too fast: {after} vs {naive}");
+        assert_eq!(eta.sample(at(start, now + 3.0), 10_000.0, 10_000.0), Some(Duration::ZERO));
+    }
+
+    #[test]
+    fn time_left_is_rounded_for_people() {
+        let text = |s: u64| format_time_left(Duration::from_secs(s));
+        assert_eq!(text(20), "Less than a minute left");
+        assert_eq!(text(80), "About 1 minute left");
+        assert_eq!(text(200), "About 3 minutes left");
+        assert_eq!(text(55 * 60), "About 1 hour left");
+        assert_eq!(text(5 * 3600 + 600), "About 5 hours left");
+        assert_eq!(text(30 * 3600), "More than a day left");
+    }
 }

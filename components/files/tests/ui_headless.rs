@@ -897,6 +897,89 @@ fn test_bookmarks_remove_only_from_context_menu(f: &mut Fixture) -> Outcome {
     Ok(())
 }
 
+/// Issue #103: a folder's menu bookmarks it, and no longer offers to once it is.
+fn test_folder_menu_adds_bookmarks_until_they_are_bookmarked(f: &mut Fixture) -> Outcome {
+    let (documents, projects) = (f.source.join("Documents"), f.source.join("Projects"));
+    std::fs::create_dir(&projects).unwrap();
+    f.pane().refresh();
+    wait!(|| f.loaded() && f.names().iter().any(|n| n == "Projects"));
+    f.right_click(&f.tile("Documents").ok_or("no tile")?, false)?;
+    ensure_eq!(f.menu_action("win.bookmark-selected").as_deref(), Some("Add to Bookmarks"));
+    ensure!(f.window.lookup_action("bookmark-selected").is_enabled());
+    ensure!(f.activate("win.bookmark-selected"));
+    settle(0.1);
+    let pairs = |f: &Fixture| f.app.bookmarks().borrow().list().iter().map(|b| (b.uri.clone(), b.label.clone())).collect::<Vec<_>>();
+    ensure_eq!(pairs(f), vec![(uri(&documents), "Documents".to_string())]);
+    ensure!(sidebar_button(f, &uri(&documents)).is_some(), "the sidebar shows the new bookmark");
+    ensure_eq!(f.pane().current().path().unwrap(), f.source.clone());
+    f.right_click(&f.tile("Documents").ok_or("no tile")?, false)?;
+    ensure!(f.menu_action("win.bookmark-selected").is_none(), "{:?}", f.menu_actions());
+    f.right_click(&f.tile("Alpha.txt").ok_or("no tile")?, false)?;
+    ensure!(f.menu_action("win.bookmark-selected").is_none());
+    ensure!(!f.window.lookup_action("bookmark-selected").is_enabled());
+    // Two folders, one of them bookmarked: the other is added once, after it.
+    f.select("Documents")?;
+    let index = f.names().iter().position(|n| n == "Projects").ok_or("no Projects")? as u32;
+    f.pane().selection().select_item(index, false);
+    ensure_eq!(f.selected_names().len(), 2);
+    f.right_click(&f.tile("Projects").ok_or("no tile")?, false)?;
+    ensure_eq!(f.selected_names().len(), 2);
+    ensure!(f.activate("win.bookmark-selected"));
+    settle(0.1);
+    ensure_eq!(pairs(f), vec![(uri(&documents), "Documents".to_string()), (uri(&projects), "Projects".to_string())]);
+    ensure!(sidebar_button(f, &uri(&projects)).is_some());
+    f.right_click(&f.tile("Projects").ok_or("no tile")?, false)?;
+    ensure!(f.menu_action("win.bookmark-selected").is_none());
+    Ok(())
+}
+
+/// Issue #123: the line under a job's bar counts files and bytes of the
+/// whole job, and shows a time left only once there is enough to go on.
+fn test_job_progress_counts_the_whole_job_and_estimates_time_left(f: &mut Fixture) -> Outcome {
+    use tessel_files::window::overall_progress;
+    use tessel_files_ops::operations::Progress;
+    use tessel_files_widgets::jobs::{Change, Eta};
+    let (start, mut eta) = (Instant::now(), Eta::default());
+    let counted = Progress { kind: "copy".into(), total_items: 1, files_done: 51, files_total: Some(5000), bytes_done: 1_000_000,
+                             bytes_total: Some(100_000_000), current_bytes: 10, total_bytes: 20, ..Default::default() };
+    let (fraction, status) = overall_progress(&counted, &mut eta, start);
+    ensure_eq!(fraction, Some(0.01));
+    ensure_eq!(status.replace('\u{a0}', " "), "51 of 5000 files · 1.0 MB of 100.0 MB done".to_string());
+    ensure!(!status.contains("left"), "{status}");
+    let later = Progress { files_done: 300, bytes_done: 5_000_000, ..counted.clone() };
+    let (_, status) = overall_progress(&later, &mut eta, start + Duration::from_secs(4));
+    ensure!(status.ends_with(" · About 2 minutes left"), "{status}");
+    // Before the count: the top-level items, then the current file's bar.
+    let early = Progress { kind: "copy".into(), completed_items: 1, total_items: 3, ..Default::default() };
+    ensure_eq!(overall_progress(&early, &mut Eta::default(), start), (Some(1. / 3.), "1 of 3 items".to_string()));
+    let single = Progress { kind: "copy".into(), total_items: 1, current_bytes: 5, total_bytes: 10, ..Default::default() };
+    ensure_eq!(overall_progress(&single, &mut Eta::default(), start), (Some(0.5), String::new()));
+    // A real copy of 1000 files shows its count in the jobs popover.
+    let tree = f.source.join("Many");
+    std::fs::create_dir(&tree).unwrap();
+    for index in 0..1000 {
+        write(&tree.join(format!("file{index}")), "0123456789");
+    }
+    let seen: Rc<RefCell<Vec<String>>> = Rc::default();
+    let (record, button) = (seen.clone(), f.window.jobs_button.clone());
+    let listener = f.app.jobs.subscribe(Rc::new(move |change, entry| {
+        if change == Change::Progress {
+            let label = button.status_label(entry.ident).map(|l| (l.text().replace('\u{a0}', " "), l.get_visible()));
+            if let Some((text, visible)) = label.filter(|(t, _)| !t.is_empty()) {
+                record.borrow_mut().push(format!("{text}|{visible}"));
+            }
+        }
+    }));
+    f.window.run_operation("copy", vec![file(&tree)], Some(file(&f.target))).ok_or("no job")?;
+    wait!(30.0, || f.target.join("Many").is_dir() && !f.window.job_running());
+    f.app.jobs.unsubscribe(listener);
+    ensure_eq!(std::fs::read_dir(f.target.join("Many")).unwrap().count(), 1000);
+    let seen = seen.borrow();
+    ensure!(seen.iter().any(|s| s.starts_with("1000 of 1000 files · 10.0 kB of 10.0 kB done")), "{seen:?}");
+    ensure!(seen.iter().all(|s| s.ends_with("|true")), "{seen:?}");
+    Ok(())
+}
+
 // --------------------------------------------------------- test_files_context
 
 fn test_directory_menu_opens_terminal_and_new_tab_for_clicked_folder(f: &mut Fixture) -> Outcome {
@@ -1395,6 +1478,8 @@ fn checks() -> Vec<(&'static str, Check)> {
     let mut list: Vec<(&'static str, Check)> = vec![
         ("test_folder_views_hidden_files_selection_and_information", test_folder_views_hidden_files_selection_and_information),
         ("test_tabs_split_history_and_bookmark", test_tabs_split_history_and_bookmark),
+        ("test_folder_menu_adds_bookmarks_until_they_are_bookmarked", test_folder_menu_adds_bookmarks_until_they_are_bookmarked),
+        ("test_job_progress_counts_the_whole_job_and_estimates_time_left", test_job_progress_counts_the_whole_job_and_estimates_time_left),
         ("test_tab_close_button_closes_its_tab", test_tab_close_button_closes_its_tab),
         ("test_network_shortcut_opens_its_target", test_network_shortcut_opens_its_target),
         ("test_filter_recursive_name_search_and_contents_search", test_filter_recursive_name_search_and_contents_search),

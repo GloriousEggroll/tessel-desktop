@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Caps Lock davranışı",
   "Ctrl position": "Ctrl konumu",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Caps Lock'u Esc gibi başka bir tuş yapın veya Esc ile yer değiştirin.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl'yi örneğin Caps Lock'un yerine taşır. Bu ayar ve Caps Lock davranışı Caps Lock'u birlikte değiştiriyorsa yalnızca birini seçin."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl'yi örneğin Caps Lock'un yerine taşır. Bu ayar ve Caps Lock davranışı Caps Lock'u birlikte değiştiriyorsa yalnızca birini seçin.",
+  "Add to Bookmarks": "Yer İmlerine Ekle",
+  "{done} of {total} files": "{done}/{total} dosya",
+  "{done} of {total} items": "{done}/{total} öge",
+  "{done} of {total} done": "{done}/{total} tamamlandı",
+  "Less than a minute left": "Bir dakikadan az kaldı",
+  "About 1 minute left": "Yaklaşık 1 dakika kaldı",
+  "About {count} minutes left": "Yaklaşık {count} dakika kaldı",
+  "About 1 hour left": "Yaklaşık 1 saat kaldı",
+  "About {count} hours left": "Yaklaşık {count} saat kaldı",
+  "More than a day left": "Bir günden fazla kaldı"
 }

@@ -25,7 +25,7 @@ use tessel_core::tr;
 
 pub const ACTIONS: &str = "new-tab new-window close-tab reopen-tab split focus-other location back forward up refresh home search \
 filter hidden copy cut paste select-all invert-selection trash delete rename new-folder new-file \
-undo properties bookmark zoom-in zoom-out information sidebar icons compact details previews \
+undo properties bookmark bookmark-selected zoom-in zoom-out information sidebar icons compact details previews \
 open open-with duplicate copy-to move-to link restore empty-trash connect preferences \
 compress extract templates sort-name sort-size sort-type sort-modified descending \
 folder-first remember-folders save-search browse-archive open-new-tab open-new-window open-terminal \
@@ -642,6 +642,7 @@ impl FilesWindow {
             let has_selection = !selected.is_empty();
             let directories = has_selection && selected.iter().all(|i| i.is_dir());
             self.lookup_action("open-new-tab").set_enabled(directories);
+            self.lookup_action("bookmark-selected").set_enabled(directories);
             self.lookup_action("open-new-window").set_enabled(directories);
             self.lookup_action("open-terminal").set_enabled(!has_selection || directories);
             for name in ["open", "open-with", "rename", "copy", "cut", "trash", "delete", "duplicate", "copy-to", "move-to", "link",
@@ -1122,12 +1123,10 @@ impl FilesWindow {
                 window.present();
             }
             "copy-to" | "move-to" | "link" => self.choose_destination(name),
-            "bookmark" => {
-                let current = pane.current();
-                if let Err(error) = app.bookmarks().borrow().add(current.uri().as_str(), &file_label(&current)) {
-                    self.message(&error.to_string());
-                }
-                self.refresh_sidebar();
+            "bookmark" => self.add_bookmarks(&[pane.current()]),
+            "bookmark-selected" => {
+                let folders: Vec<gio::File> = pane.selected().iter().filter(|i| i.is_dir()).map(|i| i.file()).collect();
+                self.add_bookmarks(&folders);
             }
             "connect" => self.connect_server(),
             "empty-trash" => self.empty_trash(),
@@ -1245,6 +1244,11 @@ impl FilesWindow {
                 first.append(Some("Open in New Tab"), Some("win.open-new-tab"));
                 first.append(Some("Open in New Window"), Some("win.open-new-window"));
                 first.append(Some("Open in Terminal"), Some("win.open-terminal"));
+                // Issue #103: only while one of them is not in the sidebar yet.
+                let folders: Vec<gio::File> = selected.iter().map(|i| i.file()).collect();
+                if !trash && !self.bookmarked(&folders) {
+                    first.append(Some(&tr!("Add to Bookmarks")), Some("win.bookmark-selected"));
+                }
             }
             first.append(Some("Open With…"), Some("win.open-with"));
             first.append(Some("Rename…"), Some("win.rename"));
@@ -1955,14 +1959,48 @@ pub fn job_title(kind: &str) -> String {
 fn progress_update(app: &FilesApplication, entry: &Rc<JobEntry>, progress: &Progress) {
     if progress.flushing {
         // The files are copied; the device is still writing them.
-        return app.jobs.update(entry, Some(&tr!("Writing the copied data to the device…")), None);
+        return app.jobs.update_status(entry, Some(&tr!("Writing the copied data to the device…")), None, Some(""));
     }
     let name = if progress.source.is_empty() { String::new() } else { file_label(&as_file(&progress.source)) };
-    let mut fraction = if progress.total_bytes > 0 { Some((progress.current_bytes as f64 / progress.total_bytes as f64).min(1.)) } else { None };
-    if fraction.is_none() && progress.total_items > 1 {
-        fraction = Some((progress.completed_items as f64 / progress.total_items as f64).min(1.));
+    let (fraction, status) = overall_progress(progress, &mut entry.eta.borrow_mut(), std::time::Instant::now());
+    app.jobs.update_status(entry, Some(&name), fraction, Some(&status));
+}
+
+/// The bar's fraction and the line under it: files and bytes of the whole
+/// job once they are counted (bytes drive the bar, else files), else the top
+/// level items, then a smoothed time left (issue #123).
+pub fn overall_progress(progress: &Progress, eta: &mut tessel_files_widgets::jobs::Eta, now: std::time::Instant)
+                        -> (Option<f64>, String) {
+    let mut parts = Vec::new();
+    match progress.files_total {
+        Some(total) if total > 1 => parts.push(tr!("{done} of {total} files", done = progress.files_done, total = total)),
+        Some(_) => {}
+        None if progress.total_items > 1 => {
+            parts.push(tr!("{done} of {total} items", done = progress.completed_items, total = progress.total_items))
+        }
+        None => {}
     }
-    app.jobs.update(entry, Some(&name), fraction);
+    if let Some(total) = progress.bytes_total.filter(|t| *t > 0) {
+        parts.push(tr!("{done} of {total} done", done = glib::format_size(progress.bytes_done).as_str(),
+                       total = glib::format_size(total).as_str()));
+    }
+    let basis = match (progress.bytes_total, progress.files_total) {
+        (Some(bytes), _) if bytes > 0 => Some((progress.bytes_done as f64, bytes as f64)),
+        (_, Some(files)) if files > 0 => Some((progress.files_done as f64, files as f64)),
+        _ => None,
+    };
+    let fraction = match basis {
+        Some((done, total)) => {
+            if let Some(left) = eta.sample(now, done, total) {
+                parts.push(tessel_files_widgets::jobs::format_time_left(left));
+            }
+            Some((done / total).min(1.))
+        }
+        None if progress.total_bytes > 0 => Some((progress.current_bytes as f64 / progress.total_bytes as f64).min(1.)),
+        None if progress.total_items > 1 => Some((progress.completed_items as f64 / progress.total_items as f64).min(1.)),
+        None => None,
+    };
+    (fraction, parts.join(" · "))
 }
 
 fn conflict_dialog(app: &FilesApplication, entry: &Rc<JobEntry>, conflict: &Conflict, resolve: Resolve) {
@@ -2370,6 +2408,32 @@ impl FilesWindow {
             glib::Propagation::Proceed
         });
         button.add_controller(keys);
+    }
+
+    /// Whether every one of `folders` is a bookmark already.
+    pub fn bookmarked(&self, folders: &[gio::File]) -> bool {
+        let bookmarks: Vec<gio::File> = self.app().bookmarks().borrow().list().iter().map(|b| as_file(&b.uri)).collect();
+        folders.iter().all(|folder| bookmarks.iter().any(|b| b.equal(folder)))
+    }
+
+    /// Bookmark `folders` under their own names, in order; existing
+    /// bookmarks keep their names and places. Every window's sidebar follows.
+    pub fn add_bookmarks(&self, folders: &[gio::File]) {
+        let app = self.app();
+        for folder in folders {
+            if self.bookmarked(std::slice::from_ref(folder)) {
+                continue;
+            }
+            if let Err(error) = app.bookmarks().borrow().add(folder.uri().as_str(), &file_label(folder)) {
+                self.message(&error.to_string());
+                break;
+            }
+        }
+        for other in app.files_windows() {
+            if other.alive.get() {
+                other.refresh_sidebar();
+            }
+        }
     }
 
     pub fn bookmark_context_menu(&self, button: &gtk::Widget, uri: &str, x: f64, y: f64) {

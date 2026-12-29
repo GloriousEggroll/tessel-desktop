@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "A Caps Lock viselkedése",
   "Ctrl position": "A Ctrl helye",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "A Caps Lock legyen egy másik billentyű, például Esc, vagy cserélje fel az Esc billentyűvel.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "A Ctrl áthelyezése, például a Caps Lock helyére. Ha ez és a Caps Lock viselkedése is módosítja a Caps Lockot, csak az egyiket válassza."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "A Ctrl áthelyezése, például a Caps Lock helyére. Ha ez és a Caps Lock viselkedése is módosítja a Caps Lockot, csak az egyiket válassza.",
+  "Add to Bookmarks": "Hozzáadás a könyvjelzőkhöz",
+  "{done} of {total} files": "{done} / {total} fájl",
+  "{done} of {total} items": "{done} / {total} elem",
+  "{done} of {total} done": "{done} / {total} kész",
+  "Less than a minute left": "Kevesebb mint egy perc van hátra",
+  "About 1 minute left": "Körülbelül 1 perc van hátra",
+  "About {count} minutes left": "Körülbelül {count} perc van hátra",
+  "About 1 hour left": "Körülbelül 1 óra van hátra",
+  "About {count} hours left": "Körülbelül {count} óra van hátra",
+  "More than a day left": "Több mint egy nap van hátra"
 }

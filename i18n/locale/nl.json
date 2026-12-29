@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Gedrag van Caps Lock",
   "Ctrl position": "Positie van Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Maak van Caps Lock een andere toets, zoals Esc, of wissel hem om met Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Verplaats Ctrl, bijvoorbeeld naar Caps Lock. Als deze instelling en het gedrag van Caps Lock allebei Caps Lock wijzigen, kies dan maar één van beide."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Verplaats Ctrl, bijvoorbeeld naar Caps Lock. Als deze instelling en het gedrag van Caps Lock allebei Caps Lock wijzigen, kies dan maar één van beide.",
+  "Add to Bookmarks": "Aan bladwijzers toevoegen",
+  "{done} of {total} files": "{done} van {total} bestanden",
+  "{done} of {total} items": "{done} van {total} items",
+  "{done} of {total} done": "{done} van {total} klaar",
+  "Less than a minute left": "Minder dan een minuut resterend",
+  "About 1 minute left": "Ongeveer 1 minuut resterend",
+  "About {count} minutes left": "Ongeveer {count} minuten resterend",
+  "About 1 hour left": "Ongeveer 1 uur resterend",
+  "About {count} hours left": "Ongeveer {count} uur resterend",
+  "More than a day left": "Meer dan een dag resterend"
 }

@@ -3301,5 +3301,15 @@
   "Caps Lock behavior": "大写锁定键行为",
   "Ctrl position": "Ctrl 键位置",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "将大写锁定键改为其他键（例如 Esc），或与 Esc 互换。",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "移动 Ctrl 键，例如移到大写锁定键上。如果此项和“大写锁定键行为”都会更改大写锁定键，请只选择其中一项。"
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "移动 Ctrl 键，例如移到大写锁定键上。如果此项和“大写锁定键行为”都会更改大写锁定键，请只选择其中一项。",
+  "Add to Bookmarks": "添加到书签",
+  "{done} of {total} files": "{done}/{total} 个文件",
+  "{done} of {total} items": "{done}/{total} 项",
+  "{done} of {total} done": "已完成 {done}/{total}",
+  "Less than a minute left": "剩余不到 1 分钟",
+  "About 1 minute left": "剩余约 1 分钟",
+  "About {count} minutes left": "剩余约 {count} 分钟",
+  "About 1 hour left": "剩余约 1 小时",
+  "About {count} hours left": "剩余约 {count} 小时",
+  "More than a day left": "剩余超过 1 天"
 }

@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "سلوك مفتاح Caps Lock",
   "Ctrl position": "موضع مفتاح Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "اجعل Caps Lock مفتاحًا آخر مثل Esc، أو بدّله مع Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "انقل Ctrl، مثلًا إلى Caps Lock. إذا غيّر هذا الخيار وخيار سلوك Caps Lock كلاهما مفتاح Caps Lock، فاختر واحدًا منهما فقط."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "انقل Ctrl، مثلًا إلى Caps Lock. إذا غيّر هذا الخيار وخيار سلوك Caps Lock كلاهما مفتاح Caps Lock، فاختر واحدًا منهما فقط.",
+  "Add to Bookmarks": "إضافة إلى العلامات",
+  "{done} of {total} files": "{done} من {total} ملفات",
+  "{done} of {total} items": "{done} من {total} عناصر",
+  "{done} of {total} done": "تم {done} من {total}",
+  "Less than a minute left": "أقل من دقيقة متبقية",
+  "About 1 minute left": "دقيقة واحدة متبقية تقريبًا",
+  "About {count} minutes left": "{count} دقائق متبقية تقريبًا",
+  "About 1 hour left": "ساعة واحدة متبقية تقريبًا",
+  "About {count} hours left": "{count} ساعات متبقية تقريبًا",
+  "More than a day left": "أكثر من يوم متبقٍ"
 }

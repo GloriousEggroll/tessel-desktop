@@ -298,6 +298,60 @@ pub struct Progress {
     /// The files are copied and the job is waiting for a removable device or
     /// a network share to finish writing them.
     pub flushing: bool,
+    /// Files (everything but folders, inside every source) copied or moved so far.
+    pub files_done: u64,
+    /// Every file of the job, once the count that runs next to it has finished.
+    pub files_total: Option<u64>,
+    /// Bytes of regular files copied or moved so far, the current file included.
+    pub bytes_done: u64,
+    /// Every regular file's bytes, known with `files_total`.
+    pub bytes_total: Option<u64>,
+}
+
+/// What a copy or move holds, counted by a thread of its own next to the job,
+/// so the copy itself never waits for the count.
+#[derive(Default)]
+struct Totals {
+    /// Files and regular-file bytes of each source, in order, as far as counted.
+    sources: Vec<(u64, u64)>,
+    /// Every source is counted.
+    complete: bool,
+}
+
+const COUNT_INFO: &str = "standard::name,standard::type,standard::size";
+
+/// Add the files (everything but folders) and the bytes of the regular
+/// files under `file` to `sum`, as `copy_tree` walks it: symbolic links are
+/// not followed, and unreadable folders count as empty.
+fn count_tree(file: &gio::File, file_type: gio::FileType, size: i64, stop: &gio::Cancellable, sum: &mut (u64, u64)) {
+    match file_type {
+        gio::FileType::Directory => {
+            let Ok(enumerator) = file.enumerate_children(COUNT_INFO, FLAGS, Some(stop)) else { return };
+            while let Ok(Some(info)) = enumerator.next_file(Some(stop)) {
+                count_tree(&file.child(info.name()), info.file_type(), info.size(), stop, sum);
+            }
+        }
+        gio::FileType::Regular => {
+            sum.0 += 1;
+            sum.1 += size.max(0) as u64;
+        }
+        _ => sum.0 += 1,
+    }
+}
+
+/// Count `sources` into `totals` until done or `stop` is cancelled.
+fn count_sources(sources: &[gio::File], stop: &gio::Cancellable, totals: &Mutex<Totals>) {
+    for source in sources {
+        let mut sum = (0, 0);
+        if let Ok(info) = source.query_info(COUNT_INFO, FLAGS, Some(stop)) {
+            count_tree(source, info.file_type(), info.size(), stop, &mut sum);
+        }
+        if stop.is_cancelled() {
+            return;
+        }
+        totals.lock().unwrap().sources.push(sum);
+    }
+    totals.lock().unwrap().complete = true;
 }
 
 /// A destination that already exists. `choices` are the accepted answers.
@@ -516,6 +570,8 @@ pub(crate) struct TestHooks {
     pub no_rename: bool,
     /// The home Trash for the fallback of `trash_file` (else the user's).
     pub home_trash: Option<PathBuf>,
+    /// Count what a job holds before it starts, not next to it.
+    pub count_first: bool,
     /// Replaces the flush of a destination's filesystem.
     pub flush: Option<Arc<dyn Fn(&Path) -> std::io::Result<()> + Send + Sync>>,
 }
@@ -644,7 +700,7 @@ impl Operations {
             job: job.clone(), ops: self.clone(), sender, has_progress, has_conflict, has_done,
             result: OperationResult::new(kind), undo: Vec::new(),
             undo_remaining: undo_records.clone(), undo_records, rename_pairs,
-            replaced: false, last_progress: None,
+            replaced: false, last_progress: None, totals: None, count_stop: None, files_done: 0, bytes_done: 0,
             slow: Default::default(), unflushed: Vec::new(), kept_sources: Vec::new(),
             #[cfg(test)]
             hooks: self.inner.hooks.lock().unwrap().clone(),
@@ -670,6 +726,13 @@ struct Worker {
     rename_pairs: Vec<(gio::File, gio::File)>,
     replaced: bool,
     last_progress: Option<Instant>,
+    /// The count of what a copy or move holds, while or once it is known.
+    totals: Option<Arc<Mutex<Totals>>>,
+    /// Stops that count when the job ends.
+    count_stop: Option<gio::Cancellable>,
+    /// Files and regular-file bytes finished so far (`Progress::files_done`).
+    files_done: u64,
+    bytes_done: u64,
     /// Whether a filesystem (by device number) needs windowed copies and a flush.
     slow: std::collections::HashMap<u64, bool>,
     /// A folder on each slow filesystem that received data not yet flushed.
@@ -707,6 +770,8 @@ impl Worker {
         }
         self.last_progress = Some(now);
         if self.has_progress {
+            let (files_total, bytes_total) = self.totals();
+            let bytes_done = self.bytes_done + current.max(0) as u64;
             let state = Progress {
                 kind: self.kind().to_string(),
                 source: source.map(uri).unwrap_or_default(),
@@ -716,8 +781,78 @@ impl Worker {
                 completed_items: self.result.completed.len(),
                 total_items: self.job.shared.sources.len(),
                 flushing: false,
+                // A file added while the job runs is never counted past the end.
+                files_done: files_total.map_or(self.files_done, |t| self.files_done.min(t)),
+                files_total,
+                bytes_done: bytes_total.map_or(bytes_done, |t| bytes_done.min(t)),
+                bytes_total,
             };
             let _ = self.sender.try_send(Event::Progress(state));
+        }
+    }
+
+    /// Files and bytes of the whole job, once the count has finished.
+    fn totals(&self) -> (Option<u64>, Option<u64>) {
+        let Some(totals) = &self.totals else { return (None, None) };
+        let totals = totals.lock().unwrap();
+        if !totals.complete {
+            return (None, None);
+        }
+        let (files, bytes) = totals.sources.iter().fold((0, 0), |(f, b), (sf, sb)| (f + sf, b + sb));
+        (Some(files), Some(bytes))
+    }
+
+    /// Count what the job holds next to it, for copies and for moves that
+    /// copy. A move on one local filesystem only renames: nothing to count.
+    fn start_count(&mut self) {
+        use std::os::unix::fs::MetadataExt;
+        let kind = self.kind();
+        if !self.has_progress || !matches!(kind, "copy" | "move" | "duplicate") {
+            return;
+        }
+        let sources = self.job.shared.sources.clone();
+        if kind == "move" {
+            #[cfg(test)]
+            let renames = !self.hooks.no_rename;
+            #[cfg(not(test))]
+            let renames = true;
+            let device = self.job.shared.destination.as_ref().and_then(|d| d.path()).and_then(|p| std::fs::metadata(p).ok()).map(|m| m.dev());
+            let same = |source: &gio::File| source.path().and_then(|p| std::fs::symlink_metadata(p).ok()).map(|m| m.dev()) == device;
+            if renames && device.is_some() && sources.iter().all(same) {
+                return;
+            }
+        }
+        let (totals, stop) = (Arc::new(Mutex::new(Totals::default())), gio::Cancellable::new());
+        #[cfg(test)]
+        if self.hooks.count_first {
+            count_sources(&sources, &stop, &totals);
+            self.totals = Some(totals);
+            return;
+        }
+        let (shared, cancel) = (totals.clone(), stop.clone());
+        let spawned = std::thread::Builder::new().name("tessel-files-count".into())
+            .spawn(move || count_sources(&sources, &cancel, &shared));
+        if spawned.is_ok() {
+            self.totals = Some(totals);
+            self.count_stop = Some(stop);
+        }
+    }
+
+    /// A file inside a copied tree is done.
+    fn file_finished(&mut self, bytes: u64) {
+        self.files_done += 1;
+        self.bytes_done += bytes;
+    }
+
+    /// The source at `index` is done, skipped or failed: what it held counts
+    /// as handled, as after a move that only renamed it.
+    fn source_finished(&mut self, index: usize) {
+        let Some(totals) = &self.totals else { return };
+        let totals = totals.lock().unwrap();
+        if let Some(handled) = totals.sources.get(..=index) {
+            let (files, bytes) = handled.iter().fold((0, 0), |(f, b), (sf, sb)| (f + sf, b + sb));
+            self.files_done = self.files_done.max(files);
+            self.bytes_done = self.bytes_done.max(bytes);
         }
     }
 
@@ -847,12 +982,17 @@ impl Worker {
                     return Err(error.into());
                 }
             }
-        } else if info.file_type() == gio::FileType::Regular && self.slow_target(destination).is_some() {
-            self.copy_to_slow_device(source, destination)?;
         } else {
-            let (src, dst) = (source.clone(), destination.clone());
-            source.copy(destination, COPY_FLAGS, Some(&cancellable),
-                        Some(&mut |current, total| self.notify(Some(&src), Some(&dst), current, total, false)))?;
+            if info.file_type() == gio::FileType::Regular && self.slow_target(destination).is_some() {
+                self.copy_to_slow_device(source, destination)?;
+            } else {
+                let (src, dst) = (source.clone(), destination.clone());
+                source.copy(destination, COPY_FLAGS, Some(&cancellable),
+                            Some(&mut |current, total| self.notify(Some(&src), Some(&dst), current, total, false)))?;
+            }
+            let bytes = if info.file_type() == gio::FileType::Regular { info.size().max(0) as u64 } else { 0 };
+            self.file_finished(bytes);
+            self.notify(Some(source), Some(destination), 0, 0, false);
         }
         Ok(())
     }
@@ -1433,24 +1573,33 @@ impl Worker {
         if kind == "rename" && self.job.shared.sources.len() != 1 {
             return Err(Error::value(tr!("Rename one item at a time.")));
         }
-        for source in self.job.shared.sources.clone() {
+        self.start_count();
+        for (index, source) in self.job.shared.sources.clone().into_iter().enumerate() {
             self.check()?;
             match self.perform(&source) {
                 Ok(done) => {
                     if done {
                         self.result.completed.push(uri(&source));
                     }
+                    self.source_finished(index);
                     self.notify(Some(&source), None, 0, 0, true);
                 }
                 Err(error) if is_cancelled(&error) => return Err(error),
-                Err(error) => self.result.failures.push(Failure { source: uri(&source), message: error.to_string() }),
+                Err(error) => {
+                    self.source_finished(index);
+                    self.result.failures.push(Failure { source: uri(&source), message: error.to_string() });
+                }
             }
         }
         Ok(())
     }
 
     fn run(&mut self) {
-        match self.body() {
+        let outcome = self.body();
+        if let Some(stop) = self.count_stop.take() {
+            stop.cancel();
+        }
+        match outcome {
             Ok(()) => {}
             Err(error) if is_cancelled(&error) => self.result.cancelled = true,
             Err(error) => self.result.failures.push(Failure { source: String::new(), message: error.to_string() }),

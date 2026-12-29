@@ -3452,5 +3452,15 @@
   "Caps Lock behavior": "Comportement de Verr. Maj",
   "Ctrl position": "Position de Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Faites de Verr. Maj une autre touche, comme Échap, ou échangez-la avec Échap.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Déplace Ctrl, par exemple sur Verr. Maj. Si ce réglage et le comportement de Verr. Maj modifient tous deux Verr. Maj, n’en choisissez qu’un seul."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Déplace Ctrl, par exemple sur Verr. Maj. Si ce réglage et le comportement de Verr. Maj modifient tous deux Verr. Maj, n’en choisissez qu’un seul.",
+  "Add to Bookmarks": "Ajouter aux signets",
+  "{done} of {total} files": "{done} fichiers sur {total}",
+  "{done} of {total} items": "{done} éléments sur {total}",
+  "{done} of {total} done": "{done} sur {total} terminés",
+  "Less than a minute left": "Moins d’une minute restante",
+  "About 1 minute left": "Environ 1 minute restante",
+  "About {count} minutes left": "Environ {count} minutes restantes",
+  "About 1 hour left": "Environ 1 heure restante",
+  "About {count} hours left": "Environ {count} heures restantes",
+  "More than a day left": "Plus d’un jour restant"
 }

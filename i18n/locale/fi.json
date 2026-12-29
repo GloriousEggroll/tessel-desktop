@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Caps Lock -näppäimen toiminta",
   "Ctrl position": "Ctrl-näppäimen sijainti",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Tee Caps Lockista jokin toinen näppäin, kuten Esc, tai vaihda se Escin kanssa.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Siirrä Ctrl esimerkiksi Caps Lockin paikalle. Jos sekä tämä että Caps Lock -näppäimen toiminta muuttavat Caps Lockia, valitse vain toinen niistä."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Siirrä Ctrl esimerkiksi Caps Lockin paikalle. Jos sekä tämä että Caps Lock -näppäimen toiminta muuttavat Caps Lockia, valitse vain toinen niistä.",
+  "Add to Bookmarks": "Lisää kirjanmerkkeihin",
+  "{done} of {total} files": "{done}/{total} tiedostoa",
+  "{done} of {total} items": "{done}/{total} kohdetta",
+  "{done} of {total} done": "{done}/{total} valmiina",
+  "Less than a minute left": "Alle minuutti jäljellä",
+  "About 1 minute left": "Noin 1 minuutti jäljellä",
+  "About {count} minutes left": "Noin {count} minuuttia jäljellä",
+  "About 1 hour left": "Noin 1 tunti jäljellä",
+  "About {count} hours left": "Noin {count} tuntia jäljellä",
+  "More than a day left": "Yli vuorokausi jäljellä"
 }

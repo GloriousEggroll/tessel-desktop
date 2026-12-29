@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Działanie klawisza Caps Lock",
   "Ctrl position": "Położenie klawisza Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Zmień Caps Lock w inny klawisz, na przykład Esc, lub zamień go z Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Przenosi Ctrl, na przykład na Caps Lock. Jeśli to ustawienie i działanie klawisza Caps Lock zmieniają Caps Lock, wybierz tylko jedno z nich."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Przenosi Ctrl, na przykład na Caps Lock. Jeśli to ustawienie i działanie klawisza Caps Lock zmieniają Caps Lock, wybierz tylko jedno z nich.",
+  "Add to Bookmarks": "Dodaj do zakładek",
+  "{done} of {total} files": "{done} z {total} plików",
+  "{done} of {total} items": "{done} z {total} elementów",
+  "{done} of {total} done": "Gotowe: {done} z {total}",
+  "Less than a minute left": "Pozostała niecała minuta",
+  "About 1 minute left": "Pozostała około 1 minuta",
+  "About {count} minutes left": "Pozostało około {count} min",
+  "About 1 hour left": "Pozostała około 1 godzina",
+  "About {count} hours left": "Pozostało około {count} godz.",
+  "More than a day left": "Pozostało ponad dzień"
 }

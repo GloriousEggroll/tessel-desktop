@@ -3452,5 +3452,15 @@
   "Caps Lock behavior": "Comportamiento de Bloq Mayús",
   "Ctrl position": "Posición de Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Convierte Bloq Mayús en otra tecla, como Esc, o intercámbiala con Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Mueve Ctrl, por ejemplo a Bloq Mayús. Si esta opción y el comportamiento de Bloq Mayús cambian ambos Bloq Mayús, elige solo una de ellas."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Mueve Ctrl, por ejemplo a Bloq Mayús. Si esta opción y el comportamiento de Bloq Mayús cambian ambos Bloq Mayús, elige solo una de ellas.",
+  "Add to Bookmarks": "Añadir a marcadores",
+  "{done} of {total} files": "{done} de {total} archivos",
+  "{done} of {total} items": "{done} de {total} elementos",
+  "{done} of {total} done": "{done} de {total} completados",
+  "Less than a minute left": "Queda menos de un minuto",
+  "About 1 minute left": "Queda aproximadamente 1 minuto",
+  "About {count} minutes left": "Quedan aproximadamente {count} minutos",
+  "About 1 hour left": "Queda aproximadamente 1 hora",
+  "About {count} hours left": "Quedan aproximadamente {count} horas",
+  "More than a day left": "Queda más de un día"
 }

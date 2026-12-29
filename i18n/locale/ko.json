@@ -3301,5 +3301,15 @@
   "Caps Lock behavior": "Caps Lock 동작",
   "Ctrl position": "Ctrl 위치",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Caps Lock을 Esc 같은 다른 키로 바꾸거나 Esc와 맞바꿉니다.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl을 예를 들어 Caps Lock 자리로 옮깁니다. 이 설정과 Caps Lock 동작이 모두 Caps Lock을 바꾸는 경우 둘 중 하나만 선택하세요."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Ctrl을 예를 들어 Caps Lock 자리로 옮깁니다. 이 설정과 Caps Lock 동작이 모두 Caps Lock을 바꾸는 경우 둘 중 하나만 선택하세요.",
+  "Add to Bookmarks": "책갈피에 추가",
+  "{done} of {total} files": "파일 {total}개 중 {done}개",
+  "{done} of {total} items": "항목 {total}개 중 {done}개",
+  "{done} of {total} done": "{total} 중 {done} 완료",
+  "Less than a minute left": "1분 미만 남음",
+  "About 1 minute left": "약 1분 남음",
+  "About {count} minutes left": "약 {count}분 남음",
+  "About 1 hour left": "약 1시간 남음",
+  "About {count} hours left": "약 {count}시간 남음",
+  "More than a day left": "하루 넘게 남음"
 }

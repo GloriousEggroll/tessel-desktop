@@ -1024,6 +1024,14 @@ fn jobs_button_lists_cancels_and_notifies(env: &Env) -> Check {
     let (_, title, progress, cancel) = button.row(entry.ident).unwrap();
     eq!(title.text().to_string(), "Copying · a.txt".to_string());
     eq!(progress.fraction(), 0.5);
+    // The line under the bar shows only once there is something to say (#123).
+    let status = button.status_label(entry.ident).unwrap();
+    check!(!status.get_visible());
+    manager.update_status(&entry, Some("b.txt"), Some(0.6), Some("2 of 9 files"));
+    eq!(status.text().to_string(), "2 of 9 files".to_string());
+    check!(status.get_visible());
+    manager.update(&entry, Some("c.txt"), Some(0.7));
+    eq!(status.text().to_string(), "2 of 9 files".to_string());
     cancel.emit_clicked();
     eq!(cancels.get(), 1);
     check!(!cancel.is_sensitive());

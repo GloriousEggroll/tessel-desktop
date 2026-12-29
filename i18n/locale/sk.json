@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Správanie klávesu Caps Lock",
   "Ctrl position": "Umiestnenie klávesu Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Zmeňte Caps Lock na iný kláves, napríklad Esc, alebo ho vymeňte s Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Presunie Ctrl, napríklad na Caps Lock. Ak toto nastavenie aj správanie klávesu Caps Lock menia Caps Lock, vyberte iba jedno z nich."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Presunie Ctrl, napríklad na Caps Lock. Ak toto nastavenie aj správanie klávesu Caps Lock menia Caps Lock, vyberte iba jedno z nich.",
+  "Add to Bookmarks": "Pridať do záložiek",
+  "{done} of {total} files": "{done} z {total} súborov",
+  "{done} of {total} items": "{done} z {total} položiek",
+  "{done} of {total} done": "Hotovo {done} z {total}",
+  "Less than a minute left": "Zostáva menej ako minúta",
+  "About 1 minute left": "Zostáva asi 1 minúta",
+  "About {count} minutes left": "Zostáva asi {count} min",
+  "About 1 hour left": "Zostáva asi 1 hodina",
+  "About {count} hours left": "Zostáva asi {count} h",
+  "More than a day left": "Zostáva viac ako deň"
 }

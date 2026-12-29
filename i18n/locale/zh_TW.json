@@ -3301,5 +3301,15 @@
   "Caps Lock behavior": "Caps Lock 鍵行為",
   "Ctrl position": "Ctrl 鍵位置",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "將 Caps Lock 鍵改為其他按鍵（例如 Esc），或與 Esc 互換。",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "移動 Ctrl 鍵，例如移到 Caps Lock 鍵上。如果此項和「Caps Lock 鍵行為」都會變更 Caps Lock 鍵，請只選擇其中一項。"
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "移動 Ctrl 鍵，例如移到 Caps Lock 鍵上。如果此項和「Caps Lock 鍵行為」都會變更 Caps Lock 鍵，請只選擇其中一項。",
+  "Add to Bookmarks": "加入書籤",
+  "{done} of {total} files": "{done}/{total} 個檔案",
+  "{done} of {total} items": "{done}/{total} 個項目",
+  "{done} of {total} done": "已完成 {done}/{total}",
+  "Less than a minute left": "剩餘不到 1 分鐘",
+  "About 1 minute left": "剩餘約 1 分鐘",
+  "About {count} minutes left": "剩餘約 {count} 分鐘",
+  "About 1 hour left": "剩餘約 1 小時",
+  "About {count} hours left": "剩餘約 {count} 小時",
+  "More than a day left": "剩餘超過 1 天"
 }

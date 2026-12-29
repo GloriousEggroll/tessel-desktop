@@ -589,6 +589,99 @@ fn test_progress_reports_uris_and_counts() {
     });
 }
 
+fn record_progress() -> (Rc<RefCell<Vec<Progress>>>, Callbacks) {
+    let seen: Rc<RefCell<Vec<Progress>>> = Rc::default();
+    let record = seen.clone();
+    (seen, Callbacks::new().on_progress(move |p| record.borrow_mut().push(p.clone())))
+}
+
+/// Issue #123: a copy reports how many of all its files and bytes are done.
+#[test]
+fn test_progress_counts_every_file_and_byte_of_the_job() {
+    let f = Fixture::new();
+    in_context(|ctx| {
+        let tree = f.source.join("tree");
+        std::fs::create_dir_all(tree.join("a/b")).unwrap();
+        write(&tree.join("one"), "1");
+        write(&tree.join("a/two"), "22");
+        write(&tree.join("a/b/three"), "333");
+        symlink("one", tree.join("link")).unwrap();
+        let single = f.source.join("single");
+        write(&single, "four");
+        f.operations.set_hooks(TestHooks { count_first: true, ..Default::default() });
+        let (seen, callbacks) = record_progress();
+        assert_success(&run(ctx, &f.operations, "copy", &[&tree, &single], Some(&f.target), callbacks));
+        let seen = seen.borrow();
+        // Four files and a link; the link has no bytes of its own.
+        assert!(seen.iter().all(|p| (p.files_total, p.bytes_total) == (Some(5), Some(10))), "{seen:?}");
+        let last = seen.last().unwrap();
+        assert_eq!((last.files_done, last.bytes_done), (5, 10));
+        for pair in seen.windows(2) {
+            assert!(pair[1].files_done >= pair[0].files_done && pair[1].bytes_done >= pair[0].bytes_done, "{pair:?}");
+        }
+        // After the folder, before the single file.
+        assert!(seen.iter().any(|p| (p.files_done, p.bytes_done) == (4, 6)), "{seen:?}");
+    });
+}
+
+/// Skipped and renamed-only sources still count as handled.
+#[test]
+fn test_skipped_source_counts_as_handled() {
+    let f = Fixture::new();
+    in_context(|ctx| {
+        let tree = f.source.join("tree");
+        std::fs::create_dir(&tree).unwrap();
+        write(&tree.join("one"), "1");
+        std::fs::create_dir(f.target.join("tree")).unwrap();
+        let single = f.source.join("single");
+        write(&single, "22");
+        f.operations.set_hooks(TestHooks { count_first: true, ..Default::default() });
+        let (seen, callbacks) = record_progress();
+        let callbacks = Callbacks { on_conflict: resolving("skip").on_conflict, ..callbacks };
+        assert_success(&run(ctx, &f.operations, "copy", &[&tree, &single], Some(&f.target), callbacks));
+        let last = seen.borrow().last().unwrap().clone();
+        assert_eq!((last.files_done, last.files_total, last.bytes_done, last.bytes_total), (2, Some(2), 3, Some(3)));
+    });
+}
+
+/// A move on one filesystem only renames: nothing is counted, nothing waits.
+#[test]
+fn test_rename_moves_are_not_counted_but_copying_moves_are() {
+    let f = Fixture::new();
+    in_context(|ctx| {
+        let tree = f.source.join("tree");
+        std::fs::create_dir(&tree).unwrap();
+        write(&tree.join("one"), "1");
+        let (seen, callbacks) = record_progress();
+        assert_success(&run(ctx, &f.operations, "move", &[&tree], Some(&f.target), callbacks));
+        assert!(seen.borrow().iter().all(|p| p.files_total.is_none()), "{:?}", seen.borrow());
+        f.operations.set_hooks(TestHooks { count_first: true, no_rename: true, ..Default::default() });
+        let (seen, callbacks) = record_progress();
+        assert_success(&run(ctx, &f.operations, "move", &[&f.target.join("tree")], Some(&f.source), callbacks));
+        let last = seen.borrow().last().unwrap().clone();
+        assert_eq!((last.files_done, last.files_total, last.bytes_done, last.bytes_total), (1, Some(1), 1, Some(1)));
+        assert!(tree.join("one").is_file() && !f.target.join("tree").exists());
+    });
+}
+
+/// Without the hook the count runs next to the copy and the job still finishes.
+#[test]
+fn test_count_runs_next_to_the_copy() {
+    let f = Fixture::new();
+    in_context(|ctx| {
+        let tree = f.source.join("tree");
+        std::fs::create_dir(&tree).unwrap();
+        for index in 0..200 {
+            write(&tree.join(format!("file{index}")), "x");
+        }
+        let (seen, callbacks) = record_progress();
+        assert_success(&run(ctx, &f.operations, "copy", &[&tree], Some(&f.target), callbacks));
+        assert_eq!(names(&f.target.join("tree")).len(), 200);
+        let seen = seen.borrow();
+        assert!(seen.iter().all(|p| p.files_total.map_or(true, |t| t == 200) && p.files_done <= 200), "{seen:?}");
+    });
+}
+
 #[test]
 fn test_history_is_bounded_and_fingerprint_detects_changes() {
     let f = Fixture::new();

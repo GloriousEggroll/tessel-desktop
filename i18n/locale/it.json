@@ -3122,5 +3122,15 @@
   "Caps Lock behavior": "Comportamento di Bloc Maiusc",
   "Ctrl position": "Posizione di Ctrl",
   "Make Caps Lock another key, such as Esc, or swap it with Esc.": "Trasforma Bloc Maiusc in un altro tasto, come Esc, oppure scambialo con Esc.",
-  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Sposta Ctrl, ad esempio su Bloc Maiusc. Se questa opzione e il comportamento di Bloc Maiusc modificano entrambi Bloc Maiusc, scegline solo una."
+  "Move Ctrl, for example onto Caps Lock. When this and Caps Lock behavior both change Caps Lock, choose only one of them.": "Sposta Ctrl, ad esempio su Bloc Maiusc. Se questa opzione e il comportamento di Bloc Maiusc modificano entrambi Bloc Maiusc, scegline solo una.",
+  "Add to Bookmarks": "Aggiungi ai segnalibri",
+  "{done} of {total} files": "{done} di {total} file",
+  "{done} of {total} items": "{done} di {total} elementi",
+  "{done} of {total} done": "{done} di {total} completati",
+  "Less than a minute left": "Manca meno di un minuto",
+  "About 1 minute left": "Manca circa 1 minuto",
+  "About {count} minutes left": "Mancano circa {count} minuti",
+  "About 1 hour left": "Manca circa 1 ora",
+  "About {count} hours left": "Mancano circa {count} ore",
+  "More than a day left": "Manca più di un giorno"
 }
