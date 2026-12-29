@@ -52,6 +52,9 @@ if [ "$rc" != 0 ] || ! grep -q '^check rc=0$' "$D/check.log" 2>/dev/null; then
 	for f in "$D"/logs/*.log; do echo "--- $(basename "$f"):"; grep -v '^ok$' "$f" | tail -n ${XF_LINES:-40}; done
 	echo "--- compositor log (tail):"
 	if [ -n "${XF_DEBUG:-}" ]; then grep -E "$XF_DEBUG" "$D/wc.log" | tail -n 400; else tail -n 80 "$D/wc.log"; fi
+	# Again at the end: build logs (meson, COPR) keep only the last lines
+	echo "--- failed checks:"
+	grep -v '^ok' "$D/check.log" 2>/dev/null
 	exit 1
 fi
 exit 0

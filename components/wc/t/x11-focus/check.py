@@ -103,6 +103,11 @@ def answers_done():
 answers_done.mark = 0
 
 
+def game_has_x_focus():
+    events = [line for line in game.since(0) if line in ("focus-in", "focus-out")]
+    return bool(events) and events[-1] == "focus-in"
+
+
 def typed_into(text, why):
     """An A typed now reaches that window (only)"""
     if not until(answers_done, 10):
@@ -197,9 +202,12 @@ try:
     time.sleep(0.3)
     typed_into("browser", "click on the browser")
     switcher = switcher_open()
-    mark = game.mark()
     game.do("activate")
-    check(game.wait("focus-in", mark, 5), "the game takes the X focus during Alt+Tab", game.since(mark))
+    # The game has the X focus: its last focus event is a focus-in. A slow
+    # builder (COPR i386) once gave it the focus before it asked, so no new
+    # focus-in came; what matters below is that it has the X focus.
+    check(until(game_has_x_focus, 5), "the game takes the X focus during Alt+Tab",
+          [line for line in game.since(0) if line in ("take-focus", "answered", "focus-in", "focus-out")][-12:])
     switcher_choose(switcher, "browser")
     time.sleep(0.5)
     typed_into("browser", "the game asked for the focus during Alt+Tab, then the browser")
