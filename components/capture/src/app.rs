@@ -26,6 +26,8 @@ pub struct Hooks {
     pub open_saved: OpenSaved,
     /// Bus for portal sessions (default: the session bus via `Gio.bus_get`).
     pub portal_bus: Option<gio::DBusConnection>,
+    /// Starts the screenshot sound's player (default: `sound::spawn_detached`).
+    pub sound_spawner: crate::sound::Spawner,
 }
 
 impl Default for Hooks {
@@ -35,6 +37,7 @@ impl Default for Hooks {
             encoder_chooser: Arc::new(crate::media::choose_encoder),
             open_saved: Rc::new(crate::results::open_saved),
             portal_bus: None,
+            sound_spawner: Rc::new(crate::sound::spawn_detached),
         }
     }
 }
@@ -44,6 +47,8 @@ pub struct AppInner {
     pub window: RefCell<Option<CaptureWindow>>,
     pub tray: RefCell<Option<CaptureTray>>,
     pub notifications: RefCell<Option<CaptureNotifications>>,
+    /// The sound of each saved screenshot (#116).
+    pub shutter: crate::sound::Shutter,
     pub hooks: Hooks,
 }
 
@@ -55,7 +60,8 @@ impl CaptureApp {
         glib::set_prgname(Some(ID));
         let gtk = gtk::Application::builder().application_id(ID).flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
         let this = Self(Rc::new(AppInner { gtk: gtk.clone(), window: RefCell::default(), tray: RefCell::default(),
-                                           notifications: RefCell::default(), hooks }));
+                                           notifications: RefCell::default(),
+                                           shutter: crate::sound::Shutter::new(hooks.sound_spawner.clone()), hooks }));
         let weak = Rc::downgrade(&this.0);
         gtk.connect_startup(move |application| {
             let Some(inner) = weak.upgrade() else { return };

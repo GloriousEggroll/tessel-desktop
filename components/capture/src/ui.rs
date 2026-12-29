@@ -1397,6 +1397,12 @@ impl CaptureWindow {
 
     pub fn shot_ready(&self, result: (PathBuf, Vec<u8>), locked: bool) {
         let (path, png) = result;
+        // The file is written: sound first, as a full-screen game holds the notification back (#116).
+        if settings::sound_enabled(Some(&self.0.config_path.borrow())) {
+            if let Some(app) = self.app() {
+                app.shutter.screenshot_saved();
+            }
+        }
         *self.0.last_file.borrow_mut() = Some(path.clone());
         *self.0.png.borrow_mut() = Some(png.clone());
         *self.0.last_kind.borrow_mut() = Some("screenshot".into());

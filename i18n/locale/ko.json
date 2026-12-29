@@ -3399,5 +3399,7 @@
   "Open the snap layout editor": "스냅 레이아웃 편집기 열기",
   "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "현재 활동은 열린 창을 한 번에 모두 보여 줍니다. Super+Shift+W, 독의 현재 활동 버튼, 세 손가락이나 네 손가락으로 위로 쓸기, 또는 핫 코너로 열 수 있습니다. 키는 키보드 바로 가기에서 바꿀 수 있습니다.",
   "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "창 타일링이 꺼져 있으면 Super+Shift+Right와 Super+Shift+Left가 활성 창을 커넥터 이름 순서에 따라 다음 또는 이전 모니터로 옮깁니다. 키는 키보드 단축키에서 바꿀 수 있습니다.",
-  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "창을 화면 가장자리로 끌거나 Shift를 누른 채 끌면 레이아웃의 영역에 맞춰집니다. 아래 키는 활성 창을 맞추거나 포인터 아래 화면에서 레이아웃 편집기를 엽니다."
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "창을 화면 가장자리로 끌거나 Shift를 누른 채 끌면 레이아웃의 영역에 맞춰집니다. 아래 키는 활성 창을 맞추거나 포인터 아래 화면에서 레이아웃 편집기를 엽니다.",
+  "Play a sound when a screenshot is taken": "스크린샷을 찍을 때 소리 재생",
+  "A camera sound confirms every saved screenshot, also in full-screen games, where notifications wait until you leave the game.": "저장된 모든 스크린샷을 카메라 소리로 알려 줍니다. 게임을 나갈 때까지 알림이 보류되는 전체 화면 게임에서도 마찬가지입니다."
 }

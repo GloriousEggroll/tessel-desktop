@@ -18,7 +18,7 @@ use tessel_capture::media::{self, Frame, RecordingOptions};
 use tessel_capture::native::{Feed, FeedError, StreamProps};
 use tessel_capture::portal::{self, PortalSession};
 use tessel_capture::ui::CaptureWindow;
-use tessel_capture::{area, compat, editor, results, settings};
+use tessel_capture::{area, compat, editor, results, settings, sound};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -410,6 +410,8 @@ struct Fakes {
     feeds: Arc<Mutex<FeedLog>>,
     opened: Rc<RefCell<Vec<(String, bool)>>>,
     intercept_open: Rc<Cell<bool>>,
+    /// Player runs: (program, args, notifications sent before it).
+    sounds: Rc<RefCell<Vec<(String, Vec<std::ffi::OsString>, usize)>>>,
     scratch: PathBuf,
 }
 
@@ -627,6 +629,9 @@ fn test_settings_merge_into_shared_config_and_editor_renders(c: &Context) -> Res
     ensure!(!page.switches["copy_to_clipboard"].is_active(), "switch state");
     page.switches["open_editor"].set_active(true);
     ensure!(settings::editor_enabled(Some(&config)), "switch did not write");
+    ensure!(page.switches["play_sound"].is_active(), "sound switch defaults on");
+    page.switches["play_sound"].set_active(false);
+    ensure!(!settings::sound_enabled(Some(&config)), "sound switch did not write");
     let white = image::RgbImage::from_pixel(40, 30, image::Rgb([255, 255, 255]));
     let file = c.directory.join("edit.png");
     std::fs::write(&file, tessel_capture::imaging::png_rgb_with_icc(&white)?).unwrap();
@@ -703,7 +708,7 @@ fn test_preferences_round_trip_and_legacy_encoder_migration(c: &Context) -> Resu
     window.save_preferences();
     let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
     let keys: Vec<&String> = saved.as_object().unwrap().keys().collect();
-    ensure!(keys == ["copy_to_clipboard", "open_editor", "mode_preferences", "audio", "codec", "color", "encoder", "quality", "container",
+    ensure!(keys == ["copy_to_clipboard", "open_editor", "play_sound", "mode_preferences", "audio", "codec", "color", "encoder", "quality", "container",
                      "format", "delay", "fps", "peak", "bitrate", "duration", "cursor", "encoder_backend"], "{keys:?}");
     ensure!(saved["mode_preferences"]["screenshot"]["target"] == 1, "{saved}");
     ensure!(std::fs::read_to_string(&config).unwrap().starts_with("{\n  \"copy_to_clipboard\": "), "indent");
@@ -908,6 +913,71 @@ fn test_repeated_screenshot_shortcut_saves_every_press(c: &Context) -> Result<()
     ensure!(wait(60.0, || count() == 5 && !window.0.busy.get() && window.0.queued_captures.borrow().is_empty()),
             "saved {} of 5: {}", count(), window.0.w.status.text());
     ensure!(!window.window().is_visible(), "queued shortcuts must not open the controls");
+    Ok(())
+}
+
+/// Each saved screenshot plays the theme's screen-capture sound through the
+/// player (a recording fake here), before its notification; none when the
+/// setting is off, the save failed or the portal was cancelled (#116).
+fn test_saved_screenshots_play_the_screen_capture_sound(c: &Context) -> Result<(), String> {
+    let theme = sound::theme_name();
+    let file = PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("sounds").join(&theme).join("stereo/screen-capture.oga");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"OggS").unwrap();
+    ensure!(sound::find_sound(&theme, &sound::sound_dirs()) == Some(file.clone()), "lookup in the private XDG_DATA_HOME ({theme})");
+    // Every saved file gets its sound here; the 150 ms limit has its own unit test.
+    c.app.0.shutter.min_interval.set(Duration::ZERO);
+    let window = c.window();
+    window.window().set_visible(false);
+    c.fakes.portal.state.cancel.set(false);
+    window.0.w.mode.set_selected(0);
+    let shots = c.directory.join("sounds");
+    window.0.w.directory.set_text(&shots.to_string_lossy());
+    let config = window.0.config_path.borrow().clone();
+    ensure!(settings::sound_enabled(Some(&config)), "on by default");
+    pump(0.2);
+    let count = || std::fs::read_dir(&shots).map(|d| d.filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("Screenshot")).count()).unwrap_or(0);
+    let start = c.fakes.sounds.borrow().len();
+    let notices = c.fakes.notifications.count();
+    for press in 0..5 {
+        ensure!(c.app.command_line(&option(|o| o.capture = Some("screen".into()))) == 0, "press {press} refused");
+    }
+    ensure!(wait(60.0, || count() == 5 && !window.0.busy.get() && window.0.queued_captures.borrow().is_empty()),
+            "saved {} of 5: {}", count(), window.0.w.status.text());
+    let played: Vec<_> = c.fakes.sounds.borrow()[start..].to_vec();
+    ensure!(played.len() == 5, "{} sounds for 5 files", played.len());
+    let args = vec![std::ffi::OsString::from("--media-role=Notification"), file.clone().into_os_string()];
+    for (index, (program, given, sent)) in played.iter().enumerate() {
+        ensure!(program == "pw-play" && *given == args, "{program} {given:?}");
+        ensure!(*sent <= notices + index, "sound {index} came after its notification ({sent} sent)");
+    }
+    ensure!(wait(5.0, || c.fakes.notifications.count() >= notices + 5), "notifications");
+    // Off: the file is saved without a sound.
+    settings::set_value("play_sound", false, Some(&config))?;
+    let quiet = c.fakes.sounds.borrow().len();
+    c.app.command_line(&option(|o| o.capture = Some("screen".into())));
+    ensure!(wait(30.0, || count() == 6 && !window.0.busy.get()), "saved {}: {}", count(), window.0.w.status.text());
+    pump(0.2);
+    ensure!(c.fakes.sounds.borrow().len() == quiet, "a sound while the setting is off");
+    settings::set_value("play_sound", true, Some(&config))?;
+    // A failed save: the folder is below a regular file.
+    let last = window.0.last_file.borrow().clone();
+    window.0.w.directory.set_text(&c.file.join("below-a-file").to_string_lossy());
+    c.app.command_line(&option(|o| o.capture = Some("screen".into())));
+    ensure!(wait(30.0, || !window.0.busy.get()), "failed capture did not end");
+    pump(0.2);
+    ensure!(window.0.w.status.has_css_class("error") && *window.0.last_file.borrow() == last, "{}", window.0.w.status.text());
+    ensure!(c.fakes.sounds.borrow().len() == quiet, "a sound for a failed save");
+    // A cancelled capture.
+    window.0.w.directory.set_text(&shots.to_string_lossy());
+    c.fakes.portal.state.cancel.set(true);
+    c.app.command_line(&option(|o| o.capture = Some("window".into())));
+    ensure!(wait(15.0, || !window.0.busy.get()), "cancelled capture did not end");
+    pump(0.2);
+    c.fakes.portal.state.cancel.set(false);
+    ensure!(c.fakes.sounds.borrow().len() == quiet && count() == 6, "a sound for a cancelled capture");
+    c.app.0.shutter.min_interval.set(sound::MIN_INTERVAL);
+    let _ = std::fs::remove_file(&file);
     Ok(())
 }
 
@@ -1307,6 +1377,8 @@ fn main() {
     let opened = Rc::new(RefCell::new(Vec::new()));
     let intercept_open = Rc::new(Cell::new(true));
     let (sink, intercept) = (opened.clone(), intercept_open.clone());
+    let sounds = Rc::new(RefCell::new(Vec::new()));
+    let (sound_sink, sound_notices) = (sounds.clone(), notifications.clone());
     let hooks = Hooks {
         feed_factory: Arc::new(move |fd, node, props| {
             drop(fd);
@@ -1324,11 +1396,16 @@ fn main() {
             }
         }),
         portal_bus: None,
+        // Never real audio: record what would be played.
+        sound_spawner: Rc::new(move |program: &str, args: &[std::ffi::OsString]| {
+            sound_sink.borrow_mut().push((program.to_string(), args.to_vec(), sound_notices.count()));
+            Ok(())
+        }),
     };
     let app = CaptureApp::new(hooks);
     app.0.gtk.register(None::<&gio::Cancellable>).expect("register org.tessel.Capture on the private bus");
     let _hold = app.0.gtk.hold();
-    let fakes = Fakes { connection, portal, notifications, dock, shown, feeds, opened, intercept_open, scratch: std::env::temp_dir() };
+    let fakes = Fakes { connection, portal, notifications, dock, shown, feeds, opened, intercept_open, sounds, scratch: std::env::temp_dir() };
     let checks: Vec<(&str, Check)> = vec![
         ("test_routed_capture_notice_keeps_output_and_both_file_actions", test_routed_capture_notice_keeps_output_and_both_file_actions),
         ("test_notice_has_buttons_and_routes_saved_uri_without_opening_capture", test_notice_has_buttons_and_routes_saved_uri_without_opening_capture),
@@ -1347,6 +1424,7 @@ fn main() {
         ("test_portal_frame_and_window_source", test_portal_frame_and_window_source),
         ("test_shortcut_dispatch_never_presents_controls", test_shortcut_dispatch_never_presents_controls),
         ("test_repeated_screenshot_shortcut_saves_every_press", test_repeated_screenshot_shortcut_saves_every_press),
+        ("test_saved_screenshots_play_the_screen_capture_sound", test_saved_screenshots_play_the_screen_capture_sound),
         ("test_screenshot_shortcut_preserves_open_recorder_and_cancel_is_silent", test_screenshot_shortcut_preserves_open_recorder_and_cancel_is_silent),
         ("test_ui_screenshot_and_area_selection", test_ui_screenshot_and_area_selection),
         ("test_direct_monitor_area_and_delay", test_direct_monitor_area_and_delay),

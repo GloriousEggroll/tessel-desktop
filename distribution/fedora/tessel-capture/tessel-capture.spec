@@ -38,6 +38,8 @@ BuildRequires:  rust
 Requires:       tessel-common >= %{version}
 Requires:       wl-clipboard
 Requires:       pipewire
+Requires:       pipewire-utils
+Requires:       sound-theme-freedesktop
 Requires:       /usr/bin/ffmpeg
 Requires:       /usr/bin/ffprobe
 Requires:       xdg-desktop-portal

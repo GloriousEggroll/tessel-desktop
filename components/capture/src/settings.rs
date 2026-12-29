@@ -9,10 +9,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tessel_core::tr;
 
-pub const KEYS: [&str; 2] = ["copy_to_clipboard", "open_editor"];
+pub const KEYS: [&str; 3] = ["copy_to_clipboard", "open_editor", "play_sound"];
 
 pub fn default(key: &str) -> bool {
-    key == "copy_to_clipboard"
+    matches!(key, "copy_to_clipboard" | "play_sound")
 }
 
 pub fn config_path() -> PathBuf {
@@ -73,10 +73,17 @@ pub fn editor_enabled(path: Option<&Path>) -> bool {
     get("open_editor", path)
 }
 
+/// The camera sound of each saved screenshot (#116).
+pub fn sound_enabled(path: Option<&Path>) -> bool {
+    get("play_sound", path)
+}
+
 pub fn titles(key: &str) -> (&'static str, &'static str) {
     match key {
         "copy_to_clipboard" => ("Copy screenshots to clipboard automatically",
                                 "Every new screenshot is also placed on the clipboard as an image."),
+        "play_sound" => ("Play a sound when a screenshot is taken",
+                         "A camera sound confirms every saved screenshot, also in full-screen games, where notifications wait until you leave the game."),
         _ => ("Open the editor after taking a screenshot",
               "Annotate or crop each screenshot before sharing it. The notification Edit button always opens it."),
     }
@@ -143,9 +150,26 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&config).unwrap(), "{\n  \"delay\": 3,\n  \"open_editor\": \"yes\",\n  \"copy_to_clipboard\": false\n}\n");
         assert!(set_value("delay", true, Some(&config)).is_err());
         let values = values(Some(&config));
-        assert_eq!(serde_json::Value::Object(values), serde_json::json!({"copy_to_clipboard": false, "open_editor": false}));
+        assert_eq!(serde_json::Value::Object(values), serde_json::json!({"copy_to_clipboard": false, "open_editor": false, "play_sound": true}));
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(std::fs::metadata(&config).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn screenshot_sound_defaults_on_and_saves() {
+        let directory = std::env::temp_dir().join(format!("capture-settings-sound-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let config = directory.join("config.json");
+        assert!(default("play_sound") && sound_enabled(Some(&config)), "on without a file");
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(&config, r#"{"play_sound": "no"}"#).unwrap();
+        assert!(sound_enabled(Some(&config)), "non-bool values fall back to the default");
+        set_value("play_sound", false, Some(&config)).unwrap();
+        assert!(!sound_enabled(Some(&config)));
+        assert_eq!(values(Some(&config))["play_sound"], serde_json::json!(false));
+        set_value("play_sound", true, Some(&config)).unwrap();
+        assert!(sound_enabled(Some(&config)));
         let _ = std::fs::remove_dir_all(directory);
     }
 }

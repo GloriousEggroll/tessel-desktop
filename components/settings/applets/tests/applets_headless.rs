@@ -747,7 +747,7 @@ fn test_weather_and_capture_register_search_targets(fx: &Fx) {
     let controls = controller::<CapturePage>(&capture);
     let card = controls.card.clone().expect("shared card");
     check!(card.has_css_class("gs-card"));
-    for key in ["copy_to_clipboard", "open_editor"] {
+    for key in ["copy_to_clipboard", "open_editor", "play_sound"] {
         let switch = controls.controls.switches[key].clone();
         check!(capture.search_targets.borrow().get(key) == Some(&switch.clone().upcast()));
         let row = switch.parent().unwrap();
@@ -759,6 +759,16 @@ fn test_weather_and_capture_register_search_targets(fx: &Fx) {
         check!(hint.has_css_class("gs-row-subtitle") && !hint.has_css_class("dim-label"));
     }
     check!(controls.controls.page.margin_top() == 24);
+    // The screenshot sound (#116): on by default, the switch writes Capture's config.
+    let path = fx.factories.capture_path.clone().expect("private capture config");
+    let switch = controls.controls.switches["play_sound"].clone();
+    check!(switch.is_active() == tessel_capture::settings::sound_enabled(Some(&path)));
+    switch.set_active(false);
+    check!(!tessel_capture::settings::sound_enabled(Some(&path)));
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    check!(saved["play_sound"] == serde_json::json!(false), "{saved}");
+    switch.set_active(true);
+    check!(tessel_capture::settings::sound_enabled(Some(&path)));
 }
 
 /// The "Remote control" group below Capture's card: one switch and the

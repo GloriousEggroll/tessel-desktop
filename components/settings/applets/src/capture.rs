@@ -213,7 +213,7 @@ pub(crate) fn build(_host: &Host, factories: &Factories) -> Result<SettingsPage,
     scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
     scroll.set_child(Some(&controls.page));
     let page = SettingsPage::new(scroll);
-    for key in ["copy_to_clipboard", "open_editor"] {
+    for key in tessel_capture::settings::KEYS {
         if let Some(switch) = controls.switches.get(key) {
             page.add_target(key, switch);
         }

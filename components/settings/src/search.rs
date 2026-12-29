@@ -229,6 +229,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "lock", key: "notification_names", title: "Show application names", detail: "Show which applications sent notifications while locked.", keywords: "lock screen notifications application names privacy", labels: &["Show application names"], target: "notification_names", subpage: "" },
     Setting { section: "capture", key: "copy_to_clipboard", title: "Copy screenshots to clipboard automatically", detail: "Every new screenshot is also placed on the clipboard as an image.", keywords: "screenshot capture clipboard copy paste image automatic", labels: &["Copy screenshots to clipboard automatically"], target: "", subpage: "" },
     Setting { section: "capture", key: "open_editor", title: "Open the editor after taking a screenshot", detail: "Annotate or crop each screenshot before sharing it. The notification Edit button always opens it.", keywords: "screenshot capture editor annotate edit crop draw", labels: &["Open the editor after taking a screenshot"], target: "", subpage: "" },
+    Setting { section: "capture", key: "play_sound", title: "Play a sound when a screenshot is taken", detail: "A camera sound confirms every saved screenshot, also in full-screen games, where notifications wait until you leave the game.", keywords: "screenshot capture sound shutter audio cue beep click camera game games gaming fullscreen full-screen confirm", labels: &["Play a sound when a screenshot is taken"], target: "", subpage: "" },
     Setting { section: "capture", key: "remote_unattended", title: "Allow remote control without asking", detail: "Apps that ask to control this computer get the screen below without the screen picker. Any app on this computer can then see the screen and use the keyboard and pointer.", keywords: "remote control desktop unattended rustdesk vnc access screen share keyboard pointer mouse without asking confirm picker", labels: &["Allow remote control without asking"], target: "remote_unattended", subpage: "" },
     Setting { section: "capture", key: "remote_screen", title: "Remote control", detail: "Apps that ask to control this computer get the screen below without the screen picker. Any app on this computer can then see the screen and use the keyboard and pointer.", keywords: "remote control screen monitor output display unattended rustdesk which", labels: &["Screen"], target: "remote_screen", subpage: "" },
     Setting { section: "archive", key: "show_info_panel", title: "Show information panel", detail: "Show details about the selected entry beside the archive contents.", keywords: "archive manager ark zip information panel details sidebar", labels: &["Show information panel"], target: "show_info_panel", subpage: "" },
@@ -540,6 +541,10 @@ mod tests {
         for query in ["screenshot", "print screen", "printscreen", "screenshot shortcut", "recording key"] {
             assert!(keys(&index, query).contains(&("shortcuts", "shortcuts-capture")), "{query}");
         }
+        for query in ["screenshot sound", "shutter", "screenshot audio", "sound cue", "beep", "click", "fullscreen game screenshot", "screenshot game"] {
+            assert!(keys(&index, query).contains(&("capture", "play_sound")), "{query}");
+        }
+        assert_eq!(keys(&index, "Play a sound when a screenshot is taken")[0], ("capture", "play_sound"));
         for query in ["device name", "hostname", "computer name", "rename", "rename computer", "change hostname", "pc name"] {
             assert!(keys(&index, query).contains(&("systeminfo", "rename")), "{query}");
         }

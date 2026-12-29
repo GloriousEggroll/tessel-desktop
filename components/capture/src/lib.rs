@@ -18,6 +18,7 @@ pub mod process;
 pub mod results;
 pub mod settings;
 pub mod shortcuts;
+pub mod sound;
 pub mod tray;
 pub mod ui;
 pub mod vulkan;

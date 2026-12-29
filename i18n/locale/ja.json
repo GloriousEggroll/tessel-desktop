@@ -3399,5 +3399,7 @@
   "Open the snap layout editor": "スナップレイアウトエディターを開く",
   "Activities shows every open window at once. Open it with Super+Shift+W, the Activities button of the dock, a swipe up with three or four fingers, or a hot corner. Keyboard Shortcuts can change the key.": "アクティビティでは開いているすべてのウィンドウを一度に表示します。Super+Shift+W、ドックのアクティビティボタン、3 本または 4 本指で上へのスワイプ、ホットコーナーで開けます。キーはキーボードショートカットで変更できます。",
   "Super+Shift+Right and Super+Shift+Left move the focused window to the next or previous monitor, in the order of their connector names, while window tiling is off. Keyboard Shortcuts can change the keys.": "ウィンドウのタイル表示がオフのとき、Super+Shift+Right と Super+Shift+Left はアクティブなウィンドウをコネクター名の順で次または前のモニターへ移動します。キーはキーボードショートカットで変更できます。",
-  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "ウィンドウを画面の端までドラッグするか、Shift を押しながらドラッグすると、レイアウトの領域にスナップします。下のキーはアクティブなウィンドウをスナップするか、ポインターの下の画面でレイアウトエディターを開きます。"
+  "Drag a window to a screen edge, or hold Shift while dragging, to snap it into an area of the layout. The keys below snap the focused window, or open the layout editor on the screen under the pointer.": "ウィンドウを画面の端までドラッグするか、Shift を押しながらドラッグすると、レイアウトの領域にスナップします。下のキーはアクティブなウィンドウをスナップするか、ポインターの下の画面でレイアウトエディターを開きます。",
+  "Play a sound when a screenshot is taken": "スクリーンショットの撮影時にサウンドを再生",
+  "A camera sound confirms every saved screenshot, also in full-screen games, where notifications wait until you leave the game.": "保存したスクリーンショットごとにカメラの音で知らせます。通知がゲーム終了まで保留される全画面ゲームでも鳴ります。"
 }
