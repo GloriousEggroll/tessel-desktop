@@ -302,7 +302,12 @@ handle_surface_commit(struct wl_listener *listener, void *data)
 	}
 out:
 
-	if (committed || layer->mapped != layer_surface->surface->mapped) {
+	/*
+	 * The initial commit after an unmap may change nothing, but needs
+	 * its configure as the very first one does (issue #128).
+	 */
+	if (committed || layer_surface->initial_commit
+			|| layer->mapped != layer_surface->surface->mapped) {
 		layer->mapped = layer_surface->surface->mapped;
 		output_update_usable_area(output);
 		/*

@@ -269,3 +269,38 @@ fn optional_palette_fallback_only_for_missing_native_geometry() {
     assert_eq!(select_display(&displays, Some(&connector_model), Some(&cache)), Some(displays[1].clone()));
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Issue #128: steps that never pause (a brightness key whose release never
+/// came) are reported once after 10 s; held keys and presses are not.
+#[test]
+fn step_stream_reports_endless_steps_once() {
+    use crate::keys::StepStream;
+    use std::time::{Duration, Instant};
+    let stream = StepStream::default();
+    let start = Instant::now();
+    let at = |ms: u64| start + Duration::from_millis(ms);
+    // 25 steps a second, as the compositor repeats a held key
+    let mut reports = Vec::new();
+    for step in 0..=400u64 {
+        if let Some(report) = stream.note(at(step * 40)) {
+            reports.push((step, report));
+        }
+    }
+    assert_eq!(reports, vec![(250, (251, 10))], "one report once the steps lasted 10 s");
+    // A pause ends the stream; a new one is reported again after 10 s
+    assert_eq!(stream.note(at(16_000 + 1_500)), None);
+    let mut again = None;
+    for step in 1..=260u64 {
+        again = again.or(stream.note(at(17_500 + step * 40)).map(|r| (step, r)));
+    }
+    assert_eq!(again, Some((250, (251, 10))));
+    // Single presses and a key held for a few seconds are never reported
+    let quiet = StepStream::default();
+    for step in 0..30u64 {
+        assert_eq!(quiet.note(at(step * 1_100)), None, "presses more than a second apart");
+    }
+    let held = StepStream::default();
+    for step in 0..200u64 {
+        assert_eq!(held.note(at(step * 40)), None, "8 s of a held key");
+    }
+}

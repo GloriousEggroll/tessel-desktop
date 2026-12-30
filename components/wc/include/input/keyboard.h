@@ -22,6 +22,8 @@ struct keyboard {
 	uint32_t keybind_repeat_keycode;
 	int32_t keybind_repeat_rate;
 	struct wl_event_source *keybind_repeat;
+	/* Repeats so far, to log a key binding that repeats for long */
+	uint32_t keybind_repeat_count;
 };
 
 void keyboard_reset_current_keybind(void);

@@ -9,6 +9,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
 
 /// The pointer's output as GDK reports it (`Gdk.Monitor`), plus the handle
 /// handed back to the OSD for placement.
@@ -24,6 +25,44 @@ pub trait Osd {
     fn show(&self, value: Option<f64>, monitor: Option<&Monitor>, detail: &str);
     fn resolve_monitor(&self, callback: Box<dyn FnOnce(Option<Monitor>)>);
     fn close(&self);
+}
+
+/// Brightness steps that keep coming without a pause (issue #128): a key whose
+/// release never came makes the compositor run its binding over and over, and
+/// the indicator stays on screen. Reported once per stream, for the journal.
+#[derive(Default)]
+pub struct StepStream {
+    start: Cell<Option<Instant>>,
+    last: Cell<Option<Instant>>,
+    count: Cell<u64>,
+    reported: Cell<bool>,
+}
+
+impl StepStream {
+    /// A longer pause ends a stream.
+    pub const PAUSE: Duration = Duration::from_secs(1);
+    /// Steps for this long without a pause are reported.
+    pub const LONG: Duration = Duration::from_secs(10);
+
+    /// Note a step at `now`. `Some((steps, seconds))` once a stream has
+    /// lasted [`Self::LONG`], then not again until it pauses.
+    pub fn note(&self, now: Instant) -> Option<(u64, u64)> {
+        let paused = self.last.get().is_none_or(|last| now.saturating_duration_since(last) > Self::PAUSE);
+        self.last.set(Some(now));
+        if paused {
+            self.start.set(Some(now));
+            self.count.set(1);
+            self.reported.set(false);
+            return None;
+        }
+        self.count.set(self.count.get() + 1);
+        let lasted = now.saturating_duration_since(self.start.get().unwrap_or(now));
+        if self.reported.get() || lasted < Self::LONG {
+            return None;
+        }
+        self.reported.set(true);
+        Some((self.count.get(), lasted.as_secs()))
+    }
 }
 
 pub fn percentage(display: Option<&Value>) -> Option<f64> {

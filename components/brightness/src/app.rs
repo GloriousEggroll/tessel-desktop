@@ -8,7 +8,7 @@ use tessel_core::scheduler::Scheduler;
 use crate::core::BrightnessCore;
 use crate::guard::IdleGuard;
 use crate::idle::IdleListener;
-use crate::keys::{BrightnessKeys, Osd};
+use crate::keys::{BrightnessKeys, Osd, StepStream};
 use crate::scaling::{merge_displays, ScaleBackend, ScaleView};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -65,6 +65,8 @@ pub struct Inner {
     poll: Cell<Option<u64>>,
     inhibit_pending: Cell<bool>,
     pub error: RefCell<String>,
+    /// Keyboard steps, to report a stuck brightness key (issue #128).
+    pub steps: StepStream,
 }
 
 #[derive(Clone)]
@@ -84,6 +86,7 @@ impl App {
             client: LocalClient::new(|| {}), scheduler: RefCell::new(None), emit: RefCell::new(None), quit: RefCell::new(None),
             closing: Cell::new(false), updating: Cell::new(false), refresh_source: RefCell::new(None), last_state: RefCell::new(None),
             activity: Cell::new(0), poll: Cell::new(None), inhibit_pending: Cell::new(false), error: RefCell::new(String::new()),
+            steps: StepStream::default(),
         }))
     }
 
@@ -362,6 +365,10 @@ impl App {
             return false;
         }
         self.0.activity.set(self.0.activity.get() + 1);
+        if let Some((steps, seconds)) = self.0.steps.note(std::time::Instant::now()) {
+            eprintln!("tessel-brightness: {steps} brightness key steps in {seconds} s without a pause: a brightness key \
+                       may be stuck (its release never came); tessel-wc logs the key and the device");
+        }
         if self.0.keyboard.borrow().is_none() {
             let (Some(surfaces), Some(core)) = (self.surfaces(), self.core()) else { return false };
             let osd = surfaces.osd();

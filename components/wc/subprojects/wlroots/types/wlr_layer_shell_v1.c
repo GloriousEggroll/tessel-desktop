@@ -317,6 +317,29 @@ uint32_t wlr_layer_surface_v1_configure(struct wlr_layer_surface_v1 *surface,
 		uint32_t width, uint32_t height) {
 	assert(surface->initialized);
 
+	/*
+	 * Tessel: a configure that repeats the last one, while the client
+	 * still wants the same size, is not sent again. The compositor
+	 * arranges every layer surface of an output whenever one of them
+	 * maps, unmaps or changes, and a client that unmaps (commits no
+	 * buffer, which drops the configures it has not acked yet) while such
+	 * a configure is on its way acks it afterwards: wrong configure
+	 * serial, and the client is disconnected (wshowkeys, issue #128).
+	 */
+	struct wlr_layer_surface_v1_configure *last = NULL;
+	if (!wl_list_empty(&surface->configure_list)) {
+		last = wl_container_of(surface->configure_list.prev, last, link);
+	}
+	bool same_size = last != NULL
+		? last->width == width && last->height == height
+		: surface->configured && surface->pending.actual_width == width
+			&& surface->pending.actual_height == height;
+	if (same_size
+			&& surface->current.desired_width == surface->sent_desired_width
+			&& surface->current.desired_height == surface->sent_desired_height) {
+		return last != NULL ? last->serial : surface->pending.configure_serial;
+	}
+
 	struct wl_display *display =
 		wl_client_get_display(wl_resource_get_client(surface->resource));
 	struct wlr_layer_surface_v1_configure *configure = calloc(1, sizeof(*configure));
@@ -328,6 +351,8 @@ uint32_t wlr_layer_surface_v1_configure(struct wlr_layer_surface_v1 *surface,
 	configure->width = width;
 	configure->height = height;
 	configure->serial = wl_display_next_serial(display);
+	surface->sent_desired_width = surface->current.desired_width;
+	surface->sent_desired_height = surface->current.desired_height;
 	zwlr_layer_surface_v1_send_configure(surface->resource,
 			configure->serial, configure->width,
 			configure->height);

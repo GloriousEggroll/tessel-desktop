@@ -238,6 +238,14 @@ if dep_cmocka.found() and have_xtest_test
   test('hung-layer', hung_layer_run,
     args: [labwc_exe, xtest_wl_input_log, xtest_send, hung_layer_client],
     is_parallel: false, timeout: 120)
+  # Layer surfaces configured again only for a new size (issue #128).
+  test('layer-configure', layer_configure_run,
+    args: [labwc_exe, layer_configure_client],
+    is_parallel: false, timeout: 120)
+  # A bound key whose release never comes (issue #128).
+  test('stuck-repeat', stuck_repeat_run,
+    args: [labwc_exe, xtest_send],
+    is_parallel: false, timeout: 120)
   if have_mirror_test
     test('global-shortcuts', global_shortcuts_run,
       args: [labwc_exe, xtest_wl_input_log, xtest_send, global_shortcuts_client, mirror_client],

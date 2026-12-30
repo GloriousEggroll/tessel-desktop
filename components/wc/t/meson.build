@@ -144,6 +144,30 @@ if have_xtest_test
   )
   hung_layer_run = find_program('hung-layer/run.sh')
 
+  # Issue #128: layer surfaces are configured again only for a new size. See
+  # layer-configure/run.sh.
+  layer_configure_protocols = []
+  foreach name, xml : {
+    'xdg-shell': xtest_xdg_shell,
+    'layer-shell': meson.project_source_root() / 'protocols/wlr-layer-shell-unstable-v1.xml',
+  }
+    layer_configure_protocols += custom_target('layer_configure_@0@_c'.format(name), input: xml,
+      output: 'layer-configure-@BASENAME@-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    layer_configure_protocols += custom_target('layer_configure_@0@_h'.format(name), input: xml,
+      output: 'layer-configure-@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  layer_configure_client = executable(
+    'layer-configure-client',
+    sources: ['layer-configure/client.c'] + layer_configure_protocols,
+    dependencies: [xtest_wayland_client],
+  )
+  layer_configure_run = find_program('layer-configure/run.sh')
+
+  # Issue #128: a bound key whose release never comes. See stuck-repeat/run.sh.
+  stuck_repeat_run = find_program('stuck-repeat/run.sh')
+
   xtest_run = find_program('xtest/run.sh')
   xtest_keybind_run = find_program('xtest/keybind.sh')
 endif

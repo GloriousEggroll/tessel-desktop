@@ -118,6 +118,8 @@ struct wlr_layer_surface_v1 {
 
 	struct {
 		struct wlr_surface_synced synced;
+		// The client's desired size when the last configure was sent
+		uint32_t sent_desired_width, sent_desired_height;
 	} WLR_PRIVATE;
 };
 

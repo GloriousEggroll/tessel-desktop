@@ -26,6 +26,9 @@
 #include "view.h"
 #include "workspaces.h"
 
+/* Log a key binding that repeats this long (issue #128) */
+#define KEYBIND_REPEAT_LOG_SECONDS 10
+
 #if WLR_HAS_SESSION
 	#include <wlr/backend/session.h>
 #endif
@@ -655,6 +658,25 @@ handle_keybind_repeat(void *data)
 	};
 
 	handle_compositor_keybindings(keyboard, &event);
+
+	/*
+	 * A key whose release never came (a device or driver that drops it)
+	 * runs its binding forever, e.g. a brightness key re-showing the
+	 * brightness indicator (issue #128). Say which key and device.
+	 */
+	if (++keyboard->keybind_repeat_count
+			== (uint32_t)keyboard->keybind_repeat_rate * KEYBIND_REPEAT_LOG_SECONDS) {
+		char name[64] = "";
+		xkb_keysym_t sym = xkb_state_key_get_one_sym(
+			keyboard->wlr_keyboard->xkb_state, event.keycode + 8);
+		xkb_keysym_get_name(sym, name, sizeof(name));
+		wlr_log(WLR_INFO, "key binding of %s (key %u) on '%s' repeats "
+			"for %d s: the key is held or its release never came",
+			name, event.keycode,
+			keyboard->base.wlr_input_device->name
+				? keyboard->base.wlr_input_device->name : "?",
+			KEYBIND_REPEAT_LOG_SECONDS);
+	}
 	int next_repeat_ms = 1000 / keyboard->keybind_repeat_rate;
 	wl_event_source_timer_update(keyboard->keybind_repeat,
 		next_repeat_ms);
@@ -673,6 +695,7 @@ start_keybind_repeat(struct keyboard *keyboard,
 			&& wlr_keyboard->repeat_info.delay > 0) {
 		keyboard->keybind_repeat_keycode = event->keycode;
 		keyboard->keybind_repeat_rate = wlr_keyboard->repeat_info.rate;
+		keyboard->keybind_repeat_count = 0;
 		keyboard->keybind_repeat = wl_event_loop_add_timer(
 			server.wl_event_loop, handle_keybind_repeat, keyboard);
 		wl_event_source_timer_update(keyboard->keybind_repeat,
@@ -747,7 +770,16 @@ handle_key(struct wl_listener *listener, void *data)
 		unresponsive_note_input(seat->focused_layer);
 	}
 
-	/* any new press/release cancels current keybind repeat */
+	/*
+	 * Any new press/release cancels current keybind repeat, a press also
+	 * the repeat of a key held on another keyboard, as clients repeat
+	 * only the last key pressed: a device whose release never comes (a
+	 * brightness key that re-ran its binding until the shell restarted,
+	 * issue #128) stops with the next key typed anywhere.
+	 */
+	if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+		keyboard_cancel_all_keybind_repeats(seat);
+	}
 	keyboard_cancel_keybind_repeat(keyboard);
 
 	/*
