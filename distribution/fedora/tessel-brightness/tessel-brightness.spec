@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit babdae7c27d150053fff11de684acaaaf37be8cc}
+%{!?commit:%global commit 4958c145e7d104c873f296071ad526f2ef570817}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-brightness
 Version:        0.1.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        Tessel monitor brightness and automatic dimming
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -85,6 +85,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.BrightnessManager.desk
 %{_datadir}/applications/org.tessel.BrightnessManager.desktop
 
 %changelog
+* Wed Dec 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
+- A dock click while the service is down starts the service instead of a second copy
+
 * Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - Log every popup show, hide and focus change (#128)
 
