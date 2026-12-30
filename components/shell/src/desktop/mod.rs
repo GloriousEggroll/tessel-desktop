@@ -18,9 +18,10 @@ use gio::prelude::*;
 use gtk::gdk;
 use gtk::prelude::*;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use icon_layout::{inset, IconSize, Point, Positions, Rect, Region};
+use icon_layout::{icon_area, IconSize, Point, Positions, Rect, Region};
 use icon_store::{MonitorInfo, Screen, Store};
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::ops::Deref;
 use std::rc::{Rc, Weak};
 use crate::wallpaper_slideshow::{self, Slideshow};
@@ -141,7 +142,7 @@ pub fn screens_with(source: Option<&Rc<dyn WorkareaSource>>) -> Vec<Screen> {
                 Some(s) => s.rectangle(connector.as_deref(), geometry),
                 None => geometry,
             };
-            Screen { id, connector: key.clone(), geometry, area: inset(usable) }
+            Screen { id, connector: key.clone(), geometry, area: icon_area(usable) }
         })
         .collect();
     screens.sort_by_key(|s| (s.geometry.0, s.geometry.1));
@@ -542,7 +543,7 @@ impl DesktopsInner {
                     Some(s) => s.rectangle(connector.as_deref(), full),
                     None => full,
                 };
-                (full, inset(usable))
+                (full, icon_area(usable))
             })
             .collect();
         regions.sort_by_key(|r| (r.0 .0, r.0 .1));
@@ -597,7 +598,10 @@ impl DesktopsInner {
             return;
         }
         let mut store = self.icon_store();
-        icon_store::drop_icons(&mut store, &screens, &moves);
+        // Only the icons on screen hold cells: a drop on a place that looks
+        // empty lands there (#132).
+        let shown: HashSet<String> = self.grid_views().iter().flat_map(|view| view.item_names()).collect();
+        icon_store::drop_icons_among(&mut store, &screens, &moves, |name| shown.contains(name));
         config::save_store(&store);
     }
 

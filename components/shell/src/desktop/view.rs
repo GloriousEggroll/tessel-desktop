@@ -871,8 +871,9 @@ impl DesktopView {
         self.monitor.connector().map(|c| c.to_string())
     }
 
-    /// The monitor's usable area in this window's coordinates, inset.
-    pub fn icon_workarea(&self) -> Rect {
+    /// The monitor's usable area in this window's coordinates, inset: where
+    /// icons show.
+    pub fn screen_workarea(&self) -> Rect {
         let g = self.monitor.geometry();
         let mut rectangle = (g.x() as i64, g.y() as i64, g.width() as i64, g.height() as i64);
         if let Some(d) = self.desktops() {
@@ -882,6 +883,35 @@ impl DesktopView {
         }
         // The window covers the monitor: local is from the monitor's corner.
         inset((rectangle.0 - g.x() as i64, rectangle.1 - g.y() as i64, rectangle.2, rectangle.3))
+    }
+
+    /// The icon grid in this window's coordinates: the whole cells of
+    /// [`Self::screen_workarea`]. Saved points and `snap_to_grid` are on it.
+    pub fn icon_workarea(&self) -> Rect {
+        icon_layout::grid_area(self.screen_workarea())
+    }
+
+    /// A grid point where it shows: the cells spread over the whole usable
+    /// area, so the last column and row end at its far edges (#132).
+    pub fn to_screen(&self, point: Point) -> Point {
+        icon_layout::to_screen(point, self.screen_workarea())
+    }
+
+    /// A window-local point on screen as a grid point.
+    pub fn from_screen(&self, point: Point) -> Point {
+        icon_layout::from_screen(point, self.screen_workarea())
+    }
+
+    /// An icon's grid point (its saved place), from where it shows.
+    pub fn item_point(&self, name: &str) -> Option<Point> {
+        let (x, y) = self.item_position(name)?;
+        Some(self.from_screen((x.round() as i64, y.round() as i64)))
+    }
+
+    /// The cell under a window-local point on screen, where it shows (the
+    /// last whole cell for a point past the grid, the first for the margin).
+    pub fn cell_under(&self, point: Point) -> Point {
+        self.to_screen(icon_layout::cell_at(point, self.screen_workarea()))
     }
 
     /// Snap inside the monitor's current usable desktop area.
@@ -1180,6 +1210,7 @@ impl DesktopView {
                 continue;
             }
             desired.insert(name.clone());
+            let (x, y) = self.to_screen((x, y));
             let local = (x as f64, y as f64);
             let existing_item = self.item(&name);
             let reuse = existing_item.as_ref().filter(|item| item.signature == signature).cloned();
@@ -1384,7 +1415,8 @@ impl DesktopView {
         while let Some(widget) = child {
             if let Some(item) = items.iter().find(|i| i.widget.upcast_ref::<gtk::Widget>() == &widget) {
                 let (x, y) = item.pos.get();
-                snapshot.push((item.name.clone(), py_round((y - ay as f64) / cell_height as f64), py_round((x - ax as f64) / cell_width as f64)));
+                let (x, y) = self.from_screen((x.round() as i64, y.round() as i64));
+                snapshot.push((item.name.clone(), py_round((y - ay) as f64 / cell_height as f64), py_round((x - ax) as f64 / cell_width as f64)));
             }
             child = widget.next_sibling();
         }
@@ -1920,7 +1952,7 @@ impl DesktopView {
             let toast = gtk::Box::new(gtk::Orientation::Vertical, 6);
             toast.set_halign(gtk::Align::End);
             toast.set_valign(gtk::Align::End);
-            let (x, y, width, height) = self.icon_workarea();
+            let (x, y, width, height) = self.screen_workarea();
             let (ow, oh) = Self::widget_size(&self.overlay);
             toast.set_margin_end((ow as i64 - (x + width) + 16).max(16) as i32);
             toast.set_margin_bottom((oh as i64 - (y + height) + 16).max(16) as i32);
@@ -2684,13 +2716,24 @@ impl DesktopView {
     }
 
     /// Tests: the state Python's test assigns before calling `on_drag_end`.
+    /// `base`: where the icons were, as grid (saved) points; `delta`: how far
+    /// the pointer moved on screen.
     pub fn set_drag_state(&self, multi: bool, base: Vec<(String, (i64, i64))>, delta: (i64, i64)) {
+        let base: Vec<(String, (i64, i64))> = base.into_iter().map(|(name, point)| (name, self.to_screen(point))).collect();
         let mut s = self.state.borrow_mut();
         s.dragging = true;
         s.multi_dragging = multi;
         s.drag_names = base.iter().map(|(n, _)| n.clone()).collect();
         s.drag_base = base;
         s.drag_delta = delta;
+        // Held by the middle of the icon.
+        let (width, height) = cell();
+        s.drag_grab = (width as f64 / 2.0, height as f64 / 2.0);
+    }
+
+    /// Tests: where on the icon the pointer holds it (after `set_drag_state`).
+    pub fn set_drag_grab(&self, grab: (f64, f64)) {
+        self.state.borrow_mut().drag_grab = grab;
     }
 
     fn reset_drag(&self) {
@@ -2738,12 +2781,12 @@ impl DesktopView {
         let d = self.desktops();
         // Icons let go over the Trash icon go to the Trash and keep their places.
         let dragged: Vec<String> = if multi && !base.is_empty() { base.iter().map(|(n, _)| n.clone()).collect() } else { vec![key.clone()] };
+        let (kx, ky) = base.iter().find(|(n, _)| *n == key).map(|(_, p)| *p).unwrap_or_else(|| {
+            let (x, y) = self.item(&key).map(|i| i.pos.get()).unwrap_or_default();
+            (x as i64, y as i64)
+        });
+        let pointer = (self.origin.0 + kx + dx + grab.0 as i64, self.origin.1 + ky + dy + grab.1 as i64);
         if !dragged.iter().any(|n| n == TRASH_KEY) {
-            let (kx, ky) = base.iter().find(|(n, _)| *n == key).map(|(_, p)| *p).unwrap_or_else(|| {
-                let (x, y) = self.item(&key).map(|i| i.pos.get()).unwrap_or_default();
-                (x as i64, y as i64)
-            });
-            let pointer = (self.origin.0 + kx + dx + grab.0 as i64, self.origin.1 + ky + dy + grab.1 as i64);
             if self.trash_at(pointer.0, pointer.1).is_some() {
                 let desktop = config::desktop_dir();
                 let files: Vec<gio::File> = dragged.iter().map(|n| gio::File::for_path(desktop.join(n))).collect();
@@ -2761,11 +2804,23 @@ impl DesktopView {
                 return;
             }
         }
+        // #132: on the grid, the icon taken hold of lands on the cell under
+        // the pointer, wherever on the icon it was held (rounding its corner
+        // put it one cell over when held off-centre); the others move with it.
+        let (cx, cy) = d
+            .as_ref()
+            .and_then(|d| d.grid_for_point_from(self, pointer.0, pointer.1))
+            .filter(|target| target.state.borrow().align_to_grid)
+            .map(|target| {
+                let (x, y) = target.cell_under((pointer.0 - target.origin.0, pointer.1 - target.origin.1));
+                (target.origin.0 + x - (self.origin.0 + kx + dx), target.origin.1 + y - (self.origin.1 + ky + dy))
+            })
+            .unwrap_or((0, 0));
         // Every dropped icon: its target monitor and cell (#54: never on another icon).
         let target_of = |name: &str, (bx, by): (i64, i64)| {
-            let (gx, gy) = (bx + dx + self.origin.0, by + dy + self.origin.1);
+            let (gx, gy) = (bx + dx + cx + self.origin.0, by + dy + cy + self.origin.1);
             let target = d.as_ref().and_then(|d| d.grid_for_point_from(self, gx, gy)).unwrap_or_else(|| self.clone());
-            let (mut tx, mut ty) = (gx - target.origin.0, gy - target.origin.1);
+            let (mut tx, mut ty) = target.from_screen((gx - target.origin.0, gy - target.origin.1));
             if target.state.borrow().align_to_grid {
                 (tx, ty) = target.snap_to_grid(tx, ty);
             }

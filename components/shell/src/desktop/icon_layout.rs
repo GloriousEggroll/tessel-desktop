@@ -117,6 +117,74 @@ pub fn inset_by(area: Rect, margin: i64) -> Rect {
     (x + margin, y + margin, (width - 2 * margin).max(0), (height - 2 * margin).max(0))
 }
 
+/// The whole cells of an inset area, from its top-left corner: the area
+/// icons are saved and laid out in. Saved points stay on the grid they
+/// always had (`x + column * cell`); what is left over past the last whole
+/// cell is not a place of its own, the screen spreads the cells over it
+/// ([`to_screen`]).
+pub fn grid_area(area: Rect) -> Rect {
+    let (x, y, width, height) = area;
+    let size = cell();
+    (x, y, width.div_euclid(size.0).max(0) * size.0, height.div_euclid(size.1).max(0) * size.1)
+}
+
+/// The usable area of a monitor (workarea) as the icon grid: inset by the
+/// edge margin, then whole cells.
+pub fn icon_area(usable: Rect) -> Rect {
+    grid_area(inset(usable))
+}
+
+/// How much farther apart the columns (rows) are on screen than on the
+/// grid: the first sits at the inset area's start, the last at its end, so
+/// the space left over by the whole cells is shared out between them
+/// instead of being a dead strip on the right (bottom) (#132).
+fn stretch(length: i64, size: i64) -> f64 {
+    let count = length.div_euclid(size.max(1));
+    if count < 2 {
+        return 1.0;
+    }
+    (length - size) as f64 / ((count - 1) * size) as f64
+}
+
+/// A saved (grid) point where it shows in the inset `area`: column 0 and
+/// row 0 stay put, the last column and row end at the area's far edges.
+pub fn to_screen(point: Point, area: Rect) -> Point {
+    let size = cell();
+    let along = |value: i64, origin: i64, length: i64, size: i64| origin + ((value - origin) as f64 * stretch(length, size)).round() as i64;
+    (along(point.0, area.0, area.2, size.0), along(point.1, area.1, area.3, size.1))
+}
+
+/// A point on screen back on the grid ([`to_screen`] reversed: grid points
+/// come back exactly).
+pub fn from_screen(point: Point, area: Rect) -> Point {
+    let size = cell();
+    let along = |value: i64, origin: i64, length: i64, size: i64| origin + ((value - origin) as f64 / stretch(length, size)).round() as i64;
+    (along(point.0, area.0, area.2, size.0), along(point.1, area.1, area.3, size.1))
+}
+
+/// The grid cell under a point on screen in the inset `area` (see
+/// [`to_screen`]): a point in the edge margin or past the last whole cell
+/// gets the nearest cell.
+pub fn cell_at(point: Point, area: Rect) -> Point {
+    let size = cell();
+    // The last column (row) that starts at or before the point on screen.
+    let along = |value: i64, origin: i64, length: i64, size: i64| {
+        let count = length.div_euclid(size.max(1)).max(1);
+        let scale = stretch(length, size);
+        let start = |index: i64| origin + (index as f64 * size as f64 * scale).round() as i64;
+        let mut index = ((value - origin) as f64 / (size as f64 * scale)).floor() as i64;
+        index = index.clamp(0, count - 1);
+        while index + 1 < count && start(index + 1) <= value {
+            index += 1;
+        }
+        while index > 0 && start(index) > value {
+            index -= 1;
+        }
+        origin + index * size
+    };
+    (along(point.0, area.0, area.2, size.0), along(point.1, area.1, area.3, size.1))
+}
+
 pub fn contains(area: Rect, point: Point) -> bool {
     contains_sized(area, point, cell())
 }
@@ -466,6 +534,88 @@ mod tests {
         assert_eq!(rescale_point(origin, origin, medium, large), origin);
         // Off the grid: the same share of a cell.
         assert_eq!(rescale_point((12 + 64, 40), origin, medium, large), (12 + 80, 40));
+    }
+
+    /// #132's screen: 2560 x 1440, a bottom bar (46 px reserved).
+    const REPORT: Rect = (0, 0, 2560, 1440 - 46);
+
+    #[test]
+    fn a_drop_in_the_far_right_strip_lands_in_the_last_column() {
+        // The grid used to end at 12 + 19 * 128 = 2444: dropping past it put
+        // the icon back on column 18 at x 2316, 116 px from the screen edge.
+        let screen = inset(REPORT);
+        let grid = grid_area(screen);
+        assert_eq!(grid, (12, 12, 19 * 128, 10 * 128));
+        let last = (12 + 18 * 128, 12);
+        for x in [2450, 2500, 2540, 2559, 2420, 2421] {
+            assert_eq!(cell_at((x, 40), screen), last, "pointer at x {x}");
+        }
+        assert_eq!(to_screen(last, screen), (2560 - 12 - 128, 12), "it shows at the right edge");
+        // Every point on screen is in some cell: the one under it.
+        for column in 0..19 {
+            let (left, _) = to_screen((12 + column * 128, 12), screen);
+            let (next, _) = if column < 18 { to_screen((12 + (column + 1) * 128, 12), screen) } else { (2560, 0) };
+            for x in [left, left + 64, left + 127, next - 1] {
+                assert_eq!(cell_at((x, 700), screen).0, 12 + column * 128, "x {x} is on column {column}");
+            }
+        }
+        // And the top-left cell under a pointer anywhere in its corner.
+        for point in [(0, 0), (12, 12), (100, 100), (139, 139), (5, 130)] {
+            assert_eq!(cell_at(point, screen), (12, 12), "{point:?}");
+        }
+    }
+
+    #[test]
+    fn the_grid_fills_the_screen_with_balanced_margins() {
+        for size in IconSize::ALL {
+            with_cell(size.cell(), || {
+                for usable in [REPORT, (0, 0, 1920, 1080), (0, 52, 1024, 716), (1920, 0, 1280, 1024 - 70), (0, 0, 3840, 2160)] {
+                    let screen = inset(usable);
+                    let grid = grid_area(screen);
+                    let (columns, rows) = (grid.2 / cell().0, grid.3 / cell().1);
+                    let first = to_screen((grid.0, grid.1), screen);
+                    let last = to_screen((grid.0 + (columns - 1) * cell().0, grid.1 + (rows - 1) * cell().1), screen);
+                    // The same margin on the left and right, top and bottom.
+                    assert_eq!(first.0 - usable.0, EDGE_MARGIN, "{size:?} {usable:?}");
+                    assert_eq!(first.1 - usable.1, EDGE_MARGIN, "{size:?} {usable:?}");
+                    assert_eq!(usable.0 + usable.2 - (last.0 + cell().0), EDGE_MARGIN, "{size:?} {usable:?} right");
+                    assert_eq!(usable.1 + usable.3 - (last.1 + cell().1), EDGE_MARGIN, "{size:?} {usable:?} bottom");
+                    // Neighbours never overlap on screen, and grid points come back exactly.
+                    for column in 0..columns {
+                        for row in 0..rows {
+                            let point = (grid.0 + column * cell().0, grid.1 + row * cell().1);
+                            let shown = to_screen(point, screen);
+                            assert_eq!(from_screen(shown, screen), point);
+                            assert_eq!(cell_at(shown, screen), point);
+                            if column > 0 {
+                                assert!(shown.0 - to_screen((point.0 - cell().0, point.1), screen).0 >= cell().0);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        // A screen narrower than two cells is not stretched.
+        assert_eq!(to_screen((12, 12), (12, 12, 200, 100)), (12, 12));
+        assert_eq!(to_screen((50, 60), (12, 12, 200, 100)), (50, 60));
+    }
+
+    #[test]
+    fn saved_positions_keep_their_cells_after_the_update() {
+        // Saved points are on the same grid as before (`12 + n * 128` from
+        // the workarea's corner): nothing is rewritten, the cells only show
+        // farther apart. One saved past the last whole cell (free placement)
+        // moves onto the last column, which shows where it was.
+        let screen = inset(REPORT);
+        let grid = grid_area(screen);
+        let positions = map(json!({"trash:///": [12, 12], "a": [12 + 5 * 128, 12 + 3 * 128], "last": [12 + 18 * 128, 12 + 9 * 128], "free": [2400, 300]}));
+        let result = constrain_positions(&positions, &[((0, 0, 2560, 1440), grid)]);
+        for name in ["trash:///", "a", "last"] {
+            assert_eq!(result[name], positions[name], "{name}");
+        }
+        assert_eq!(result["free"], json!([12 + 18 * 128, 300]));
+        assert_eq!(to_screen((12 + 18 * 128, 300), screen).0, 2420);
+        assert_eq!(to_screen((12, 12), screen), (12, 12), "the first cell stays in the corner");
     }
 
     #[test]

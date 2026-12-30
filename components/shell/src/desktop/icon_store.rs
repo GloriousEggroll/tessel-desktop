@@ -283,20 +283,32 @@ pub fn nearest_free(point: Point, area: Rect, occupied: &[Point]) -> Point {
 /// that way) are spread out: the first keeps its place, the next ones take
 /// the nearest free cells.
 pub fn spread(icons: &Positions, area: Rect) -> Positions {
+    spread_shown_first(icons, area, |_| true)
+}
+
+/// [`spread`], the icons `shown` says are on screen first: an icon that is
+/// not shown (a hidden dotfile) keeps its place only while no shown icon
+/// wants it, so it never holds a cell that looks empty (#132).
+pub fn spread_shown_first(icons: &Positions, area: Rect, shown: impl Fn(&str) -> bool) -> Positions {
     let mut kept: Vec<Point> = Vec::new();
-    let mut out = Positions::new();
-    for (name, value) in icons {
-        let Some(point) = point_of(value) else { continue };
-        if overlaps(point, &kept) {
-            let moved = nearest_free(point, area, &kept);
-            kept.push(moved);
-            out.insert(name.clone(), point_value(moved));
-        } else {
-            kept.push(point);
-            out.insert(name.clone(), value.clone());
+    let mut moved: HashMap<&str, Point> = HashMap::new();
+    for pass in [true, false] {
+        for (name, value) in icons.iter().filter(|(name, _)| shown(name) == pass) {
+            let Some(point) = point_of(value) else { continue };
+            if overlaps(point, &kept) {
+                let free = nearest_free(point, area, &kept);
+                kept.push(free);
+                moved.insert(name, free);
+            } else {
+                kept.push(point);
+            }
         }
     }
-    out
+    icons
+        .iter()
+        .filter(|(_, value)| point_of(value).is_some())
+        .map(|(name, value)| (name.clone(), moved.get(name.as_str()).map(|&p| point_value(p)).unwrap_or_else(|| value.clone())))
+        .collect()
 }
 
 /// Dropped icons: `(name, screen index, local point)`, points inside their
@@ -304,11 +316,23 @@ pub fn spread(icons: &Positions, area: Rect) -> Positions {
 /// a target another icon holds becomes the nearest free cell on that same
 /// monitor. Icons never share a cell.
 pub fn drop_icons(store: &mut Store, screens: &[Screen], moves: &[(String, usize, Point)]) {
+    drop_icons_among(store, screens, moves, |_| true);
+}
+
+/// [`drop_icons`] where only the icons `shown` says are on screen hold
+/// their cells (#132): a saved place of a file not shown now (a hidden
+/// dotfile, a name kept for a rename) looks empty, so a drop there wins. That
+/// icon keeps its saved place, and the next layout moves it to the nearest
+/// free cell when it shows again ([`spread_shown_first`]).
+pub fn drop_icons_among(store: &mut Store, screens: &[Screen], moves: &[(String, usize, Point)], shown: impl Fn(&str) -> bool) {
     let dragged: HashSet<&str> = moves.iter().map(|(name, _, _)| name.as_str()).collect();
     let matched = store.resolve(screens);
     let mut occupied: Vec<Vec<Point>> = matched
         .iter()
-        .map(|k| k.map(|k| store.monitors[k].1.icons.iter().filter(|(name, _)| !dragged.contains(name.as_str())).filter_map(|(_, v)| point_of(v)).collect()).unwrap_or_default())
+        .map(|k| {
+            k.map(|k| store.monitors[k].1.icons.iter().filter(|(name, _)| !dragged.contains(name.as_str()) && shown(name)).filter_map(|(_, v)| point_of(v)).collect())
+                .unwrap_or_default()
+        })
         .collect();
     let mut placed: Vec<Option<Point>> = vec![None; moves.len()];
     for (slot, (_, index, point)) in placed.iter_mut().zip(moves) {
@@ -359,13 +383,17 @@ pub fn arrange(store: &Store, screens: &[Screen], listed: &[String], existing: &
             store.monitors[k].1.connector = screens[index].connector.clone();
         }
     }
+    // Only icons on screen hold cells: a file not listed (a hidden dotfile)
+    // keeps its saved place, but gives it up to any icon that shows (#132).
+    let listed_set: HashSet<&str> = listed.iter().map(String::as_str).collect();
+    let shown_name = |name: &str| listed_set.contains(name);
     let mut occupied: Vec<Vec<Point>> = vec![Vec::new(); screens.len()];
     for (index, section) in matched.iter().enumerate() {
         let Some(k) = *section else { continue };
         let screen = &screens[index];
         let icons = constrain_positions(&store.monitors[k].1.icons, &[(screen.local_geometry(), screen.local_area())]);
-        let icons = spread(&icons, screen.local_area());
-        occupied[index] = icons.values().filter_map(point_of).collect();
+        let icons = spread_shown_first(&icons, screen.local_area(), shown_name);
+        occupied[index] = icons.iter().filter(|(name, _)| shown_name(name)).filter_map(|(_, v)| point_of(v)).collect();
         store.monitors[k].1.icons = icons;
     }
     let owner: HashMap<&str, usize> = matched.iter().enumerate().filter_map(|(index, k)| k.map(|k| (store.monitors[k].0.as_str(), index))).collect();
@@ -677,6 +705,82 @@ mod tests {
         full.set("T", "X-1", "one", (12, 12));
         drop_icons(&mut full, &tiny, &[("two".into(), 0, (12, 12))]);
         assert_eq!(full.find("two"), Some(("T", (12, 12))));
+    }
+
+    #[test]
+    fn a_place_kept_for_a_file_not_shown_never_blocks_a_drop() {
+        // #132: the Trash let go on the top-left cell, which looks empty,
+        // went to the cell beside or below it. A hidden dotfile (shown once
+        // with Ctrl+H, or renamed to a dotfile) keeps its saved place there.
+        let geometry = (0, 0, 2560, 1440);
+        let usable = (0, 0, 2560, 1440 - 46);
+        let screens = [Screen { id: "M".into(), connector: "DP-1".into(), geometry, area: super::super::icon_layout::icon_area(usable) }];
+        let mut store = Store::default();
+        store.set("M", "DP-1", ".directory", (12, 12));
+        store.set("M", "DP-1", "trash:///", (12 + 18 * 128, 12));
+        store.set("M", "DP-1", "notes.txt", (140, 12));
+        let shown = |name: &str| !name.starts_with('.');
+        drop_icons_among(&mut store, &screens, &[("trash:///".into(), 0, (12, 12))], shown);
+        assert_eq!(store.find("trash:///"), Some(("M", (12, 12))), "the drop lands on the cell under it");
+        assert_eq!(store.find(".directory"), Some(("M", (12, 12))), "the hidden file keeps its saved place for now");
+        // A shown icon still holds its cell: the nearest free one is the
+        // top-left again, whatever is saved there for the hidden file.
+        drop_icons_among(&mut store, &screens, &[("trash:///".into(), 0, (140, 12))], shown);
+        assert_eq!(store.find("trash:///"), Some(("M", (12, 12))));
+        assert_eq!(store.find("notes.txt"), Some(("M", (140, 12))));
+        // The next layout: the Trash stays; the hidden file gets the nearest
+        // free cell (still saved, for when it shows again).
+        let existing = set_of(&[".directory", "trash:///", "notes.txt"]);
+        let hidden = arrange(&store, &screens, &names(&["trash:///", "notes.txt"]), &existing);
+        assert_eq!(hidden.shown["trash:///"], (0, (12, 12)));
+        assert!(!hidden.shown.contains_key(".directory"));
+        assert_eq!(hidden.store.find(".directory"), Some(("M", (12, 140))), "moved aside, not forgotten");
+        let shown_again = arrange(&hidden.store, &screens, &names(&[".directory", "trash:///", "notes.txt"]), &existing);
+        assert_eq!(shown_again.shown["trash:///"], (0, (12, 12)), "the icon on screen keeps its cell");
+        assert_eq!(shown_again.shown["notes.txt"], (0, (140, 12)));
+        assert_eq!(shown_again.shown[".directory"], (0, (12, 140)));
+        // Saved on one cell (an older layout): the icon on screen wins whatever the file order.
+        let mut stacked = Store::default();
+        stacked.set("M", "DP-1", ".directory", (12, 12));
+        stacked.set("M", "DP-1", "trash:///", (12, 12));
+        let result = arrange(&stacked, &screens, &names(&["trash:///"]), &set_of(&[".directory", "trash:///"]));
+        assert_eq!(result.shown["trash:///"], (0, (12, 12)));
+        assert_eq!(result.store.find(".directory"), Some(("M", (12, 140))));
+        // New files are not kept off a cell only a hidden file holds.
+        let mut fresh = Store::default();
+        fresh.set("M", "DP-1", ".hidden", (12, 12));
+        let placed = arrange(&fresh, &screens, &names(&["trash:///", "a.txt"]), &set_of(&[".hidden", "trash:///", "a.txt"]));
+        assert_eq!(placed.shown["trash:///"], (0, (12, 12)));
+        assert_eq!(placed.shown["a.txt"], (0, (12, 140)));
+        // drop_icons (every saved place holds its cell) is unchanged.
+        let mut old = Store::default();
+        old.set("M", "DP-1", ".directory", (12, 12));
+        drop_icons(&mut old, &screens, &[("x".into(), 0, (12, 12))]);
+        assert_eq!(old.find("x"), Some(("M", (12, 140))));
+    }
+
+    #[test]
+    fn saved_layouts_survive_the_whole_cell_grid() {
+        // A layout saved before #132 (on the inset area): every icon on a
+        // cell keeps it on the same screen; only one placed freely past the
+        // last whole cell moves onto the last column.
+        let geometry = (0, 0, 2560, 1440);
+        let usable = (0, 0, 2560, 1440 - 46);
+        let screens = [Screen { id: "M".into(), connector: "DP-1".into(), geometry, area: super::super::icon_layout::icon_area(usable) }];
+        let mut store = Store::default();
+        let saved = [("trash:///", (12, 12)), ("a", (12, 140)), ("b", (12 + 18 * 128, 12)), ("c", (12 + 18 * 128, 12 + 9 * 128)), ("d", (12 + 7 * 128, 12 + 4 * 128))];
+        for (name, point) in saved {
+            store.set("M", "DP-1", name, point);
+        }
+        store.set("M", "DP-1", "free", (2410, 600));
+        let listed: Vec<String> = saved.iter().map(|(n, _)| n.to_string()).chain(["free".to_string()]).collect();
+        let existing: HashSet<String> = listed.iter().cloned().collect();
+        let result = arrange(&store, &screens, &listed, &existing);
+        for (name, point) in saved {
+            assert_eq!(result.shown[name], (0, point), "{name}");
+        }
+        assert_eq!(result.shown["free"], (0, (12 + 18 * 128, 600)));
+        assert_eq!(arrange(&result.store, &screens, &listed, &existing).store, result.store, "stable");
     }
 
     #[test]

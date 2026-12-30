@@ -124,8 +124,8 @@ fn check_icons(views: &[Rc<DesktopView>], fixture: &Fixture) {
             assert!(seen.insert(name.clone()), "{name} shown twice");
             let point = point_of(&saved[&name]).unwrap();
             assert!(contains(workarea, point), "{name} {point:?} outside {workarea:?}");
-            let (lx, ly) = view.item_position(&name).unwrap();
-            assert_eq!((lx as i64 + view.origin.0, ly as i64 + view.origin.1), point, "{name}");
+            let (lx, ly) = view.item_point(&name).unwrap();
+            assert_eq!((lx + view.origin.0, ly + view.origin.1), point, "{name}");
         }
     }
     let files: std::collections::BTreeSet<String> = std::fs::read_dir(desktop()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
@@ -245,7 +245,8 @@ fn layer_surfaces_and_workareas(env: &Env, app: &gtk::Application) {
     assert!(source.item("new.txt").is_none());
     assert!(views[1].item("new.txt").is_some());
     views[1].save_icon_position("new.txt", -500, 99999);
-    assert_eq!(positions()["new.txt"], json!([sx + 64 + M, sy + sh - 128 - M]));
+    // Clamped into the grid's whole cells: the last row (#132).
+    assert_eq!(positions()["new.txt"], json!([sx + 64 + M, sy + M + ((sh - 2 * M).div_euclid(128) - 1) * 128]));
     // Snapping past the edge lands on the last whole row, not between rows (#32).
     assert_eq!(views[1].snap_to_grid(-500, 99999), (64 + M, M + ((sh - 2 * M).div_euclid(128) - 1) * 128));
     desktops.workareas_changed();
@@ -1096,8 +1097,8 @@ fn shown_on(views: &[Rc<DesktopView>]) -> Shown {
             let mut names = view.item_names();
             names.sort();
             names.into_iter().map(|name| {
-                let (x, y) = view.item_position(&name).unwrap();
-                (name, (x as i64, y as i64))
+                let point = view.item_point(&name).unwrap();
+                (name, point)
             }).collect()
         })
         .collect()
@@ -1195,9 +1196,9 @@ fn assert_unstacked(views: &[Rc<DesktopView>], what: &str) {
     }
 }
 
+/// An icon's grid (saved) point on its view.
 fn local_of(view: &DesktopView, name: &str) -> (i64, i64) {
-    let (x, y) = view.item_position(name).unwrap();
-    (x as i64, y as i64)
+    view.item_point(name).unwrap()
 }
 
 /// #54: an icon dropped on another one stacked on it.
@@ -1259,6 +1260,98 @@ fn stacked_icons(app: &gtk::Application) {
     desktops.workareas_changed();
     assert_unstacked(&views, "stacked old file");
     assert_eq!(views.iter().map(|v| v.item_names().len()).sum::<usize>(), 4);
+    desktops.shutdown();
+    settle(0.1);
+}
+
+// ------------------------------------------------------- dead zones (#132)
+
+/// #132: "there seem to be some blank places since I can't put the trash
+/// there and it automatically is put next to where I wanted, it's mostly the
+/// upper-left corner and the whole right". A 1280-px output with a bottom bar
+/// leaves the same 104 px past the last whole column as the reporter's 2560.
+fn dead_zones(app: &gtk::Application) {
+    use tessel_shell::desktop::trash::{TRASH_KEY, TRASH_URI};
+    reset_desktop(&["notes.txt", ".directory"]);
+    let _ = std::fs::remove_file(config::config_file()); // Show Trash on
+    let monitors = monitors_sorted();
+    let conn = monitors[0].connector().unwrap().to_string();
+    let first = geometry(&monitors[0]);
+    let fixture = Rc::new(Fixture::default());
+    fixture.areas.borrow_mut().insert(conn.clone(), (first.0, first.1, first.2, first.3 - 46));
+    // Saved before: the Trash on the last column; a hidden dotfile (shown
+    // once with Ctrl+H) still saved on the top-left cell.
+    let last = M + (first.2 - 2 * M).div_euclid(128) * 128 - 128;
+    write_positions(json!({".directory": [first.0 + M, first.1 + M], TRASH_KEY: [first.0 + last, first.1 + M], "notes.txt": [first.0 + M + 128, first.1 + M]}));
+    let desktops = Desktops::new(app);
+    desktops.set_workarea_source(Some(fixture.clone()));
+    desktops.start();
+    settle(0.3);
+    let view = desktops.monitor_desktop(&conn).unwrap();
+    let views = desktops.grid_views();
+    assert!(view.item(".directory").is_none(), "dotfiles are hidden");
+    assert_eq!(local_of(&view, TRASH_KEY), (last, M), "saved cells are kept");
+    assert_eq!(local_of(&view, "notes.txt"), (M + 128, M));
+    // The last column shows as far from the right edge as the first from the left.
+    let (tx, ty) = view.item_position(TRASH_KEY).unwrap();
+    assert_eq!((tx as i64, ty as i64), (first.2 - M - 128, M), "last column at the right edge");
+    assert_eq!(view.item_position("notes.txt").unwrap().1 as i64, M);
+    shot("i132-before");
+
+    // The Trash let go with the pointer in the top-left cell lands there.
+    let pointer_at = |view: &DesktopView, name: &str, grab: (i64, i64), to: (i64, i64)| {
+        let (x, y) = view.item_position(name).unwrap();
+        (to.0 - x as i64 - grab.0, to.1 - y as i64 - grab.1)
+    };
+    view.set_drag_state(false, vec![(TRASH_KEY.into(), (last, M))], pointer_at(&view, TRASH_KEY, (64, 64), (40, 100)));
+    view.drag_end(TRASH_URI);
+    settle(0.3);
+    assert_eq!(local_of(&view, TRASH_KEY), (M, M), "the top-left cell: {:?}", shown_on(&views));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(config::icon_store_file()).unwrap()).unwrap();
+    let section = saved["monitors"].as_object().unwrap().values().next().unwrap()["icons"].clone();
+    assert!(section.get(".directory").is_some(), "the hidden file keeps a saved place: {section}");
+    assert_ne!(section[".directory"], json!([M, M]), "but not the Trash's cell");
+    assert_unstacked(&views, "trash to the corner");
+
+    // Held near its top-left corner, an icon still lands on the cell under the
+    // pointer (rounding its corner put it one cell to the right and down).
+    let target = view.to_screen((M + 256, M + 128));
+    let delta = pointer_at(&view, "notes.txt", (10, 10), (target.0 + 120, target.1 + 120));
+    view.set_drag_state(false, vec![("notes.txt".into(), (M + 128, M))], delta);
+    view.set_drag_grab((10.0, 10.0));
+    view.drag_end(&desktop().join("notes.txt").to_string_lossy());
+    settle(0.3);
+    assert_eq!(local_of(&view, "notes.txt"), (M + 256, M + 128), "the cell under the pointer");
+
+    // Let go in the strip past the old last column: the last column, shown at the edge.
+    for x in [first.2 - 40, first.2 - 5, first.2 - M - 128 + 2] {
+        let from = local_of(&view, "notes.txt");
+        let delta = pointer_at(&view, "notes.txt", (64, 64), (x, 300));
+        view.set_drag_state(false, vec![("notes.txt".into(), from)], delta);
+        view.drag_end(&desktop().join("notes.txt").to_string_lossy());
+        settle(0.3);
+        let (nx, ny) = local_of(&view, "notes.txt");
+        assert_eq!(nx, last, "pointer at x {x}");
+        assert_eq!(view.item_position("notes.txt").unwrap().0 as i64, first.2 - M - 128, "pointer at x {x}");
+        assert_eq!(view.cell_under((x, 300)), view.to_screen((nx, ny)));
+        // And back to the second column.
+        view.set_drag_state(false, vec![("notes.txt".into(), (nx, ny))], pointer_at(&view, "notes.txt", (64, 64), (200, 300)));
+        view.drag_end(&desktop().join("notes.txt").to_string_lossy());
+        settle(0.3);
+        assert_eq!(local_of(&view, "notes.txt").0, M + 128);
+    }
+    // The bottom row ends as far above the bar as the top row starts below the top.
+    let rows = (first.3 - 46 - 2 * M).div_euclid(128);
+    assert_eq!(view.to_screen((M, M + (rows - 1) * 128)).1 + 128, first.3 - 46 - M);
+    let delta = pointer_at(&view, "notes.txt", (64, 64), (first.2 - 5, first.3 - 50));
+    view.set_drag_state(false, vec![("notes.txt".into(), local_of(&view, "notes.txt"))], delta);
+    view.drag_end(&desktop().join("notes.txt").to_string_lossy());
+    settle(0.3);
+    assert_eq!(local_of(&view, "notes.txt"), (last, M + (rows - 1) * 128), "the bottom-right cell");
+    let (nx, ny) = view.item_position("notes.txt").unwrap();
+    assert_eq!((nx as i64 + 128, ny as i64 + 128), (first.2 - M, first.3 - 46 - M));
+    shot("i132-after");
+    assert_unstacked(&views, "dead zones");
     desktops.shutdown();
     settle(0.1);
 }
@@ -1438,7 +1531,9 @@ fn trash_icon(app: &gtk::Application) {
     // A desktop icon let go over it goes to the Trash; the Trash stays where it is.
     settle(0.3);
     let b = local_of(&left, "b.txt");
-    let delta = (M - b.0 + 30, M - b.1 + 30);
+    // Held by its middle (set_drag_state): the pointer ends 30 px into the Trash.
+    let shown = left.to_screen(b);
+    let delta = (M - shown.0 + 30 - 64, M - shown.1 + 30 - 64);
     left.set_drag_state(false, vec![("b.txt".into(), b)], delta);
     left.drag_end(&desktop().join("b.txt").to_string_lossy());
     assert!(wait_until(|| !desktop().join("b.txt").exists() && bin.join("files/b.txt").exists(), 5.0), "icon dropped on the Trash");
@@ -1671,6 +1766,7 @@ fn desktop_headless() {
         ("programs", Box::new(|| programs(&env, &app))),
         ("stacked_icons", Box::new(|| stacked_icons(&app))),
         ("trash_icon", Box::new(|| trash_icon(&app))),
+        ("dead_zones", Box::new(|| dead_zones(&app))),
         ("launcher_properties", Box::new(|| launcher_properties(&app))),
         ("icon_sizes", Box::new(|| icon_sizes(&app))),
         ("thumbnails", Box::new(|| thumbnails(&env, &app))),
