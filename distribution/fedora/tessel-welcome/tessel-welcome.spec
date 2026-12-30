@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit af46da8f247ed03275268e3e3b77e074c4fb8298}
+%{!?commit:%global commit b44f93de8671c7355e04ab4a1790800a0ef647f2}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-welcome
 Version:        0.1.0
-Release:        15%{?dist}
+Release:        16%{?dist}
 Summary:        Tessel welcome screen
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -90,6 +90,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.Welcome.desktop
 %{_datadir}/applications/org.tessel.Welcome.desktop
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-16
+- Rebuild for the notification sounds settings (#99)
+
 * Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-15
 - Rebuilt with the Screenshots settings page that adds the screenshot sound switch
 
