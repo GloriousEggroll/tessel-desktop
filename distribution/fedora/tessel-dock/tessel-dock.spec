@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
+%{!?commit:%global commit d7a003e3152b1b6e20c89f5257cbba78587331b5}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        58%{?dist}
+Release:        59%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-59
+- Apps started from the dock, app menu or search no longer inherit the dock's GDK_BACKEND=wayland, so X11-only apps such as REAPER open their windows (#112)
+
 * Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-58
 - The application menu's Favorites are their own list, apart from the dock's pins; a tile's right-click menu pins or unpins it on the dock
 - The menu leaves room for its session buttons on short screens
