@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
+%{!?commit:%global commit 4aa571070e5b790ae45228f42ce776246eb80bc3}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-shell
 Version:        0.1.0
-Release:        29%{?dist}
+Release:        30%{?dist}
 Summary:        Tessel Shell: desktop, window switcher, overview and prompts
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -91,6 +91,9 @@ chmod 644 %{buildroot}%{_userunitdir}/tessel-shell.service
 %{_userunitdir}/tessel-shell.service
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-30
+- Desktop icons: no dead zones at the right and bottom edges; a dropped icon lands in the cell under the pointer, and hidden files no longer block empty-looking cells (#132)
+
 * Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-29
 - Activities (every open window) and window previews in the Alt+Tab switcher
 
