@@ -3248,5 +3248,9 @@
   "Notification sounds": "Értesítési hangok",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Hang lejátszása minden értesítéstípushoz: a téma hangja, másik hang, saját hangfájl vagy semmi.",
   "Device connected and disconnected sounds": "Eszközök csatlakoztatásának és leválasztásának hangjai",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Hang lejátszása, amikor egy USB- vagy Bluetooth-eszközt, például kontrollert, headsetet vagy meghajtót csatlakoztatnak vagy leválasztanak."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Hang lejátszása, amikor egy USB- vagy Bluetooth-eszközt, például kontrollert, headsetet vagy meghajtót csatlakoztatnak vagy leválasztanak.",
+  "Move playing apps to the new default device": "A lejátszó alkalmazások áthelyezése az új alapértelmezett eszközre",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Ha új alapértelmezett kimeneti vagy bemeneti eszközt választ, a lejátszó vagy felvevő alkalmazások átkerülnek rá, azok is, amelyeket egy másik eszközre helyezett át. A kimenetet vagy másik alkalmazást rögzítő alkalmazások a helyükön maradnak.",
+  "Could not save the setting for moving apps: {error}": "Az alkalmazások áthelyezésének beállítása nem menthető: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Ha új alapértelmezett kimeneti vagy bemeneti eszközt választ, a lejátszó vagy felvevő alkalmazások átkerülnek rá."
 }

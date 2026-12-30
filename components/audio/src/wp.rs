@@ -159,6 +159,12 @@ impl NativeProxy for WpProxy {
         let (key, kind, value) = (cstring(key), cstring(kind), cstring(value));
         unsafe { (api.wp_metadata_set)(self.0.as_ptr(), subject as u32, key.as_ptr(), kind.as_ptr(), value.as_ptr()) };
     }
+    fn metadata_clear(&self, subject: i64, key: &str) {
+        let Ok(api) = api() else { return };
+        let key = cstring(key);
+        // A NULL value removes the entry (wp_metadata_set: type and value are nullable).
+        unsafe { (api.wp_metadata_set)(self.0.as_ptr(), subject as u32, key.as_ptr(), std::ptr::null(), std::ptr::null()) };
+    }
     fn key(&self) -> usize {
         self.0.as_ptr() as usize
     }

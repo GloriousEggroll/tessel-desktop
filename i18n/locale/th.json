@@ -3248,5 +3248,9 @@
   "Notification sounds": "เสียงการแจ้งเตือน",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "เล่นเสียงสำหรับการแจ้งเตือนแต่ละประเภท: เสียงของธีม เสียงอื่น ไฟล์เสียงของคุณเอง หรือไม่มีเสียง",
   "Device connected and disconnected sounds": "เสียงเมื่อเชื่อมต่อและตัดการเชื่อมต่ออุปกรณ์",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "เล่นเสียงเมื่อมีการเชื่อมต่อหรือตัดการเชื่อมต่ออุปกรณ์ USB หรือ Bluetooth เช่น จอยคอนโทรลเลอร์ ชุดหูฟัง หรือไดรฟ์"
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "เล่นเสียงเมื่อมีการเชื่อมต่อหรือตัดการเชื่อมต่ออุปกรณ์ USB หรือ Bluetooth เช่น จอยคอนโทรลเลอร์ ชุดหูฟัง หรือไดรฟ์",
+  "Move playing apps to the new default device": "ย้ายแอปที่กำลังเล่นไปยังอุปกรณ์เริ่มต้นใหม่",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "เมื่อคุณเลือกอุปกรณ์เอาต์พุตหรืออินพุตเริ่มต้นใหม่ แอปที่กำลังเล่นหรือบันทึกเสียงจะย้ายไปยังอุปกรณ์นั้น รวมถึงแอปที่คุณเคยย้ายไปยังอุปกรณ์อื่น แอปที่บันทึกเอาต์พุตหรือแอปอื่นจะอยู่ที่เดิม",
+  "Could not save the setting for moving apps: {error}": "ไม่สามารถบันทึกการตั้งค่าการย้ายแอป: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "เมื่อคุณเลือกอุปกรณ์เอาต์พุตหรืออินพุตเริ่มต้นใหม่ แอปที่กำลังเล่นหรือบันทึกเสียงจะย้ายไปยังอุปกรณ์นั้น"
 }

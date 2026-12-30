@@ -3248,5 +3248,9 @@
   "Notification sounds": "Ήχοι ειδοποιήσεων",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Αναπαραγωγή ήχου για κάθε είδος ειδοποίησης: ο ήχος του θέματος, άλλος ήχος, δικό σας αρχείο ήχου ή κανένας.",
   "Device connected and disconnected sounds": "Ήχοι σύνδεσης και αποσύνδεσης συσκευών",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Αναπαραγωγή ήχου όταν συνδέεται ή αποσυνδέεται μια συσκευή USB ή Bluetooth, όπως χειριστήριο, ακουστικά ή μονάδα δίσκου."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Αναπαραγωγή ήχου όταν συνδέεται ή αποσυνδέεται μια συσκευή USB ή Bluetooth, όπως χειριστήριο, ακουστικά ή μονάδα δίσκου.",
+  "Move playing apps to the new default device": "Μεταφορά των εφαρμογών που παίζουν στη νέα προεπιλεγμένη συσκευή",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Όταν επιλέγετε νέα προεπιλεγμένη συσκευή εξόδου ή εισόδου, οι εφαρμογές που αναπαράγουν ή ηχογραφούν μεταφέρονται σε αυτήν, ακόμη και όσες είχατε μεταφέρει σε άλλη συσκευή. Οι εφαρμογές που ηχογραφούν μια έξοδο ή άλλη εφαρμογή μένουν εκεί που είναι.",
+  "Could not save the setting for moving apps: {error}": "Δεν ήταν δυνατή η αποθήκευση της ρύθμισης μεταφοράς εφαρμογών: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Όταν επιλέγετε νέα προεπιλεγμένη συσκευή εξόδου ή εισόδου, οι εφαρμογές που αναπαράγουν ή ηχογραφούν μεταφέρονται σε αυτήν."
 }

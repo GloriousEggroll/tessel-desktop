@@ -35,6 +35,16 @@ pub struct Node {
     pub volume_available: bool,
     pub loopback_id: Option<String>,
     pub loopback_internal: bool,
+    /// Keys of this stream's routing pin in the "default" metadata
+    /// (`target.object`, legacy `target.node`): set when a mixer moves the
+    /// stream, and by WirePlumber when it restores the app's saved device.
+    pub pin_keys: Vec<String>,
+    /// The node that pin names (None for "-1" or a node that is not known).
+    pub pin_target: Option<i64>,
+    /// The stream chose its own target or refuses moves: `target.object` or
+    /// `node.target` in its own properties, `node.dont-move`,
+    /// `node.dont-reconnect` or `stream.capture.sink`.
+    pub keeps_target: bool,
 }
 
 impl Node {
@@ -46,6 +56,7 @@ impl Node {
             volume: 1.0, mute: false, channels: Vec::new(), channel_volumes: Vec::new(), device_id: None,
             route_index: None, routes: Vec::new(), target_id: None, state: "unknown".into(),
             volume_available: true, loopback_id: None, loopback_internal: false,
+            pin_keys: Vec::new(), pin_target: None, keeps_target: false,
         }
     }
 }

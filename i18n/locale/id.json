@@ -3248,5 +3248,9 @@
   "Notification sounds": "Suara notifikasi",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Putar suara untuk setiap jenis notifikasi: suara tema, suara lain, berkas suara Anda sendiri, atau tanpa suara.",
   "Device connected and disconnected sounds": "Suara saat perangkat disambungkan dan diputuskan",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Putar suara saat perangkat USB atau Bluetooth, seperti pengontrol, headset, atau drive, disambungkan atau diputuskan."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Putar suara saat perangkat USB atau Bluetooth, seperti pengontrol, headset, atau drive, disambungkan atau diputuskan.",
+  "Move playing apps to the new default device": "Pindahkan aplikasi yang sedang memutar ke perangkat bawaan baru",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Saat Anda memilih perangkat output atau input bawaan yang baru, aplikasi yang sedang memutar atau merekam pindah ke perangkat itu, termasuk aplikasi yang pernah Anda pindahkan ke perangkat lain. Aplikasi yang merekam output atau aplikasi lain tetap di tempatnya.",
+  "Could not save the setting for moving apps: {error}": "Tidak dapat menyimpan pengaturan pemindahan aplikasi: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Saat Anda memilih perangkat output atau input bawaan yang baru, aplikasi yang sedang memutar atau merekam pindah ke perangkat itu."
 }

@@ -3248,5 +3248,9 @@
   "Notification sounds": "Sunete pentru notificări",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Redă un sunet pentru fiecare tip de notificare: sunetul temei, alt sunet, un fișier de sunet propriu sau niciunul.",
   "Device connected and disconnected sounds": "Sunete la conectarea și deconectarea dispozitivelor",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Redă un sunet când un dispozitiv USB sau Bluetooth, cum ar fi un controler, o cască sau o unitate, este conectat sau deconectat."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Redă un sunet când un dispozitiv USB sau Bluetooth, cum ar fi un controler, o cască sau o unitate, este conectat sau deconectat.",
+  "Move playing apps to the new default device": "Mută aplicațiile care redau pe noul dispozitiv implicit",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Când alegeți un nou dispozitiv de ieșire sau de intrare implicit, aplicațiile care redau sau înregistrează trec pe el, inclusiv cele pe care le-ați mutat pe alt dispozitiv. Aplicațiile care înregistrează o ieșire sau altă aplicație rămân unde sunt.",
+  "Could not save the setting for moving apps: {error}": "Setarea pentru mutarea aplicațiilor nu a putut fi salvată: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Când alegeți un nou dispozitiv de ieșire sau de intrare implicit, aplicațiile care redau sau înregistrează trec pe el."
 }

@@ -3248,5 +3248,9 @@
   "Notification sounds": "Meldingsgeluiden",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Een geluid afspelen voor elk soort melding: het geluid van het thema, een ander geluid, een eigen geluidsbestand of geen.",
   "Device connected and disconnected sounds": "Geluiden bij verbinden en loskoppelen van apparaten",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Een geluid afspelen wanneer een USB- of Bluetooth-apparaat, zoals een controller, headset of schijf, wordt verbonden of losgekoppeld."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Een geluid afspelen wanneer een USB- of Bluetooth-apparaat, zoals een controller, headset of schijf, wordt verbonden of losgekoppeld.",
+  "Move playing apps to the new default device": "Spelende apps naar het nieuwe standaardapparaat verplaatsen",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Als je een nieuw standaard uitvoer- of invoerapparaat kiest, gaan apps die afspelen of opnemen daarheen, ook apps die je naar een ander apparaat hebt verplaatst. Apps die een uitvoer of een andere app opnemen, blijven waar ze zijn.",
+  "Could not save the setting for moving apps: {error}": "De instelling voor het verplaatsen van apps kon niet worden opgeslagen: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Als je een nieuw standaard uitvoer- of invoerapparaat kiest, gaan apps die afspelen of opnemen daarheen."
 }

@@ -3248,5 +3248,9 @@
   "Notification sounds": "Ilmoitusäänet",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Toista ääni kullekin ilmoitustyypille: teeman ääni, jokin muu ääni, oma äänitiedosto tai ei ääntä.",
   "Device connected and disconnected sounds": "Laitteen yhdistämisen ja irrottamisen äänet",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Toista ääni, kun USB- tai Bluetooth-laite, kuten peliohjain, kuulokemikrofoni tai asema, yhdistetään tai sen yhteys katkaistaan."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Toista ääni, kun USB- tai Bluetooth-laite, kuten peliohjain, kuulokemikrofoni tai asema, yhdistetään tai sen yhteys katkaistaan.",
+  "Move playing apps to the new default device": "Siirrä toistavat sovellukset uuteen oletuslaitteeseen",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Kun valitset uuden oletuslähtö- tai -tulolaitteen, toistavat tai tallentavat sovellukset siirtyvät siihen, myös sovellukset, jotka olet siirtänyt toiseen laitteeseen. Sovellukset, jotka tallentavat lähtöä tai toista sovellusta, pysyvät paikallaan.",
+  "Could not save the setting for moving apps: {error}": "Sovellusten siirtämisen asetusta ei voitu tallentaa: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Kun valitset uuden oletuslähtö- tai -tulolaitteen, toistavat tai tallentavat sovellukset siirtyvät siihen."
 }

@@ -3248,5 +3248,9 @@
   "Notification sounds": "Звуки уведомлений",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Воспроизводить звук для каждого вида уведомлений: звук темы, другой звук, свой звуковой файл или без звука.",
   "Device connected and disconnected sounds": "Звуки подключения и отключения устройств",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Воспроизводить звук при подключении или отключении устройства USB или Bluetooth, например контроллера, гарнитуры или накопителя."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Воспроизводить звук при подключении или отключении устройства USB или Bluetooth, например контроллера, гарнитуры или накопителя.",
+  "Move playing apps to the new default device": "Переводить воспроизводящие приложения на новое устройство по умолчанию",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Когда вы выбираете новое устройство вывода или ввода по умолчанию, приложения, которые воспроизводят или записывают звук, переходят на него, в том числе те, которые вы перенесли на другое устройство. Приложения, записывающие выход или другое приложение, остаются на месте.",
+  "Could not save the setting for moving apps: {error}": "Не удалось сохранить настройку перевода приложений: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Когда вы выбираете новое устройство вывода или ввода по умолчанию, приложения, которые воспроизводят или записывают звук, переходят на него."
 }

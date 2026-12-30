@@ -3248,5 +3248,9 @@
   "Notification sounds": "Aviseringsljud",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Spela upp ett ljud för varje sorts avisering: temats ljud, ett annat ljud, en egen ljudfil eller inget.",
   "Device connected and disconnected sounds": "Ljud när enheter ansluts och kopplas från",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Spela upp ett ljud när en USB- eller Bluetooth-enhet, till exempel en handkontroll, ett headset eller en lagringsenhet, ansluts eller kopplas från."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Spela upp ett ljud när en USB- eller Bluetooth-enhet, till exempel en handkontroll, ett headset eller en lagringsenhet, ansluts eller kopplas från.",
+  "Move playing apps to the new default device": "Flytta appar som spelar upp till den nya standardenheten",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "När du väljer en ny standardenhet för utdata eller indata flyttas appar som spelar upp eller spelar in till den, även appar som du har flyttat till en annan enhet. Appar som spelar in en utgång eller en annan app stannar där de är.",
+  "Could not save the setting for moving apps: {error}": "Det gick inte att spara inställningen för att flytta appar: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "När du väljer en ny standardenhet för utdata eller indata flyttas appar som spelar upp eller spelar in till den."
 }

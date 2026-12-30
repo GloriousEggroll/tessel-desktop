@@ -411,6 +411,102 @@ fn single_monitor_process_tracks_writes_and_external_changes() {
     wait_main(|| native.backend.state().default_id("Audio/Sink") == Some(target.id), "default output", 8.0);
 }
 
+/// One second of 8 kHz mono silence, looped by `pw-cat` only into the private
+/// graph's null sinks.
+fn silent_wav(path: &std::path::Path, seconds: u32) {
+    let samples = 8000 * seconds;
+    let mut data = Vec::new();
+    data.extend_from_slice(b"RIFF");
+    data.extend_from_slice(&(36 + samples * 2).to_le_bytes());
+    data.extend_from_slice(b"WAVEfmt ");
+    data.extend_from_slice(&16u32.to_le_bytes());
+    data.extend_from_slice(&1u16.to_le_bytes());
+    data.extend_from_slice(&1u16.to_le_bytes());
+    data.extend_from_slice(&8000u32.to_le_bytes());
+    data.extend_from_slice(&16000u32.to_le_bytes());
+    data.extend_from_slice(&2u16.to_le_bytes());
+    data.extend_from_slice(&16u16.to_le_bytes());
+    data.extend_from_slice(b"data");
+    data.extend_from_slice(&(samples * 2).to_le_bytes());
+    data.resize(data.len() + (samples * 2) as usize, 0);
+    fs::write(path, data).unwrap();
+}
+
+/// The device WirePlumber's state-stream saved for an application's streams.
+fn stored_target(graph: &Isolated, key: &str) -> Option<String> {
+    let text = fs::read_to_string(graph.dir.join("state/wireplumber/stream-properties")).unwrap_or_default();
+    let line = text.lines().find(|l| l.starts_with(&format!("{key}=")))?;
+    let saved: Value = serde_json::from_str(&line[key.len() + 1..]).ok()?;
+    saved["target"].as_str().map(str::to_owned)
+}
+
+/// The user moved an app to a headset (WirePlumber pins it and saves the
+/// headset for the app); choosing another default device moves the running
+/// stream there and the app starts on the default the next time.
+fn new_default_releases_pinned_streams_and_wireplumber_forgets_them() {
+    let mut native = Native::new();
+    native.graph.add_sink("test.headset");
+    let props = serde_json::json!({"factory.name": "support.null-audio-sink", "node.name": "test.mic2", "node.description": "test.mic2",
+        "media.class": "Audio/Source/Virtual", "audio.position": ["FL", "FR"], "object.linger": true});
+    native.graph.run(&["pw-cli", "create-node", "adapter", &props.to_string()]);
+    wait_main(|| native.node("test.headset").is_some() && native.node("test.mic2").is_some(), "headset and second input", 8.0);
+    let target = native.node("test.target").unwrap();
+    assert_eq!(native.backend.set_default(target.id), Ok(true));
+    wait_main(|| native.backend.state().default_id("Audio/Sink") == Some(target.id), "default output", 8.0);
+    let wav = native.graph.dir.join("silence.wav");
+    silent_wav(&wav, 120);
+    let wav = wav.display().to_string();
+    let recording = native.graph.dir.join("recording.wav").display().to_string();
+    let play = |graph: &mut Isolated| graph.spawn(&["pw-cat", "--playback", "-P", "{ node.name = test.app application.name = TestApp }", &wav], "app");
+    let mut app = play(&mut native.graph);
+    let _recorder = native.graph.spawn(&["pw-cat", "--record", "-P", "{ node.name = test.rec application.name = TestRecorder }", &recording], "recorder");
+    let mut monitor_args = vec!["pw-cat", "--record", "-P", "{ node.name = test.desktop application.name = TestDesktop stream.capture.sink = true }"];
+    let monitor_file = native.graph.dir.join("monitor.wav").display().to_string();
+    monitor_args.push(&monitor_file);
+    let _monitor = native.graph.spawn(&monitor_args, "monitor");
+    let linked = |native: &Native, stream: &str, device: &str| {
+        let (Some(s), Some(d)) = (native.node(stream), native.node(device)) else { return false };
+        s.target_id == Some(d.id)
+    };
+    wait_main(|| linked(&native, "test.app", "test.target"), "app on the default output", 8.0);
+    wait_main(|| native.node("test.rec").is_some() && native.node("test.desktop").is_some(), "recording streams", 8.0);
+    // The user moves the app to the headset and the recorder to the second input.
+    let (stream, headset) = (native.node("test.app").unwrap(), native.node("test.headset").unwrap());
+    // (The registry may hand over a new stream's proxy after pw-dump shows it.)
+    wait_main(|| native.backend.move_stream(stream.id, headset.id) == Ok(true), "moving the app", 8.0);
+    let (rec, mic2) = (native.node("test.rec").unwrap(), native.node("test.mic2").unwrap());
+    wait_main(|| native.backend.move_stream(rec.id, mic2.id) == Ok(true), "moving the recorder", 8.0);
+    wait_main(|| linked(&native, "test.app", "test.headset") && native.node("test.app").unwrap().pin_target == Some(headset.id), "app moved to the headset", 8.0);
+    wait_main(|| linked(&native, "test.rec", "test.mic2"), "recorder moved to the second input", 8.0);
+    const APP: &str = "Output/Audio:application.name:TestApp";
+    native.graph.wait_for(|g| stored_target(g, APP).as_deref() == Some("test.headset"), "WirePlumber saves the headset for the app", 8.0);
+    native.graph.wait_for(|g| stored_target(g, "Input/Audio:application.name:TestRecorder").as_deref() == Some("test.mic2"), "and the second input for the recorder", 8.0);
+    // A new default output: the app follows it and WirePlumber forgets the headset.
+    assert_eq!(native.backend.set_default(headset.id), Ok(true));
+    wait_main(|| native.backend.state().default_id("Audio/Sink") == Some(headset.id), "headset is the default", 8.0);
+    assert_eq!(native.backend.set_default(target.id), Ok(true));
+    wait_main(|| native.node("test.app").is_some_and(|n| n.pin_keys.is_empty()) && linked(&native, "test.app", "test.target"),
+              "app follows the new default output", 8.0);
+    native.graph.wait_for(|g| stored_target(g, APP).is_none(), "WirePlumber forgets the saved headset", 8.0);
+    assert!(linked(&native, "test.rec", "test.mic2"), "a new default output leaves recordings alone");
+    // The app starts on the default the next time.
+    native.graph.terminate(app);
+    wait_main(|| native.node("test.app").is_none(), "app closed", 8.0);
+    app = play(&mut native.graph);
+    wait_main(|| linked(&native, "test.app", "test.target"), "restarted app on the default output", 8.0);
+    settle_main(0.5);
+    assert!(linked(&native, "test.app", "test.target") && native.node("test.app").unwrap().pin_keys.is_empty());
+    // A new default input moves the recorder but not the desktop-audio capture.
+    let mic = native.node("test.mic").unwrap();
+    let desktop_target = native.node("test.desktop").unwrap().target_id;
+    assert!(desktop_target.is_some());
+    assert_eq!(native.backend.set_default(mic.id), Ok(true));
+    wait_main(|| linked(&native, "test.rec", "test.mic"), "recorder follows the new default input", 8.0);
+    native.graph.wait_for(|g| stored_target(g, "Input/Audio:application.name:TestRecorder").is_none(), "WirePlumber forgets the recorder's input", 8.0);
+    assert_eq!(native.node("test.desktop").unwrap().target_id, desktop_target, "monitor capture stays");
+    native.graph.terminate(app);
+}
+
 fn input_level_meter_is_hidden_and_stops() {
     if !tessel_audio::level::available() {
         println!("skipped input_level_meter_is_hidden_and_stops: GStreamer pipewiresrc/level unavailable");
@@ -442,7 +538,7 @@ fn main() {
     if std::env::args().any(|a| a == "--list") {
         return;
     }
-    let missing: Vec<&str> = ["pipewire", "wireplumber", "pw-loopback", "pw-dump", "pw-cli", "wpctl", "dbus-daemon"]
+    let missing: Vec<&str> = ["pipewire", "wireplumber", "pw-loopback", "pw-dump", "pw-cli", "pw-cat", "wpctl", "dbus-daemon"]
         .into_iter().filter(|n| !which(n)).collect();
     if !missing.is_empty() {
         println!("skipped: missing native test dependencies: {}", missing.join(", "));
@@ -452,7 +548,8 @@ fn main() {
                          ("builder_never_falls_back_and_recovers_after_hotplug", builder_never_falls_back_and_recovers_after_hotplug),
                          ("service_restores_saved_loopback_disables_missing_target_and_removes", service_restores_saved_loopback_disables_missing_target_and_removes),
                          ("single_monitor_process_tracks_writes_and_external_changes", single_monitor_process_tracks_writes_and_external_changes),
-                         ("input_level_meter_is_hidden_and_stops", input_level_meter_is_hidden_and_stops)] {
+                         ("input_level_meter_is_hidden_and_stops", input_level_meter_is_hidden_and_stops),
+                         ("new_default_releases_pinned_streams_and_wireplumber_forgets_them", new_default_releases_pinned_streams_and_wireplumber_forgets_them)] {
         let started = Instant::now();
         test();
         println!("test {name} ... ok ({:.1}s)", started.elapsed().as_secs_f64());

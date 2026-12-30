@@ -3427,5 +3427,9 @@
   "Notification sounds": "알림 소리",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "알림 종류마다 소리를 재생합니다: 테마 소리, 다른 소리, 직접 고른 소리 파일 또는 없음.",
   "Device connected and disconnected sounds": "장치 연결 및 연결 해제 소리",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "컨트롤러, 헤드셋, 드라이브 같은 USB 또는 Bluetooth 장치가 연결되거나 연결 해제될 때 소리를 재생합니다."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "컨트롤러, 헤드셋, 드라이브 같은 USB 또는 Bluetooth 장치가 연결되거나 연결 해제될 때 소리를 재생합니다.",
+  "Move playing apps to the new default device": "재생 중인 앱을 새 기본 장치로 이동",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "새 기본 출력 또는 입력 장치를 선택하면 재생 또는 녹음 중인 앱이 그 장치로 이동하며, 다른 장치로 옮겼던 앱도 포함됩니다. 출력이나 다른 앱을 녹음하는 앱은 그대로 유지됩니다.",
+  "Could not save the setting for moving apps: {error}": "앱 이동 설정을 저장할 수 없습니다: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "새 기본 출력 또는 입력 장치를 선택하면 재생 또는 녹음 중인 앱이 그 장치로 이동합니다."
 }

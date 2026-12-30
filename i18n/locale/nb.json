@@ -3248,5 +3248,9 @@
   "Notification sounds": "Varsellyder",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Spill av en lyd for hver type varsel: temaets lyd, en annen lyd, en egen lydfil eller ingen.",
   "Device connected and disconnected sounds": "Lyder når enheter kobles til og fra",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Spill av en lyd når en USB- eller Bluetooth-enhet, for eksempel en kontroller, et hodesett eller en stasjon, kobles til eller fra."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Spill av en lyd når en USB- eller Bluetooth-enhet, for eksempel en kontroller, et hodesett eller en stasjon, kobles til eller fra.",
+  "Move playing apps to the new default device": "Flytt apper som spiller av til den nye standardenheten",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Når du velger en ny standardenhet for utdata eller inndata, flyttes apper som spiller av eller tar opp til den, også apper du har flyttet til en annen enhet. Apper som tar opp en utgang eller en annen app, blir der de er.",
+  "Could not save the setting for moving apps: {error}": "Kunne ikke lagre innstillingen for flytting av apper: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Når du velger en ny standardenhet for utdata eller inndata, flyttes apper som spiller av eller tar opp til den."
 }

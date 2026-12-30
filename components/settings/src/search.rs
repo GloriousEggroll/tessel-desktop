@@ -195,6 +195,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "power", key: "critical_battery", title: "Critical battery action", detail: "Choose what happens when the battery is almost empty.", keywords: "power battery critical warning notification hibernate shutdown suspend empty", labels: &["Critical battery action"], target: "", subpage: "" },
     Setting { section: "audio", key: "mic_meter", title: "Microphone level meter", detail: "See the input level while you speak to test a microphone.", keywords: "sound audio input level mic microphone peak meter test volume", labels: &["Microphone level meter"], target: "", subpage: "inputs" },
     Setting { section: "audio", key: "volume_step", title: "Volume key step", detail: "Choose how much each press of the volume keys raises or lowers the volume.", keywords: "sound audio volume step increment increase decrease raise lower louder quieter keys keyboard media hotkey percent percentage amount", labels: &["Volume key step"], target: "", subpage: "outputs" },
+    Setting { section: "audio", key: "move_streams", title: "Move playing apps to the new default device", detail: "When you choose a new default output or input device, apps that are playing or recording move to it.", keywords: "sound audio default output input device speakers headset headphones microphone move switch follow change apps applications streams playing recording spotify browser pinned remembered", labels: &["Move playing apps to the new default device"], target: "", subpage: "outputs" },
     Setting { section: "audio", key: "tray_switch", title: "Switch output/input device from tray", detail: "Change the default output or input device from the tray menu.", keywords: "sound audio default output input device speakers headset headphones microphone dropdown tray switch", labels: &["Switch output/input device from tray"], target: "", subpage: "" },
     Setting { section: "network", key: "captive_portal", title: "Hotspot sign-in", detail: "Get a sign-in notification when a Wi-Fi network needs a captive portal login.", keywords: "network captive portal hotspot sign in login notification wifi public hotel airport", labels: &["Hotspot sign-in", "Captive portal", "Sign-in notification"], target: "", subpage: "" },
     Setting { section: "datetime", key: "first_weekday", title: "First day of the week", detail: "Choose the day that starts the week in calendars.", keywords: "date time calendar first day of week week start monday sunday saturday", labels: &["First day of the week"], target: "", subpage: "" },
@@ -440,6 +441,10 @@ mod tests {
         assert_eq!(index.search("Time format")[0].key, "format");
         assert_eq!(index.search("Audio")[0].key, "__section__");
         assert_eq!(keys(&index, "Volume key step")[0], ("audio", "volume_step"));
+        assert_eq!(keys(&index, "Move playing apps to the new default device")[0], ("audio", "move_streams"));
+        for query in ["move apps default device", "follow default output", "spotify headset"] {
+            assert!(keys(&index, query).contains(&("audio", "move_streams")), "{query}: {:?}", keys(&index, query));
+        }
         // The panel's Media switch is the first answer for "Media".
         assert_eq!(keys(&index, "Media")[0], ("dock", "media"));
         // The system tray (tray applications and applets in one group).

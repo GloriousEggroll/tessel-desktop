@@ -3248,5 +3248,9 @@
   "Notification sounds": "Zvuky upozornení",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Prehrať zvuk pre každý druh upozornenia: zvuk motívu, iný zvuk, vlastný zvukový súbor alebo žiadny.",
   "Device connected and disconnected sounds": "Zvuky pri pripojení a odpojení zariadení",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Prehrať zvuk, keď sa pripojí alebo odpojí zariadenie USB alebo Bluetooth, napríklad ovládač, náhlavná súprava alebo disk."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Prehrať zvuk, keď sa pripojí alebo odpojí zariadenie USB alebo Bluetooth, napríklad ovládač, náhlavná súprava alebo disk.",
+  "Move playing apps to the new default device": "Presunúť prehrávajúce aplikácie na nové predvolené zariadenie",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Keď zvolíte nové predvolené výstupné alebo vstupné zariadenie, aplikácie, ktoré prehrávajú alebo nahrávajú, sa naň presunú, vrátane aplikácií, ktoré ste presunuli na iné zariadenie. Aplikácie, ktoré nahrávajú výstup alebo inú aplikáciu, zostanú tam, kde sú.",
+  "Could not save the setting for moving apps: {error}": "Nastavenie presúvania aplikácií sa nepodarilo uložiť: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Keď zvolíte nové predvolené výstupné alebo vstupné zariadenie, aplikácie, ktoré prehrávajú alebo nahrávajú, sa naň presunú."
 }

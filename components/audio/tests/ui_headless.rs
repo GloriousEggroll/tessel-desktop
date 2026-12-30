@@ -862,6 +862,35 @@ fn volume_step_control_persists_and_applies_to_the_running_keys() {
     let _ = std::fs::remove_file(&path);
 }
 
+fn move_streams_switch_persists_and_shows_changes_made_elsewhere() {
+    let path = preferences::config_path();
+    let _ = std::fs::remove_file(&path);
+    let h = Harness::new(FakeMode::Populated);
+    let window = h.settings();
+    let switch = window.move_streams.clone();
+    let outputs = window.stack.child_by_name("outputs").unwrap();
+    assert!(switch.is_ancestor(&outputs), "the switch lives on the Output Devices page");
+    assert!(switch.is_active(), "on by default");
+    assert_accessible_label(&switch);
+    window.stack.set_visible_child_name("outputs");
+    wait_for(|| switch.is_mapped(), "move streams switch", 3.0);
+    assert!(!path.exists(), "showing the stored value writes nothing");
+    switch.set_active(false);
+    assert!(!preferences::move_streams_to_default(None));
+    let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(stored["move_streams_to_default"], false);
+    // The volume key step control keeps it.
+    window.volume_step.set_value(7.0);
+    assert!(!preferences::move_streams_to_default(None));
+    // A change made elsewhere (Global Settings) shows when the page is shown again.
+    preferences::set_move_streams_to_default(true, None).unwrap();
+    window.stack.set_visible_child_name("playback");
+    wait_for(|| !switch.is_mapped(), "outputs page hidden", 3.0);
+    window.stack.set_visible_child_name("outputs");
+    wait_for(|| switch.is_mapped() && switch.is_active(), "externally changed preference", 3.0);
+    let _ = std::fs::remove_file(&path);
+}
+
 fn unavailable_backend_shows_error_in_both_views() {
     let h = Harness::new(FakeMode::Unavailable);
     let window = h.settings();
@@ -898,6 +927,7 @@ const CASES: &[Case] = &[
     ("remote_launch_reuses_backend_and_routes_between_windows", remote_launch_reuses_backend_and_routes_between_windows),
     ("unavailable_backend_shows_error_in_both_views", unavailable_backend_shows_error_in_both_views),
     ("volume_step_control_persists_and_applies_to_the_running_keys", volume_step_control_persists_and_applies_to_the_running_keys),
+    ("move_streams_switch_persists_and_shows_changes_made_elsewhere", move_streams_switch_persists_and_shows_changes_made_elsewhere),
 ];
 
 fn main() {

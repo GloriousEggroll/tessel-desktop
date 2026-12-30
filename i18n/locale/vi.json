@@ -3248,5 +3248,9 @@
   "Notification sounds": "Âm thanh thông báo",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Phát âm thanh cho từng loại thông báo: âm thanh của chủ đề, âm thanh khác, tệp âm thanh của riêng bạn hoặc không có.",
   "Device connected and disconnected sounds": "Âm thanh khi kết nối và ngắt kết nối thiết bị",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Phát âm thanh khi thiết bị USB hoặc Bluetooth, như tay cầm, tai nghe hoặc ổ đĩa, được kết nối hay ngắt kết nối."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Phát âm thanh khi thiết bị USB hoặc Bluetooth, như tay cầm, tai nghe hoặc ổ đĩa, được kết nối hay ngắt kết nối.",
+  "Move playing apps to the new default device": "Chuyển các ứng dụng đang phát sang thiết bị mặc định mới",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Khi bạn chọn thiết bị đầu ra hoặc đầu vào mặc định mới, các ứng dụng đang phát hoặc ghi âm sẽ chuyển sang thiết bị đó, kể cả những ứng dụng bạn đã chuyển sang thiết bị khác. Các ứng dụng ghi một đầu ra hoặc một ứng dụng khác vẫn giữ nguyên.",
+  "Could not save the setting for moving apps: {error}": "Không thể lưu cài đặt chuyển ứng dụng: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Khi bạn chọn thiết bị đầu ra hoặc đầu vào mặc định mới, các ứng dụng đang phát hoặc ghi âm sẽ chuyển sang thiết bị đó."
 }

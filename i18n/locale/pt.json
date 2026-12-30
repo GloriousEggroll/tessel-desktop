@@ -3248,5 +3248,9 @@
   "Notification sounds": "Sons das notificações",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Reproduzir um som para cada tipo de notificação: o som do tema, outro som, um ficheiro de som seu ou nenhum.",
   "Device connected and disconnected sounds": "Sons ao ligar e desligar dispositivos",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Reproduzir um som quando um dispositivo USB ou Bluetooth, como um comando, auscultadores ou uma unidade, é ligado ou desligado."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Reproduzir um som quando um dispositivo USB ou Bluetooth, como um comando, auscultadores ou uma unidade, é ligado ou desligado.",
+  "Move playing apps to the new default device": "Mover as aplicações em reprodução para o novo dispositivo predefinido",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Quando escolhe um novo dispositivo de saída ou de entrada predefinido, as aplicações que estão a reproduzir ou a gravar passam para ele, incluindo as que tinha movido para outro dispositivo. As aplicações que gravam uma saída ou outra aplicação ficam onde estão.",
+  "Could not save the setting for moving apps: {error}": "Não foi possível guardar a definição para mover aplicações: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Quando escolhe um novo dispositivo de saída ou de entrada predefinido, as aplicações que estão a reproduzir ou a gravar passam para ele."
 }

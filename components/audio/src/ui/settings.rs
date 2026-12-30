@@ -46,6 +46,26 @@ fn volume_step_row(button: &gtk::SpinButton) -> gtk::Box {
     section
 }
 
+/// "Move playing apps to the new default device": title and switch in one
+/// row (for the settings search spotlight), the explanation below.
+fn move_streams_row(switch: &gtk::Switch) -> gtk::Box {
+    let section = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    section.set_margin_bottom(16);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let title = label(&tr!("Move playing apps to the new default device"), None);
+    title.set_hexpand(true);
+    title.set_xalign(0.0);
+    title.set_wrap(true);
+    append(&line, &title, true, false);
+    append(&line, switch, false, false);
+    append(&section, &line, false, false);
+    let helper = label(&tr!("When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are."), Some("muted"));
+    helper.set_ellipsize(gtk::pango::EllipsizeMode::None);
+    helper.set_wrap(true);
+    append(&section, &helper, false, false);
+    section
+}
+
 /// (key, title, icon, media class / "loopbacks" / None = devices, empty text).
 /// Some empty texts are untranslated literals in Python; kept for parity.
 pub fn pages() -> Vec<(&'static str, String, &'static str, Option<&'static str>, String)> {
@@ -77,6 +97,10 @@ pub struct AudioSettingsWindow {
     /// Set while the control shows the stored value, so that showing it never
     /// writes (a malformed file stays untouched until the user picks a step).
     volume_step_syncing: Rc<Cell<bool>>,
+    /// "Move playing apps to the new default device"
+    /// (`preferences::move_streams_to_default`), on the Output Devices page.
+    pub move_streams: gtk::Switch,
+    move_streams_syncing: Rc<Cell<bool>>,
     pub status_label: gtk::Label,
     /// `window._settings_host`: the Global Settings window that embeds these
     /// controls; dialogs are transient for it instead of the hidden window.
@@ -137,6 +161,10 @@ impl AudioSettingsWindow {
         style(&add_loopback_button, &["primary"]);
         add_loopback_button.set_valign(gtk::Align::Start);
         let volume_step = volume_step_button();
+        let move_streams = gtk::Switch::new();
+        move_streams.set_valign(gtk::Align::Center);
+        move_streams.set_active(preferences::move_streams_to_default(None));
+        move_streams.update_property(&[gtk::accessible::Property::Label(&tr!("Move playing apps to the new default device"))]);
         let mut page_map = IndexMap::new();
         let mut names = Vec::new();
         for (key, title, symbol, _class, empty_text) in pages() {
@@ -166,6 +194,7 @@ impl AudioSettingsWindow {
             }
             if key == "outputs" {
                 append(&page, &volume_step_row(&volume_step), false, false);
+                append(&page, &move_streams_row(&move_streams), false, false);
             }
             let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
             append(&page, &rows, false, false);
@@ -192,7 +221,7 @@ impl AudioSettingsWindow {
         let this = Rc::new(Self {
             weak: RefCell::new(Weak::new()), backend, window, stack, navigation, node_rows: RefCell::default(), device_rows: RefCell::default(),
             loopback_rows: RefCell::default(), loopback_dialog: RefCell::new(None), pages: RefCell::new(page_map), add_loopback_button,
-            volume_step, volume_step_syncing: Rc::default(), status_label, settings_host: RefCell::new(None), css,
+            volume_step, volume_step_syncing: Rc::default(), move_streams, move_streams_syncing: Rc::default(), status_label, settings_host: RefCell::new(None), css,
         });
         *this.weak.borrow_mut() = Rc::downgrade(&this);
         let weak = Rc::downgrade(&this);
@@ -211,6 +240,18 @@ impl AudioSettingsWindow {
         // it; show the stored value whenever the page is shown again.
         let weak = Rc::downgrade(&this);
         this.volume_step.connect_map(move |_| if let Some(this) = weak.upgrade() { this.sync_volume_step() });
+        let weak = Rc::downgrade(&this);
+        this.move_streams.connect_active_notify(move |switch| {
+            let Some(this) = weak.upgrade() else { return };
+            if this.move_streams_syncing.get() {
+                return;
+            }
+            if let Err(error) = preferences::set_move_streams_to_default(switch.is_active(), None) {
+                this.set_error(&tr!("Could not save the setting for moving apps: {error}", error = error));
+            }
+        });
+        let weak = Rc::downgrade(&this);
+        this.move_streams.connect_map(move |_| if let Some(this) = weak.upgrade() { this.sync_move_streams() });
         let weak = Rc::downgrade(&this);
         this.window.connect_unrealize(move |window| {
             if let Some(this) = weak.upgrade() {
@@ -387,6 +428,13 @@ impl AudioSettingsWindow {
         self.volume_step_syncing.set(true);
         self.volume_step.set_value(preferences::volume_step(None) as f64);
         self.volume_step_syncing.set(false);
+    }
+
+    /// Show the stored "move playing apps" preference (never cached).
+    pub fn sync_move_streams(&self) {
+        self.move_streams_syncing.set(true);
+        self.move_streams.set_active(preferences::move_streams_to_default(None));
+        self.move_streams_syncing.set(false);
     }
 
     pub fn page_titles(&self) -> Vec<String> {

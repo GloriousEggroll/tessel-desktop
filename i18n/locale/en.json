@@ -1398,5 +1398,9 @@
   "Notification sounds": "Notification sounds",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.",
   "Device connected and disconnected sounds": "Device connected and disconnected sounds",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.",
+  "Move playing apps to the new default device": "Move playing apps to the new default device",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.",
+  "Could not save the setting for moving apps: {error}": "Could not save the setting for moving apps: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "When you choose a new default output or input device, apps that are playing or recording move to it."
 }

@@ -3427,5 +3427,9 @@
   "Notification sounds": "通知サウンド",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "通知の種類ごとにサウンドを再生します: テーマのサウンド、別のサウンド、自分のサウンドファイル、またはなし。",
   "Device connected and disconnected sounds": "デバイスの接続・切断サウンド",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "コントローラー、ヘッドセット、ドライブなどの USB または Bluetooth デバイスが接続・切断されたときにサウンドを再生します。"
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "コントローラー、ヘッドセット、ドライブなどの USB または Bluetooth デバイスが接続・切断されたときにサウンドを再生します。",
+  "Move playing apps to the new default device": "再生中のアプリを新しい既定のデバイスに移動",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "新しい既定の出力デバイスまたは入力デバイスを選ぶと、再生中や録音中のアプリはそのデバイスに移動します。別のデバイスに移動したアプリも含まれます。出力や別のアプリを録音しているアプリはそのままです。",
+  "Could not save the setting for moving apps: {error}": "アプリ移動の設定を保存できませんでした: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "新しい既定の出力デバイスまたは入力デバイスを選ぶと、再生中や録音中のアプリはそのデバイスに移動します。"
 }

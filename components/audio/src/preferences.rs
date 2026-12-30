@@ -1,6 +1,8 @@
-//! Audio preferences that are not device state: currently the volume-key step.
+//! Audio preferences that are not device state: the volume-key step and
+//! whether choosing a new default device moves the running applications.
 //!
-//! Stored in `~/.config/tessel/audio/settings.json` (`{"volume_step": 5}`).
+//! Stored in `~/.config/tessel/audio/settings.json`
+//! (`{"volume_step": 5, "move_streams_to_default": true}`).
 //! Readers never cache it: the running tessel-audio primary reads it again at
 //! every volume-key burst, so a change from Audio Settings or Global Settings
 //! applies to the next key press without restarting anything. Writers merge
@@ -14,6 +16,10 @@ pub const VOLUME_STEP_KEY: &str = "volume_step";
 pub const DEFAULT_VOLUME_STEP: u32 = 5;
 pub const MIN_VOLUME_STEP: u32 = 1;
 pub const MAX_VOLUME_STEP: u32 = 25;
+/// When the user chooses a new default output (input), playback (recording)
+/// streams pinned to another device follow it (`AudioBackend::set_default`).
+pub const MOVE_STREAMS_KEY: &str = "move_streams_to_default";
+pub const DEFAULT_MOVE_STREAMS: bool = true;
 
 pub fn config_path() -> PathBuf {
     tessel_core::paths::component_config_dir("audio").join("settings.json")
@@ -76,6 +82,26 @@ pub fn set_volume_step(percent: u32, path: Option<&Path>) -> Result<u32, String>
     Ok(step)
 }
 
+/// "Move playing apps to the new default device" (re-read on every call;
+/// anything but a JSON boolean is the default, on).
+pub fn move_streams_to_default(path: Option<&Path>) -> bool {
+    read(&resolve(path)).get(MOVE_STREAMS_KEY).and_then(Value::as_bool).unwrap_or(DEFAULT_MOVE_STREAMS)
+}
+
+/// Store the move preference, keeping the file's other keys.
+pub fn set_move_streams_to_default(enabled: bool, path: Option<&Path>) -> Result<bool, String> {
+    let path = resolve(path);
+    let mut data = read(&path);
+    if data.get(MOVE_STREAMS_KEY).and_then(Value::as_bool) == Some(enabled) {
+        return Ok(enabled);
+    }
+    data.insert(MOVE_STREAMS_KEY.into(), Value::Bool(enabled));
+    let text = serde_json::to_string_pretty(&Value::Object(data)).unwrap_or_default() + "\n";
+    tessel_core::clock::atomic_write(&path, text.as_bytes(), ".settings-")
+        .map_err(|error| tessel_core::pyerr::os_error_text(&error))?;
+    Ok(enabled)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +157,29 @@ mod tests {
         let fresh = dir.join("new").join("settings.json");
         assert_eq!(set_volume_step(7, Some(&fresh)).unwrap(), 7);
         assert_eq!(volume_step(Some(&fresh)), 7);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn move_streams_defaults_on_and_keeps_other_keys() {
+        let dir = dir("move");
+        let path = dir.join("audio").join("settings.json");
+        assert!(move_streams_to_default(Some(&path)));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for invalid in ["{not json", r#"{"move_streams_to_default": "false"}"#, r#"{"move_streams_to_default": 0}"#] {
+            std::fs::write(&path, invalid).unwrap();
+            assert!(move_streams_to_default(Some(&path)), "{invalid}");
+        }
+        std::fs::write(&path, r#"{"volume_step": 10}"#).unwrap();
+        assert_eq!(set_move_streams_to_default(false, Some(&path)), Ok(false));
+        assert!(!move_streams_to_default(Some(&path)));
+        assert_eq!(volume_step(Some(&path)), 10);
+        let stored: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(stored, json!({"volume_step": 10, "move_streams_to_default": false}));
+        set_volume_step(3, Some(&path)).unwrap();
+        assert!(!move_streams_to_default(Some(&path)), "the step writer keeps it");
+        assert_eq!(set_move_streams_to_default(true, Some(&path)), Ok(true));
+        assert!(move_streams_to_default(Some(&path)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

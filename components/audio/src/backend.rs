@@ -38,6 +38,8 @@ pub trait NativeProxy {
     fn set_param(&self, id: &str, flags: u32, values: &[(&str, ParamValue)]) -> bool;
     /// `Wp.Metadata.set(subject, key, type, value)` (metadata proxies only).
     fn metadata_set(&self, _subject: i64, _key: &str, _type: &str, _value: &str) {}
+    /// `Wp.Metadata.set(subject, key, NULL, NULL)`: remove the entry.
+    fn metadata_clear(&self, _subject: i64, _key: &str) {}
     /// Identity of the underlying object (Python `==` on proxies).
     fn key(&self) -> usize;
 }
@@ -113,6 +115,9 @@ pub struct BackendOptions {
     pub connector: Rc<dyn Connector>,
     pub dump_path: Option<PathBuf>,
     pub meter: Option<MeterFactory>,
+    /// "Move playing apps to the new default device", asked at every
+    /// `set_default` (production: `preferences::move_streams_to_default`).
+    pub follow_default: Rc<dyn Fn() -> bool>,
 }
 
 impl BackendOptions {
@@ -124,6 +129,7 @@ impl BackendOptions {
             connector: Rc::new(crate::wp::WpConnector),
             dump_path: glib::find_program_in_path("pw-dump"),
             meter: Some(Rc::new(|serial, callback| crate::level::PeakMonitor::start(serial, callback).map(|m| Box::new(m) as Box<dyn LevelMeter>))),
+            follow_default: Rc::new(|| crate::preferences::move_streams_to_default(None)),
         }
     }
 }
@@ -157,6 +163,7 @@ pub struct Inner {
     monitor_loopbacks: bool,
     loopback_monitor: RefCell<Option<LoopbackMonitor>>,
     meter: Option<MeterFactory>,
+    follow_default: Rc<dyn Fn() -> bool>,
     /// Tests: record `_later` names instead of scheduling (Python mocks `_later`).
     pub(crate) record_later: Cell<bool>,
     /// `pw-dump --monitor` processes started (tests: one per connection).
@@ -205,6 +212,7 @@ impl AudioBackend {
             monitor_loopbacks: options.monitor_loopbacks,
             loopback_monitor: RefCell::new(None),
             meter: options.meter,
+            follow_default: options.follow_default,
             record_later: Cell::new(false),
             snapshots_spawned: Cell::new(0),
             later_log: RefCell::default(),
@@ -797,9 +805,82 @@ impl AudioBackend {
             if !api.is_some_and(|api| api.set_default_configured_node_name(&media_class, &name)) {
                 return Err("WirePlumber could not change the default device.".into());
             }
+            if (self.0.follow_default)() {
+                self.release_pinned_streams(&media_class);
+            }
             self.request_snapshot();
             Ok(())
         })
+    }
+
+    /// The streams that follow a new default of `media_class` (see
+    /// `release_pinned_streams`): (stream id, pin keys).
+    pub fn pinned_streams(&self, media_class: &str) -> Vec<(i64, Vec<String>)> {
+        let (stream_class, targets): (&str, &[&str]) = match media_class {
+            "Audio/Sink" => ("Stream/Output/Audio", &["Audio/Sink"]),
+            "Audio/Source" => ("Stream/Input/Audio", &["Audio/Source", "Audio/Source/Virtual"]),
+            _ => return Vec::new(),
+        };
+        let state = self.0.state.borrow();
+        state
+            .nodes
+            .values()
+            .filter(|n| n.media_class == stream_class && !n.pin_keys.is_empty())
+            .filter(|n| !n.keeps_target && !n.loopback_internal && n.loopback_id.is_none())
+            .filter(|n| match n.pin_target.and_then(|t| state.nodes.get(&t)) {
+                Some(target) => targets.contains(&target.media_class.as_str()),
+                // A playback pin can only name an output; one that names a
+                // device that is gone (or "-1") is stale. A recording pin that
+                // names nothing known may be another program or a monitor.
+                None => stream_class == "Stream/Output/Audio",
+            })
+            .map(|n| (n.id, n.pin_keys.clone()))
+            .collect()
+    }
+
+    /// Remove the "default" metadata pins of the streams that should follow
+    /// the new default device. WirePlumber then links them to the default
+    /// (linking/rescan on metadata-changed), and its state-stream hook saves
+    /// "no target" for the application, so it also starts on the default the
+    /// next time instead of on the device it was moved to before.
+    fn release_pinned_streams(&self, media_class: &str) {
+        let streams = self.pinned_streams(media_class);
+        if streams.is_empty() {
+            return;
+        }
+        let Some(metadata) = self.0.metadata.borrow().clone() else {
+            crate::log!("WARNING", "WirePlumber routing metadata is unavailable; streams keep their devices");
+            return;
+        };
+        for (id, keys) in streams {
+            for key in &keys {
+                metadata.metadata_clear(id, key);
+            }
+            self.forget_pins(id, &keys);
+        }
+    }
+
+    /// `pw-dump --monitor` prints nothing when a metadata entry is removed
+    /// (PipeWire 1.6), so drop our own removals from the merged graph and the
+    /// model; otherwise the next graph update would bring the pin back.
+    fn forget_pins(&self, subject: i64, keys: &[String]) {
+        for object in self.0.graph.borrow_mut().values_mut() {
+            let is_default = crate::graph::kind(object.as_object().unwrap_or(&serde_json::Map::new())) == "Metadata"
+                && [&object["props"]["metadata.name"], &object["info"]["props"]["metadata.name"]].iter().any(|n| n.as_str() == Some("default"));
+            if !is_default {
+                continue;
+            }
+            if let Some(serde_json::Value::Array(entries)) = object.get_mut("metadata") {
+                entries.retain(|entry| {
+                    !(tessel_core::pyjson::py_int(entry.get("subject")) == Some(subject)
+                        && entry.get("key").and_then(|k| k.as_str()).is_some_and(|k| keys.iter().any(|key| key == k)))
+                });
+            }
+        }
+        if let Some(node) = self.0.state.borrow_mut().nodes.get_mut(&subject) {
+            node.pin_keys.clear();
+            node.pin_target = None;
+        }
     }
 
     pub fn move_stream(&self, stream_id: i64, target_id: i64) -> Outcome {
@@ -1002,6 +1083,9 @@ pub(crate) mod tests {
         fn metadata_set(&self, subject: i64, key: &str, kind: &str, value: &str) {
             self.metadata.borrow_mut().push((subject, key.into(), kind.into(), value.into()));
         }
+        fn metadata_clear(&self, subject: i64, key: &str) {
+            self.metadata.borrow_mut().push((subject, key.into(), String::new(), "<removed>".into()));
+        }
         fn key(&self) -> usize { self as *const Self as usize }
     }
 
@@ -1046,7 +1130,8 @@ pub(crate) mod tests {
     }
 
     pub fn options(store: LoopbackStore) -> BackendOptions {
-        BackendOptions { monitor_loopbacks: false, loopback_store: store, connector: Rc::new(NoConnector), dump_path: None, meter: None }
+        BackendOptions { monitor_loopbacks: false, loopback_store: store, connector: Rc::new(NoConnector), dump_path: None, meter: None,
+                         follow_default: Rc::new(|| true) }
     }
 
     pub struct Controls {
@@ -1060,9 +1145,13 @@ pub(crate) mod tests {
 
     /// ControlTests.setUp
     pub fn controls() -> Controls {
+        controls_with(options(LoopbackStore::new(Some("/nonexistent/loopbacks.json".into()))))
+    }
+
+    pub fn controls_with(options: BackendOptions) -> Controls {
         let errors: Rc<RefCell<Vec<String>>> = Rc::default();
         let sink = errors.clone();
-        let backend = AudioBackend::new(|| {}, move |m| sink.borrow_mut().push(m.into()), options(LoopbackStore::new(Some("/nonexistent/loopbacks.json".into()))));
+        let backend = AudioBackend::new(|| {}, move |m| sink.borrow_mut().push(m.into()), options);
         backend.0.record_later.set(true);
         let (nodes, devices, defaults) = parse_snapshot(&fixture());
         let mut proxies = IndexMap::new();
@@ -1157,6 +1246,106 @@ pub(crate) mod tests {
         assert_eq!(c.backend.set_default(20), Ok(true));
         assert_eq!(*c.defaults.0.borrow(), [("Audio/Sink".to_owned(), "speakers".to_owned())]);
         assert_eq!(c.backend.set_default(30), Ok(false));
+    }
+
+    /// Streams pinned through the "default" metadata, next to the fixture
+    /// (20 speakers = default sink, 21 mic = default source, 31 records the
+    /// speakers' monitor).
+    fn add_pinned_streams(c: &Controls) {
+        let mut state = c.backend.state_mut();
+        let mut add = |id: i64, class: &str, keys: &[&str], target: Option<i64>, edit: &dyn Fn(&mut Node)| {
+            let mut node = Node::new(id, id * 10, &format!("stream{id}"), "Stream", class);
+            node.pin_keys = keys.iter().map(|k| k.to_string()).collect();
+            node.pin_target = target;
+            edit(&mut node);
+            state.nodes.insert(id, node);
+            c.backend.0.proxies.borrow_mut().insert(id, FakeProxy::new(id, id * 10));
+        };
+        add(22, "Audio/Sink", &[], None, &|_| {});
+        add(23, "Audio/Source/Virtual", &[], None, &|_| {});
+        add(60, "Stream/Output/Audio", &["target.object"], Some(22), &|_| {});
+        add(61, "Stream/Output/Audio", &["target.object", "target.node"], Some(20), &|_| {});
+        add(62, "Stream/Output/Audio", &["target.object"], Some(22), &|n| n.keeps_target = true);
+        add(63, "Stream/Output/Audio", &["target.object"], Some(22), &|n| n.loopback_internal = true);
+        add(64, "Stream/Output/Audio", &["target.object"], None, &|_| {});
+        add(65, "Stream/Output/Audio", &[], None, &|_| {});
+        add(66, "Stream/Output/Audio", &["target.object"], Some(31), &|_| {});
+        add(70, "Stream/Input/Audio", &["target.object"], Some(23), &|_| {});
+        add(71, "Stream/Input/Audio", &["target.object"], Some(20), &|_| {});
+        add(72, "Stream/Input/Audio", &["target.object"], Some(60), &|_| {});
+        add(73, "Stream/Input/Audio", &["target.object"], None, &|_| {});
+        add(74, "Stream/Input/Audio", &["target.node"], Some(21), &|n| n.loopback_id = Some("x".into()));
+        add(75, "Stream/Input/Audio", &["target.node"], Some(21), &|_| {});
+    }
+
+    fn removed(c: &Controls) -> Vec<(i64, String)> {
+        c.metadata.metadata.borrow().iter().filter(|e| e.3 == "<removed>").map(|e| (e.0, e.1.clone())).collect()
+    }
+
+    #[test]
+    fn new_default_output_releases_pinned_playback_only() {
+        let c = controls();
+        add_pinned_streams(&c);
+        assert_eq!(c.backend.set_default(22), Ok(true));
+        assert_eq!(*c.defaults.0.borrow(), [("Audio/Sink".to_owned(), "stream22".to_owned())]);
+        // Pinned to another output, to the new one, or to a device that is
+        // gone; never a stream that keeps its own target, a Tessel loopback,
+        // a stream without a pin, one routed into another stream, or a recording.
+        assert_eq!(removed(&c), [(60, "target.object".into()), (61, "target.object".into()), (61, "target.node".into()),
+                                 (64, "target.object".into())]);
+    }
+
+    #[test]
+    fn new_default_input_releases_recordings_from_input_devices_only() {
+        let c = controls();
+        add_pinned_streams(&c);
+        assert_eq!(c.backend.set_default(21), Ok(true));
+        // A virtual input counts as an input device; a monitor of an output,
+        // another program, an unknown target and Tessel's own streams stay.
+        assert_eq!(removed(&c), [(70, "target.object".into()), (75, "target.node".into())]);
+        assert_eq!(c.backend.pinned_streams("Video/Source"), []);
+    }
+
+    #[test]
+    fn released_pins_leave_the_merged_graph_and_model() {
+        let c = controls();
+        *c.backend.0.graph.borrow_mut() = fixture().into_iter().map(|o| (o["id"].as_i64().unwrap(), o)).collect();
+        c.backend.apply_batch(&json!([{"id": 50, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"}, "metadata": [
+            {"subject": 31, "key": "target.object", "type": "Spa:Id", "value": "210"},
+            {"subject": 31, "key": "target.node", "type": "Spa:Id", "value": "21"},
+            {"subject": 30, "key": "target.object", "type": "Spa:Id", "value": "210"}]}]));
+        let (nodes, _, _) = parse_snapshot(c.backend.0.graph.borrow().values());
+        assert_eq!(nodes[&31].pin_keys, ["target.object", "target.node"]);
+        c.backend.state_mut().nodes[&31] = nodes[&31].clone();
+        assert_eq!(c.backend.set_default(21), Ok(true));
+        assert_eq!(removed(&c), [(31, "target.object".into()), (31, "target.node".into())]);
+        assert!(c.backend.state().nodes[&31].pin_keys.is_empty());
+        let (nodes, _, defaults) = parse_snapshot(c.backend.0.graph.borrow().values());
+        assert!(nodes[&31].pin_keys.is_empty(), "a later graph update does not bring the pin back");
+        assert_eq!(nodes[&30].pin_keys, ["target.object"], "other subjects keep theirs");
+        assert_eq!(defaults["Audio/Sink"], 20);
+    }
+
+    #[test]
+    fn releasing_streams_follows_the_preference_and_never_fails_the_default() {
+        let enabled = Rc::new(Cell::new(false));
+        let flag = enabled.clone();
+        let mut opts = options(LoopbackStore::new(Some("/nonexistent/loopbacks.json".into())));
+        opts.follow_default = Rc::new(move || flag.get());
+        let c = controls_with(opts);
+        add_pinned_streams(&c);
+        assert_eq!(c.backend.set_default(22), Ok(true));
+        assert!(removed(&c).is_empty(), "off: pins stay");
+        enabled.set(true);
+        *c.backend.0.metadata.borrow_mut() = None;
+        assert_eq!(c.backend.set_default(20), Ok(true));
+        assert_eq!(c.defaults.0.borrow().len(), 2);
+        assert!(c.errors.borrow().is_empty(), "missing metadata only skips the moves");
+        // A failed default change moves nothing.
+        *c.backend.0.metadata.borrow_mut() = Some(c.metadata.clone());
+        *c.backend.0.default_api.borrow_mut() = None;
+        assert_eq!(c.backend.set_default(22), Ok(false));
+        assert!(removed(&c).is_empty());
     }
 
     #[test]

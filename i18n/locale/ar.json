@@ -3248,5 +3248,9 @@
   "Notification sounds": "أصوات الإشعارات",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "تشغيل صوت لكل نوع من الإشعارات: صوت السمة، أو صوت آخر، أو ملف صوتي خاص بك، أو بلا صوت.",
   "Device connected and disconnected sounds": "أصوات توصيل الأجهزة وفصلها",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "تشغيل صوت عند توصيل جهاز USB أو بلوتوث أو فصله، مثل وحدة تحكم أو سماعة رأس أو محرك أقراص."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "تشغيل صوت عند توصيل جهاز USB أو بلوتوث أو فصله، مثل وحدة تحكم أو سماعة رأس أو محرك أقراص.",
+  "Move playing apps to the new default device": "نقل التطبيقات قيد التشغيل إلى الجهاز الافتراضي الجديد",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "عند اختيار جهاز إخراج أو إدخال افتراضي جديد، تنتقل إليه التطبيقات التي تشغّل الصوت أو تسجّله، بما فيها التطبيقات التي نقلتها إلى جهاز آخر. أما التطبيقات التي تسجّل جهاز إخراج أو تطبيقًا آخر فتبقى كما هي.",
+  "Could not save the setting for moving apps: {error}": "تعذّر حفظ إعداد نقل التطبيقات: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "عند اختيار جهاز إخراج أو إدخال افتراضي جديد، تنتقل إليه التطبيقات التي تشغّل الصوت أو تسجّله."
 }

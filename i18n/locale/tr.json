@@ -3248,5 +3248,9 @@
   "Notification sounds": "Bildirim sesleri",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Her bildirim türü için ses çal: tema sesi, başka bir ses, kendi ses dosyanız veya hiçbiri.",
   "Device connected and disconnected sounds": "Aygıt bağlanma ve bağlantı kesilme sesleri",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Denetleyici, kulaklık veya sürücü gibi bir USB veya Bluetooth aygıtı bağlandığında ya da bağlantısı kesildiğinde ses çal."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Denetleyici, kulaklık veya sürücü gibi bir USB veya Bluetooth aygıtı bağlandığında ya da bağlantısı kesildiğinde ses çal.",
+  "Move playing apps to the new default device": "Çalan uygulamaları yeni varsayılan aygıta taşı",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Yeni bir varsayılan çıkış veya giriş aygıtı seçtiğinizde, çalan ya da kayıt yapan uygulamalar, başka bir aygıta taşıdıklarınız da dahil, bu aygıta geçer. Bir çıkışı veya başka bir uygulamayı kaydeden uygulamalar olduğu yerde kalır.",
+  "Could not save the setting for moving apps: {error}": "Uygulamaları taşıma ayarı kaydedilemedi: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Yeni bir varsayılan çıkış veya giriş aygıtı seçtiğinizde, çalan ya da kayıt yapan uygulamalar bu aygıta geçer."
 }

@@ -68,6 +68,11 @@ fn get_or<'a>(map: &'a Map<String, Value>, key: &str, fallback: Option<&'a Value
     if map.contains_key(key) { map.get(key) } else { fallback }
 }
 
+/// WirePlumber's `parseBool`: true, "true" or "1".
+fn wp_bool(value: Option<&Value>) -> bool {
+    is_true_value(value) || value.and_then(Value::as_str) == Some("1")
+}
+
 /// Convert a native pw-dump snapshot to UI models.
 pub fn parse_snapshot<'a>(objects: impl IntoIterator<Item = &'a Value>) -> (Nodes, Devices, Defaults) {
     let mut nodes = Nodes::new();
@@ -147,6 +152,11 @@ pub fn parse_snapshot<'a>(objects: impl IntoIterator<Item = &'a Value>) -> (Node
                 loopback_id: props.get("audio.manager.loopback.id").filter(|v| truthy(v)).map(py_str),
                 loopback_internal: is_true_value(props.get("audio.manager.loopback.internal"))
                     || is_true_value(props.get("audio.manager.meter")),
+                pin_keys: Vec::new(),
+                pin_target: None,
+                keeps_target: props.contains_key("target.object")
+                    || props.contains_key("node.target")
+                    || ["node.dont-move", "node.dont-reconnect", "stream.capture.sink"].iter().any(|key| wp_bool(props.get(*key))),
             });
         } else if kind == "Link" {
             links.push((
@@ -165,6 +175,8 @@ pub fn parse_snapshot<'a>(objects: impl IntoIterator<Item = &'a Value>) -> (Node
     let serials: IndexMap<String, i64> = nodes.values().map(|n| (n.serial.to_string(), n.id)).collect();
     let resolve = |text: &str| names.get(text).or_else(|| serials.get(text)).copied();
     let mut targets: IndexMap<Option<i64>, Option<i64>> = IndexMap::new();
+    // subject -> (keys, target.object target, target.node target)
+    let mut pins: IndexMap<i64, (Vec<String>, Option<Option<i64>>, Option<Option<i64>>)> = IndexMap::new();
     for entry in metadata {
         let Some(entry) = entry.as_object() else { continue };
         let key = get_str(entry, "key");
@@ -189,7 +201,20 @@ pub fn parse_snapshot<'a>(objects: impl IntoIterator<Item = &'a Value>) -> (Node
                 }
             }
             Some("target.object") => {
-                targets.insert(py_int(entry.get("subject")), resolve(&py_str_opt(value)));
+                let target = resolve(&py_str_opt(value));
+                targets.insert(py_int(entry.get("subject")), target);
+                if let Some(subject) = py_int(entry.get("subject")) {
+                    let pin = pins.entry(subject).or_default();
+                    pin.0.push("target.object".into());
+                    pin.1 = Some(target);
+                }
+            }
+            Some("target.node") => {
+                if let Some(subject) = py_int(entry.get("subject")) {
+                    let pin = pins.entry(subject).or_default();
+                    pin.0.push("target.node".into());
+                    pin.2 = Some(py_int(value).filter(|id| nodes.contains_key(id)));
+                }
             }
             _ => {}
         }
@@ -253,6 +278,11 @@ pub fn parse_snapshot<'a>(objects: impl IntoIterator<Item = &'a Value>) -> (Node
         node.routes = routes;
         node.route_index = route_index;
         node.target_id = target_id;
+        if let Some((keys, object, legacy)) = pins.get(&id) {
+            // WirePlumber prefers target.object over target.node.
+            node.pin_keys = keys.clone();
+            node.pin_target = (*object).or(*legacy).flatten();
+        }
     }
     (nodes, devices, defaults)
 }
@@ -471,6 +501,38 @@ pub(crate) mod tests {
         data[3]["info"]["props"].as_object_mut().unwrap().shift_remove("target.object");
         let (nodes, _, _) = parse_snapshot(&data);
         assert_eq!(nodes[&30].target_id, None);
+    }
+
+    #[test]
+    fn metadata_pins_and_streams_that_keep_their_own_target() {
+        let mut data: Vec<Value> = fixture().into_iter().filter(|o| !o["type"].as_str().unwrap().ends_with(":Link")).collect();
+        for (id, props) in [(32, json!({"dont": 1})), (33, json!({"node.dont-move": "true"})), (34, json!({"node.dont-reconnect": "1"})),
+                            (35, json!({"stream.capture.sink": true})), (36, json!({"node.target": "20"})), (37, json!({"node.dont-move": "false"}))] {
+            let mut props = props.as_object().unwrap().clone();
+            props.insert("object.serial".into(), json!(id * 10));
+            props.insert("media.class".into(), json!("Stream/Input/Audio"));
+            props.insert("node.name".into(), json!(format!("s{id}")));
+            data.insert(data.len() - 1, object("Node", id, Value::Object(props), json!({}), json!({})));
+        }
+        let last = data.len() - 1;
+        let entries = data[last]["metadata"].as_array_mut().unwrap();
+        entries.push(json!({"subject": 31, "key": "target.object", "type": "Spa:Id", "value": "210"}));
+        entries.push(json!({"subject": 31, "key": "target.node", "type": "Spa:Id", "value": "20"}));
+        entries.push(json!({"subject": 32, "key": "target.node", "type": "Spa:Id", "value": "21"}));
+        entries.push(json!({"subject": 33, "key": "target.object", "type": "Spa:Id", "value": "-1"}));
+        let (nodes, _, _) = parse_snapshot(&data);
+        assert_eq!((nodes[&31].pin_keys.clone(), nodes[&31].pin_target), (vec!["target.object".to_owned(), "target.node".to_owned()], Some(21)),
+                   "target.object wins over target.node");
+        assert_eq!((nodes[&32].pin_keys.clone(), nodes[&32].pin_target), (vec!["target.node".to_owned()], Some(21)));
+        assert_eq!((nodes[&33].pin_keys.len(), nodes[&33].pin_target), (1, None));
+        assert!(nodes[&20].pin_keys.is_empty() && nodes[&34].pin_keys.is_empty());
+        assert!(nodes[&30].keeps_target, "target.object in its own properties");
+        for id in [33, 34, 35, 36] {
+            assert!(nodes[&id].keeps_target, "{id}");
+        }
+        for id in [31, 32, 37] {
+            assert!(!nodes[&id].keeps_target, "{id}");
+        }
     }
 
     #[test]

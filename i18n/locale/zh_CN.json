@@ -3427,5 +3427,9 @@
   "Notification sounds": "通知声音",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "为每种通知播放声音：主题声音、其他声音、自己的声音文件或不发声。",
   "Device connected and disconnected sounds": "设备连接和断开声音",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "USB 或蓝牙设备（例如手柄、耳机或驱动器）连接或断开时播放声音。"
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "USB 或蓝牙设备（例如手柄、耳机或驱动器）连接或断开时播放声音。",
+  "Move playing apps to the new default device": "将正在播放的应用移到新的默认设备",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "选择新的默认输出或输入设备后，正在播放或录音的应用会移到该设备，包括你曾移到其他设备的应用。录制某个输出或其他应用的应用保持不变。",
+  "Could not save the setting for moving apps: {error}": "无法保存移动应用的设置：{error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "选择新的默认输出或输入设备后，正在播放或录音的应用会移到该设备。"
 }

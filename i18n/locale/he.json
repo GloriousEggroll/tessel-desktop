@@ -3248,5 +3248,9 @@
   "Notification sounds": "צלילי התראות",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "השמעת צליל לכל סוג התראה: צליל ערכת הנושא, צליל אחר, קובץ צליל משלכם או ללא צליל.",
   "Device connected and disconnected sounds": "צלילי חיבור וניתוק של התקנים",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "השמעת צליל כשהתקן USB או Bluetooth, כמו בקר, אוזניות או כונן, מחובר או מנותק."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "השמעת צליל כשהתקן USB או Bluetooth, כמו בקר, אוזניות או כונן, מחובר או מנותק.",
+  "Move playing apps to the new default device": "העברת יישומים שמנגנים להתקן ברירת המחדל החדש",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "כשבוחרים התקן פלט או קלט חדש כברירת מחדל, יישומים שמנגנים או מקליטים עוברים אליו, כולל יישומים שהעברת להתקן אחר. יישומים שמקליטים פלט או יישום אחר נשארים במקומם.",
+  "Could not save the setting for moving apps: {error}": "לא ניתן לשמור את הגדרת העברת היישומים: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "כשבוחרים התקן פלט או קלט חדש כברירת מחדל, יישומים שמנגנים או מקליטים עוברים אליו."
 }

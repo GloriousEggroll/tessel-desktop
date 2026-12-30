@@ -3248,5 +3248,9 @@
   "Notification sounds": "Lyde for underretninger",
   "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.": "Afspil en lyd for hver slags underretning: temaets lyd, en anden lyd, din egen lydfil eller ingen.",
   "Device connected and disconnected sounds": "Lyde ved tilslutning og frakobling af enheder",
-  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Afspil en lyd, når en USB- eller Bluetooth-enhed, f.eks. en controller, et headset eller et drev, tilsluttes eller frakobles."
+  "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.": "Afspil en lyd, når en USB- eller Bluetooth-enhed, f.eks. en controller, et headset eller et drev, tilsluttes eller frakobles.",
+  "Move playing apps to the new default device": "Flyt afspillende apps til den nye standardenhed",
+  "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Når du vælger en ny standardenhed til output eller input, flyttes apps, der afspiller eller optager, til den, også apps, du har flyttet til en anden enhed. Apps, der optager et output eller en anden app, bliver, hvor de er.",
+  "Could not save the setting for moving apps: {error}": "Indstillingen for flytning af apps kunne ikke gemmes: {error}",
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Når du vælger en ny standardenhed til output eller input, flyttes apps, der afspiller eller optager, til den."
 }
