@@ -36,6 +36,10 @@ fn register_targets(page: &SettingsPage, view: &NotificationSettingsPage) {
     page.add_target("fullscreen_switch", &view.0.fullscreen_switch);
     page.add_target("timeout_spin", &view.0.timeout_spin);
     page.add_target("popup_size", &view.0.popup_size);
+    page.add_target("sounds_switch", &view.0.sounds_switch);
+    if let Some((_, chooser)) = view.0.sound_rows.iter().find(|(kind, _)| *kind == tessel_notifications::sound::Kind::DeviceAdded) {
+        page.add_target("device_sounds", chooser.dropdown());
+    }
 }
 
 pub(crate) fn build(host: &Host, factories: &Factories) -> Result<SettingsPage, String> {

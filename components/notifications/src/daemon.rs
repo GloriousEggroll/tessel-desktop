@@ -4,7 +4,9 @@
 
 use crate::backend::WindowBackend;
 use crate::model::{app_key, Event, NotificationModel, SharedModel};
+use crate::devices::{Action, DeviceMonitor};
 use crate::policy::FullscreenWatcher;
+use crate::sound::{Cue, Quiet, SoundPlayer};
 use crate::service::{Command, NotificationService};
 use crate::ui::{Client, NotificationCenter, NotificationSettings, ToastStack};
 use gtk::prelude::*;
@@ -44,6 +46,11 @@ pub struct Inner {
     monitor_signal: RefCell<Option<glib::SignalHandlerId>>,
     dock_watch: RefCell<Option<tessel_gtk::placement::DockPlacementWatch>>,
     reposition_source: RefCell<Option<glib::SourceId>>,
+    /// Notification and device sounds (#99); tests swap the launcher.
+    sound_player: RefCell<Rc<SoundPlayer>>,
+    /// Start the USB/Bluetooth monitor at startup (tests turn it off).
+    device_sounds: Cell<bool>,
+    devices: RefCell<Option<DeviceMonitor>>,
 }
 
 #[derive(Clone)]
@@ -90,6 +97,8 @@ impl Daemon {
             presentation_hold: Cell::new(true), expiry_source: RefCell::new(None), dnd_source: RefCell::new(None),
             monitors: RefCell::new(None), monitor_signal: RefCell::new(None), dock_watch: RefCell::new(None),
             reposition_source: RefCell::new(None),
+            sound_player: RefCell::new(Rc::new(SoundPlayer::new(crate::sound::default_launcher()))),
+            device_sounds: Cell::new(true), devices: RefCell::new(None),
         }));
         let weak = daemon.weak();
         app.connect_startup(move |_| if let Some(d) = upgrade(&weak) { d.startup() });
@@ -173,6 +182,13 @@ impl Daemon {
         let guard = FullscreenWatcher::new(&backend, move || if let Some(d) = upgrade(&weak) { d.policy_changed() }, None);
         self.0.guard.replace(Some(guard));
         backend.start();
+        // The service is resident for the whole session and already owns the
+        // sound settings and Do Not Disturb, so device sounds live here too.
+        if self.0.device_sounds.get() {
+            let weak = self.weak();
+            let monitor = DeviceMonitor::start(move |action| if let Some(d) = upgrade(&weak) { d.device_sound(action); });
+            self.0.devices.replace(Some(monitor));
+        }
         self.schedule_expiry();
         self.schedule_dnd();
         let display = gdk::Display::default().ok_or("No display")?;
@@ -338,6 +354,7 @@ impl Daemon {
         }
         if kind == "notify" {
             let muted = model.with(|m| m.items.get(&ident).is_some_and(|item| m.item_muted(item)));
+            self.notification_sound(ident, muted);
             if self.center_visible() {
                 model.mark_read();
             } else if muted {
@@ -544,6 +561,38 @@ impl Daemon {
         self.0.app.quit();
     }
 
+    /// Replace the sound player's launcher (tests: never play audio).
+    pub fn set_sound_launcher(&self, launcher: crate::sound::Launcher) {
+        self.0.sound_player.replace(Rc::new(SoundPlayer::new(launcher)));
+    }
+
+    pub fn sound_player(&self) -> Rc<SoundPlayer> { self.0.sound_player.borrow().clone() }
+
+    /// Whether startup starts the device monitor (call before `run`).
+    pub fn set_device_sounds(&self, enabled: bool) {
+        self.0.device_sounds.set(enabled);
+    }
+
+    fn play(&self, cue: &Cue, muted: bool) -> bool {
+        let Some(model) = self.model() else { return false };
+        let (settings, dnd) = model.with(|m| (m.settings.clone(), m.dnd_active()));
+        let player = self.sound_player();
+        player.play(cue, &settings, Quiet { do_not_disturb: dnd, muted_app: muted }, &crate::sound_ui::theme_name())
+    }
+
+    /// The sound of a notification that just arrived (none for silent updates).
+    pub fn notification_sound(&self, ident: u32, muted: bool) -> bool {
+        let Some(cue) = self.model().and_then(|m| m.with(|m| m.items.get(&ident).and_then(|i| i.sound_cue.clone()))) else {
+            return false;
+        };
+        self.play(&cue, muted)
+    }
+
+    /// A device was connected or disconnected: its sound, no notification.
+    pub fn device_sound(&self, action: Action) -> bool {
+        self.play(&Cue::device(action.kind()), false)
+    }
+
     fn shutdown(&self) {
         if let (Some(monitors), Some(signal)) = (self.0.monitors.borrow().as_ref(), self.0.monitor_signal.take()) {
             monitors.disconnect(signal);
@@ -557,6 +606,9 @@ impl Daemon {
         }
         if let Some(guard) = self.0.guard.take() {
             guard.close();
+        }
+        if let Some(devices) = self.0.devices.take() {
+            devices.close();
         }
         if let Some(backend) = self.0.backend.take() {
             backend.close();

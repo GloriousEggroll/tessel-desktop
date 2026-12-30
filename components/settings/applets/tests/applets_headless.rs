@@ -714,6 +714,16 @@ fn test_notifications_share_service_controls_and_release_subscription(fx: &Fx) {
     // Margins + scroller + shared footer.
     check!(page.widget.first_child().unwrap().is::<gtk::ScrolledWindow>());
     check!(page.widget.last_child() == Some(view.status_label.clone().upcast()));
+    // Sounds (#99): searchable, on without the setting, written through the service.
+    for key in ["dnd_switch", "sounds_switch", "device_sounds"] {
+        check!(page.search_targets.borrow().contains_key(key), "notifications target {key}");
+    }
+    check!(view.sounds_switch.is_active(), "sounds on without the setting");
+    view.sounds_switch.set_active(false);
+    check!(client.history.borrow().last() == Some(&json!({"sounds_enabled": false})), "{:?}", client.history.borrow());
+    let (_, added) = view.sound_rows.iter().find(|(kind, _)| *kind == tessel_notifications::sound::Kind::DeviceAdded).unwrap();
+    added.dropdown().set_selected(1);
+    check!(client.history.borrow().last() == Some(&json!({"sounds": {"device-added": "none"}})), "{:?}", client.history.borrow());
     page.close();
     check!(client.closed.get());
 }

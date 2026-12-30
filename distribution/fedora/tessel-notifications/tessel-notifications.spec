@@ -40,6 +40,9 @@ BuildRequires:  systemd-rpm-macros
 Requires:       tessel-common >= %{version}
 Requires:       libnotify
 Requires:       tessel-wayland-helpers
+# Notification and device sounds (#99): pw-play and the event sounds.
+Requires:       pipewire-utils
+Requires:       sound-theme-freedesktop
 
 %description
 Tessel notifications. Part of the Tessel desktop.

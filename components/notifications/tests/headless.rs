@@ -612,6 +612,87 @@ fn palette_tracks_selected_monitor_and_tears_down(ui: &mut Ui) {
     assert!(view.0.theme.is_closed());
 }
 
+thread_local! {
+    /// Files the fake sound launchers were asked to play (nothing is ever played).
+    static SOUNDS: RefCell<Vec<std::path::PathBuf>> = const { RefCell::new(Vec::new()) };
+}
+
+fn fake_launcher() -> tessel_notifications::sound::Launcher {
+    Rc::new(|program, args, playing| {
+        assert_eq!(program, "pw-play");
+        playing.store(false, std::sync::atomic::Ordering::SeqCst);
+        SOUNDS.with(|s| s.borrow_mut().push(std::path::PathBuf::from(args.last().unwrap())));
+        Ok(())
+    })
+}
+
+fn sounds() -> Vec<std::path::PathBuf> { SOUNDS.with(|s| s.take()) }
+
+/// A private freedesktop theme in `$XDG_DATA_HOME/sounds` (searched first).
+fn private_sounds(names: &[&str]) -> std::path::PathBuf {
+    let stereo = tessel_core::paths::data_home().join("sounds/freedesktop/stereo");
+    let home = std::env::var("HOME").unwrap();
+    assert!(stereo.starts_with(&home) && home.contains("/cbt/"), "private data home");
+    std::fs::create_dir_all(&stereo).unwrap();
+    for name in names {
+        std::fs::write(stereo.join(format!("{name}.oga")), b"OggS").unwrap();
+    }
+    stereo
+}
+
+fn settings_sounds_section_writes_choices_previews_and_picks_files(ui: &mut Ui) {
+    use tessel_notifications::sound::Kind;
+    use tessel_notifications::sound_ui::CUSTOM;
+    let stereo = private_sounds(&["device-added", "message"]);
+    let page = ui.page();
+    page.0.preview.replace(Rc::new(ui::preview_player(fake_launcher())));
+    page.0.pick_file.replace(Rc::new(|_, done| done(Some("/home/u/wilhelm.ogg".into()))));
+    sounds();
+    assert!(page.0.sounds_switch.is_active(), "on without the setting");
+    assert_eq!(page.0.sound_rows.iter().map(|r| r.0).collect::<Vec<_>>(), Kind::ALL);
+    assert!(ui.client.actions().is_empty(), "refresh never writes");
+    let row = |kind| page.0.sound_rows.iter().find(|r| r.0 == kind).unwrap().1.clone();
+    let im = row(Kind::Messages);
+    assert_eq!(im.dropdown().selected(), 0, "the theme sound");
+    let index = |chooser: &tessel_notifications::sound_ui::SoundChooser, value: &str| {
+        chooser.values().iter().position(|v| v == value).unwrap() as u32
+    };
+    assert!(im.values().iter().any(|v| v == "device-added"), "the theme's sounds are listed: {:?}", im.values());
+    im.dropdown().set_selected(index(&im, "none"));
+    assert_eq!(ui.client.actions().last().unwrap(), &json!(["settings", {"sounds": {"im": "none"}}]));
+    im.dropdown().set_selected(index(&im, CUSTOM));
+    assert_eq!(ui.client.actions().last().unwrap(), &json!(["settings", {"sounds": {"im": "/home/u/wilhelm.ogg"}}]));
+    page.refresh();
+    assert_eq!(im.values()[im.dropdown().selected() as usize], "/home/u/wilhelm.ogg", "the file is shown");
+    // Cancelling the file chooser keeps the saved choice.
+    page.0.pick_file.replace(Rc::new(|_, done| done(None)));
+    let count = ui.client.actions().len();
+    im.dropdown().set_selected(index(&im, CUSTOM));
+    assert_eq!(ui.client.actions().len(), count);
+    assert_eq!(im.values()[im.dropdown().selected() as usize], "/home/u/wilhelm.ogg");
+    im.dropdown().set_selected(0);
+    assert_eq!(ui.client.actions().last().unwrap(), &json!(["settings", {"sounds": {}}]), "the theme sound is no key");
+    // Preview plays the chosen sound, also with sounds off.
+    let added = row(Kind::DeviceAdded);
+    added.preview_button().emit_clicked();
+    assert_eq!(sounds(), [stereo.join("device-added.oga")]);
+    page.0.sounds_switch.set_active(false);
+    assert_eq!(ui.client.actions().last().unwrap(), &json!(["settings", {"sounds_enabled": false}]));
+    page.refresh();
+    assert!(!added.widget().is_sensitive() && !im.widget().is_sensitive(), "choices follow the switch");
+    // Per-application sounds beside the mute switches.
+    let apps = page.0.app_sounds.borrow().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(apps, ["Software"]);
+    let app = page.0.app_sounds.borrow()["Software"].clone();
+    assert_eq!(app.dropdown().selected(), 0);
+    app.dropdown().set_selected(index(&app, "none"));
+    assert_eq!(ui.client.actions().last().unwrap(), &json!(["settings", {"app_sounds": {"Software": "none"}}]));
+    let count = ui.client.actions().len();
+    page.refresh();
+    assert_eq!(ui.client.actions().len(), count, "syncing never writes");
+    assert_eq!(app.dropdown().selected(), index(&app, "none"));
+}
+
 type UiTest = fn(&mut Ui);
 
 fn run_ui() -> Vec<&'static str> {
@@ -635,6 +716,7 @@ fn run_ui() -> Vec<&'static str> {
         ("avatar_images_are_thumbnails_and_pictures_stay_bounded", avatar_images_are_thumbnails_and_pictures_stay_bounded),
         ("history_cards_use_the_same_bounded_rules", history_cards_use_the_same_bounded_rules),
         ("settings_popup_size_dropdown_writes_and_follows_the_setting", settings_popup_size_dropdown_writes_and_follows_the_setting),
+        ("settings_sounds_section_writes_choices_previews_and_picks_files", settings_sounds_section_writes_choices_previews_and_picks_files),
     ];
     gtk::init().expect("GTK on the private compositor");
     let mut failed = Vec::new();
@@ -1077,6 +1159,65 @@ fn toasts_follow_the_notifications_applet_when_the_dock_starts_and_changes(case:
     model.close(fourth, 2);
 }
 
+fn notification_and_device_sounds_follow_settings_dnd_and_mutes(case: &DaemonCase) {
+    use tessel_notifications::devices::Action;
+    let stereo = private_sounds(&["message", "message-new-instant", "dialog-warning", "device-added", "device-removed", "bell"]);
+    let custom = stereo.parent().unwrap().join("wilhelm.ogg");
+    std::fs::write(&custom, b"OggS").unwrap();
+    let model = case.model();
+    let player = case.daemon.sound_player();
+    player.min_interval.set(Duration::ZERO);
+    sounds();
+    let chat = |title: &str, replaces: u32, extra: Vec<(&str, Variant)>| {
+        let mut hints = vec![("category", "im.received".to_variant())];
+        hints.extend(extra);
+        case.notify(title, 0, replaces, "Isolated chat", hints)
+    };
+    case.simple("Sound: default");
+    assert_eq!(sounds(), [stereo.join("message.oga")], "on by default, the theme sound");
+    let first = chat("Sound: chat", 0, vec![]);
+    assert_eq!(sounds(), [stereo.join("message-new-instant.oga")]);
+    chat("Sound: chat updated", first, vec![]);
+    assert_eq!(sounds(), Vec::<std::path::PathBuf>::new(), "an update is silent");
+    chat("Sound: hinted", 0, vec![("sound-name", "bell".to_variant())]);
+    assert_eq!(sounds(), [stereo.join("bell.oga")], "the app's sound-name");
+    chat("Sound: suppressed", 0, vec![("suppress-sound", true.to_variant())]);
+    assert!(sounds().is_empty(), "suppress-sound");
+    case.notify("Sound: critical", 0, 0, "Isolated test", vec![("urgency", 2u8.to_variant())]);
+    assert_eq!(sounds(), [stereo.join("dialog-warning.oga")]);
+    model.set_settings(&json!({"sounds": {"im": custom.to_string_lossy()}})).unwrap();
+    chat("Sound: custom", 0, vec![("sound-name", "bell".to_variant())]);
+    assert_eq!(sounds(), [custom.clone()], "the user's file beats the app's hint");
+    model.set_settings(&json!({"muted_apps": ["Isolated chat"]})).unwrap();
+    chat("Sound: muted", 0, vec![]);
+    assert!(sounds().is_empty(), "muted apps are silent");
+    model.set_settings(&json!({"muted_apps": [], "do_not_disturb": true})).unwrap();
+    chat("Sound: dnd", 0, vec![]);
+    assert!(!case.daemon.device_sound(Action::Added));
+    assert!(sounds().is_empty(), "Do Not Disturb is silent");
+    model.set_settings(&json!({"do_not_disturb": false})).unwrap();
+    assert!(case.daemon.device_sound(Action::Added));
+    assert!(case.daemon.device_sound(Action::Removed));
+    assert_eq!(sounds(), [stereo.join("device-added.oga"), stereo.join("device-removed.oga")], "device sounds, no notification");
+    model.set_settings(&json!({"sounds": {"device-removed": custom.to_string_lossy(), "device-added": "none"}})).unwrap();
+    assert!(!case.daemon.device_sound(Action::Added));
+    assert!(case.daemon.device_sound(Action::Removed));
+    assert_eq!(sounds(), [custom.clone()]);
+    model.set_settings(&json!({"sounds_enabled": false, "sounds": {}})).unwrap();
+    case.simple("Sound: off");
+    assert!(!case.daemon.device_sound(Action::Removed));
+    assert!(sounds().is_empty(), "the master switch");
+    // Rate limit: a burst of notifications is one sound.
+    model.set_settings(&json!({"sounds_enabled": true})).unwrap();
+    player.min_interval.set(tessel_notifications::sound::MIN_INTERVAL);
+    std::thread::sleep(tessel_notifications::sound::MIN_INTERVAL);
+    for index in 0..5 {
+        case.simple(&format!("Sound: burst {index}"));
+    }
+    assert_eq!(sounds().len(), 1, "one sound for the burst");
+    model.clear_history();
+}
+
 type DaemonTest = fn(&DaemonCase);
 
 fn run_daemon() -> Vec<&'static str> {
@@ -1088,8 +1229,12 @@ fn run_daemon() -> Vec<&'static str> {
         ("popup_size_applies_live_and_bounds_images", popup_size_applies_live_and_bounds_images),
         ("toasts_follow_the_notifications_applet_when_the_dock_starts_and_changes",
          toasts_follow_the_notifications_applet_when_the_dock_starts_and_changes),
+        ("notification_and_device_sounds_follow_settings_dnd_and_mutes", notification_and_device_sounds_follow_settings_dnd_and_mutes),
     ];
     let daemon = Daemon::new();
+    // Never play audio, never watch the real USB bus or system bus here.
+    daemon.set_sound_launcher(fake_launcher());
+    daemon.set_device_sounds(false);
     let failed = Rc::new(RefCell::new(Vec::new()));
     let (sink, handle) = (failed.clone(), daemon.clone());
     glib::timeout_add_local_once(Duration::from_millis(100), move || {

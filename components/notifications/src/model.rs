@@ -21,8 +21,8 @@ pub const MAX_TOTAL_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_ACTIVE: usize = 100;
 pub const MAX_HISTORY: i64 = 500;
 pub const MAX_STATE_BYTES: u64 = 32 * 1024 * 1024;
-pub const SETTING_KEYS: [&str; 7] =
-    ["do_not_disturb", "dnd_until", "suppress_fullscreen", "timeout_ms", "history_limit", "muted_apps", "popup_size"];
+pub const SETTING_KEYS: [&str; 10] = ["do_not_disturb", "dnd_until", "suppress_fullscreen", "timeout_ms", "history_limit",
+                                      "muted_apps", "popup_size", "sounds_enabled", "sounds", "app_sounds"];
 pub const POPUP_SIZES: [&str; 3] = ["small", "medium", "large"];
 
 /// The `popup_size` setting: how large popups are on screen.
@@ -148,6 +148,10 @@ pub fn default_settings() -> Map<String, Value> {
     map.insert("muted_apps".into(), json!([]));
     // PopupSize key: small, medium or large.
     map.insert("popup_size".into(), json!("medium"));
+    // Notification and device sounds (sound.rs): on, the theme's sound for every type.
+    map.insert("sounds_enabled".into(), json!(true));
+    map.insert("sounds".into(), json!({}));
+    map.insert("app_sounds".into(), json!({}));
     map
 }
 
@@ -373,6 +377,10 @@ pub struct Item {
     pub deadline: Option<f64>,
     pub hover_remaining: Option<f64>,
     pub close_reason: Option<u32>,
+    /// The sound hints it came with (session-local, never journaled).
+    pub sound_hints: crate::sound::Hints,
+    /// The sound it asks for when it arrived; `None` for silent updates.
+    pub sound_cue: Option<crate::sound::Cue>,
 }
 
 impl Item {
@@ -642,6 +650,12 @@ impl NotificationModel {
             old = self.items.values().find(|item| item.active && item.stack_tag == stack_tag
                 && item.app_name == app_name && item.desktop_entry == desktop_entry).map(|item| item.id);
         }
+        let sound_hints = crate::sound::Hints {
+            file: hints.get("sound-file").map_or_else(String::new, |h| h.text(4096)),
+            name: hints.get("sound-name").map_or_else(String::new, |h| h.text(256)),
+            suppress: boolean_hint(hints.get("suppress-sound")),
+        };
+        let replaced = old.and_then(|id| self.items.get(&id)).map(|item| item.sound_hints.clone());
         let ident = old.unwrap_or_else(|| self.new_id());
         let urgency = integer_hint(hints.get("urgency"), 1, 0, 2);
         let mut timeout = (args.expire_timeout as i64).clamp(-1, 0x7fff_ffff);
@@ -665,19 +679,22 @@ impl NotificationModel {
             image = hints.get("icon_data").and_then(image_data);
         }
         let now = (self.monotonic)();
+        let category = hints.get("category").map_or_else(String::new, |h| h.text(256));
+        let sound_cue = crate::sound::wants_sound(replaced.as_ref(), hints.contains_key("value"), &sound_hints)
+            .then(|| crate::sound::Cue::notification(&category, urgency, sound_hints.clone(), &app_key_of(&desktop_entry, &app_name)));
         let item = Item {
             id: ident, app_name, summary: text(&args.summary, 4096), body: text(&args.body, 16384),
             icon: text(&args.app_icon, 4096), image_path, image, actions: pairs, urgency,
             progress: hints.contains_key("value").then(|| integer_hint(hints.get("value"), 0, 0, 100)),
             timestamp: (self.clock)(), active: true, read: false,
             transient: boolean_hint(hints.get("transient")), resident: boolean_hint(hints.get("resident")),
-            desktop_entry, category: hints.get("category").map_or_else(String::new, |h| h.text(256)),
+            desktop_entry, category,
             stack_tag, sender,
             output: Some(hints.get("x-tessel-dock-output").map_or_else(String::new, |h| h.text(128))),
             workspace: Some(boolean_hint(hints.get("x-tessel-dock-workspace"))),
             expire_timeout: timeout,
             deadline: (timeout != 0).then(|| now + timeout as f64 / 1000.0),
-            hover_remaining: None, close_reason: None,
+            hover_remaining: None, close_reason: None, sound_hints, sound_cue,
         };
         self.items.insert(ident, item);
         self.trim();
@@ -844,7 +861,7 @@ impl NotificationModel {
         let is_int = |value: &Value| matches!(value, Value::Number(n) if !n.is_f64());
         for (key, value) in map {
             match key.as_str() {
-                "do_not_disturb" | "suppress_fullscreen" if !value.is_boolean() => {
+                "do_not_disturb" | "suppress_fullscreen" | "sounds_enabled" if !value.is_boolean() => {
                     return Err(format!("{key} must be true or false"));
                 }
                 "timeout_ms" if !(is_int(value) && value.as_i64().is_some_and(|v| (1000..=60000).contains(&v))) => {
@@ -861,6 +878,12 @@ impl NotificationModel {
                 }
                 "popup_size" if !value.as_str().is_some_and(|v| POPUP_SIZES.contains(&v)) => {
                     return Err("popup_size must be small, medium or large".into());
+                }
+                "sounds" if !crate::sound::valid_sounds(value) => {
+                    return Err("sounds must map notification types to sounds".into());
+                }
+                "app_sounds" if !crate::sound::valid_app_sounds(value) => {
+                    return Err("app_sounds must map applications to sounds".into());
                 }
                 "muted_apps" => {
                     let valid = value.as_array().is_some_and(|list| {
@@ -997,6 +1020,13 @@ impl NotificationModel {
             if map.get("popup_size").is_some_and(|v| !v.as_str().is_some_and(|v| POPUP_SIZES.contains(&v))) {
                 map.remove("popup_size");
             }
+            // Bad sound choices fall back to the theme sounds instead of discarding every setting.
+            for (key, valid) in [("sounds_enabled", Value::is_boolean as fn(&Value) -> bool),
+                                 ("sounds", crate::sound::valid_sounds), ("app_sounds", crate::sound::valid_app_sounds)] {
+                if map.get(key).is_some_and(|v| !valid(v)) {
+                    map.remove(key);
+                }
+            }
         }
         let Ok(settings) = Self::validate_settings(&settings) else { return };
         for (key, value) in settings.clone() {
@@ -1027,7 +1057,7 @@ impl NotificationModel {
                 read: boolean_value(raw.get("read")), transient: false, resident: false,
                 desktop_entry: get("desktop_entry", 256), category: get("category", 256), stack_tag: String::new(),
                 sender: String::new(), output: None, workspace: None, expire_timeout: 0, deadline: None,
-                hover_remaining: None, close_reason: None,
+                hover_remaining: None, close_reason: None, sound_hints: Default::default(), sound_cue: None,
             });
         }
     }

@@ -6,6 +6,8 @@
 //! every label uses `set_text`.
 
 use crate::model::{app_groups, dnd_deadline, fit_size, image_is_thumbnail, AppGroup, PopupSize};
+use crate::sound::{Cue, Kind, Quiet, SoundPlayer};
+use crate::sound_ui::{self, FilePicker, SoundChooser};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, pango};
@@ -1367,12 +1369,45 @@ pub struct PageInner {
     pub apps_box: gtk::Box,
     pub apps_empty: gtk::Label,
     pub app_switches: RefCell<indexmap::IndexMap<String, gtk::Switch>>,
+    /// Per-application sound choices, beside the mute switches.
+    pub app_sounds: RefCell<indexmap::IndexMap<String, SoundChooser>>,
+    pub sounds_switch: gtk::Switch,
+    /// One chooser per notification type and device event.
+    pub sound_rows: Vec<(Kind, SoundChooser)>,
+    theme_sounds: RefCell<Vec<String>>,
+    /// Plays the ▶ previews (tests swap the launcher).
+    pub preview: RefCell<Rc<SoundPlayer>>,
+    /// Asks for a custom sound file (tests swap it).
+    pub pick_file: RefCell<FilePicker>,
     apps_signature: RefCell<Option<Vec<(String, String, Value)>>>,
     pub status_label: gtk::Label,
 }
 
 #[derive(Clone)]
 pub struct SettingsPage(pub Rc<PageInner>);
+
+/// What a sound chooser sets: a type's sound or an application's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SoundTarget {
+    Type(Kind),
+    App(String),
+}
+
+impl SoundTarget {
+    fn setting(&self) -> (&'static str, String) {
+        match self {
+            SoundTarget::Type(kind) => ("sounds", kind.key().to_owned()),
+            SoundTarget::App(key) => ("app_sounds", key.clone()),
+        }
+    }
+}
+
+/// Previews follow clicks quickly; still one sound at a time.
+pub fn preview_player(launcher: crate::sound::Launcher) -> SoundPlayer {
+    let player = SoundPlayer::new(launcher);
+    player.min_interval.set(std::time::Duration::from_millis(250));
+    player
+}
 
 fn settings_row(title: &str, description: &str) -> (gtk::Box, gtk::Box) {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
@@ -1449,6 +1484,7 @@ impl SettingsPage {
         }));
         row.append(&dnd_options);
         root.append(&row);
+        let (sounds_switch, sound_rows) = Self::sounds_section(&root, &slot);
         let apps_title = gtk::Label::builder().label(tr!("Applications")).xalign(0.0).build();
         apps_title.add_css_class("section-title");
         root.append(&apps_title);
@@ -1471,10 +1507,15 @@ impl SettingsPage {
             fullscreen_switch: fullscreen_switch.clone(), timeout_spin: timeout_spin.clone(), popup_size: popup_size.clone(),
             dnd_until_label, dnd_options,
             dnd_buttons, apps_box, apps_empty, app_switches: RefCell::new(indexmap::IndexMap::new()),
+            app_sounds: RefCell::new(indexmap::IndexMap::new()), sounds_switch: sounds_switch.clone(), sound_rows,
+            theme_sounds: RefCell::new(tessel_core::sound::theme_sounds(&sound_ui::theme_name(), &tessel_core::sound::sound_dirs())),
+            preview: RefCell::new(Rc::new(preview_player(crate::sound::default_launcher()))),
+            pick_file: RefCell::new(sound_ui::pick_audio_file()),
             apps_signature: RefCell::new(None), status_label,
         }));
         slot.replace(Rc::downgrade(&page.0));
-        for (switch, key) in [(&dnd_switch, "do_not_disturb"), (&fullscreen_switch, "suppress_fullscreen")] {
+        for (switch, key) in [(&dnd_switch, "do_not_disturb"), (&fullscreen_switch, "suppress_fullscreen"),
+                              (&sounds_switch, "sounds_enabled")] {
             let weak = Rc::downgrade(&page.0);
             switch.connect_active_notify(move |switch| {
                 if let Some(inner) = weak.upgrade() {
@@ -1507,6 +1548,125 @@ impl SettingsPage {
     }
 
     pub fn widget(&self) -> &gtk::Box { &self.0.root }
+
+    /// The "Sounds" section: the master switch and one chooser per type.
+    fn sounds_section(root: &gtk::Box, slot: &Rc<RefCell<Weak<PageInner>>>) -> (gtk::Switch, Vec<(Kind, SoundChooser)>) {
+        let title = gtk::Label::builder().label(tr!("Sounds")).xalign(0.0).build();
+        title.add_css_class("section-title");
+        root.append(&title);
+        let subtitle = gtk::Label::builder()
+            .label(tr!("Choose a sound for each kind of notification, a sound of your own, or none. Do Not Disturb and muted applications are silent."))
+            .xalign(0.0).wrap(true).build();
+        subtitle.add_css_class("settings-description");
+        subtitle.add_css_class("muted");
+        root.append(&subtitle);
+        let (row, _) = settings_row("Play sounds",
+            "Play a sound when a notification arrives and when a USB or Bluetooth device is connected or disconnected.");
+        let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
+        accessible(&switch, &tr!("Play sounds"));
+        row.append(&switch);
+        root.append(&row);
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        list.set_widget_name("sound_types");
+        let mut rows = Vec::new();
+        for kind in Kind::ALL {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            row.add_css_class("settings-card");
+            let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).hexpand(true).valign(gtk::Align::Center).build();
+            labels.append(&gtk::Label::builder().label(tr!(kind.label())).xalign(0.0).wrap(true).build());
+            if matches!(kind, Kind::DeviceAdded | Kind::DeviceRemoved) {
+                let text = if kind == Kind::DeviceAdded {
+                    tr!("A USB or Bluetooth device, such as a controller, headset or drive, is connected. No notification is shown.")
+                } else {
+                    tr!("A USB or Bluetooth device is disconnected. No notification is shown.")
+                };
+                let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true).build();
+                label.set_max_width_chars(44);
+                label.add_css_class("settings-description");
+                label.add_css_class("muted");
+                labels.append(&label);
+            }
+            row.append(&labels);
+            let chooser = Self::new_chooser(slot, &tr!(kind.label()), &tr!("Theme sound"), SoundTarget::Type(kind));
+            row.append(chooser.widget());
+            list.append(&row);
+            rows.push((kind, chooser));
+        }
+        root.append(&list);
+        (switch, rows)
+    }
+
+    fn new_chooser(slot: &Rc<RefCell<Weak<PageInner>>>, name: &str, default_label: &str, target: SoundTarget) -> SoundChooser {
+        let (choose, play) = (slot.clone(), slot.clone());
+        let preview_target = target.clone();
+        SoundChooser::new(name, default_label, Rc::new(move |value| {
+            if let Some(inner) = choose.borrow().upgrade() {
+                SettingsPage(inner).sound_chosen(&target, value);
+            }
+        }), Rc::new(move || {
+            if let Some(inner) = play.borrow().upgrade() {
+                SettingsPage(inner).preview(&preview_target);
+            }
+        }))
+    }
+
+    fn chooser(&self, name: &str, default_label: &str, target: SoundTarget) -> SoundChooser {
+        Self::new_chooser(&Rc::new(RefCell::new(Rc::downgrade(&self.0))), name, default_label, target)
+    }
+
+    fn sound_chosen(&self, target: &SoundTarget, value: &str) {
+        let inner = &self.0;
+        if inner.syncing.get() || inner.destroyed.get() {
+            return;
+        }
+        if value != sound_ui::CUSTOM {
+            self.write_sound(target, value);
+            return;
+        }
+        let parent = inner.root.root().and_downcast::<gtk::Window>();
+        let weak = Rc::downgrade(&self.0);
+        let target = target.clone();
+        let pick = inner.pick_file.borrow().clone();
+        pick(parent, Box::new(move |path| {
+            let Some(page) = weak.upgrade().map(SettingsPage) else { return };
+            match path.filter(|p| p.is_absolute()) {
+                Some(path) => page.write_sound(&target, &path.to_string_lossy()),
+                // Cancelled: show the saved choice again.
+                None => page.refresh(),
+            }
+        }));
+    }
+
+    fn write_sound(&self, target: &SoundTarget, value: &str) {
+        let (setting, key) = target.setting();
+        let state = self.0.client.state();
+        let mut map = state.get("settings").and_then(|s| s.get(setting)).and_then(Value::as_object).cloned().unwrap_or_default();
+        // The menu re-selecting the saved choice is not a change.
+        if map.get(&key).and_then(Value::as_str).unwrap_or("") == value {
+            return;
+        }
+        if value.is_empty() {
+            map.remove(&key);
+        } else {
+            map.insert(key, json!(value));
+        }
+        let mut patch = Map::new();
+        patch.insert(setting.into(), Value::Object(map));
+        self.0.client.set_settings(Value::Object(patch));
+    }
+
+    /// Play the chosen sound of a row, also while sounds or Do Not Disturb are off.
+    pub fn preview(&self, target: &SoundTarget) {
+        let state = self.0.client.state();
+        let mut settings = state.get("settings").and_then(Value::as_object).cloned().unwrap_or_default();
+        settings.insert("sounds_enabled".into(), json!(true));
+        let cue = match target {
+            SoundTarget::Type(kind) => Cue::device(*kind),
+            SoundTarget::App(key) => Cue { app_key: key.clone(), ..Cue::device(Kind::Default) },
+        };
+        let player = self.0.preview.borrow().clone();
+        player.play(&cue, &settings, Quiet::default(), &sound_ui::theme_name());
+    }
 
     fn mute_changed(&self, active: bool, key: &str) {
         if self.0.syncing.get() || self.0.destroyed.get() {
@@ -1548,6 +1708,7 @@ impl SettingsPage {
             inner.apps_box.remove(&child);
         }
         inner.app_switches.borrow_mut().clear();
+        inner.app_sounds.borrow_mut().clear();
         for (key, name, icon) in apps {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             row.add_css_class("settings-card");
@@ -1556,6 +1717,9 @@ impl SettingsPage {
             let label = gtk::Label::builder().label(name.as_str()).xalign(0.0).hexpand(true).build();
             label.set_ellipsize(pango::EllipsizeMode::End);
             row.append(&label);
+            let chooser = self.chooser(name, &tr!("Same as its type"), SoundTarget::App(key.clone()));
+            row.append(chooser.widget());
+            inner.app_sounds.borrow_mut().insert(key.clone(), chooser);
             let mute = gtk::Label::new(Some(&tr!("Mute")));
             mute.add_css_class("muted");
             row.append(&mute);
@@ -1602,6 +1766,19 @@ impl SettingsPage {
             switch.set_active(muted.contains(key));
         }
         inner.apps_empty.set_visible(apps.is_empty());
+        let enabled = settings.get("sounds_enabled").map_or(true, tessel_core::pyjson::truthy);
+        inner.sounds_switch.set_active(enabled);
+        let theme = inner.theme_sounds.borrow().clone();
+        let choice = |setting: &str, key: &str| -> String {
+            settings.get(setting).and_then(|m| m.get(key)).and_then(Value::as_str).unwrap_or("").to_owned()
+        };
+        for (kind, chooser) in &inner.sound_rows {
+            chooser.set(&theme, &choice("sounds", kind.key()), &tr!("Theme sound"));
+        }
+        let app_sounds: Vec<(String, SoundChooser)> = inner.app_sounds.borrow().iter().map(|(k, c)| (k.clone(), c.clone())).collect();
+        for (key, chooser) in &app_sounds {
+            chooser.set(&theme, &choice("app_sounds", key), &tr!("Same as its type"));
+        }
         inner.syncing.set(false);
         let ready = inner.client.ready();
         inner.dnd_switch.set_sensitive(ready);
@@ -1611,6 +1788,10 @@ impl SettingsPage {
         inner.dnd_options.set_sensitive(ready);
         for (_, switch) in switches {
             switch.set_sensitive(ready);
+        }
+        inner.sounds_switch.set_sensitive(ready);
+        for chooser in inner.sound_rows.iter().map(|r| &r.1).chain(app_sounds.iter().map(|a| &a.1)) {
+            chooser.set_sensitive(ready && enabled);
         }
         let error = inner.client.error();
         let status = if !error.is_empty() { error.clone() } else if ready { String::new() } else { tr!("Connecting to the notification service…") };

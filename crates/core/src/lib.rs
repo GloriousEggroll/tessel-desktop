@@ -33,6 +33,7 @@ pub mod service_settings;
 pub mod shell;
 pub mod sun;
 pub mod single_instance;
+pub mod sound;
 pub mod startup;
 pub mod timer;
 pub mod values;

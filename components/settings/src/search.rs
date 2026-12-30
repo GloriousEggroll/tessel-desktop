@@ -121,6 +121,8 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "notifications", key: "applications", title: "Application notifications", detail: "Mute notifications from individual applications.", keywords: "notifications applications apps per app mute silence block", labels: &["Applications", "Mute"], target: "", subpage: "" },
     Setting { section: "notifications", key: "duration", title: "Popup duration", detail: "Choose how long normal notification popups remain visible.", keywords: "notifications timeout duration seconds popup", labels: &["Popup duration"], target: "timeout_spin", subpage: "" },
     Setting { section: "notifications", key: "popup_size", title: "Notification size", detail: "How large notification popups are on screen.", keywords: "notifications popup size small medium large bigger smaller oversized huge too big scale avatar picture image", labels: &["Notification size"], target: "popup_size", subpage: "" },
+    Setting { section: "notifications", key: "sounds", title: "Notification sounds", detail: "Play a sound for each kind of notification: the theme sound, another sound, a sound file of your own, or none.", keywords: "notifications sound sounds audio alert chime ding beep ping tone ringtone play custom file own wav ogg mp3 silent quiet mute message chat email critical theme wilhelm", labels: &["Sounds", "Play sounds"], target: "sounds_switch", subpage: "" },
+    Setting { section: "notifications", key: "device_sounds", title: "Device connected and disconnected sounds", detail: "Play a sound when a USB or Bluetooth device, such as a controller, headset or drive, is connected or disconnected.", keywords: "device devices sound sounds usb bluetooth controller gamepad joystick headset headphones drive stick plug unplug plugged unplugged connect disconnect connected disconnected insert remove audio alert wilhelm", labels: &["Device connected", "Device disconnected"], target: "device_sounds", subpage: "" },
     Setting { section: "layout", key: "presets", title: "Desktop Layout", detail: "Apply a preset arrangement of the dock, panel and desktop.", keywords: "layout preset windows win taskbar start menu arrangement dock panel bar", labels: &["Desktop Layout"], target: "presets", subpage: "" },
     Setting { section: "theme", key: "wallpaper", title: "Wallpaper", detail: "Choose an image, video, placement, or background color for each display.", keywords: "theme background wallpaper picture photo video browse add remove desktop", labels: &["Image or video", "Placement", "Theme & Wallpaper"], target: "", subpage: "" },
     Setting { section: "theme", key: "slideshow", title: "Wallpaper slideshow", detail: "Change the wallpaper automatically, with pictures from a folder or ones you choose.", keywords: "wallpaper background slideshow slide show rotate rotation change cycle switch automatic automatically interval timer minutes hour daily random shuffle folder pictures photos next", labels: &["Slideshow", "Pictures from", "Change picture every", "Shuffle"], target: "slideshow", subpage: "" },
@@ -545,6 +547,12 @@ mod tests {
             assert!(keys(&index, query).contains(&("capture", "play_sound")), "{query}");
         }
         assert_eq!(keys(&index, "Play a sound when a screenshot is taken")[0], ("capture", "play_sound"));
+        for query in ["notification sound", "custom notification sound", "sound file", "chime", "wilhelm", "message sound"] {
+            assert!(keys(&index, query).contains(&("notifications", "sounds")), "{query}");
+        }
+        for query in ["controller unplugged sound", "usb sound", "bluetooth connected sound", "device disconnected", "plug in sound"] {
+            assert!(keys(&index, query).contains(&("notifications", "device_sounds")), "{query}");
+        }
         for query in ["device name", "hostname", "computer name", "rename", "rename computer", "change hostname", "pc name"] {
             assert!(keys(&index, query).contains(&("systeminfo", "rename")), "{query}");
         }

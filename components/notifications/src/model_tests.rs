@@ -223,7 +223,8 @@ fn journal_format_matches_python() {
     f.model.close(ident, 1);
     let text = std::fs::read_to_string(f.dir.join("state.json")).unwrap();
     assert!(text.starts_with("{\"version\": 1, \"next_id\": 2, \"settings\": {\"do_not_disturb\": false, \"dnd_until\": 0, \
-                              \"suppress_fullscreen\": true, \"timeout_ms\": 6000, \"history_limit\": 100, \"muted_apps\": [], \"popup_size\": \"medium\"}, \
+                              \"suppress_fullscreen\": true, \"timeout_ms\": 6000, \"history_limit\": 100, \"muted_apps\": [], \"popup_size\": \"medium\", \
+                              \"sounds_enabled\": true, \"sounds\": {}, \"app_sounds\": {}}, \
                               \"history\": [{\"id\": 1, \"app_name\": \"notify-send\", \"summary\": \"Hi\", \"body\": \"\", \
                               \"icon\": \"test-symbolic\", \"image_path\": \"\", \"image\": null, \"actions\": [], \"urgency\": 1, \
                               \"progress\": null, \"timestamp\": 1000.0, \"active\": false, \"read\": false, \"transient\": false, \
@@ -547,4 +548,74 @@ fn notify_stores_the_resolved_app_name() {
     let named = f.notify(N { app_name: Some("Network"), hints: entry, ..Default::default() });
     assert_eq!(f.model.items[&named].app_name, "Network");
     let _ = std::fs::remove_dir_all(&f.dir);
+}
+
+#[test]
+fn sound_cues_for_new_replaced_and_progress_notifications() {
+    use crate::sound::{Cue, Hints, Kind};
+    let mut f = fixture("sound-cues");
+    let s = |text: &str| Hint::Str(text.into());
+    let chat = f.notify(N { app_name: Some("Chat"), hints: vec![("category", s("im.received")), ("desktop-entry", s("org.chat"))],
+                            ..Default::default() });
+    let cue = f.model.items[&chat].sound_cue.clone().expect("new notifications sound");
+    assert_eq!(cue, Cue { kind: Kind::Messages, names: vec!["message-new-instant", "message"], hints: Hints::default(),
+                          app_key: "org.chat".into() });
+    // An update of the same notification is silent; new sound hints sound again.
+    f.notify(N { app_name: Some("Chat"), replaces_id: chat, hints: vec![("category", s("im.received"))], ..Default::default() });
+    assert_eq!(f.model.items[&chat].sound_cue, None);
+    f.notify(N { app_name: Some("Chat"), replaces_id: chat, hints: vec![("sound-name", s("bell")), ("suppress-sound", Hint::Bool(false))],
+                 ..Default::default() });
+    let cue = f.model.items[&chat].sound_cue.clone().unwrap();
+    assert_eq!((cue.kind, cue.hints.name.as_str(), cue.app_key.as_str()), (Kind::Default, "bell", "Chat"));
+    f.notify(N { app_name: Some("Chat"), replaces_id: chat, hints: vec![("sound-name", s("bell"))], ..Default::default() });
+    assert_eq!(f.model.items[&chat].sound_cue, None, "the same hint again");
+    // Progress notifications are silent, also when a stack tag replaces them.
+    let copy = f.notify(N { hints: vec![("value", int(10)), ("x-dunst-stack-tag", s("copy"))], ..Default::default() });
+    assert_eq!(f.model.items[&copy].sound_cue, None);
+    assert_eq!(f.notify(N { hints: vec![("value", int(50)), ("x-dunst-stack-tag", s("copy"))], ..Default::default() }), copy);
+    assert_eq!(f.model.items[&copy].sound_cue, None);
+    // Hints are parsed; critical urgency picks the critical type.
+    let alarm = f.notify(N { hints: vec![("urgency", int(2)), ("sound-file", s("/opt/a.wav")), ("suppress-sound", Hint::Bool(true))],
+                             ..Default::default() });
+    let cue = f.model.items[&alarm].sound_cue.clone().unwrap();
+    assert_eq!(cue.kind, Kind::Critical);
+    assert_eq!(cue.hints, Hints { file: "/opt/a.wav".into(), name: String::new(), suppress: true });
+    // Never journaled.
+    let text = std::fs::read_to_string(f.dir.join("state.json")).unwrap();
+    assert!(!text.contains("sound_cue") && !text.contains("/opt/a.wav"), "{text}");
+    assert!(f.reload().items.values().all(|item| item.sound_cue.is_none()));
+}
+
+#[test]
+fn sound_settings_default_on_validate_and_round_trip() {
+    let mut f = fixture("sound-settings");
+    assert_eq!((f.model.settings["sounds_enabled"].clone(), f.model.settings["sounds"].clone(), f.model.settings["app_sounds"].clone()),
+               (json!(true), json!({}), json!({})), "on, with the theme sounds");
+    let patch = json!({"sounds_enabled": false, "sounds": {"im": "/home/u/wilhelm.ogg", "device-removed": "none", "email": "bell"},
+                       "app_sounds": {"org.chat": "complete"}});
+    f.model.set_settings(&patch).unwrap();
+    let loaded = f.reload();
+    for key in ["sounds_enabled", "sounds", "app_sounds"] {
+        assert_eq!(loaded.settings[key], patch[key], "{key} saved");
+    }
+    for (bad, error) in [(json!({"sounds_enabled": "yes"}), "sounds_enabled must be true or false"),
+                         (json!({"sounds": {"chat": "none"}}), "sounds must map notification types to sounds"),
+                         (json!({"sounds": {"im": "../../x"}}), "sounds must map notification types to sounds"),
+                         (json!({"sounds": ["im"]}), "sounds must map notification types to sounds"),
+                         (json!({"app_sounds": {"": "bell"}}), "app_sounds must map applications to sounds")] {
+        assert_eq!(f.model.set_settings(&bad).unwrap_err(), error);
+    }
+    assert_eq!(f.model.settings["sounds"], patch["sounds"], "rejected atomically");
+    // An old journal without the keys gets the defaults.
+    let path = f.dir.join("state.json");
+    std::fs::write(&path, "{\"version\": 1, \"settings\": {\"timeout_ms\": 9000}}").unwrap();
+    let old = f.reload();
+    assert_eq!((old.settings["sounds_enabled"].clone(), old.settings["sounds"].clone(), old.timeout_ms()), (json!(true), json!({}), 9000));
+    // Broken sound settings fall back without losing the others.
+    std::fs::write(&path, "{\"version\": 1, \"settings\": {\"timeout_ms\": 8000, \"sounds\": {\"x\": 1}, \"sounds_enabled\": 3, \
+                           \"app_sounds\": {\"a\": \"none\"}}}").unwrap();
+    let broken = f.reload();
+    assert_eq!((broken.settings["sounds_enabled"].clone(), broken.settings["sounds"].clone(), broken.timeout_ms()),
+               (json!(true), json!({}), 8000));
+    assert_eq!(broken.settings["app_sounds"], json!({"a": "none"}));
 }

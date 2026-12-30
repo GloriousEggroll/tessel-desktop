@@ -101,3 +101,13 @@ in shared/locale/*.json**, so Python and Rust both show English for them today.
   uses GVariant text instead of Python's repr.
 - `test_install.py` (installer plan/rollback) has no Rust counterpart: installing is the
   parent's `tools/install.py` step.
+
+## 8. Sounds (Rust-only, issue #99)
+| Item | Status | Test |
+|---|---|---|
+| category → type → XDG sound names (critical urgency wins), checked against sound-theme-freedesktop | done (`sound::classify`) | `sound::tests::categories_map_to_shipped_theme_sounds` |
+| precedence: master switch, DND, muted app, `suppress-sound`, per-app choice, type choice, `sound-file`, `sound-name`, theme | done (`sound::resolve`) | `sound::tests::hint_and_setting_precedence`, ‹h› `notification_and_device_sounds_follow_settings_dnd_and_mutes` |
+| updates/progress silent unless new sound hints; one sound at a time, ≥1 s apart | done | `sound::tests::replacements_and_progress_…`, `…one_sound_at_a_time_…`, `model::tests::sound_cues_…` |
+| settings `sounds_enabled`/`sounds`/`app_sounds`, defaults on, bad stored values fall back | done | `model::tests::sound_settings_default_on_validate_and_round_trip` |
+| device connected/disconnected: USB uevents + BlueZ `Connected`, filters (start, virtual, hubs, fixed ports, synthetic, resume, debounce, bursts) | done (`devices.rs`); real plug events unverified in tests | `devices::tests::*` |
+| Settings "Sounds" section, per-app choosers, preview, custom file | done | ‹h› `settings_sounds_section_writes_choices_previews_and_picks_files` |
