@@ -12,6 +12,7 @@ brightness OSD, and the dock's "Brightness & Contrast" popup (brightness, contra
 | Main executable | `~/.config/waybar/scripts/tessel-brightness/brightness_manager.py` (`brightness_manager.py:352-359`) |
 | GApplication id / D-Bus name | `org.tessel.BrightnessManager` (`brightness_client.py:5`), `HANDLES_COMMAND_LINE`; prgname = same (`brightness_manager.py:48-52`) |
 | `IS_LAUNCHER` flag | set when argv has `--check`, `--idle-dim`, `--idle-restore`, `--brightness-up`, `--brightness-down` (`:354-355`) ⇒ these **never become primary**: if no instance owns the name they fail (exit≠0) instead of starting hardware control (test_brightness_app.py:102-107) |
+| Resident unit (Rust) | `tessel-brightness.service` (`--background`) is the one resident instance (`tessel_core::single_instance::resident_start`): `--popup`, `--settings` or no flag with the name unowned ⇒ `StartUnit` on the user bus, wait ≤10 s for the name, forward, exit (never primary; timeout/start error ⇒ stderr, exit 1). The unit's own `--background`, finding the name owned by a process outside the unit (`GetUnitByPID`), sends it SIGTERM (orderly shutdown), waits ≤30 s and takes over. No systemd on the session bus, or the unit not installed/masked ⇒ the first process is primary (Python behaviour) |
 | Status stream | `brightness_status.py` — stdout JSON lines (waybar/tessel-dock indicator) |
 | Client library | `brightness_client.py` — **imported by path** from other components (see §3.3) |
 | Shared OSD | `adjustment_osd.py` (copy of `shared/adjustment_osd.py`) |

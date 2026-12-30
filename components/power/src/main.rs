@@ -114,7 +114,16 @@ fn main() -> glib::ExitCode {
     };
     glib::set_prgname(Some(APPLICATION_ID));
     // A delayed timer or health probe must never launch a new idle manager.
-    let gapp = gio::Application::new(Some(APPLICATION_ID), tessel_core::single_instance::application_flags(parsed.launcher()));
+    // tessel-power.service is the one resident instance: a dock click while it
+    // is down starts the unit and forwards (tessel_core::single_instance).
+    let launcher = parsed.launcher() || match tessel_core::single_instance::resident_start(APPLICATION_ID, "tessel-power.service", parsed.background) {
+        tessel_core::single_instance::Start::Failed(message) => {
+            eprintln!("{message}");
+            return glib::ExitCode::FAILURE;
+        }
+        start => start.launcher(),
+    };
+    let gapp = gio::Application::new(Some(APPLICATION_ID), tessel_core::single_instance::application_flags(launcher));
     let app = App::new(Services::default());
     let service: Rc<RefCell<Option<SettingsService>>> = Rc::new(RefCell::new(None));
     let signals: Rc<RefCell<Vec<glib::SourceId>>> = Rc::new(RefCell::new(Vec::new()));

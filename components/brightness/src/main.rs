@@ -1,7 +1,10 @@
 //! `brightness_manager.py`: shared monitor controls for Waybar and
 //! tessel-displays. A unique GApplication (`org.tessel.BrightnessManager`);
 //! `--check`, `--idle-dim`, `--idle-restore`, `--brightness-up/down` forward
-//! to the primary and never become one.
+//! to the primary and never become one. `--popup`, `--settings` and a bare
+//! start go through `tessel_core::single_instance::resident_start`: with the
+//! unit down they start it and forward; the unit takes over from any instance
+//! that runs outside it.
 
 use tessel_brightness::app::{App, Services, Surfaces};
 use tessel_brightness::args::{self, Args};
@@ -18,7 +21,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use tessel_core::pyfmt::{json_dumps, JsonStyle};
+use tessel_core::single_instance::{resident_start, Start};
 use tessel_core::tr;
+
+/// The systemd user unit that runs `tessel-brightness --background`.
+const UNIT: &str = "tessel-brightness.service";
 
 fn prog(argv0: &str) -> String {
     std::path::Path::new(argv0).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "tessel-brightness".into())
@@ -141,7 +148,16 @@ fn main() -> glib::ExitCode {
         }
     };
     glib::set_prgname(Some(BUS_NAME));
-    let gapp = gio::Application::new(Some(BUS_NAME), tessel_core::single_instance::application_flags(parsed.launcher()));
+    // The unit is the one resident instance: a dock click while it is down
+    // starts tessel-brightness.service and forwards, never becomes it.
+    let launcher = parsed.launcher() || match resident_start(BUS_NAME, UNIT, parsed.background) {
+        Start::Failed(message) => {
+            eprintln!("{message}");
+            return glib::ExitCode::FAILURE;
+        }
+        start => start.launcher(),
+    };
+    let gapp = gio::Application::new(Some(BUS_NAME), tessel_core::single_instance::application_flags(launcher));
     let surfaces_slot: Rc<RefCell<Option<GtkSurfaces>>> = Rc::default();
     let client = {
         let slot = surfaces_slot.clone();

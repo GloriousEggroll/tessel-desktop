@@ -257,6 +257,136 @@ fn rss(pid: u32) -> String {
         .find(|l| l.starts_with("VmRSS")).unwrap_or("").to_owned()
 }
 
+/// FAKE systemd user manager: `StartUnit` runs `tessel-brightness --background`
+/// as "the unit" (as `ExecStart=` does), `GetUnitByPID` knows which pids are its.
+#[derive(Default)]
+struct Systemd {
+    /// `NoSuchUnit` (the unit not installed: the fallback path).
+    missing: bool,
+    calls: Vec<String>,
+    unit: Vec<Child>,
+}
+
+const UNIT: &str = "tessel-brightness.service";
+
+fn serve_systemd(address: &str, systemd: &Rc<RefCell<Systemd>>, start: Rc<dyn Fn() -> Child>) -> gio::DBusConnection {
+    let connection = gio::DBusConnection::for_address_sync(address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION, None, None::<&gio::Cancellable>)
+        .unwrap();
+    let manager = gio::DBusNodeInfo::for_xml(r#"<node><interface name="org.freedesktop.systemd1.Manager">
+        <method name="StartUnit"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="o" direction="out"/></method>
+        <method name="GetUnitByPID"><arg type="u" direction="in"/><arg type="o" direction="out"/></method>
+      </interface></node>"#).unwrap();
+    let s = systemd.clone();
+    connection.register_object("/org/freedesktop/systemd1", &manager.lookup_interface("org.freedesktop.systemd1.Manager").unwrap())
+        .method_call(move |_, _, _, _, method, params, invocation| {
+            let path = |p: String| (glib::variant::ObjectPath::try_from(p).unwrap(),).to_variant();
+            if method == "StartUnit" {
+                let (unit, mode) = params.get::<(String, String)>().unwrap();
+                s.borrow_mut().calls.push(format!("StartUnit {unit} {mode}"));
+                if s.borrow().missing || unit != UNIT {
+                    invocation.return_dbus_error("org.freedesktop.systemd1.NoSuchUnit", &format!("Unit {unit} not found."));
+                    return;
+                }
+                let child = start();
+                s.borrow_mut().unit.push(child);
+                invocation.return_value(Some(&path("/org/freedesktop/systemd1/job/1".into())));
+            } else {
+                let (pid,) = params.get::<(u32,)>().unwrap();
+                let ours = s.borrow().unit.iter().any(|c| c.id() == pid);
+                invocation.return_value(Some(&path(tessel_core::single_instance::unit_path(
+                    if ours { UNIT } else { "app-tessel-dock-1.service" }))));
+            }
+        }).build().unwrap();
+    connection.call_sync(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+                         Some(&("org.freedesktop.systemd1", 4u32).to_variant()), None, gio::DBusCallFlags::NONE, 2000,
+                         None::<&gio::Cancellable>).unwrap();
+    connection
+}
+
+fn owner_pid(connection: &gio::DBusConnection) -> Option<u32> {
+    connection.call_sync(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+                         Some(&(BUS_NAME,).to_variant()), None, gio::DBusCallFlags::NONE, 2000, None::<&gio::Cancellable>)
+        .ok().and_then(|reply| reply.get::<(u32,)>()).map(|(pid,)| pid)
+}
+
+/// Every running tessel-brightness process (the service, a stray, a launcher).
+fn instances() -> Vec<u32> {
+    let manager = std::fs::canonicalize(MANAGER).unwrap();
+    std::fs::read_dir("/proc").unwrap().filter_map(|e| e.ok()?.file_name().to_str()?.parse::<u32>().ok())
+        .filter(|pid| std::fs::canonicalize(format!("/proc/{pid}/exe")).ok().as_ref() == Some(&manager) && alive(*pid))
+        .collect()
+}
+
+fn stop(child: &mut Child) -> Option<i32> {
+    unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status.code();
+        }
+        assert!(Instant::now() < end, "{} did not stop", child.id());
+        pump(Duration::from_millis(20));
+    }
+}
+
+/// Issue #128 follow-up: a dock click (`systemd-run … --popup`) while the service
+/// is down must start the unit, never become the resident instance itself; and
+/// the unit takes over from an instance that runs outside it.
+fn unit_is_the_one_instance(env: &Env, address: &str, client: &gio::DBusConnection) {
+    let systemd: Rc<RefCell<Systemd>> = Rc::default();
+    let vars = env.vars.clone();
+    let start: Rc<dyn Fn() -> Child> = Rc::new(move || {
+        Command::new(MANAGER).arg("--background").env_clear().envs(vars.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .stdin(Stdio::null()).stdout(Stdio::null()).spawn().unwrap()
+    });
+    let _systemd_connection = serve_systemd(address, &systemd, start.clone());
+    assert!(owner_pid(client).is_none() && instances().is_empty(), "service down: {:?}", instances());
+
+    // Service down → dock-style popup launch: StartUnit, forward, exit.
+    let (code, _, stderr) = env.run(&["--popup", "--popup-edge", "bottom", "--popup-offset", "52"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(systemd.borrow().calls, ["StartUnit tessel-brightness.service replace"]);
+    let unit = systemd.borrow().unit[0].id();
+    assert_eq!(owner_pid(client), Some(unit), "the unit's process owns the name");
+    wait_for("only the unit's instance", Duration::from_secs(5), || instances() == [unit]);
+    // A second click while it runs only forwards.
+    assert_eq!(env.run(&["--popup"]).0, 0);
+    assert_eq!(systemd.borrow().calls.len(), 1, "no StartUnit while the unit runs");
+    wait_for("--check against the unit", Duration::from_secs(10), || env.run(&["--check"]).0 == 0);
+    assert_eq!(instances(), [unit]);
+    let mut first = systemd.borrow_mut().unit.remove(0);
+    assert_eq!(stop(&mut first), Some(0), "systemctl stop reaches the real instance");
+    assert!(owner_pid(client).is_none());
+
+    // Without the unit (not installed/masked) the popup itself is the instance (fallback)...
+    systemd.borrow_mut().missing = true;
+    let mut stray = env.command(MANAGER, &["--popup"]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    wait_for("fallback primary", Duration::from_secs(10), || owner_pid(client) == Some(stray.id()));
+    assert_eq!(systemd.borrow().calls.last().unwrap(), "StartUnit tessel-brightness.service replace");
+    // ...and when the unit starts it takes over: exactly one instance, owned by the unit.
+    systemd.borrow_mut().missing = false;
+    let child = start();
+    let unit = child.id();
+    systemd.borrow_mut().unit.push(child);
+    let end = Instant::now() + Duration::from_secs(15);
+    let code = loop {
+        if let Some(status) = stray.try_wait().unwrap() {
+            break status.code();
+        }
+        assert!(Instant::now() < end, "the stray instance was not stopped");
+        pump(Duration::from_millis(20));
+    };
+    assert_eq!(code, Some(0), "the stray shuts down in order");
+    wait_for("the unit owns the name", Duration::from_secs(10), || owner_pid(client) == Some(unit));
+    assert!(systemd.borrow_mut().unit[0].try_wait().unwrap().is_none(), "the unit's process keeps running");
+    wait_for("only the unit's instance", Duration::from_secs(5), || instances() == [unit]);
+    wait_for("--check after the takeover", Duration::from_secs(10), || env.run(&["--check"]).0 == 0);
+    let mut second = systemd.borrow_mut().unit.remove(0);
+    assert_eq!(stop(&mut second), Some(0));
+    println!("unit single-instance (service down → popup → unit start; stray takeover) passed");
+}
+
 fn main() {
     let display = std::env::var("BRIGHTNESS_ISOLATED_DISPLAY").ok().as_deref() == Some("1");
     let wayland = std::env::var("WAYLAND_DISPLAY").unwrap_or_default();
@@ -551,6 +681,7 @@ elif [ "$op" = setvcp ]; then read raw max < "$dir/$1"; echo "$2 $max" > "$dir/$
     });
     unsafe { libc::kill(status.id() as i32, libc::SIGTERM) };
     assert!(status.wait().unwrap().success());
+    unit_is_the_one_instance(&env, &address, &controls.0);
     let ddc = env.log("ddcutil");
     assert!(ddc.lines().all(|l| l.starts_with("--noconfig --bus 12 ")), "{ddc}");
     bus.down();

@@ -358,6 +358,15 @@ pub fn main() -> glib::ExitCode {
             return glib::ExitCode::from(exit.code as u8);
         }
     };
-    let app = BatteryApplication::new(args.check(), None);
+    // tessel-battery.service is the one resident instance: a dock click while it
+    // is down starts the unit and forwards (tessel_core::single_instance).
+    let launcher = args.check() || match tessel_core::single_instance::resident_start(APPLICATION_ID, "tessel-battery.service", args.mode == cli::Mode::Background) {
+        tessel_core::single_instance::Start::Failed(message) => {
+            eprintln!("{message}");
+            return glib::ExitCode::FAILURE;
+        }
+        start => start.launcher(),
+    };
+    let app = BatteryApplication::new(launcher, None);
     app.run_with_args(&argv)
 }

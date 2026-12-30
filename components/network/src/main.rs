@@ -78,7 +78,16 @@ fn main() -> glib::ExitCode {
     tessel_network::app::identify_process();
     // Health probes must never win the startup race, become the persistent
     // primary or register another secret agent.
-    let gapp = gio::Application::new(Some(APPLICATION_ID), tessel_core::single_instance::application_flags(parsed.check));
+    // tessel-network.service is the one resident instance: a dock click while it
+    // is down starts the unit and forwards (tessel_core::single_instance).
+    let launcher = parsed.check || match tessel_core::single_instance::resident_start(APPLICATION_ID, "tessel-network.service", parsed.background) {
+        tessel_core::single_instance::Start::Failed(message) => {
+            eprintln!("{message}");
+            return glib::ExitCode::FAILURE;
+        }
+        start => start.launcher(),
+    };
+    let gapp = gio::Application::new(Some(APPLICATION_ID), tessel_core::single_instance::application_flags(launcher));
     let app = App::new(&gapp);
     let signals: Rc<RefCell<Vec<glib::SourceId>>> = Rc::default();
     let held: Rc<RefCell<Option<gio::ApplicationHoldGuard>>> = Rc::default();
