@@ -781,6 +781,13 @@ pub const SERVICE_ENV: &[&str] = &[
     "SERVICE_RESULT", "GIO_LAUNCHED_DESKTOP_FILE", "GIO_LAUNCHED_DESKTOP_FILE_PID", "TESSEL_DOCK_LAUNCH_STARTUP_ID",
 ];
 
+/// Settings the dock's own unit gives the dock alone (tessel-dock.service
+/// sets `GDK_BACKEND=wayland`), never passed on to apps. An app left out of
+/// them gets the session's value from the user manager instead (systemd-run
+/// only copies the names it is given). #112: REAPER's X11-only toolkit
+/// found no display with `GDK_BACKEND=wayland` and ran without a window.
+pub const DOCK_ONLY_ENV: &[&str] = &["GDK_BACKEND"];
+
 pub const SYSTEMD_RUN: &str = "/usr/bin/systemd-run";
 
 fn valid_env_name(name: &str) -> bool {
@@ -889,7 +896,7 @@ pub fn launch_environment(
             .filter_map(|item| item.split_once('=').map(|(k, v)| (k.to_owned(), v.to_owned())))
             .collect(),
     };
-    for key in SERVICE_ENV {
+    for key in SERVICE_ENV.iter().chain(DOCK_ONLY_ENV) {
         environment.remove(key);
     }
     let mut token = None;

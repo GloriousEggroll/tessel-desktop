@@ -443,6 +443,17 @@ fn environment_and_startup_token_are_forwarded_without_dock_service_metadata() {
 }
 
 #[test]
+fn apps_never_get_the_docks_own_gdk_backend() {
+    // #112: tessel-dock.service sets GDK_BACKEND=wayland for the dock; an
+    // X11-only app (REAPER) given it opened no window.
+    let base = vec![("GDK_BACKEND".to_string(), "wayland".to_string()), ("A".to_string(), "1".to_string())];
+    let (environment, _) = launch_environment(None, Some(&startup_info(false)), &[], &base);
+    assert_eq!(environment.keys().collect::<Vec<_>>(), ["A"]);
+    let command = launch_command(&["helper".to_string()], environment.keys(), Some("app-test.service"), "exec", None);
+    assert!(!command.iter().any(|a| a.contains("GDK_BACKEND")), "{command:?}");
+}
+
+#[test]
 fn without_startupnotify_no_new_notification_is_created() {
     let context = Context::default();
     let (_environment, token) = launch_environment(Some(&context), Some(&startup_info(false)), &[], &[]);
