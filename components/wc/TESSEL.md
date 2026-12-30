@@ -559,6 +559,24 @@ A layer surface with exclusive keyboard interactivity that gets the focus closes
 kept all input before, so the first click on e.g. the screenshot overlay only closed it. A client's
 own menus stay open.
 
+## Popups of a program that stopped answering (issue #128; not in upstream labwc)
+
+A tray popup is a layer surface on the overlay layer with on-demand keyboard focus, above
+full-screen transparent click-catchers of the same program. If that program hangs, the popup
+keeps the keyboard and the click-catchers take every click, so only the compositor's own key
+bindings still work. src/unresponsive.c: a key pressed while a layer surface has the keyboard,
+or a button pressed on one, sends its program an `xdg_wm_base.ping` (wlroots' own ping timer is
+not armed, so only the pong clears the serial). Unanswered after 3 s, the program's mapped top
+and overlay layer surfaces that reserve no space are hidden (scene node disabled) and the
+keyboard goes back to the topmost window; panels stay. The journal (`tessel-session`) gets
+"NAME (pid N) did not answer for 3000 ms". The ping stays in flight: when the program answers it,
+the surfaces come back ("answers again"), and the keyboard stays where it went. Programs that
+never bound `xdg_wm_base` cannot be pinged and are left alone.
+
+Test: `t/hung-layer/run.sh` (meson test `hung-layer`): a popup and click-catcher stopped with
+SIGSTOP; key bindings still run, the window gets the keys after the timeout, and after SIGCONT
+the popup catches clicks again without taking the keyboard back.
+
 ## Snapping at an edge between two displays
 
 While a floating window is moved, relative pointer motion stops at an edge shared with another

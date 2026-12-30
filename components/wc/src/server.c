@@ -67,6 +67,7 @@
 #include "decorations.h"
 #include "desktop-entry.h"
 #include "global-shortcuts.h"
+#include "unresponsive.h"
 #include "workspace-capture.h"
 #include "idle.h"
 #include "input/keyboard.h"
@@ -760,6 +761,7 @@ server_init(void)
 	wlr_subcompositor_create(server.wl_display);
 	background_blur_init();
 	global_shortcuts_init();
+	unresponsive_init();
 
 	struct wlr_data_device_manager *device_manager = NULL;
 	device_manager = wlr_data_device_manager_create(server.wl_display);
@@ -960,6 +962,7 @@ server_finish(void)
 	wl_display_destroy_clients(server.wl_display);
 	background_blur_finish();
 	global_shortcuts_finish();
+	unresponsive_finish();
 
 	nag_finish();
 	find_pointer_finish();

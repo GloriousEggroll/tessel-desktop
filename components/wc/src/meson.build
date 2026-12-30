@@ -11,6 +11,7 @@ labwc_sources = files(
   'find-pointer.c',
   'focus-stealing.c',
   'global-shortcuts.c',
+  'unresponsive.c',
   'idle.c',
   'interactive.c',
   'layers.c',

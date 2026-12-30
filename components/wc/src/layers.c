@@ -172,6 +172,10 @@ try_to_focus_next_layer_or_toplevel(void)
 			if (!layer_surface->surface->mapped) {
 				continue;
 			}
+			/* Its program stopped answering (unresponsive.c) */
+			if (layer->hidden_unresponsive) {
+				continue;
+			}
 			if (has_exclusive_interactivity(scene)) {
 				wlr_log(WLR_DEBUG, "focus next exclusive layer client");
 				seat_set_focus_layer(seat, layer_surface);

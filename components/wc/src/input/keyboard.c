@@ -15,6 +15,7 @@
 #include "cycle.h"
 #include "focus-stealing.h"
 #include "global-shortcuts.h"
+#include "unresponsive.h"
 #include "idle.h"
 #include "input/ime.h"
 #include "input/key-state.h"
@@ -740,6 +741,11 @@ handle_key(struct wl_listener *listener, void *data)
 	key_state_indicator_update(seat);
 
 	idle_manager_notify_activity(seat->wlr_seat);
+
+	/* A popup that has the keyboard must still answer (issue #128) */
+	if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+		unresponsive_note_input(seat->focused_layer);
+	}
 
 	/* any new press/release cancels current keybind repeat */
 	keyboard_cancel_keybind_repeat(keyboard);

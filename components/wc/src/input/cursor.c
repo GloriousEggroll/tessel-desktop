@@ -26,6 +26,7 @@
 #include "dnd.h"
 #include "find-pointer.h"
 #include "focus-stealing.h"
+#include "unresponsive.h"
 #include "idle.h"
 #include "input/gestures.h"
 #include "input/keyboard.h"
@@ -1302,6 +1303,8 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
 	if (ctx.type == LAB_NODE_LAYER_SURFACE) {
 		wlr_log(WLR_DEBUG, "press on layer-(sub)surface");
 		struct wlr_layer_surface_v1 *layer = get_root_layer(ctx.surface);
+		/* A click-catcher must still answer (issue #128) */
+		unresponsive_note_input(layer);
 		if (layer && layer->current.keyboard_interactive) {
 			layer_try_set_focus(seat, layer);
 		}

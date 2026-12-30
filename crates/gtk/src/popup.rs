@@ -38,6 +38,33 @@ struct Inner {
 /// compositor before its click-away backdrops are taken down again.
 const MAP_TIMEOUT: Duration = Duration::from_secs(3);
 
+thread_local! {
+    static RECENT_LOG: RefCell<std::collections::VecDeque<String>> = const { RefCell::new(std::collections::VecDeque::new()) };
+}
+
+/// One "tessel popup" line on stderr (the journal of the popup's service):
+/// shows, hides with their reason, map timeouts and keyboard focus (#128).
+fn log(message: std::fmt::Arguments) {
+    let line = format!("tessel popup [{}]: {message}", glib::prgname().as_deref().unwrap_or("?"));
+    eprintln!("{line}");
+    RECENT_LOG.with(|recent| {
+        let mut recent = recent.borrow_mut();
+        if recent.len() == 32 {
+            recent.pop_front();
+        }
+        recent.push_back(line);
+    });
+}
+
+/// The last popup log lines of this thread, oldest first (tests, diagnostics).
+pub fn recent_log() -> Vec<String> {
+    RECENT_LOG.with(|recent| recent.borrow().iter().cloned().collect())
+}
+
+fn monitor_name(monitor: Option<&gdk::Monitor>) -> String {
+    monitor.and_then(|m| m.connector()).map(|c| c.to_string()).unwrap_or_else(|| "the compositor's choice".into())
+}
+
 /// Places `window` as an OVERLAY layer popup (namespace `desktop-applet`) and
 /// dismisses it on Escape, close-request, a click on the per-monitor
 /// transparent backdrops (namespace `desktop-applet-dismiss`) or a monitor
@@ -78,24 +105,33 @@ impl PopupController {
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, _| {
             if key == gdk::Key::Escape {
-                if let Some(this) = upgrade(&weak) { this.dismiss() }
+                if let Some(this) = upgrade(&weak) { this.dismiss_because("Escape") }
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
         });
         window.add_controller(keys);
         let weak = controller.downgrade();
-        window.connect_is_active_notify(move |_| if let Some(this) = upgrade(&weak) { this.on_focus_changed() });
+        window.connect_is_active_notify(move |window| {
+            if window.get_visible() {
+                log(format_args!("keyboard focus {}", if window.is_active() { "gained" } else { "lost" }));
+            }
+            if let Some(this) = upgrade(&weak) { this.on_focus_changed() }
+        });
         let weak = controller.downgrade();
         window.connect_close_request(move |_| {
-            if let Some(this) = upgrade(&weak) { this.dismiss() }
+            if let Some(this) = upgrade(&weak) { this.dismiss_because("close request") }
             glib::Propagation::Stop
         });
         // The backdrops exist only for a shown popup: however the popup gets
         // hidden (dismiss, an owner's set_visible(false), a compositor close),
         // the full-screen input catchers go with it.
+        window.connect_map(|window| log(format_args!("shown (on {})", monitor_name(window.monitor().as_ref()))));
         let weak = controller.downgrade();
-        window.connect_unmap(move |_| if let Some(this) = upgrade(&weak) { this.hide_backdrops() });
+        window.connect_unmap(move |_| {
+            log(format_args!("hidden"));
+            if let Some(this) = upgrade(&weak) { this.hide_backdrops() }
+        });
         let weak = controller.downgrade();
         window.connect_unrealize(move |_| if let Some(this) = upgrade(&weak) { this.on_destroy(true) });
         controller.watch_monitors();
@@ -126,7 +162,7 @@ impl PopupController {
             let id = self.0.monitors.connect_items_changed(move |_, _, _, _| {
                 if let Some(this) = upgrade(&weak) {
                     if this.0.window.get_visible() {
-                        this.dismiss();
+                        this.dismiss_because("the monitors changed");
                     }
                 }
             });
@@ -180,7 +216,7 @@ impl PopupController {
             click.set_button(0);
             click.set_propagation_phase(gtk::PropagationPhase::Capture);
             let weak = self.downgrade();
-            click.connect_released(move |_, _, _, _| if let Some(this) = upgrade(&weak) { this.dismiss() });
+            click.connect_released(move |_, _, _, _| if let Some(this) = upgrade(&weak) { this.dismiss_because("click outside") });
             backdrop.add_controller(click);
             self.0.backdrops.borrow_mut().push((monitor, backdrop));
         }
@@ -246,6 +282,9 @@ impl PopupController {
 
     fn show_now(&self) {
         self.0.requested_generation.set(-1);
+        log(format_args!("presenting (edge {}, offset {}, {} backdrops, monitor {})", self.edge(), self.offset(),
+                         if self.0.layer_shell { self.0.monitors.n_items() } else { 0 },
+                         monitor_name(self.0.window.monitor().as_ref())));
         // Backdrops are mapped just before the popup so the popup is the
         // newer, upper surface of the overlay layer (map order is stacking
         // order). If the popup then never maps, the watch below removes them.
@@ -276,9 +315,9 @@ impl PopupController {
             let Some(this) = upgrade(&weak) else { return };
             this.0.map_watch.replace(None);
             if generation == this.0.show_generation.get() && !this.popup_mapped() {
-                eprintln!("tessel popup: the popup surface was not mapped within {}s; removing its click-away backdrops",
-                          MAP_TIMEOUT.as_secs());
-                this.dismiss();
+                log(format_args!("the popup surface was not mapped within {}s; removing its click-away backdrops",
+                                 MAP_TIMEOUT.as_secs()));
+                this.dismiss_because("not mapped in time");
             }
         });
         self.0.map_watch.replace(Some(id));
@@ -300,14 +339,14 @@ impl PopupController {
     pub fn activate(&self) {
         let child = self.0.children.borrow().iter().rev().find(|w| w.get_visible()).cloned();
         if let Some(child) = child {
-            self.dismiss();
+            self.dismiss_because("raising its dialog");
             child.unminimize();
             child.present();
             if let Some(raise) = self.0.raise_window.borrow().clone() {
                 glib::idle_add_local_once(move || raise(&child));
             }
         } else if self.0.window.get_visible() {
-            self.dismiss();
+            self.dismiss_because("toggled");
         } else {
             self.show();
         }
@@ -317,7 +356,7 @@ impl PopupController {
         if *self.0.edge.borrow() == edge && self.offset() == offset {
             return;
         }
-        self.dismiss();
+        self.dismiss_because("position changed");
         self.0.edge.replace(edge.into());
         self.0.offset.set(offset);
         if self.0.layer_shell {
@@ -326,6 +365,13 @@ impl PopupController {
     }
 
     pub fn dismiss(&self) {
+        self.dismiss_because("closed by the application");
+    }
+
+    fn dismiss_because(&self, reason: &str) {
+        if self.0.window.get_visible() || self.show_pending() {
+            log(format_args!("dismissing: {reason}"));
+        }
         self.0.show_generation.set(self.0.show_generation.get() + 1);
         if let Some(probe) = self.0.probe.take() {
             probe.cancel();
@@ -339,7 +385,7 @@ impl PopupController {
     /// Hide while `window` (a dialog opened from the popup) is open; `activate`
     /// raises it instead of reopening the popup.
     pub fn suspend_for_child(&self, window: &gtk::Window) {
-        self.dismiss();
+        self.dismiss_because("a dialog opened from it");
         if !self.0.children.borrow().contains(window) {
             self.0.children.borrow_mut().push(window.clone());
             let weak = self.downgrade();
@@ -368,7 +414,7 @@ impl PopupController {
                 let active = (0..toplevels.n_items()).filter_map(|i| toplevels.item(i).and_downcast::<gtk::Window>())
                     .any(|w| w.get_visible() && w.is_active());
                 if !active {
-                    this.dismiss();
+                    this.dismiss_because("focus lost");
                 }
             });
             self.0.focus_check.replace(Some(id));

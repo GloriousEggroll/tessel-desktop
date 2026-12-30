@@ -16,6 +16,8 @@ struct lab_layer_surface {
 	bool mapped;
 	/* true only inside handle_unmap() */
 	bool being_unmapped;
+	/* Hidden while its client does not answer (unresponsive.c) */
+	bool hidden_unresponsive;
 
 	struct wl_listener map;
 	struct wl_listener unmap;

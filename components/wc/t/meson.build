@@ -123,6 +123,27 @@ if have_xtest_test
   )
   global_shortcuts_run = find_program('global-shortcuts/run.sh')
 
+  # Issue #128: a layer-shell popup with the keyboard whose client hangs. See
+  # hung-layer/run.sh.
+  hung_layer_protocols = []
+  foreach name, xml : {
+    'xdg-shell': xtest_xdg_shell,
+    'layer-shell': meson.project_source_root() / 'protocols/wlr-layer-shell-unstable-v1.xml',
+  }
+    hung_layer_protocols += custom_target('hung_layer_@0@_c'.format(name), input: xml,
+      output: 'hung-layer-@BASENAME@-protocol.c',
+      command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+    hung_layer_protocols += custom_target('hung_layer_@0@_h'.format(name), input: xml,
+      output: 'hung-layer-@BASENAME@-client-protocol.h',
+      command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  endforeach
+  hung_layer_client = executable(
+    'hung-layer-client',
+    sources: ['hung-layer/client.c'] + hung_layer_protocols,
+    dependencies: [xtest_wayland_client],
+  )
+  hung_layer_run = find_program('hung-layer/run.sh')
+
   xtest_run = find_program('xtest/run.sh')
   xtest_keybind_run = find_program('xtest/keybind.sh')
 endif

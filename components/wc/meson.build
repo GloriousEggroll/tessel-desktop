@@ -234,6 +234,10 @@ if dep_cmocka.found() and have_xtest_test
   test('held-keys', held_keys_run,
     args: [labwc_exe, held_keys],
     is_parallel: false, timeout: 120)
+  # A layer surface with the keyboard whose client hangs (issue #128).
+  test('hung-layer', hung_layer_run,
+    args: [labwc_exe, xtest_wl_input_log, xtest_send, hung_layer_client],
+    is_parallel: false, timeout: 120)
   if have_mirror_test
     test('global-shortcuts', global_shortcuts_run,
       args: [labwc_exe, xtest_wl_input_log, xtest_send, global_shortcuts_client, mirror_client],

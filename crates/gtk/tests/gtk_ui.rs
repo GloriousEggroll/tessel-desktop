@@ -142,17 +142,25 @@ fn popup_controller() {
     assert!(controller.backdrops().iter().all(|b| b.is_visible()));
     assert_eq!(controller.backdrops().len() as u32, gdk::Display::default().unwrap().monitors().n_items());
     assert!(controller.popup_mapped(), "the compositor configured the popup surface");
+    // Every show and hide is in the journal, with its reason (#128).
+    let logged = |text: &str| popup::recent_log().iter().any(|line| line.starts_with("tessel popup [") && line.contains(text));
+    assert!(logged("presenting (edge bottom, offset 76") && logged("shown ("), "{:?}", popup::recent_log());
     // The map watch leaves a popup that did map alone.
     settle(3.5);
     assert!(window.is_visible() && controller.backdrops().iter().all(|b| b.is_visible()));
     // An owner hiding the popup directly takes the click-away backdrops with it (#128).
     window.set_visible(false);
     assert!(controller.backdrops().iter().all(|b| !b.is_visible()), "backdrops never outlive the popup");
+    assert!(logged("hidden") && !logged("not mapped"), "{:?}", popup::recent_log());
+    let quiet = popup::recent_log().len();
+    controller.dismiss();
+    assert_eq!(popup::recent_log().len(), quiet, "dismissing a hidden popup logs nothing");
     controller.show();
     settle(1.5);
     assert!(window.is_visible() && controller.backdrops().iter().all(|b| b.is_visible()));
     controller.activate();
     assert!(!window.is_visible(), "activate toggles a visible popup off");
+    assert!(logged("dismissing: toggled"), "{:?}", popup::recent_log());
     // A re-show right after a hide is not mistaken for a close by owners.
     controller.show();
     window.set_visible(false);
