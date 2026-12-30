@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit dde651a3b2d01a05a69afd8c389d4508dd94b519}
+%{!?commit:%global commit babdae7c27d150053fff11de684acaaaf37be8cc}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        30%{?dist}
+Release:        31%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-31
+- Hide the popups of a program that stopped answering and give the keyboard back (#128)
+
 * Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-30
 - Move a window, or the focus, to the next or previous monitor (MoveToOutput/FocusOutput direction="next"/"previous")
 - Extra mouse buttons: numeric button codes, <mouse><buttonMap>, and the SendKeys action; no mouse binding runs over the lock screen
