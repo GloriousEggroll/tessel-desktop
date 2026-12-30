@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit babdae7c27d150053fff11de684acaaaf37be8cc}
+%{!?commit:%global commit fd166a18b4c895149def31c0d4c20ea5cc5bd3a1}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        31%{?dist}
+Release:        32%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Wed Dec 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-32
+- A key whose release never comes no longer repeats its binding forever; no repeated layer configures (#128)
+
 * Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-31
 - Hide the popups of a program that stopped answering and give the keyboard back (#128)
 
