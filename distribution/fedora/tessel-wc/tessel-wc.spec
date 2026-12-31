@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit fd166a18b4c895149def31c0d4c20ea5cc5bd3a1}
+%{!?commit:%global commit ab35ac2d13ad193731ea8f5fcff75728da3acb2f}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        32%{?dist}
+Release:        33%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-33
+- Monitors on a second GPU light up when the Vulkan renderer can't draw for them: fall back to GLES2 at startup (#83)
+
 * Wed Dec 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-32
 - A key whose release never comes no longer repeats its binding forever; no repeated layer configures (#128)
 
