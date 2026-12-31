@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit ab35ac2d13ad193731ea8f5fcff75728da3acb2f}
+%{!?commit:%global commit 06059e443aae65324204962989270816586fabf7}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        33%{?dist}
+Release:        34%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-34
+- Fix the x11-focus test failing on slow builders (the test client slept on a queued focus event)
+
 * Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-33
 - Monitors on a second GPU light up when the Vulkan renderer can't draw for them: fall back to GLES2 at startup (#83)
 
