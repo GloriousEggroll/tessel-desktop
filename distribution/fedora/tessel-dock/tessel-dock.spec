@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit d7a003e3152b1b6e20c89f5257cbba78587331b5}
+%{!?commit:%global commit 9e9c4c80eb3d0f95a5da951b592bb939f8d3d0b8}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-dock
 Version:        0.1.0
-Release:        59%{?dist}
+Release:        60%{?dist}
 Summary:        Tessel Dock: application dock, panel and system tray
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -102,6 +102,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DockSettings.desktop
 %{_datadir}/applications/org.tessel.DockSettings.desktop
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-60
+- Add Desktop Shortcut on application right-click menus
+
 * Tue Dec 29 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-59
 - Apps started from the dock, app menu or search no longer inherit the dock's GDK_BACKEND=wayland, so X11-only apps such as REAPER open their windows (#112)
 

@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit 4958c145e7d104c873f296071ad526f2ef570817}
+%{!?commit:%global commit 9e9c4c80eb3d0f95a5da951b592bb939f8d3d0b8}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        73%{?dist}
+Release:        74%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -124,6 +124,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-74
+- Search entry for Add Desktop Shortcut
+
 * Wed Dec 30 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-73
 - Search entry for moving apps to the new default audio device
 
