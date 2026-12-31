@@ -8,6 +8,8 @@
 //!   (Tessel Login, the root helper, tessel-lock and Global Settings → Login Screen).
 //! * [`login_autologin`] — automatic sign-in: greetd's `[initial_session]` in
 //!   `/etc/greetd/tessel-config.toml` (the root helper and Global Settings → Login Screen).
+//! * [`login_keyring_unlock`] — the machine-sealed keyring unlock of automatic
+//!   sign-in (the root helper and pam_tessel_keyring).
 //! * [`voice_state`] — `tessel-lock/voice_state.py` (plain Rust).
 //! * [`palette`] — `tessel-lock/lock_palette.py` (plain Rust).
 //! * With feature `gtk`: [`visuals`] (lock_visuals.py), [`weather`]
@@ -21,6 +23,7 @@
 pub mod config;
 pub mod login_autologin;
 pub mod login_displays;
+pub mod login_keyring_unlock;
 pub mod login_model;
 pub mod palette;
 pub mod voice_state;

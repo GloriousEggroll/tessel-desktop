@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Válasszon helyi felhasználói fiókot az automatikus bejelentkezéshez",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Az automatikus bejelentkezés be van kapcsolva. A számítógép következő indításakor lép életbe.",
   "Automatic sign-in is off.": "Az automatikus bejelentkezés ki van kapcsolva.",
-  "Sign in to a user account without a password when the computer starts.": "Bejelentkezés egy felhasználói fiókba jelszó nélkül a számítógép indulásakor."
+  "Sign in to a user account without a password when the computer starts.": "Bejelentkezés egy felhasználói fiókba jelszó nélkül a számítógép indulásakor.",
+  "Keyring password": "Kulcstartó jelszava",
+  "Your keyring is unlocked automatically too.": "A kulcstartója is automatikusan feloldódik.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Adja meg jelszavát, hogy a kulcstartója is automatikusan feloldódjon. Különben az alkalmazások bejelentkezés után kérik.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "Ennek a fióknak a kulcstartója zárolva marad, amíg a tulajdonosa be nem jelentkezik és itt meg nem adja a jelszavát.",
+  "The password does not open your keyring.": "Ez a jelszó nem nyitja meg a kulcstartóját.",
+  "Your keyring is made the first time you sign in with your password.": "A kulcstartója akkor jön létre, amikor először jelentkezik be a jelszavával."
 }

@@ -3596,5 +3596,11 @@
   "Choose a local user account for automatic sign-in": "Wählen Sie ein lokales Benutzerkonto für die automatische Anmeldung",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Die automatische Anmeldung ist eingeschaltet. Sie gilt ab dem nächsten Start des Computers.",
   "Automatic sign-in is off.": "Die automatische Anmeldung ist ausgeschaltet.",
-  "Sign in to a user account without a password when the computer starts.": "Beim Start des Computers ohne Passwort bei einem Benutzerkonto anmelden."
+  "Sign in to a user account without a password when the computer starts.": "Beim Start des Computers ohne Passwort bei einem Benutzerkonto anmelden.",
+  "Keyring password": "Schlüsselbund-Passwort",
+  "Your keyring is unlocked automatically too.": "Ihr Schlüsselbund wird ebenfalls automatisch entsperrt.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Geben Sie Ihr Passwort ein, damit auch Ihr Schlüsselbund automatisch entsperrt wird. Sonst fragen Anwendungen nach der Anmeldung danach.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "Der Schlüsselbund dieses Kontos bleibt gesperrt, bis sich sein Besitzer anmeldet und hier sein Passwort eingibt.",
+  "The password does not open your keyring.": "Das Passwort entsperrt Ihren Schlüsselbund nicht.",
+  "Your keyring is made the first time you sign in with your password.": "Ihr Schlüsselbund wird bei der ersten Anmeldung mit Ihrem Passwort angelegt."
 }

@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "เลือกบัญชีผู้ใช้ภายในเครื่องสำหรับการลงชื่อเข้าใช้อัตโนมัติ",
   "Automatic sign-in is on. It applies the next time the computer starts.": "เปิดการลงชื่อเข้าใช้อัตโนมัติแล้ว จะมีผลเมื่อคอมพิวเตอร์เริ่มทำงานครั้งถัดไป",
   "Automatic sign-in is off.": "ปิดการลงชื่อเข้าใช้อัตโนมัติแล้ว",
-  "Sign in to a user account without a password when the computer starts.": "ลงชื่อเข้าใช้บัญชีผู้ใช้โดยไม่ต้องใช้รหัสผ่านเมื่อคอมพิวเตอร์เริ่มทำงาน"
+  "Sign in to a user account without a password when the computer starts.": "ลงชื่อเข้าใช้บัญชีผู้ใช้โดยไม่ต้องใช้รหัสผ่านเมื่อคอมพิวเตอร์เริ่มทำงาน",
+  "Keyring password": "รหัสผ่านพวงกุญแจ",
+  "Your keyring is unlocked automatically too.": "พวงกุญแจของคุณจะถูกปลดล็อกโดยอัตโนมัติด้วย",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "ป้อนรหัสผ่านเพื่อให้พวงกุญแจของคุณปลดล็อกโดยอัตโนมัติด้วย มิฉะนั้นแอปจะขอรหัสผ่านหลังจากลงชื่อเข้าใช้",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "พวงกุญแจของบัญชีนี้จะยังคงล็อกอยู่จนกว่าเจ้าของจะลงชื่อเข้าใช้และป้อนรหัสผ่านที่นี่",
+  "The password does not open your keyring.": "รหัสผ่านนี้เปิดพวงกุญแจของคุณไม่ได้",
+  "Your keyring is made the first time you sign in with your password.": "พวงกุญแจของคุณจะถูกสร้างเมื่อคุณลงชื่อเข้าใช้ด้วยรหัสผ่านเป็นครั้งแรก"
 }

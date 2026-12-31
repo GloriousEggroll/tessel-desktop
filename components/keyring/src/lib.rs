@@ -7,8 +7,10 @@
 //! module runs `tessel-keyring --login` at sign-in, which unwraps the master key
 //! and hands it to the daemon through the kernel keyring ([`kernel`]).
 //! Without it (fingerprint login, password changed elsewhere) the first
-//! application that needs a secret gets one password prompt.
+//! application that needs a secret gets one password prompt. With automatic
+//! sign-in the user can let the machine unlock it ([`auto_unlock`]).
 
+pub mod auto_unlock;
 pub mod browser_sync;
 pub mod crypto;
 pub mod dh;

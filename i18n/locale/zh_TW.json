@@ -3445,5 +3445,11 @@
   "Choose a local user account for automatic sign-in": "請選擇用於自動登入的本機使用者帳號",
   "Automatic sign-in is on. It applies the next time the computer starts.": "自動登入已開啟。將於下次啟動電腦時生效。",
   "Automatic sign-in is off.": "自動登入已關閉。",
-  "Sign in to a user account without a password when the computer starts.": "電腦啟動時不需密碼即可登入使用者帳號。"
+  "Sign in to a user account without a password when the computer starts.": "電腦啟動時不需密碼即可登入使用者帳號。",
+  "Keyring password": "鑰匙圈密碼",
+  "Your keyring is unlocked automatically too.": "您的鑰匙圈也會自動解鎖。",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "輸入密碼即可讓鑰匙圈也自動解鎖。否則，登入後應用程式會要求輸入密碼。",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "此帳號的鑰匙圈會保持鎖定，直到其擁有者登入並在此輸入密碼。",
+  "The password does not open your keyring.": "此密碼無法開啟您的鑰匙圈。",
+  "Your keyring is made the first time you sign in with your password.": "您的鑰匙圈會在您首次以密碼登入時建立。"
 }

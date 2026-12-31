@@ -3596,5 +3596,11 @@
   "Choose a local user account for automatic sign-in": "Elija una cuenta de usuario local para el inicio de sesión automático",
   "Automatic sign-in is on. It applies the next time the computer starts.": "El inicio de sesión automático está activado. Se aplicará la próxima vez que arranque el equipo.",
   "Automatic sign-in is off.": "El inicio de sesión automático está desactivado.",
-  "Sign in to a user account without a password when the computer starts.": "Iniciar sesión en una cuenta de usuario sin contraseña al arrancar el equipo."
+  "Sign in to a user account without a password when the computer starts.": "Iniciar sesión en una cuenta de usuario sin contraseña al arrancar el equipo.",
+  "Keyring password": "Contraseña del depósito de claves",
+  "Your keyring is unlocked automatically too.": "Tu depósito de claves también se desbloquea automáticamente.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Escribe tu contraseña para desbloquear también tu depósito de claves automáticamente. Si no, las aplicaciones te la pedirán después de iniciar sesión.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "El depósito de claves de esta cuenta sigue bloqueado hasta que su propietario inicie sesión y escriba aquí su contraseña.",
+  "The password does not open your keyring.": "La contraseña no abre tu depósito de claves.",
+  "Your keyring is made the first time you sign in with your password.": "Tu depósito de claves se crea la primera vez que inicias sesión con tu contraseña."
 }

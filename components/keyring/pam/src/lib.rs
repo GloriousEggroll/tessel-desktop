@@ -10,17 +10,37 @@
 //! for setcred/close_session). The helper runs with the user's uid, gid and
 //! groups, an empty environment (HOME, USER, LOGNAME, PATH) and the password
 //! on a pipe. Option `helper=/path` overrides [`DEFAULT_HELPER`].
+//!
+//! Automatic sign-in ([`auto_unlock`]): a session of PAM service `tessel-login`
+//! opened without any auth step (greetd's `[initial_session]`) unlocks the
+//! keyring with the machine-sealed secret of that user, if Global Settings set
+//! one up, at most once per boot. Test options: `auto_unlock_creds=`,
+//! `auto_unlock_dir=`, `auto_unlock_marker=`, `auto_unlock_service=`.
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr;
+
+#[path = "../../../../crates/locking/src/login_keyring_unlock.rs"]
+#[allow(dead_code)]
+mod login_keyring_unlock;
+use login_keyring_unlock as sealed;
 
 pub const DEFAULT_HELPER: &str = match option_env!("TESSEL_PACKAGED") {
     Some(_) => "/usr/lib/tessel/tessel-keyring",
     None => "/usr/local/lib/tessel/tessel-keyring",
 };
 const DATA_NAME: &[u8] = b"tessel_keyring_authtok\0";
+/// Set by `pam_sm_authenticate` whether or not there was a password: a session
+/// after any auth step is never an automatic sign-in.
+const AUTH_RAN: &[u8] = b"tessel_keyring_auth_ran\0";
+/// The only PAM service whose passwordless sessions are automatic sign-ins.
+const AUTO_SERVICE: &str = "tessel-login";
+/// Created when the automatic unlock is used: once per boot (greetd runs the
+/// initial session once per boot, too).
+const AUTO_MARKER: &str = "/run/tessel-keyring-auto-unlock";
 const HELPER_TIMEOUT_SECONDS: u64 = 20;
 
 const PAM_SUCCESS: c_int = 0;
+const PAM_SERVICE: c_int = 1;
 const PAM_IGNORE: c_int = 25;
 const PAM_USER: c_int = 2;
 const PAM_AUTHTOK: c_int = 6;
@@ -69,16 +89,134 @@ fn item(pamh: *const PamHandle, kind: c_int) -> Option<Vec<u8>> {
     Some(unsafe { CStr::from_ptr(value as *const c_char) }.to_bytes().to_vec())
 }
 
-fn helper_path(argc: c_int, argv: *const *const c_char) -> CString {
-    let mut helper = DEFAULT_HELPER.to_owned();
-    for i in 0..argc.max(0) as usize {
+fn module_args(argc: c_int, argv: *const *const c_char) -> Vec<String> {
+    (0..argc.max(0) as usize)
         // SAFETY: libpam passes argc valid C strings.
-        let arg = unsafe { CStr::from_ptr(*argv.add(i)) }.to_string_lossy().into_owned();
-        if let Some(path) = arg.strip_prefix("helper=") {
-            helper = path.to_owned();
+        .map(|i| unsafe { CStr::from_ptr(*argv.add(i)) }.to_string_lossy().into_owned())
+        .collect()
+}
+
+fn option(args: &[String], name: &str, default: &str) -> String {
+    args.iter().rev().find_map(|arg| arg.strip_prefix(name)?.strip_prefix('=')).unwrap_or(default).to_owned()
+}
+
+fn helper_path(argc: c_int, argv: *const *const c_char) -> CString {
+    let helper = option(&module_args(argc, argv), "helper", DEFAULT_HELPER);
+    CString::new(helper).unwrap_or_else(|_| CString::new(DEFAULT_HELPER).unwrap())
+}
+
+/// Where the automatic unlock looks (production defaults; module options for tests).
+pub struct AutoUnlock {
+    pub helper: CString,
+    pub creds: String,
+    pub dir: String,
+    pub marker: String,
+    pub service: String,
+}
+
+impl AutoUnlock {
+    fn from_args(argc: c_int, argv: *const *const c_char) -> Self {
+        let args = module_args(argc, argv);
+        AutoUnlock {
+            helper: helper_path(argc, argv),
+            creds: option(&args, "auto_unlock_creds", sealed::SYSTEMD_CREDS),
+            dir: option(&args, "auto_unlock_dir", sealed::DIR),
+            marker: option(&args, "auto_unlock_marker", AUTO_MARKER),
+            service: option(&args, "auto_unlock_service", AUTO_SERVICE),
         }
     }
-    CString::new(helper).unwrap_or_else(|_| CString::new(DEFAULT_HELPER).unwrap())
+}
+
+/// Why an automatic sign-in did not unlock (logged; never fails the login).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Skipped {
+    /// Another PAM service, or Global Settings set nothing up for this user: silent.
+    NotSetUp,
+    AlreadyUsed,
+    Refused(&'static str),
+    HelperFailed,
+}
+
+/// The sealed file of `user`: regular, not a symlink, owned by us (root), no
+/// group/other access, at most [`sealed::MAX_SEALED`] bytes.
+fn read_sealed(path: &str) -> Result<Option<Secret>, Skipped> {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let file = match std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(Skipped::Refused("the sealed keyring unlock cannot be read")),
+    };
+    let info = file.metadata().map_err(|_| Skipped::Refused("the sealed keyring unlock cannot be read"))?;
+    // SAFETY: geteuid has no preconditions.
+    if !info.is_file() || info.uid() != unsafe { libc::geteuid() } || info.mode() & 0o077 != 0 {
+        return Err(Skipped::Refused("the sealed keyring unlock has unsafe permissions"));
+    }
+    let mut data = Secret(Vec::new());
+    file.take(sealed::MAX_SEALED + 1).read_to_end(&mut data.0).map_err(|_| Skipped::Refused("the sealed keyring unlock cannot be read"))?;
+    if data.0.len() as u64 > sealed::MAX_SEALED {
+        return Err(Skipped::Refused("the sealed keyring unlock is too large"));
+    }
+    Ok(Some(data))
+}
+
+/// Create the once-per-boot marker; false when it exists already.
+fn claim_marker(path: &str) -> bool {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(path).is_ok()
+}
+
+/// `systemd-creds decrypt --name=… - -` with the sealed file on stdin, as root,
+/// with an empty environment; the plaintext, or `None`.
+fn decrypt(creds: &str, input: &[u8]) -> Option<Secret> {
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(creds).arg("decrypt").arg(format!("--name={}", sealed::CREDENTIAL_NAME)).arg("-").arg("-")
+        .env_clear().env("PATH", "/usr/bin:/bin").env("SYSTEMD_LOG_TARGET", "journal")
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/").spawn().ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(input);
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(HELPER_TIMEOUT_SECONDS);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                log("systemd-creds timed out");
+                return None;
+            }
+        }
+    };
+    let mut out = Secret(Vec::new());
+    child.stdout.take()?.take(4096).read_to_end(&mut out.0).ok()?;
+    status.success().then_some(out)
+}
+
+/// The automatic-sign-in unlock for `user` in a session that had no auth step.
+pub fn auto_unlock(user: &[u8], service: &[u8], options: &AutoUnlock) -> Result<(), Skipped> {
+    if service != options.service.as_bytes() {
+        return Err(Skipped::NotSetUp);
+    }
+    let user = std::str::from_utf8(user).map_err(|_| Skipped::NotSetUp)?;
+    let Some(name) = sealed::file_name(user) else { return Err(Skipped::NotSetUp) };
+    let Some(data) = read_sealed(&format!("{}/{name}", options.dir))? else { return Err(Skipped::NotSetUp) };
+    if !claim_marker(&options.marker) {
+        return Err(Skipped::AlreadyUsed);
+    }
+    let plain = decrypt(&options.creds, &data.0).ok_or(Skipped::Refused("systemd-creds could not decrypt the keyring unlock"))?;
+    let text = std::str::from_utf8(&plain.0).map_err(|_| Skipped::Refused("the keyring unlock is damaged"))?;
+    let (owner, secret) = sealed::parse(text).ok_or(Skipped::Refused("the keyring unlock is damaged"))?;
+    if owner != user {
+        return Err(Skipped::Refused("the keyring unlock belongs to another user"));
+    }
+    if !run_helper(&options.helper, "--auto-unlock", user.as_bytes(), secret.as_bytes()) {
+        return Err(Skipped::HelperFailed);
+    }
+    Ok(())
 }
 
 fn log(message: &str) {
@@ -208,6 +346,11 @@ pub fn run_helper(helper: &CStr, mode: &str, user_name: &[u8], input: &[u8]) -> 
 #[no_mangle]
 pub extern "C" fn pam_sm_authenticate(pamh: *mut PamHandle, _flags: c_int, _argc: c_int,
                                       _argv: *const *const c_char) -> c_int {
+    let marker = Box::into_raw(Box::new(Secret(Vec::new()))) as *mut c_void;
+    // SAFETY: libpam owns the marker from now on and frees it with free_secret.
+    if unsafe { pam_set_data(pamh, AUTH_RAN.as_ptr() as *const c_char, marker, Some(free_secret)) } != PAM_SUCCESS {
+        free_secret(pamh, marker, 0);
+    }
     if let Some(password) = item(pamh, PAM_AUTHTOK).filter(|p| !p.is_empty()) {
         let data = Box::into_raw(Box::new(Secret(password))) as *mut c_void;
         // SAFETY: libpam owns the data from now on and frees it with free_secret.
@@ -229,6 +372,20 @@ pub extern "C" fn pam_sm_open_session(pamh: *mut PamHandle, _flags: c_int, argc:
     let mut data: *const c_void = ptr::null();
     // SAFETY: reads back the pointer stored by pam_sm_authenticate.
     if unsafe { pam_get_data(pamh, DATA_NAME.as_ptr() as *const c_char, &mut data) } != PAM_SUCCESS || data.is_null() {
+        let mut ran: *const c_void = ptr::null();
+        // SAFETY: as above, for the auth marker.
+        let authenticated = unsafe { pam_get_data(pamh, AUTH_RAN.as_ptr() as *const c_char, &mut ran) } == PAM_SUCCESS
+            && !ran.is_null();
+        if !authenticated {
+            if let (Some(user), Some(service)) = (item(pamh, PAM_USER), item(pamh, PAM_SERVICE)) {
+                match auto_unlock(&user, &service, &AutoUnlock::from_args(argc, argv)) {
+                    Ok(()) | Err(Skipped::NotSetUp) => {}
+                    Err(Skipped::AlreadyUsed) => log("automatic sign-in unlock already used this boot; the keyring stays locked"),
+                    Err(Skipped::Refused(why)) => log(why),
+                    Err(Skipped::HelperFailed) => log("automatic sign-in did not unlock the keyring"),
+                }
+            }
+        }
         return PAM_IGNORE;
     }
     let Some(user) = item(pamh, PAM_USER) else { return PAM_IGNORE };
@@ -291,6 +448,105 @@ mod tests {
         assert!(!run_helper(&helper, "--other", user.as_bytes(), b"x"));
         assert!(!run_helper(&helper, "--login", b"no-such-user-xyz", b"x"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn automatic_sign_in_hands_only_the_unsealed_secret_to_the_users_helper() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("pam-tessel-keyring-auto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let sealed_dir = dir.join("sealed");
+        std::fs::create_dir_all(&sealed_dir).unwrap();
+        let script = |name: &str, body: String| {
+            let path = dir.join(name);
+            std::fs::write(&path, body).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        // A fake systemd-creds: "sealed" files are "SEALED\n" + plaintext; it records its arguments.
+        let creds = script("creds", format!("#!/bin/sh\necho \"$*\" > '{0}/creds-args'\n[ -e '{0}/creds-fail' ] && exit 1\n\
+read -r first; [ \"$first\" = SEALED ] || exit 1\ncat\n", dir.display()));
+        let got = dir.join("got");
+        let helper = script("helper", format!("#!/bin/sh\necho \"$*\" > '{0}/helper-args'\ncat > '{1}'\n[ ! -e '{0}/helper-fail' ]\n",
+                                              dir.display(), got.display()));
+        let user = std::env::var("USER").unwrap();
+        let secret = "q83vEjRWeJC6zN7wESIzRFVmd4iZqrvM3e7/ABEiM0Q=";
+        let file = sealed_dir.join(sealed::file_name(&user).unwrap());
+        let write_sealed = |owner: &str, mode: u32| {
+            std::fs::write(&file, format!("SEALED\n{}", sealed::plaintext(owner, secret).unwrap())).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let marker = dir.join("marker");
+        let options = AutoUnlock {
+            helper: CString::new(helper.to_str().unwrap()).unwrap(), creds: creds.to_string_lossy().into_owned(),
+            dir: sealed_dir.to_string_lossy().into_owned(), marker: marker.to_string_lossy().into_owned(),
+            service: AUTO_SERVICE.into(),
+        };
+        let run = || auto_unlock(user.as_bytes(), b"tessel-login", &options);
+        // Nothing set up: silent, and the once-per-boot marker is not used up.
+        assert_eq!(run(), Err(Skipped::NotSetUp));
+        assert!(!marker.exists());
+        write_sealed(&user, 0o600);
+        // Other PAM services (the lock screen, su, sudo, the greeter user) never use it.
+        for service in [&b"tessel-lock"[..], b"su", b"sudo", b"greetd-greeter", b"tessel-login-x", b""] {
+            assert_eq!(auto_unlock(user.as_bytes(), service, &options), Err(Skipped::NotSetUp));
+        }
+        assert_eq!(auto_unlock(b"../etc/x", b"tessel-login", &options), Err(Skipped::NotSetUp));
+        // A sealed file others can read is refused, before anything is decrypted.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
+        assert_eq!(run(), Err(Skipped::Refused("the sealed keyring unlock has unsafe permissions")));
+        assert!(!marker.exists() && !dir.join("creds-args").exists());
+        // A symbolic link is never followed.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let real = dir.join("real.cred");
+        std::fs::rename(&file, &real).unwrap();
+        std::os::unix::fs::symlink(&real, &file).unwrap();
+        assert_eq!(run(), Err(Skipped::Refused("the sealed keyring unlock cannot be read")));
+        std::fs::remove_file(&file).unwrap();
+        std::fs::rename(&real, &file).unwrap();
+        // The automatic sign-in: decrypted under the fixed name, only the secret reaches the user's helper.
+        assert_eq!(run(), Ok(()));
+        assert_eq!(std::fs::read_to_string(dir.join("creds-args")).unwrap().trim(), "decrypt --name=tessel-keyring-unlock - -");
+        assert_eq!(std::fs::read_to_string(dir.join("helper-args")).unwrap().trim(), "--auto-unlock");
+        assert_eq!(std::fs::read_to_string(&got).unwrap(), secret);
+        assert!(marker.exists());
+        // Once per boot: a later passwordless session (signed out, greetd restarted) does not unlock.
+        std::fs::remove_file(&got).unwrap();
+        assert_eq!(run(), Err(Skipped::AlreadyUsed));
+        assert!(!got.exists());
+        // A file sealed for another user, a damaged one, or a decrypt failure: nothing is handed over.
+        for (setup, expected) in [
+            (Box::new(|| write_sealed("someone-else", 0o600)) as Box<dyn Fn()>, Skipped::Refused("the keyring unlock belongs to another user")),
+            (Box::new(|| std::fs::write(&file, "SEALED\nnonsense\n").unwrap()), Skipped::Refused("the keyring unlock is damaged")),
+            (Box::new(|| std::fs::write(&file, "not sealed\n").unwrap()), Skipped::Refused("systemd-creds could not decrypt the keyring unlock")),
+            (Box::new(|| { write_sealed(&user, 0o600); std::fs::write(dir.join("creds-fail"), "").unwrap(); }),
+             Skipped::Refused("systemd-creds could not decrypt the keyring unlock")),
+        ] {
+            let _ = std::fs::remove_file(&marker);
+            let _ = std::fs::remove_file(dir.join("creds-fail"));
+            setup();
+            assert_eq!(run(), Err(expected));
+            assert!(!got.exists());
+        }
+        let _ = std::fs::remove_file(dir.join("creds-fail"));
+        let _ = std::fs::remove_file(&marker);
+        write_sealed(&user, 0o600);
+        std::fs::write(dir.join("helper-fail"), "").unwrap();
+        assert_eq!(run(), Err(Skipped::HelperFailed));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn auto_unlock_options() {
+        let args: Vec<CString> = ["helper=/opt/h", "auto_unlock_dir=/x", "auto_unlock_marker=/m", "auto_unlock_creds=/c",
+                                  "auto_unlock_service=s"].iter().map(|a| CString::new(*a).unwrap()).collect();
+        let argv: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
+        let options = AutoUnlock::from_args(argv.len() as c_int, argv.as_ptr());
+        assert_eq!((options.helper.to_str().unwrap(), options.dir.as_str(), options.marker.as_str(), options.creds.as_str(),
+                    options.service.as_str()), ("/opt/h", "/x", "/m", "/c", "s"));
+        let defaults = AutoUnlock::from_args(0, ptr::null());
+        assert_eq!((defaults.dir.as_str(), defaults.marker.as_str(), defaults.creds.as_str(), defaults.service.as_str()),
+                   ("/var/lib/tessel/login", "/run/tessel-keyring-auto-unlock", "/usr/bin/systemd-creds", "tessel-login"));
     }
 
     #[test]

@@ -3,7 +3,9 @@
 //! * `master.json`: the master key wrapped with the login password ([`crate::crypto::Wrapped`]),
 //! * `collections/<id>.json`: label, times, item ids with their attribute index
 //!   in clear; labels, attributes and secrets sealed with the master key,
-//! * `aliases.json`: `{"default": "login"}`.
+//! * `aliases.json`: `{"default": "login"}`,
+//! * `auto-unlock.json` (only while automatic sign-in unlocks it): the master key
+//!   sealed with a random secret kept by the machine ([`crate::auto_unlock`]).
 //!
 //! Every file is written 0600 through a temporary file and rename.
 
@@ -398,6 +400,8 @@ impl Keyring {
         let master = MasterKey::generate()?;
         let wrapped = Wrapped::wrap(&master, password, kdf)?;
         write_private(&self.dir.join("master.json"), wrapped.to_json().to_string().as_bytes())?;
+        // An automatic unlock of an older keyring here would wrap another key.
+        crate::auto_unlock::disable(&self.dir)?;
         self.wrapped = Some(wrapped);
         self.master = Some(master);
         if self.collection(LOGIN).is_none() {

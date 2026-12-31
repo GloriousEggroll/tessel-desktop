@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Виберіть локальний обліковий запис для автоматичного входу",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Автоматичний вхід увімкнено. Він застосується під час наступного запуску комп'ютера.",
   "Automatic sign-in is off.": "Автоматичний вхід вимкнено.",
-  "Sign in to a user account without a password when the computer starts.": "Вхід до облікового запису без пароля під час запуску комп'ютера."
+  "Sign in to a user account without a password when the computer starts.": "Вхід до облікового запису без пароля під час запуску комп'ютера.",
+  "Keyring password": "Пароль в'язки ключів",
+  "Your keyring is unlocked automatically too.": "Ваша в'язка ключів теж розблоковується автоматично.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Введіть пароль, щоб в'язка ключів теж розблоковувалася автоматично. Інакше програми попросять його після входу.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "В'язка ключів цього облікового запису залишається заблокованою, доки її власник не ввійде і не введе тут свій пароль.",
+  "The password does not open your keyring.": "Цей пароль не відкриває вашу в'язку ключів.",
+  "Your keyring is made the first time you sign in with your password.": "В'язка ключів створюється під час першого входу з паролем."
 }

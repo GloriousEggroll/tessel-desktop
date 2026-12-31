@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "स्वचालित साइन-इन के लिए एक स्थानीय उपयोगकर्ता खाता चुनें",
   "Automatic sign-in is on. It applies the next time the computer starts.": "स्वचालित साइन-इन चालू है। यह अगली बार कंप्यूटर शुरू होने पर लागू होगा।",
   "Automatic sign-in is off.": "स्वचालित साइन-इन बंद है।",
-  "Sign in to a user account without a password when the computer starts.": "कंप्यूटर शुरू होने पर बिना पासवर्ड के किसी उपयोगकर्ता खाते में साइन इन करें।"
+  "Sign in to a user account without a password when the computer starts.": "कंप्यूटर शुरू होने पर बिना पासवर्ड के किसी उपयोगकर्ता खाते में साइन इन करें।",
+  "Keyring password": "कीरिंग पासवर्ड",
+  "Your keyring is unlocked automatically too.": "आपकी कीरिंग भी अपने आप अनलॉक हो जाती है।",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "अपनी कीरिंग को भी अपने आप अनलॉक करने के लिए अपना पासवर्ड दर्ज करें। नहीं तो साइन इन के बाद ऐप्स इसे माँगेंगे।",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "इस खाते की कीरिंग तब तक लॉक रहती है जब तक उसका स्वामी साइन इन करके यहाँ अपना पासवर्ड दर्ज नहीं करता।",
+  "The password does not open your keyring.": "यह पासवर्ड आपकी कीरिंग नहीं खोलता।",
+  "Your keyring is made the first time you sign in with your password.": "आपकी कीरिंग पहली बार अपने पासवर्ड से साइन इन करने पर बनती है।"
 }

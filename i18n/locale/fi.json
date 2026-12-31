@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Valitse paikallinen käyttäjätili automaattista kirjautumista varten",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Automaattinen kirjautuminen on käytössä. Se tulee voimaan, kun tietokone seuraavan kerran käynnistyy.",
   "Automatic sign-in is off.": "Automaattinen kirjautuminen ei ole käytössä.",
-  "Sign in to a user account without a password when the computer starts.": "Kirjaudu käyttäjätilille ilman salasanaa, kun tietokone käynnistyy."
+  "Sign in to a user account without a password when the computer starts.": "Kirjaudu käyttäjätilille ilman salasanaa, kun tietokone käynnistyy.",
+  "Keyring password": "Avainnipun salasana",
+  "Your keyring is unlocked automatically too.": "Avainnippusi avataan myös automaattisesti.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Kirjoita salasanasi, niin myös avainnippusi avataan automaattisesti. Muuten sovellukset kysyvät sitä kirjautumisen jälkeen.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "Tämän tilin avainnippu pysyy lukittuna, kunnes sen omistaja kirjautuu sisään ja kirjoittaa salasanansa tähän.",
+  "The password does not open your keyring.": "Salasana ei avaa avainnippuasi.",
+  "Your keyring is made the first time you sign in with your password.": "Avainnippusi luodaan, kun kirjaudut ensimmäisen kerran salasanallasi."
 }

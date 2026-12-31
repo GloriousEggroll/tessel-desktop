@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Escolha uma conta de utilizador local para o início de sessão automático",
   "Automatic sign-in is on. It applies the next time the computer starts.": "O início de sessão automático está ativado. Aplica-se no próximo arranque do computador.",
   "Automatic sign-in is off.": "O início de sessão automático está desativado.",
-  "Sign in to a user account without a password when the computer starts.": "Iniciar sessão numa conta de utilizador sem palavra-passe quando o computador arranca."
+  "Sign in to a user account without a password when the computer starts.": "Iniciar sessão numa conta de utilizador sem palavra-passe quando o computador arranca.",
+  "Keyring password": "Palavra-passe do porta-chaves",
+  "Your keyring is unlocked automatically too.": "O seu porta-chaves também é desbloqueado automaticamente.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Introduza a sua palavra-passe para desbloquear também o porta-chaves automaticamente. Caso contrário, as aplicações pedem-na depois de iniciar sessão.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "O porta-chaves desta conta fica bloqueado até o seu proprietário iniciar sessão e introduzir aqui a palavra-passe.",
+  "The password does not open your keyring.": "A palavra-passe não abre o seu porta-chaves.",
+  "Your keyring is made the first time you sign in with your password.": "O seu porta-chaves é criado na primeira vez que inicia sessão com a palavra-passe."
 }

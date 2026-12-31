@@ -2740,7 +2740,7 @@ fn lock_tests(app: &gtk::Application) {
         std::fs::write(&passwd, "root:x:0:0:root:/root:/bin/bash\nanna:x:1000:1000:Anna Example:/home/anna:/bin/bash\n\
 svc:x:1001:1001::/:/sbin/nologin\nzed:x:1002:1002::/home/zed:/bin/zsh\n").unwrap();
         let greetd = dir.join("tessel-config.toml");
-        let packaged = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packaging/defaults/etc/greetd/tessel-config.toml")).unwrap();
+        let packaged = include_str!("../../../../packaging/defaults/etc/greetd/tessel-config.toml").to_owned();
         std::fs::write(&greetd, &packaged).unwrap();
         // The fake pkexec records the request and, like the helper would, never touches the file.
         let fake = dir.join("pkexec");
@@ -2836,6 +2836,139 @@ svc:x:1001:1001::/:/sbin/nologin\nzed:x:1002:1002::/home/zed:/bin/zsh\n").unwrap
         assert_eq!(c.autologin_status.text(), format!("Automatic sign-in needs Tessel Login's greetd configuration, {}.", greetd.display()));
         finish(&test_host, &page);
         assert_eq!(std::fs::read(&lock_store).ok(), lock_before, "the lock screen's settings are not touched");
+    });
+
+    run("login_settings_automatic_sign_in_unlocks_the_keyring", || {
+        let dir = scratch("login-autologin-keyring");
+        let sessions = dir.join("sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        std::fs::write(sessions.join("tessel.desktop"), "[Desktop Entry]\nName=Tessel\nExec=sh\nDesktopNames=Tessel;wlroots\n").unwrap();
+        let passwd = dir.join("passwd");
+        std::fs::write(&passwd, "anna:x:1000:1000:Anna Example:/home/anna:/bin/bash\nzed:x:1002:1002::/home/zed:/bin/zsh\n").unwrap();
+        let greetd = dir.join("tessel-config.toml");
+        let packaged = include_str!("../../../../packaging/defaults/etc/greetd/tessel-config.toml").to_owned();
+        std::fs::write(&greetd, &packaged).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let script = |name: &str, body: String| {
+            let path = dir.join(name);
+            std::fs::write(&path, body).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        // The fake pkexec records each request; the fake tessel-keyring checks the password ("right"),
+        // prints a secret and makes or removes auto-unlock.json, as the real one does.
+        let requests = dir.join("requests");
+        let pkexec = script("pkexec", format!("#!/bin/sh\ncat >> '{0}/requests'\necho >> '{0}/requests'\n\
+[ -e '{0}/fail' ] && {{ echo 'Not authorized' >&2; exit 1; }}\nexit 0\n", dir.display()));
+        let unlock = dir.join("auto-unlock.json");
+        let secret = "q83vEjRWeJC6zN7wESIzRFVmd4iZqrvM3e7/ABEiM0Q=";
+        let keyring = script("tessel-keyring", format!("#!/bin/sh\necho \"$*\" >> '{0}/keyring-args'\ncase \"$1\" in\n\
+--auto-unlock-enable) pw=$(cat > '{0}/typed'; cat '{0}/typed'); [ \"$pw\" = right ] || {{ echo 'wrong' >&2; exit 2; }}\n\
+  echo '{{}}' > '{1}'; echo '{2}'; exit 0;;\n--auto-unlock-disable) rm -f '{1}'; exit 0;;\nesac\nexit 9\n",
+                                                       dir.display(), unlock.display(), secret));
+        let mut helper: Vec<String> = gs_desktop::login::HELPER_COMMAND.iter().map(|s| s.to_string()).collect();
+        helper[0] = pkexec.to_string_lossy().into_owned();
+        let options = || gs_desktop::login::LoginOptions {
+            config_path: Some(dir.join("missing-appearance.json")), session_roots: Some(vec![sessions.clone()]),
+            helper_command: Some(helper.clone()), displays_path: Some(dir.join("displays.json")), greetd_config_path: Some(greetd.clone()),
+            passwd_path: Some(passwd.clone()), current_user: Some("zed".into()),
+            keyring_command: Some(vec![keyring.to_string_lossy().into_owned()]), auto_unlock_path: Some(unlock.clone()),
+            ..Default::default()
+        };
+        let last_request = || -> Value {
+            let text = std::fs::read_to_string(&requests).unwrap();
+            serde_json::from_str(text.trim_end().rsplit('\n').next().unwrap()).unwrap()
+        };
+        let (test_host, page_host) = host(app);
+        let page = gs_desktop::login::build_login_page(&page_host, options()).unwrap();
+        show(&test_host, &page);
+        let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
+        // Off: no keyring line, no password.
+        assert!(!c.autologin_keyring.is_visible() && !c.autologin_password_row.is_visible());
+        c.autologin.set_active(true);
+        assert_eq!(c.autologin_users[c.autologin_user.selected() as usize].username, "zed");
+        assert!(c.autologin_password_row.is_visible() && c.autologin_keyring.is_visible());
+        assert_eq!(c.autologin_keyring.text(), "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.");
+        // A wrong password: only the keyring tool saw it, nothing was sent to pkexec.
+        c.autologin_password.set_text("wrong");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(c.autologin_status.text(), "The password does not open your keyring.");
+        assert!(!requests.exists() && !unlock.exists());
+        assert_eq!(*c.autologin_saved.borrow(), None);
+        // pkexec refused: the new unlock is removed again.
+        std::fs::write(dir.join("fail"), "").unwrap();
+        c.autologin_password.set_text("right");
+        c.autologin_status.set_text("");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(c.autologin_status.text(), "Not authorized");
+        assert!(!unlock.exists(), "no unlock left without its sealed copy");
+        assert!(!c.keyring_ready.get() && c.autologin_password_row.is_visible());
+        std::fs::remove_file(dir.join("fail")).unwrap();
+        // Accepted: the secret, never the password, goes to the root helper.
+        c.autologin_status.set_text("");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(c.autologin_status.text(), "Automatic sign-in is on. It applies the next time the computer starts.");
+        assert_eq!(last_request(), json!({"autologin": {"user": "zed", "session": "tessel", "keyring_unlock": secret}}));
+        assert!(!std::fs::read_to_string(&requests).unwrap().contains("right"), "the password is never sent to pkexec");
+        assert_eq!(std::fs::read_to_string(dir.join("typed")).unwrap(), "right");
+        assert!(unlock.exists() && c.keyring_ready.get());
+        assert_eq!(c.autologin_keyring.text(), "Your keyring is unlocked automatically too.");
+        assert!(!c.autologin_password_row.is_visible() && c.autologin_password.text().is_empty() && !c.autologin_apply.is_sensitive());
+        // Another account: its keyring stays locked, ours is forgotten once applied.
+        c.autologin_user.set_selected(0);
+        assert_eq!(c.autologin_keyring.text(), "This account's keyring stays locked until its owner signs in and enters their password here.");
+        assert!(!c.autologin_password_row.is_visible());
+        c.autologin_status.set_text("");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(last_request(), json!({"autologin": {"user": "anna", "session": "tessel"}}));
+        assert!(!unlock.exists() && !c.keyring_ready.get());
+        // Back to this account without a password: on, keyring locked; then with it.
+        c.autologin_user.set_selected(1);
+        c.autologin_status.set_text("");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(last_request(), json!({"autologin": {"user": "zed", "session": "tessel"}}));
+        assert!(!c.autologin_apply.is_sensitive());
+        c.autologin_password.set_text("right");
+        assert!(c.autologin_apply.is_sensitive(), "a typed password alone can be applied");
+        c.autologin_status.set_text("");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && c.keyring_ready.get()));
+        assert_eq!(last_request()["autologin"]["keyring_unlock"], json!(secret));
+        // Off: null, and the unlock goes.
+        c.autologin.set_active(false);
+        assert!(!c.autologin_keyring.is_visible());
+        c.autologin_status.set_text("");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(last_request(), json!({"autologin": null}));
+        assert!(!unlock.exists() && !c.keyring_ready.get());
+        finish(&test_host, &page);
+        // Opening the page: on for this account with an unlock shows it ready; one left over
+        // while automatic sign-in is off is removed.
+        let on = tessel_locking::login_autologin::with_autologin(&packaged, Some(&tessel_locking::login_autologin::AutoLogin {
+            user: "zed".into(), command: tessel_locking::login_autologin::session_command(&c.sessions[0]) })).unwrap();
+        std::fs::write(&greetd, &on).unwrap();
+        std::fs::write(&unlock, "{}").unwrap();
+        let (test_host, page_host) = host(app);
+        let page = gs_desktop::login::build_login_page(&page_host, options()).unwrap();
+        show(&test_host, &page);
+        let again = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
+        assert!(again.autologin.is_active() && again.keyring_ready.get() && unlock.exists());
+        assert_eq!(again.autologin_keyring.text(), "Your keyring is unlocked automatically too.");
+        finish(&test_host, &page);
+        std::fs::write(&greetd, &packaged).unwrap();
+        let (test_host, page_host) = host(app);
+        let page = gs_desktop::login::build_login_page(&page_host, options()).unwrap();
+        show(&test_host, &page);
+        let again = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
+        assert!(!again.keyring_ready.get() && !unlock.exists());
+        assert!(page.search_targets.borrow().contains_key("autologin_password"));
+        finish(&test_host, &page);
     });
 }
 

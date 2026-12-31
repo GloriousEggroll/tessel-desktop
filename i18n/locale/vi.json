@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Chọn một tài khoản người dùng cục bộ để tự động đăng nhập",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Tự động đăng nhập đang bật. Thay đổi có hiệu lực vào lần khởi động máy tính tiếp theo.",
   "Automatic sign-in is off.": "Tự động đăng nhập đang tắt.",
-  "Sign in to a user account without a password when the computer starts.": "Đăng nhập vào tài khoản người dùng không cần mật khẩu khi máy tính khởi động."
+  "Sign in to a user account without a password when the computer starts.": "Đăng nhập vào tài khoản người dùng không cần mật khẩu khi máy tính khởi động.",
+  "Keyring password": "Mật khẩu chùm chìa khóa",
+  "Your keyring is unlocked automatically too.": "Chùm chìa khóa của bạn cũng được mở khóa tự động.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Nhập mật khẩu để chùm chìa khóa của bạn cũng được mở khóa tự động. Nếu không, các ứng dụng sẽ hỏi mật khẩu sau khi bạn đăng nhập.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "Chùm chìa khóa của tài khoản này vẫn bị khóa cho đến khi chủ tài khoản đăng nhập và nhập mật khẩu tại đây.",
+  "The password does not open your keyring.": "Mật khẩu này không mở được chùm chìa khóa của bạn.",
+  "Your keyring is made the first time you sign in with your password.": "Chùm chìa khóa của bạn được tạo lần đầu bạn đăng nhập bằng mật khẩu."
 }

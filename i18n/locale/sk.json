@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Vyberte miestny používateľský účet na automatické prihlásenie",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Automatické prihlásenie je zapnuté. Prejaví sa pri ďalšom spustení počítača.",
   "Automatic sign-in is off.": "Automatické prihlásenie je vypnuté.",
-  "Sign in to a user account without a password when the computer starts.": "Prihlásiť sa do používateľského účtu bez hesla pri spustení počítača."
+  "Sign in to a user account without a password when the computer starts.": "Prihlásiť sa do používateľského účtu bez hesla pri spustení počítača.",
+  "Keyring password": "Heslo zväzku kľúčov",
+  "Your keyring is unlocked automatically too.": "Váš zväzok kľúčov sa tiež odomkne automaticky.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Zadajte heslo, aby sa automaticky odomkol aj váš zväzok kľúčov. Inak oň aplikácie požiadajú po prihlásení.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "Zväzok kľúčov tohto účtu zostane zamknutý, kým sa jeho vlastník neprihlási a nezadá tu svoje heslo.",
+  "The password does not open your keyring.": "Toto heslo neotvára váš zväzok kľúčov.",
+  "Your keyring is made the first time you sign in with your password.": "Váš zväzok kľúčov sa vytvorí pri prvom prihlásení heslom."
 }

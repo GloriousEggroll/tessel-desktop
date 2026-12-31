@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Otomatik oturum açma için yerel bir kullanıcı hesabı seçin",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Otomatik oturum açma açık. Bilgisayar bir sonraki başladığında geçerli olur.",
   "Automatic sign-in is off.": "Otomatik oturum açma kapalı.",
-  "Sign in to a user account without a password when the computer starts.": "Bilgisayar başladığında bir kullanıcı hesabında parola olmadan oturum açın."
+  "Sign in to a user account without a password when the computer starts.": "Bilgisayar başladığında bir kullanıcı hesabında parola olmadan oturum açın.",
+  "Keyring password": "Anahtarlık parolası",
+  "Your keyring is unlocked automatically too.": "Anahtarlığınızın kilidi de otomatik olarak açılır.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Anahtarlığınızın kilidinin de otomatik açılması için parolanızı girin. Aksi halde uygulamalar oturum açtıktan sonra parolayı sorar.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "Bu hesabın anahtarlığı, sahibi oturum açıp parolasını buraya girene kadar kilitli kalır.",
+  "The password does not open your keyring.": "Bu parola anahtarlığınızı açmıyor.",
+  "Your keyring is made the first time you sign in with your password.": "Anahtarlığınız, parolanızla ilk kez oturum açtığınızda oluşturulur."
 }

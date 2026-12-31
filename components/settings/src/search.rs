@@ -22,7 +22,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "login", key: "idle_seconds", title: "Login screen idle clock", detail: "Choose idle timing and 12 or 24-hour time.", keywords: "greeter idle clock time", labels: &[], target: "idle_seconds", subpage: "" },
     Setting { section: "login", key: "default_session", title: "Default login session", detail: "Choose an installed Wayland desktop session.", keywords: "greeter session tessel-wc desktop", labels: &[], target: "default_session", subpage: "" },
     Setting { section: "login", key: "login_displays", title: "Login screen displays", detail: "Use your display layout, rotation and primary display on the login screen.", keywords: "greeter login screen lock screen display displays monitor monitors screen primary main default rotate rotation rotated portrait sideways turned orientation layout arrangement", labels: &["Use My Display Layout", "Reset to Automatic"], target: "login_displays", subpage: "" },
-    Setting { section: "login", key: "autologin", title: "Automatic sign-in", detail: "Sign in to a user account without a password when the computer starts.", keywords: "greeter login screen autologin auto login auto-login automatic automatically sign in signin log in logon without password passwordless skip password boot startup start up user account session greetd", labels: &["Sign in automatically"], target: "autologin", subpage: "" },
+    Setting { section: "login", key: "autologin", title: "Automatic sign-in", detail: "Sign in to a user account without a password when the computer starts.", keywords: "greeter login screen autologin auto login auto-login automatic automatically sign in signin log in logon without password passwordless skip password boot startup start up user account session greetd keyring unlock keyring automatically saved passwords locked", labels: &["Sign in automatically", "Keyring password"], target: "autologin", subpage: "" },
     Setting { section: "keyboard", key: "automatic", title: "Automatic on-screen keyboard", detail: "Show for touchscreens when no physical keyboard is connected.", keywords: "touch screen virtual keyboard typing automatic", labels: &[], target: "keyboard-automatic", subpage: "" },
     Setting { section: "keyboard", key: "layout", title: "On-screen keyboard layout", detail: "Choose the language and key arrangement.", keywords: "qwerty azerty qwertz language virtual keyboard", labels: &[], target: "keyboard-layout", subpage: "" },
     Setting { section: "keyboard", key: "size", title: "On-screen keyboard key size", detail: "Choose small, medium, or large touch keys.", keywords: "touch virtual keyboard size large", labels: &[], target: "keyboard-size", subpage: "" },
@@ -538,7 +538,8 @@ mod tests {
         for query in ["login screen rotation", "login primary display", "login monitor", "greeter rotate", "login screen display"] {
             assert!(keys(&index, query).contains(&("login", "login_displays")), "{query}");
         }
-        for query in ["autologin", "auto login", "automatic sign in", "login without password", "sign in automatically"] {
+        for query in ["autologin", "auto login", "automatic sign in", "login without password", "sign in automatically",
+                      "unlock keyring automatically", "autologin keyring"] {
             assert!(keys(&index, query).contains(&("login", "autologin")), "{query}");
         }
         assert_eq!(keys(&index, "Login screen displays")[0], ("login", "login_displays"));

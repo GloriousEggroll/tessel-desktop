@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Escolha uma conta de usuário local para o login automático",
   "Automatic sign-in is on. It applies the next time the computer starts.": "O login automático está ativado. Ele vale a partir da próxima vez que o computador for ligado.",
   "Automatic sign-in is off.": "O login automático está desativado.",
-  "Sign in to a user account without a password when the computer starts.": "Entrar em uma conta de usuário sem senha quando o computador é ligado."
+  "Sign in to a user account without a password when the computer starts.": "Entrar em uma conta de usuário sem senha quando o computador é ligado.",
+  "Keyring password": "Senha do chaveiro",
+  "Your keyring is unlocked automatically too.": "Seu chaveiro também é desbloqueado automaticamente.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Digite sua senha para desbloquear também o chaveiro automaticamente. Caso contrário, os aplicativos vão pedi-la depois que você entrar.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "O chaveiro desta conta fica bloqueado até que o dono entre e digite a senha dele aqui.",
+  "The password does not open your keyring.": "A senha não abre seu chaveiro.",
+  "Your keyring is made the first time you sign in with your password.": "Seu chaveiro é criado na primeira vez que você entra com sua senha."
 }

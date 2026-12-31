@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Pilih akun pengguna lokal untuk masuk otomatis",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Masuk otomatis aktif. Berlaku saat komputer dinyalakan berikutnya.",
   "Automatic sign-in is off.": "Masuk otomatis nonaktif.",
-  "Sign in to a user account without a password when the computer starts.": "Masuk ke akun pengguna tanpa kata sandi saat komputer dinyalakan."
+  "Sign in to a user account without a password when the computer starts.": "Masuk ke akun pengguna tanpa kata sandi saat komputer dinyalakan.",
+  "Keyring password": "Kata sandi ring kunci",
+  "Your keyring is unlocked automatically too.": "Ring kunci Anda juga dibuka secara otomatis.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Masukkan kata sandi Anda agar ring kunci Anda juga dibuka secara otomatis. Jika tidak, aplikasi akan memintanya setelah Anda masuk.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "Ring kunci akun ini tetap terkunci sampai pemiliknya masuk dan memasukkan kata sandinya di sini.",
+  "The password does not open your keyring.": "Kata sandi tidak membuka ring kunci Anda.",
+  "Your keyring is made the first time you sign in with your password.": "Ring kunci Anda dibuat saat pertama kali Anda masuk dengan kata sandi."
 }

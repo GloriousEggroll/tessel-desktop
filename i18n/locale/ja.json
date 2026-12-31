@@ -3445,5 +3445,11 @@
   "Choose a local user account for automatic sign-in": "自動サインインに使うローカルユーザーアカウントを選んでください",
   "Automatic sign-in is on. It applies the next time the computer starts.": "自動サインインはオンです。次にコンピューターを起動したときに適用されます。",
   "Automatic sign-in is off.": "自動サインインはオフです。",
-  "Sign in to a user account without a password when the computer starts.": "コンピューターの起動時にパスワードなしでユーザーアカウントにサインインします。"
+  "Sign in to a user account without a password when the computer starts.": "コンピューターの起動時にパスワードなしでユーザーアカウントにサインインします。",
+  "Keyring password": "キーリングのパスワード",
+  "Your keyring is unlocked automatically too.": "キーリングも自動的にロック解除されます。",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "パスワードを入力すると、キーリングも自動的にロック解除されます。入力しない場合は、サインイン後にアプリがパスワードを求めます。",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "このアカウントのキーリングは、所有者がサインインしてここでパスワードを入力するまでロックされたままです。",
+  "The password does not open your keyring.": "このパスワードではキーリングを開けません。",
+  "Your keyring is made the first time you sign in with your password.": "キーリングは、パスワードで初めてサインインしたときに作成されます。"
 }

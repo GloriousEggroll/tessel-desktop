@@ -3445,5 +3445,11 @@
   "Choose a local user account for automatic sign-in": "자동 로그인에 사용할 로컬 사용자 계정을 선택하세요",
   "Automatic sign-in is on. It applies the next time the computer starts.": "자동 로그인이 켜져 있습니다. 다음에 컴퓨터를 시작할 때 적용됩니다.",
   "Automatic sign-in is off.": "자동 로그인이 꺼져 있습니다.",
-  "Sign in to a user account without a password when the computer starts.": "컴퓨터가 시작될 때 암호 없이 사용자 계정에 로그인합니다."
+  "Sign in to a user account without a password when the computer starts.": "컴퓨터가 시작될 때 암호 없이 사용자 계정에 로그인합니다.",
+  "Keyring password": "키링 암호",
+  "Your keyring is unlocked automatically too.": "키링도 자동으로 잠금 해제됩니다.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "암호를 입력하면 키링도 자동으로 잠금 해제됩니다. 입력하지 않으면 로그인 후 앱이 암호를 묻습니다.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "이 계정의 키링은 소유자가 로그인하여 여기에 암호를 입력할 때까지 잠긴 상태로 유지됩니다.",
+  "The password does not open your keyring.": "이 암호로는 키링을 열 수 없습니다.",
+  "Your keyring is made the first time you sign in with your password.": "키링은 암호로 처음 로그인할 때 만들어집니다."
 }

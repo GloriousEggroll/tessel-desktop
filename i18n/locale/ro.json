@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Alegeți un cont de utilizator local pentru autentificarea automată",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Autentificarea automată este activată. Se aplică la următoarea pornire a calculatorului.",
   "Automatic sign-in is off.": "Autentificarea automată este dezactivată.",
-  "Sign in to a user account without a password when the computer starts.": "Autentificare într-un cont de utilizator fără parolă la pornirea calculatorului."
+  "Sign in to a user account without a password when the computer starts.": "Autentificare într-un cont de utilizator fără parolă la pornirea calculatorului.",
+  "Keyring password": "Parola inelului de chei",
+  "Your keyring is unlocked automatically too.": "Și inelul de chei se deblochează automat.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Introduceți parola ca să se deblocheze automat și inelul de chei. Altfel, aplicațiile o vor cere după autentificare.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "Inelul de chei al acestui cont rămâne blocat până când proprietarul se autentifică și își introduce parola aici.",
+  "The password does not open your keyring.": "Parola nu deschide inelul de chei.",
+  "Your keyring is made the first time you sign in with your password.": "Inelul de chei se creează prima dată când vă autentificați cu parola."
 }

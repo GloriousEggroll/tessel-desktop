@@ -4,13 +4,19 @@
 //!   tessel-keyring --login             PAM helper: password on stdin, unlocks for this login
 //!   tessel-keyring --change-password   PAM helper: "old NUL new" on stdin
 //!   tessel-keyring --status            print the running daemon's status as JSON
+//!   tessel-keyring --auto-unlock-enable   password on stdin; prints a new unlock secret (exit 2: wrong password,
+//!                                         3: no keyring yet)
+//!   tessel-keyring --auto-unlock-disable  forget the automatic unlock
+//!   tessel-keyring --auto-unlock          PAM helper at automatic sign-in: the unlock secret on stdin
 //!
 //! Test/dev options: --dir DIR, --gnome-dir DIR, --kwallet-dir DIR, --prompt PROGRAM, --no-kernel, --no-chkpwd.
 use std::path::PathBuf;
+use tessel_keyring::auto_unlock;
 use tessel_keyring::login::{self, Outcome};
 use tessel_keyring::service::{self, Config};
 
-const USAGE: &str = "Usage: tessel-keyring [--login | --change-password | --status] [--dir DIR] [--gnome-dir DIR] [--kwallet-dir DIR] \
+const USAGE: &str = "Usage: tessel-keyring [--login | --change-password | --status | --auto-unlock-enable | --auto-unlock-disable \
+| --auto-unlock] [--dir DIR] [--gnome-dir DIR] [--kwallet-dir DIR] \
 [--prompt PROGRAM] [--no-kernel] [--no-chkpwd]";
 
 fn status() -> i32 {
@@ -56,6 +62,9 @@ fn main() {
             "--login" => mode = "login",
             "--change-password" => mode = "change",
             "--status" => mode = "status",
+            "--auto-unlock-enable" => mode = "auto-enable",
+            "--auto-unlock-disable" => mode = "auto-disable",
+            "--auto-unlock" => mode = "auto-unlock",
             "--dir" => config.dir = value("--dir"),
             "--gnome-dir" => config.gnome_dir = value("--gnome-dir"),
             "--kwallet-dir" => config.kwallet_dir = value("--kwallet-dir"),
@@ -101,6 +110,36 @@ fn main() {
             }
         },
         "status" => status(),
+        "auto-enable" => match auto_unlock::enable(&config.dir, &login::read_stdin()) {
+            Ok(secret) => {
+                use std::io::Write;
+                let mut out = std::io::stdout().lock();
+                if writeln!(out, "{}", secret.as_str()).and_then(|()| out.flush()).is_ok() { 0 } else { 1 }
+            }
+            Err(error) => {
+                eprintln!("tessel-keyring: {error}");
+                match error {
+                    auto_unlock::EnableError::WrongPassword => 2,
+                    auto_unlock::EnableError::NotSetUp => 3,
+                    auto_unlock::EnableError::Failed(_) => 1,
+                }
+            }
+        },
+        "auto-disable" => match auto_unlock::disable(&config.dir) {
+            Ok(_) => 0,
+            Err(e) => {
+                eprintln!("tessel-keyring: {e}");
+                1
+            }
+        },
+        "auto-unlock" => match auto_unlock::unlock(&config.dir, &login::read_stdin())
+            .and_then(|master| if config.kernel { tessel_keyring::kernel::store(&master) } else { Ok(()) }) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("tessel-keyring: automatic sign-in did not unlock the keyring: {e}");
+                1
+            }
+        },
         _ => match service::run(config) {
             Ok(()) => 0,
             Err(e) => {

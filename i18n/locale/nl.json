@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "Kies een lokaal gebruikersaccount voor automatisch aanmelden",
   "Automatic sign-in is on. It applies the next time the computer starts.": "Automatisch aanmelden staat aan. Het geldt de volgende keer dat de computer start.",
   "Automatic sign-in is off.": "Automatisch aanmelden staat uit.",
-  "Sign in to a user account without a password when the computer starts.": "Zonder wachtwoord bij een gebruikersaccount aanmelden wanneer de computer start."
+  "Sign in to a user account without a password when the computer starts.": "Zonder wachtwoord bij een gebruikersaccount aanmelden wanneer de computer start.",
+  "Keyring password": "Sleutelbos-wachtwoord",
+  "Your keyring is unlocked automatically too.": "Uw sleutelbos wordt ook automatisch ontgrendeld.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Voer uw wachtwoord in om ook uw sleutelbos automatisch te ontgrendelen. Anders vragen apps erom nadat u bent aangemeld.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "De sleutelbos van dit account blijft vergrendeld tot de eigenaar zich aanmeldt en hier zijn of haar wachtwoord invoert.",
+  "The password does not open your keyring.": "Dit wachtwoord opent uw sleutelbos niet.",
+  "Your keyring is made the first time you sign in with your password.": "Uw sleutelbos wordt aangemaakt wanneer u zich voor het eerst met uw wachtwoord aanmeldt."
 }

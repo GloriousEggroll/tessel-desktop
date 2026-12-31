@@ -20,6 +20,15 @@
 //! gets an `[initial_session]` with the greeter's command for that session.
 //! `{"autologin": null}` removes the section. Every other line of the file stays.
 //!
+//! The `autologin` object may also carry `"keyring_unlock": <secret>`, the
+//! unlock secret the user's own `tessel-keyring --auto-unlock-enable` printed
+//! after checking their password: only for the user who runs pkexec
+//! (`PKEXEC_UID`), it is sealed with `systemd-creds encrypt` into
+//! `/var/lib/tessel/login/keyring-unlock-<user>.cred` (0600, directory 0700),
+//! which pam_tessel_keyring opens at the automatic sign-in. Turning automatic
+//! sign-in off, or to another user, removes the other users' sealed files
+//! ([`login_keyring_unlock`]).
+//!
 //! This binary links only GLib/libc (no GTK) and has no environment or flag
 //! overrides; tests inject paths through `cfg(test)` code only.
 use std::ffi::OsStr;
@@ -46,6 +55,9 @@ use login_displays::DISPLAYS;
 #[allow(dead_code)]
 mod login_autologin;
 use login_autologin::{AutoLogin, GREETD_CONFIG, PASSWD};
+#[path = "../../../../crates/locking/src/login_keyring_unlock.rs"]
+#[allow(dead_code)]
+mod login_keyring_unlock;
 
 /// The fixed destinations and inputs of the helper's verbs (production: [`Paths::system`]).
 struct Paths<'a> {
@@ -54,6 +66,11 @@ struct Paths<'a> {
     greetd: &'a Path,
     passwd: &'a Path,
     roots: &'a [PathBuf],
+    /// The sealed keyring unlocks, and the `systemd-creds` that seals them.
+    unlock_dir: &'a Path,
+    creds: &'a Path,
+    /// The uid that ran pkexec (`PKEXEC_UID`), if any.
+    caller: Option<u32>,
 }
 
 const MAX_REQUEST: u64 = 32768;
@@ -313,6 +330,11 @@ fn write_config(config: &Path, appearance: &Appearance) -> Result<(), String> {
 
 /// Atomic replacement of `destination` with `bytes`, 0644.
 fn write_atomic(config: &Path, bytes: &[u8], prefix: &str) -> Result<(), String> {
+    write_atomic_mode(config, bytes, prefix, 0o644)
+}
+
+/// [`write_atomic`] with the final file mode.
+fn write_atomic_mode(config: &Path, bytes: &[u8], prefix: &str, mode: u32) -> Result<(), String> {
     let directory = config.parent().ok_or("Invalid destination")?;
     mkdir_parents(directory, 0o755)?;
     let (mut file, temporary) = mkstemp(directory, prefix)?;
@@ -321,8 +343,8 @@ fn write_atomic(config: &Path, bytes: &[u8], prefix: &str) -> Result<(), String>
         file.write_all(bytes).map_err(|e| io_error(&e, &temporary_bytes))?;
         file.flush().map_err(|e| io_error(&e, &temporary_bytes))?;
         file.sync_all().map_err(|e| io_error(&e, &temporary_bytes))?;
-        // fchmod on the open descriptor: the same 0644 without re-resolving the path.
-        file.set_permissions(std::fs::Permissions::from_mode(0o644)).map_err(|e| io_error(&e, &temporary_bytes))?;
+        // fchmod on the open descriptor: the mode without re-resolving the path.
+        file.set_permissions(std::fs::Permissions::from_mode(mode)).map_err(|e| io_error(&e, &temporary_bytes))?;
         drop(file);
         std::fs::rename(&temporary, config).map_err(|error| match error.raw_os_error() {
             // str(OSError) with two filenames: "… 'src' -> 'dst'".
@@ -356,7 +378,7 @@ fn run(paths: &Paths, euid: u32, argc: usize, stdin: &mut dyn Read) -> Result<()
             return set_displays(displays, &data);
         }
         if data.contains_key("autologin") {
-            return set_autologin(paths.greetd, paths.passwd, roots, &data);
+            return set_autologin(paths, &data);
         }
     }
     if std::fs::symlink_metadata(config).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -399,17 +421,22 @@ fn set_displays(destination: &Path, data: &Map<String, Value>) -> Result<(), Str
     }
 }
 
-/// `{"autologin": {"user", "session"} | null}`: the checked `[initial_session]`
-/// for greetd, or none.
-fn validate_autologin_request(data: &Map<String, Value>, users: &[login_model::User], available: &[login_model::Session])
-    -> Result<Option<AutoLogin>, String> {
+/// `{"autologin": {"user", "session"[, "keyring_unlock"]} | null}`: the checked
+/// `[initial_session]` for greetd and the unlock secret, or none.
+fn validate_autologin_unlock(data: &Map<String, Value>, users: &[login_model::User], available: &[login_model::Session])
+    -> Result<Option<(AutoLogin, Option<String>)>, String> {
     if data.len() != 1 {
         return Err("Invalid automatic sign-in request".into());
     }
     let request = match &data["autologin"] {
         Value::Null => return Ok(None),
-        Value::Object(request) if same_keys(request, &["user", "session"]) => request,
+        Value::Object(request) if same_keys(request, &["user", "session"]) || same_keys(request, &["user", "session", "keyring_unlock"]) => request,
         _ => return Err("Invalid automatic sign-in request".into()),
+    };
+    let unlock = match request.get("keyring_unlock") {
+        None => None,
+        Some(Value::String(secret)) if login_keyring_unlock::valid_secret(secret) => Some(secret.clone()),
+        Some(_) => return Err("Invalid automatic sign-in request".into()),
     };
     let (Some(user), Some(session)) = (request["user"].as_str(), request["session"].as_str()) else {
         return Err("Invalid automatic sign-in request".into());
@@ -420,7 +447,7 @@ fn validate_autologin_request(data: &Map<String, Value>, users: &[login_model::U
     let Some(session) = available.iter().find(|s| s.ident == session) else {
         return Err("Choose an installed Wayland session".into());
     };
-    Ok(Some(AutoLogin { user: user.to_owned(), command: login_autologin::session_command(session) }))
+    Ok(Some((AutoLogin { user: user.to_owned(), command: login_autologin::session_command(session) }, unlock)))
 }
 
 /// Read a root-owned text file of at most `limit` bytes (never through a symlink).
@@ -437,12 +464,90 @@ fn read_limited(path: &Path, limit: u64) -> Result<String, String> {
     String::from_utf8(raw).map_err(|_| format!("{} is not UTF-8 text", path.display()))
 }
 
-fn set_autologin(destination: &Path, passwd: &Path, roots: &[PathBuf], data: &Map<String, Value>) -> Result<(), String> {
+/// The uid of `user` in a passwd file's text.
+fn passwd_uid(passwd: &str, user: &str) -> Option<u32> {
+    passwd.lines().map(|line| line.split(':').collect::<Vec<_>>()).find(|fields| fields.len() == 7 && fields[0] == user)
+        .and_then(|fields| fields[2].parse().ok())
+}
+
+/// `systemd-creds encrypt --name=tessel-keyring-unlock - -` of `plain`: TPM2
+/// when there is one, else the host key (`--with-key=auto`).
+fn seal_unlock(creds: &Path, plain: &[u8]) -> Result<Vec<u8>, String> {
+    use std::process::{Command, Stdio};
+    let failed = |detail: String| format!("Could not seal the keyring unlock with systemd-creds: {detail}");
+    let mut child = Command::new(creds)
+        .args(["encrypt", "--with-key=auto", &format!("--name={}", login_keyring_unlock::CREDENTIAL_NAME), "-", "-"])
+        .env_clear().env("PATH", "/usr/bin:/bin").current_dir("/")
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| failed(io_error(&e, creds.as_os_str().as_bytes())))?;
+    let written = child.stdin.take().map(|mut stdin| stdin.write_all(plain));
+    let output = child.wait_with_output().map_err(|e| failed(e.to_string()))?;
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    if !output.status.success() || !matches!(written, Some(Ok(()))) || output.stdout.is_empty() {
+        return Err(failed(if stderr.is_empty() { output.status.to_string() } else { stderr }));
+    }
+    if output.stdout.len() as u64 > login_keyring_unlock::MAX_SEALED {
+        return Err(failed("the sealed data is too large".into()));
+    }
+    Ok(output.stdout)
+}
+
+/// The sealed-unlock directory, made 0700 if missing; never a symlink.
+fn unlock_directory(directory: &Path) -> Result<(), String> {
+    let bytes = directory.as_os_str().as_bytes();
+    match std::fs::symlink_metadata(directory) {
+        Ok(info) if info.file_type().is_symlink() => return Err("Refusing to replace a symbolic link".into()),
+        Ok(info) if !info.is_dir() => return Err(os_error(libc::ENOTDIR, bytes)),
+        Ok(_) => {}
+        Err(_) => mkdir_parents(directory, 0o700)?,
+    }
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700)).map_err(|e| io_error(&e, bytes))
+}
+
+/// Remove every sealed unlock but `keep`'s (a missing directory has none).
+fn remove_unlocks(directory: &Path, keep: Option<&str>) -> Result<(), String> {
+    if std::fs::symlink_metadata(directory).is_ok_and(|info| info.file_type().is_symlink()) {
+        return Err("Refusing to replace a symbolic link".into());
+    }
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(io_error(&error, directory.as_os_str().as_bytes())),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(user) = name.to_str().and_then(login_keyring_unlock::file_user) else { continue };
+        if Some(user) != keep {
+            std::fs::remove_file(entry.path()).map_err(|e| io_error(&e, entry.path().as_os_str().as_bytes()))?;
+        }
+    }
+    Ok(())
+}
+
+fn set_autologin(paths: &Paths, data: &Map<String, Value>) -> Result<(), String> {
+    let destination = paths.greetd;
     if data.len() != 1 {
         return Err("Invalid automatic sign-in request".into());
     }
-    let users = if data["autologin"].is_null() { Vec::new() } else { login_autologin::local_users(&read_limited(passwd, 4 << 20)?) };
-    let value = validate_autologin_request(data, &users, &sessions(roots))?;
+    let passwd = if data["autologin"].is_null() { String::new() } else { read_limited(paths.passwd, 4 << 20)? };
+    let users = login_autologin::local_users(&passwd);
+    let request = validate_autologin_unlock(data, &users, &sessions(paths.roots))?;
+    let (value, unlock) = match request {
+        Some((value, unlock)) => (Some(value), unlock),
+        None => (None, None),
+    };
+    // Sealed before anything changes: a failure leaves every file as it was.
+    let sealed = match (&value, unlock) {
+        (Some(value), Some(secret)) => {
+            if paths.caller.is_none() || paths.caller != passwd_uid(&passwd, &value.user) {
+                return Err("Only the user who is signed in automatically can unlock their own keyring with it".into());
+            }
+            let plain = zeroize::Zeroizing::new(login_keyring_unlock::plaintext(&value.user, &secret)
+                .ok_or("Invalid automatic sign-in request")?);
+            Some(seal_unlock(paths.creds, plain.as_bytes())?)
+        }
+        _ => None,
+    };
     let bytes = destination.as_os_str().as_bytes();
     match std::fs::symlink_metadata(destination) {
         Ok(info) if info.file_type().is_symlink() => return Err("Refusing to replace a symbolic link".into()),
@@ -453,10 +558,18 @@ fn set_autologin(destination: &Path, passwd: &Path, roots: &[PathBuf], data: &Ma
     }
     let text = read_limited(destination, login_autologin::MAX_BYTES)?;
     let updated = login_autologin::with_autologin(&text, value.as_ref())?;
-    if updated == text {
-        return Ok(());
+    if updated != text {
+        write_atomic(destination, updated.as_bytes(), ".tessel-config-")?;
     }
-    write_atomic(destination, updated.as_bytes(), ".tessel-config-")
+    // Only the automatic sign-in user's sealed unlock may stay.
+    remove_unlocks(paths.unlock_dir, value.as_ref().map(|value| value.user.as_str()))?;
+    if let (Some(value), Some(sealed)) = (&value, sealed) {
+        unlock_directory(paths.unlock_dir)?;
+        let name = login_keyring_unlock::file_name(&value.user).ok_or("Invalid automatic sign-in request")?;
+        write_atomic_mode(&paths.unlock_dir.join(name), &sealed, ".keyring-unlock-", 0o600)
+            .map_err(|e| format!("Automatic sign-in is on, but the keyring unlock was not saved: {e}"))?;
+    }
+    Ok(())
 }
 
 fn main() {
@@ -464,8 +577,11 @@ fn main() {
     let euid = unsafe { libc::geteuid() };
     let argc = std::env::args_os().count();
     let roots = default_session_roots();
+    // pkexec sets PKEXEC_UID to the uid that ran it (and clears the rest of the environment).
+    let caller = std::env::var("PKEXEC_UID").ok().and_then(|uid| uid.parse().ok());
     let paths = Paths { config: Path::new(CONFIG), displays: Path::new(DISPLAYS), greetd: Path::new(GREETD_CONFIG),
-                        passwd: Path::new(PASSWD), roots: &roots };
+                        passwd: Path::new(PASSWD), roots: &roots, unlock_dir: Path::new(login_keyring_unlock::DIR),
+                        creds: Path::new(login_keyring_unlock::SYSTEMD_CREDS), caller };
     if let Err(message) = run(&paths, euid, argc, &mut std::io::stdin().lock()) {
         let _ = writeln!(std::io::stderr(), "{message}");
         std::process::exit(1);
@@ -484,6 +600,9 @@ mod tests {
         greetd: PathBuf,
         passwd: PathBuf,
         roots: Vec<PathBuf>,
+        unlock_dir: PathBuf,
+        creds: PathBuf,
+        caller: Option<u32>,
     }
 
     impl Fixture {
@@ -494,11 +613,13 @@ mod tests {
             std::fs::create_dir_all(&sessions).unwrap();
             std::fs::write(sessions.join("tessel.desktop"), "[Desktop Entry]\nName=tessel\nExec=sh\n").unwrap();
             Fixture { config: root.join("etc/tessel/login/appearance.json"), displays: root.join("etc/tessel/login/displays.json"),
-                      greetd: root.join("etc/greetd/tessel-config.toml"), passwd: root.join("passwd"), roots: vec![sessions], root }
+                      greetd: root.join("etc/greetd/tessel-config.toml"), passwd: root.join("passwd"), roots: vec![sessions],
+                      unlock_dir: root.join("var/lib/tessel/login"), creds: root.join("systemd-creds"), caller: None, root }
         }
 
         fn paths(&self) -> Paths<'_> {
-            Paths { config: &self.config, displays: &self.displays, greetd: &self.greetd, passwd: &self.passwd, roots: &self.roots }
+            Paths { config: &self.config, displays: &self.displays, greetd: &self.greetd, passwd: &self.passwd, roots: &self.roots,
+                    unlock_dir: &self.unlock_dir, creds: &self.creds, caller: self.caller }
         }
 
         /// The write path with an injected euid of 0 — this test process is
@@ -908,6 +1029,93 @@ nf:x:1002:1002::/:/bin/false\nnobody:x:65534:65534::/:/bin/bash\n";
         std::fs::write(&fixture.greetd, &twice).unwrap();
         assert!(fixture.autologin_run(json!({"autologin": null})).unwrap_err().contains("more than one [initial_session]"));
         assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), twice);
+    }
+
+    const SECRET: &str = "q83vEjRWeJC6zN7wESIzRFVmd4iZqrvM3e7/ABEiM0Q=";
+
+    impl Fixture {
+        /// A fake `systemd-creds`: "sealed" is "SEALED\n" + the plaintext; it records its arguments.
+        fn fake_creds(&self) {
+            std::fs::write(&self.creds, format!("#!/bin/sh\necho \"$*\" >> '{0}/creds-args'\n\
+[ -e '{0}/creds-fail' ] && {{ echo 'No TPM2 device and no host key' >&2; exit 1; }}\nprintf 'SEALED\\n'\ncat\n",
+                                                self.root.display())).unwrap();
+            std::fs::set_permissions(&self.creds, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::write(&self.passwd, format!("{PASSWD_TEXT}zed:x:1003:1003:Zed:/home/zed:/bin/zsh\n")).unwrap();
+        }
+
+        fn sealed(&self, user: &str) -> PathBuf {
+            self.unlock_dir.join(format!("keyring-unlock-{user}.cred"))
+        }
+    }
+
+    #[test]
+    fn autologin_seals_the_keyring_unlock_for_the_signed_in_user_only() {
+        let mut fixture = Fixture::autologin("autologin-unlock");
+        fixture.fake_creds();
+        let on = |unlock: Option<&str>, user: &str| match unlock {
+            Some(secret) => json!({"autologin": {"user": user, "session": "tessel", "keyring_unlock": secret}}),
+            None => json!({"autologin": {"user": user, "session": "tessel"}}),
+        };
+        // Not the account being signed in automatically (or no pkexec caller): refused, nothing changes.
+        for caller in [None, Some(1003), Some(0)] {
+            fixture.caller = caller;
+            assert_eq!(fixture.autologin_run(on(Some(SECRET), "anna")).unwrap_err(),
+                       "Only the user who is signed in automatically can unlock their own keyring with it", "{caller:?}");
+        }
+        fixture.caller = Some(1000);
+        for bad in [json!("x"), json!(""), json!(1), json!(null), json!(format!("{SECRET}\n")), json!(&SECRET[1..]), json!("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB=")] {
+            assert_eq!(fixture.autologin_run(json!({"autologin": {"user": "anna", "session": "tessel", "keyring_unlock": bad}})).unwrap_err(),
+                       "Invalid automatic sign-in request");
+        }
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), GREETD);
+        assert!(!fixture.unlock_dir.exists() && !fixture.root.join("creds-args").exists());
+        // systemd-creds failing (no TPM2 and no host key): its message, and nothing changes.
+        std::fs::write(fixture.root.join("creds-fail"), "").unwrap();
+        assert_eq!(fixture.autologin_run(on(Some(SECRET), "anna")).unwrap_err(),
+                   "Could not seal the keyring unlock with systemd-creds: No TPM2 device and no host key");
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), GREETD);
+        assert!(!fixture.unlock_dir.exists());
+        std::fs::remove_file(fixture.root.join("creds-fail")).unwrap();
+        std::fs::remove_file(fixture.root.join("creds-args")).unwrap();
+        // On with the unlock: greetd's section, and the sealed secret (root-only).
+        fixture.autologin_run(on(Some(SECRET), "anna")).unwrap();
+        assert_eq!(login_autologin::read(&std::fs::read_to_string(&fixture.greetd).unwrap()).unwrap().unwrap().user, "anna");
+        assert_eq!(std::fs::read_to_string(fixture.root.join("creds-args")).unwrap(),
+                   "encrypt --with-key=auto --name=tessel-keyring-unlock - -\n");
+        let sealed = fixture.sealed("anna");
+        assert_eq!(std::fs::read_to_string(&sealed).unwrap(), format!("SEALED\ntessel-keyring-unlock 1\nanna\n{SECRET}\n"));
+        assert_eq!(std::fs::metadata(&sealed).unwrap().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::metadata(&fixture.unlock_dir).unwrap().mode() & 0o777, 0o700);
+        assert_eq!(std::fs::read_dir(&fixture.unlock_dir).unwrap().count(), 1, "no temporary left behind");
+        // Applying again without a new secret (another session, the same user) keeps it.
+        fixture.autologin_run(on(None, "anna")).unwrap();
+        assert!(sealed.exists());
+        // A new secret replaces it.
+        let second = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        fixture.autologin_run(on(Some(second), "anna")).unwrap();
+        assert!(std::fs::read_to_string(&sealed).unwrap().ends_with(&format!("\n{second}\n")));
+        // Another user signed in automatically: anna's unlock goes (zed sets up their own from their account).
+        fixture.caller = Some(1003);
+        fixture.autologin_run(on(None, "zed")).unwrap();
+        assert!(!sealed.exists());
+        fixture.autologin_run(on(Some(SECRET), "zed")).unwrap();
+        assert!(fixture.sealed("zed").exists());
+        // Off removes every sealed unlock; other files in the directory stay.
+        std::fs::write(fixture.unlock_dir.join("other"), "x").unwrap();
+        fixture.caller = Some(1000);
+        fixture.autologin_run(json!({"autologin": null})).unwrap();
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), GREETD);
+        assert_eq!(std::fs::read_dir(&fixture.unlock_dir).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), ["other"]);
+        // Off with no directory at all is fine.
+        std::fs::remove_dir_all(&fixture.unlock_dir).unwrap();
+        fixture.autologin_run(json!({"autologin": null})).unwrap();
+        // A symlinked directory is never written through.
+        let elsewhere = fixture.root.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &fixture.unlock_dir).unwrap();
+        assert_eq!(fixture.autologin_run(on(Some(SECRET), "anna")).unwrap_err(),
+                   "Refusing to replace a symbolic link");
+        assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
     }
 
     #[test]

@@ -13,6 +13,13 @@
 //! "Sign in automatically" sends `{"autologin": {"user", "session"}}` (or
 //! `{"autologin": null}`); the helper writes greetd's `[initial_session]` in
 //! `/etc/greetd/tessel-config.toml`, which this page reads for the current state.
+//! For the signed-in user it can also unlock their Tessel keyring at that
+//! sign-in: the password typed once in "Keyring password" goes only to the
+//! user's own `tessel-keyring --auto-unlock-enable`, which checks it and
+//! prints a random unlock secret; that secret (never the password) is sent as
+//! `keyring_unlock` for the helper to seal with systemd-creds. Turning
+//! automatic sign-in off or to another account runs
+//! `tessel-keyring --auto-unlock-disable` after the helper removed the sealed copy.
 /// Moved to the shared `tessel-locking` crate (wave 5).
 pub use tessel_locking::login_model as model;
 
@@ -33,6 +40,8 @@ use tessel_locking::login_autologin as autologin;
 use tessel_locking::login_displays;
 
 pub const HELPER_COMMAND: [&str; 2] = ["pkexec", tessel_core::system_program!("tessel-login-helper")];
+/// The user's own keyring tool (run as the user, never through pkexec).
+pub const KEYRING_COMMAND: [&str; 1] = [tessel_core::system_program!("tessel-keyring")];
 
 /// The user's Displays settings: cfg.yaml's text and the primary output.
 pub type LayoutSource = Rc<dyn Fn() -> (String, Option<String>)>;
@@ -52,6 +61,22 @@ pub struct LoginOptions {
     pub passwd_path: Option<PathBuf>,
     /// The account chosen first (default: the signed-in user).
     pub current_user: Option<String>,
+    /// `tessel-keyring` argv (the automatic keyring unlock).
+    pub keyring_command: Option<Vec<String>>,
+    /// The keyring's `auto-unlock.json` (set up for the signed-in user).
+    pub auto_unlock_path: Option<PathBuf>,
+}
+
+/// The line under the automatic sign-in controls about the keyring: `choice`
+/// is the account chosen (`None`: off), `ready` whether the signed-in user's
+/// keyring is set up to be unlocked automatically.
+pub fn keyring_state_text(choice: Option<&str>, current_user: &str, ready: bool) -> String {
+    match choice {
+        None => String::new(),
+        Some(user) if user != current_user => tr!("This account's keyring stays locked until its owner signs in and enters their password here."),
+        Some(_) if ready => tr!("Your keyring is unlocked automatically too."),
+        Some(_) => tr!("Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in."),
+    }
 }
 
 /// The automatic sign-in that is saved: `(user, session ident)`; the ident is
@@ -123,8 +148,15 @@ pub struct LoginSettings {
     pub autologin_apply: gtk::Button,
     pub autologin_status: gtk::Label,
     pub autologin_saved: RefCell<AutoLoginChoice>,
+    pub autologin_password: gtk::PasswordEntry,
+    pub autologin_password_row: gtk::Box,
+    pub autologin_keyring: gtk::Label,
+    /// The signed-in user's keyring has an automatic unlock (`auto-unlock.json`).
+    pub keyring_ready: Cell<bool>,
+    pub current_user: String,
     layout_source: LayoutSource,
     helper: Vec<String>,
+    keyring_command: Vec<String>,
 }
 
 fn title_case(word: &str) -> String {
@@ -231,7 +263,7 @@ impl LoginSettings {
         if saved.is_some() && saved_session.is_none() {
             autologin_status.set_text(&tr!("Automatic sign-in starts a session that is not installed or was set outside Settings."));
         }
-        let user = saved.as_ref().map(|value| value.user.clone()).unwrap_or(current_user);
+        let user = saved.as_ref().map(|value| value.user.clone()).unwrap_or_else(|| current_user.clone());
         autologin_user.set_selected(autologin_users.iter().position(|u| u.username == user).unwrap_or(0) as u32);
         let session_ident = saved_session.clone().unwrap_or_else(|| "tessel".into());
         autologin_session.set_selected(sessions.iter().position(|s| s.ident == session_ident)
@@ -241,7 +273,28 @@ impl LoginSettings {
         row("Sign in automatically", "autologin", autologin.upcast_ref(), &mut targets);
         row("User", "autologin_user", autologin_user.upcast_ref(), &mut targets);
         row("Session", "autologin_session", autologin_session.upcast_ref(), &mut targets);
+        let autologin_password = gtk::PasswordEntry::builder().show_peek_icon(true).hexpand(true).build();
+        let autologin_password_row = gtk::Box::new(gtk::Orientation::Horizontal, 20);
+        autologin_password_row.append(&gtk::Label::builder().label(tr!("Keyring password")).xalign(0.0).hexpand(true).build());
+        autologin_password_row.append(&autologin_password);
+        root.append(&autologin_password_row);
+        targets.insert("autologin_password".into(), autologin_password.clone().upcast());
+        let autologin_keyring = gtk::Label::builder().xalign(0.0).wrap(true).build();
+        root.append(&autologin_keyring);
         root.append(&autologin_status);
+        let auto_unlock_path = options.auto_unlock_path.clone()
+            .unwrap_or_else(|| tessel_core::paths::suite_data_dir().join("keyring/auto-unlock.json"));
+        let keyring_ready = auto_unlock_path.is_file();
+        let keyring_command = options.keyring_command.clone().unwrap_or_else(|| KEYRING_COMMAND.iter().map(|s| s.to_string()).collect());
+        // Left over from automatic sign-in for this account (turned off or moved elsewhere,
+        // which removed the sealed copy): useless, so it goes.
+        let keyring_ready = keyring_ready && match &autologin_saved {
+            Some((user, _)) if *user == current_user => true,
+            _ => {
+                forget_keyring_unlock(&keyring_command);
+                false
+            }
+        };
         let autologin_apply = gtk::Button::builder().label(tr!("Apply")).halign(gtk::Align::End).build();
         root.append(&autologin_apply);
 
@@ -275,10 +328,18 @@ impl LoginSettings {
             autologin: autologin.clone(), autologin_users, autologin_user: autologin_user.clone(),
             autologin_session: autologin_session.clone(), autologin_apply: autologin_apply.clone(), autologin_status,
             autologin_saved: RefCell::new(autologin_saved),
+            autologin_password: autologin_password.clone(), autologin_password_row, autologin_keyring,
+            keyring_ready: Cell::new(keyring_ready), current_user, keyring_command,
             layout_source: options.layout_source.unwrap_or_else(|| Rc::new(current_layout)),
             helper: options.helper_command.unwrap_or_else(|| HELPER_COMMAND.iter().map(|s| s.to_string()).collect()),
         });
         this.update_autologin();
+        let weak = Rc::downgrade(&this);
+        autologin_password.connect_changed(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.update_autologin();
+            }
+        });
         let weak = Rc::downgrade(&this);
         autologin.connect_active_notify(move |_| {
             if let Some(this) = weak.upgrade() {
@@ -379,12 +440,19 @@ impl LoginSettings {
 
     /// `pkexec tessel-login-helper` with `request` on stdin; errors go to `status`.
     fn run_helper(self: &Rc<Self>, request: Map<String, Value>, status: gtk::Label, done: Box<dyn FnOnce(&Rc<Self>)>) {
+        self.run_helper_or(request, status, done, Box::new(|_| {}));
+    }
+
+    /// [`Self::run_helper`], with `failed` run when it did not apply.
+    fn run_helper_or(self: &Rc<Self>, request: Map<String, Value>, status: gtk::Label, done: Box<dyn FnOnce(&Rc<Self>)>,
+                     failed: Box<dyn FnOnce(&Rc<Self>)>) {
         let args: Vec<&std::ffi::OsStr> = self.helper.iter().map(std::ffi::OsStr::new).collect();
         let process = match gio::Subprocess::newv(&args, gio::SubprocessFlags::STDIN_PIPE
             | gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_PIPE) {
             Ok(process) => process,
             Err(error) => {
                 status.set_text(&tessel_core::pyerr::python_error_text(&error));
+                failed(self);
                 return;
             }
         };
@@ -403,11 +471,15 @@ impl LoginSettings {
                         let error = error.map(|e| e.to_string()).unwrap_or_default();
                         let error = tessel_core::pyjson::py_strip(&error).to_owned();
                         status.set_text(&if error.is_empty() { tr!("Changes were not applied.") } else { error });
+                        failed(&this);
                         return;
                     }
                     done(&this);
                 }
-                Err(error) => status.set_text(&tessel_core::pyerr::python_error_text(&error)),
+                Err(error) => {
+                    status.set_text(&tessel_core::pyerr::python_error_text(&error));
+                    failed(&this);
+                }
             }
         });
     }
@@ -429,38 +501,129 @@ impl LoginSettings {
         self.autologin_user.set_sensitive(on && !self.autologin_users.is_empty());
         self.autologin_session.set_sensitive(on && !self.sessions.is_empty());
         let choice = self.autologin_choice();
+        let user = choice.as_ref().map(|(user, _)| user.as_str());
+        let ready = self.keyring_ready.get();
+        // Without tessel-keyring installed there is no keyring of Tessel's to unlock.
+        let installed = self.keyring_command.first().is_some_and(|program| std::path::Path::new(program).exists());
+        let text = if installed { keyring_state_text(user, &self.current_user, ready) } else { String::new() };
+        self.autologin_keyring.set_text(&text);
+        self.autologin_keyring.set_visible(!text.is_empty());
+        let asks = installed && self.autologin.is_sensitive() && user == Some(self.current_user.as_str()) && !ready;
+        self.autologin_password_row.set_visible(asks);
+        if !asks && !self.autologin_password.text().is_empty() {
+            self.autologin_password.set_text("");
+        }
+        let typed = asks && !self.autologin_password.text().is_empty();
         let complete = choice.as_ref().is_none_or(|(user, session)| !user.is_empty() && !session.is_empty());
-        self.autologin_apply.set_sensitive(self.autologin.is_sensitive() && complete && choice != *self.autologin_saved.borrow());
+        self.autologin_apply.set_sensitive(self.autologin.is_sensitive() && complete
+            && (choice != *self.autologin_saved.borrow() || typed));
     }
 
-    /// Apply in "Automatic sign-in": greetd's `[initial_session]` through the helper.
+    /// Apply in "Automatic sign-in": greetd's `[initial_session]` through the
+    /// helper; with a keyring password typed, first the keyring's unlock secret.
     pub fn save_autologin(self: &Rc<Self>) {
         if self.busy.get() {
             return;
         }
         let choice = self.autologin_choice();
+        if let Some((user, _)) = &choice {
+            if user.is_empty() {
+                self.autologin_status.set_text(&tr!("Choose a local user account for automatic sign-in"));
+                return;
+            }
+        }
+        let password = self.autologin_password.text();
+        if self.autologin_password_row.is_visible() && !password.is_empty() {
+            self.enable_keyring_unlock(password.to_string(), choice);
+        } else {
+            self.send_autologin(choice, None);
+        }
+    }
+
+    /// `tessel-keyring --auto-unlock-enable` with the password on stdin (the
+    /// user's own process: it checks the password and prints the unlock secret).
+    fn enable_keyring_unlock(self: &Rc<Self>, password: String, choice: AutoLoginChoice) {
+        let mut args: Vec<&std::ffi::OsStr> = self.keyring_command.iter().map(std::ffi::OsStr::new).collect();
+        args.push(std::ffi::OsStr::new("--auto-unlock-enable"));
+        let process = match gio::Subprocess::newv(&args, gio::SubprocessFlags::STDIN_PIPE
+            | gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE) {
+            Ok(process) => process,
+            Err(error) => {
+                self.autologin_status.set_text(&tessel_core::pyerr::python_error_text(&error));
+                return;
+            }
+        };
+        self.busy.set(true);
+        self.root.set_sensitive(false);
+        let weak = Rc::downgrade(self);
+        let child = process.clone();
+        process.communicate_utf8_async(Some(password), gio::Cancellable::NONE, move |result| {
+            let Some(this) = weak.upgrade() else { return };
+            this.busy.set(false);
+            this.root.set_sensitive(true);
+            let (out, error) = match result {
+                Ok((out, error)) => (out.map(|o| o.to_string()).unwrap_or_default(), error.map(|e| e.to_string()).unwrap_or_default()),
+                Err(error) => {
+                    this.autologin_status.set_text(&tessel_core::pyerr::python_error_text(&error));
+                    return;
+                }
+            };
+            let secret = tessel_core::pyjson::py_strip(&out).to_owned();
+            match (child.is_successful(), child.exit_status()) {
+                (true, _) if !secret.is_empty() => this.send_autologin(choice, Some(secret)),
+                (false, 2) => this.autologin_status.set_text(&tr!("The password does not open your keyring.")),
+                (false, 3) => this.autologin_status.set_text(&tr!("Your keyring is made the first time you sign in with your password.")),
+                (succeeded, _) => {
+                    if succeeded {
+                        // It printed no secret: whatever it wrote is of no use.
+                        forget_keyring_unlock(&this.keyring_command);
+                    }
+                    let error = tessel_core::pyjson::py_strip(&error).to_owned();
+                    this.autologin_status.set_text(&if error.is_empty() { tr!("Changes were not applied.") } else { error });
+                }
+            }
+        });
+    }
+
+    fn send_autologin(self: &Rc<Self>, choice: AutoLoginChoice, secret: Option<String>) {
         let mut request = Map::new();
         request.insert("autologin".into(), match &choice {
             None => Value::Null,
             Some((user, session)) => {
-                if user.is_empty() {
-                    self.autologin_status.set_text(&tr!("Choose a local user account for automatic sign-in"));
-                    return;
-                }
                 let mut value = Map::new();
                 value.insert("user".into(), user.clone().into());
                 value.insert("session".into(), session.clone().into());
+                if let Some(secret) = &secret {
+                    value.insert("keyring_unlock".into(), secret.clone().into());
+                }
                 Value::Object(value)
             }
         });
-        self.run_helper(request, self.autologin_status.clone(), Box::new(move |this| {
+        let sealed = secret.is_some();
+        let current = self.current_user.clone();
+        self.run_helper_or(request, self.autologin_status.clone(), Box::new(move |this| {
             this.autologin_status.set_text(&if choice.is_some() {
                 tr!("Automatic sign-in is on. It applies the next time the computer starts.")
             } else {
                 tr!("Automatic sign-in is off.")
             });
+            if sealed {
+                this.keyring_ready.set(true);
+                this.autologin_password.set_text("");
+            } else if choice.as_ref().is_none_or(|(user, _)| *user != current) && this.keyring_ready.get() {
+                // The helper removed the sealed copy: this account's unlock is of no use now.
+                forget_keyring_unlock(&this.keyring_command);
+                this.keyring_ready.set(false);
+            }
             this.autologin_saved.replace(choice);
             this.update_autologin();
+        }), Box::new(move |this| {
+            if sealed {
+                // Not sealed by the helper: the new unlock secret is gone, so is its use.
+                forget_keyring_unlock(&this.keyring_command);
+                this.keyring_ready.set(false);
+                this.update_autologin();
+            }
         }));
     }
 
@@ -505,6 +668,13 @@ impl LoginSettings {
             chooser.close();
         }
     }
+}
+
+/// `tessel-keyring --auto-unlock-disable`: the user's own `auto-unlock.json` goes.
+fn forget_keyring_unlock(command: &[String]) {
+    let Some((program, args)) = command.split_first() else { return };
+    let _ = std::process::Command::new(program).args(args).arg("--auto-unlock-disable")
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).status();
 }
 
 /// `login_page.build_page("login", host)` with injection.

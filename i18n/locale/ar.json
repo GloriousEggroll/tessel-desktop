@@ -3266,5 +3266,11 @@
   "Choose a local user account for automatic sign-in": "اختر حساب مستخدم محليًا لتسجيل الدخول التلقائي",
   "Automatic sign-in is on. It applies the next time the computer starts.": "تسجيل الدخول التلقائي مفعّل. يُطبَّق في المرة التالية التي يبدأ فيها الحاسوب.",
   "Automatic sign-in is off.": "تسجيل الدخول التلقائي معطّل.",
-  "Sign in to a user account without a password when the computer starts.": "سجّل الدخول إلى حساب مستخدم دون كلمة مرور عند تشغيل الحاسوب."
+  "Sign in to a user account without a password when the computer starts.": "سجّل الدخول إلى حساب مستخدم دون كلمة مرور عند تشغيل الحاسوب.",
+  "Keyring password": "كلمة مرور حلقة المفاتيح",
+  "Your keyring is unlocked automatically too.": "تُفتح حلقة مفاتيحك تلقائيًا أيضًا.",
+  "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "أدخل كلمة مرورك لفتح حلقة مفاتيحك تلقائيًا أيضًا. وإلا فستطلبها التطبيقات بعد تسجيل الدخول.",
+  "This account's keyring stays locked until its owner signs in and enters their password here.": "تبقى حلقة مفاتيح هذا الحساب مقفلة حتى يسجّل صاحبه الدخول ويُدخل كلمة مروره هنا.",
+  "The password does not open your keyring.": "كلمة المرور هذه لا تفتح حلقة مفاتيحك.",
+  "Your keyring is made the first time you sign in with your password.": "تُنشأ حلقة مفاتيحك في أول مرة تسجّل فيها الدخول بكلمة مرورك."
 }
