@@ -18,8 +18,18 @@ X_KEY_A = KEY_A + 8
 failures = 0
 
 
+steps = open(f"{LOGS}/steps.log", "w")
+
+
+def step(text):
+    """What the checks do when (CLOCK_MONOTONIC ms), for the logs of a failure"""
+    steps.write(f"{int(time.monotonic() * 1000)} {text}\n")
+    steps.flush()
+
+
 def check(condition, text, detail=""):
     global failures
+    step(("ok: " if condition else "FAIL: ") + text)
     print(("ok: " if condition else "FAIL: ") + text + ("" if condition else f" ({detail})"), flush=True)
     failures += not condition
 
@@ -53,6 +63,7 @@ class Client:
         return [line for line in self.lines()[mark:] if line != "ok"]
 
     def do(self, command, seconds=5):
+        step(f"{self.name}: {command}")
         count = self.lines().count("ok")
         self.process.stdin.write(command + "\n")
         self.process.stdin.flush()
@@ -85,8 +96,8 @@ def key(code):
     pointer.do(f"release {code}")
 
 
-def click(x, y):
-    pointer.do(f"move {x} {y}")
+def click(x, y, seconds=5):
+    pointer.do(f"move {x} {y}", seconds)
     time.sleep(0.05)
     pointer.do(f"down {LEFT}")
     pointer.do(f"up {LEFT}")
@@ -202,11 +213,14 @@ try:
     time.sleep(0.3)
     typed_into("browser", "click on the browser")
     switcher = switcher_open()
+    mark = game.mark()
     game.do("activate")
-    # The game has the X focus: its last focus event is a focus-in. A slow
-    # builder (COPR i386) once gave it the focus before it asked, so no new
-    # focus-in came; what matters below is that it has the X focus.
-    check(until(game_has_x_focus, 5), "the game takes the X focus during Alt+Tab",
+    # The click on the browser took the X focus from the game: it gets a
+    # focus-in for its answer, and keeps the X focus. (On slow builders the
+    # fake game once read that focus-in into Xlib's queue in XFlush() and
+    # then slept in poll(): see wine-window.c.)
+    check(until(lambda: "focus-in" in game.since(mark) and game_has_x_focus(), 5),
+          "the game takes the X focus during Alt+Tab",
           [line for line in game.since(0) if line in ("take-focus", "answered", "focus-in", "focus-out")][-12:])
     switcher_choose(switcher, "browser")
     time.sleep(0.5)
@@ -223,7 +237,9 @@ try:
     typed_into("browser", "click on the browser")
     game.do("spam 34000", 120)
     time.sleep(0.5)
-    click(*GAME_XY)
+    # The window manager still reads the 34000 changes back, one round trip
+    # each, before it handles the pointer: seconds on a busy single CPU
+    click(*GAME_XY, 120)
     time.sleep(0.5)
     typed_into("game", "34000 requests later, click on the game")
     switcher_choose(switcher_open(), "browser")

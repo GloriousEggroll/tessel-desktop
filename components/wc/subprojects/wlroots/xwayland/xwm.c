@@ -631,6 +631,8 @@ static void xwm_focus_window(struct wlr_xwm *xwm,
 
 	// We handle cases where focus_surface == xsurface because we
 	// want to be able to deny FocusIn events.
+	wlr_log(WLR_DEBUG, "X11 focus: window manager focuses 0x%"PRIx32,
+		xsurface ? xsurface->window_id : 0);
 	if (!xsurface) {
 		// XCB_POINTER_ROOT is described in xcb documentation but isn't
 		// actually defined in the headers. It's distinct from XCB_NONE

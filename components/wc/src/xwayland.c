@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "xwayland.h"
 #include <assert.h>
+#include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -801,6 +802,8 @@ handle_request_activate(struct wl_listener *listener, void *data)
 		wl_container_of(listener, xwayland_view, request_activate);
 	struct view *view = &xwayland_view->base;
 
+	wlr_log(WLR_DEBUG, "X11 focus: 0x%"PRIx32" asks for the focus (_NET_ACTIVE_WINDOW)",
+		xwayland_view->xwayland_surface->window_id);
 	if (window_rules_get_property(view, "ignoreFocusRequest") == LAB_PROP_TRUE) {
 		wlr_log(WLR_INFO, "Ignoring focus request due to window rule configuration");
 		return;

@@ -6,14 +6,15 @@
 #   run.sh <tessel-wc> <dnd-switch-client> <wine-window>
 # Debugging: XF_DEBUG=<regex> runs the compositor with -d and prints its
 # matching log lines on failure, XF_LINES=<n> more lines of the client logs,
-# WINE_WINDOW_DEBUG=1 every X focus event of the game window.
+# WINE_WINDOW_DEBUG=1 every X focus event of the game window, XF_KEEP=<dir>
+# keeps all logs there (steps.log: what the checks did when, CLOCK_MONOTONIC ms).
 set -u
 WC=$(realpath "$1") CLIENT=$(realpath "$2") WINE=$(realpath "$3")
 HERE=$(cd "$(dirname "$0")" && pwd)
 [ -x "${WLR_XWAYLAND:-/usr/bin/Xwayland}" ] || exit 77
 
 D=$(mktemp -d "${TMPDIR:-/tmp}/wc-xf.XXXXXX") || exit 1
-trap 'rm -rf "$D"' EXIT
+trap '[ -n "${XF_KEEP:-}" ] && mkdir -p "$XF_KEEP" && cp -r "$D/wc.log" "$D/check.log" "$D/logs" "$XF_KEEP"/; rm -rf "$D"' EXIT
 mkdir -p "$D/rt" "$D/home" "$D/cfg" "$D/logs"
 chmod 700 "$D/rt"
 cat > "$D/cfg/rc.xml" <<XML

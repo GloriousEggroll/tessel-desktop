@@ -76,6 +76,7 @@ main(int argc, char *argv[])
 	printf("at %d %d\n", x, y);
 	puts("ready");
 
+	bool debug = getenv("WINE_WINDOW_DEBUG");
 	long delay = 0, answer_at = -1;
 	Time answer_time = CurrentTime;
 	char buf[256];
@@ -87,19 +88,23 @@ main(int argc, char *argv[])
 	while (true) {
 		while (XPending(dpy)) {
 			XNextEvent(dpy, &event);
+			if (debug && (event.type == FocusIn || event.type == FocusOut)) {
+				printf("debug %ld %s mode %d detail %d serial %lu\n", now_msec(),
+					event.type == FocusIn ? "focus-in" : "focus-out",
+					event.xfocus.mode, event.xfocus.detail, event.xfocus.serial);
+			}
 			switch (event.type) {
 			case ClientMessage:
 				if ((Atom)event.xclient.data.l[0] == take_focus) {
+					if (debug) {
+						printf("debug %ld take-focus\n", now_msec());
+					}
 					puts("take-focus");
 					answer_time = event.xclient.data.l[1];
 					answer_at = now_msec() + delay;
 				}
 				break;
 			case FocusIn:
-				if (getenv("WINE_WINDOW_DEBUG")) {
-					printf("debug focus-in mode %d detail %d\n",
-						event.xfocus.mode, event.xfocus.detail);
-				}
 				if ((event.xfocus.mode == NotifyNormal
 						|| event.xfocus.mode == NotifyWhileGrabbed)
 						&& event.xfocus.detail != NotifyPointer) {
@@ -122,7 +127,22 @@ main(int argc, char *argv[])
 			answer_at = -1;
 			XSetInputFocus(dpy, win, RevertToParent, answer_time);
 			XFlush(dpy);
+			if (debug) {
+				printf("debug %ld answered\n", now_msec());
+			}
 			puts("answered");
+		}
+		/*
+		 * XFlush() also reads what came meanwhile into Xlib's queue, often
+		 * the FocusIn for the answer just sent. The socket is empty then:
+		 * poll() would sleep until some later event, and the checks saw no
+		 * focus-in (the COPR i386 builder, and one CPU under taskset).
+		 */
+		if (XQLength(dpy)) {
+			if (debug) {
+				printf("debug %ld %d events already queued\n", now_msec(), XQLength(dpy));
+			}
+			continue;
 		}
 		int timeout = answer_at < 0 ? -1 : (int)(answer_at - now_msec());
 		if (poll(fds, 2, timeout < 0 && answer_at >= 0 ? 0 : timeout) < 0) {
