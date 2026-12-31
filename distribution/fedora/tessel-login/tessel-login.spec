@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit fdc05030fed7a6cb55e533b481f68b80d3ee50fc}
+%{!?commit:%global commit 547fe0bbe7de5608ad76a9e40b8afdb4a08aa205}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-login
 Version:        0.1.0
-Release:        22%{?dist}
+Release:        23%{?dist}
 Summary:        Tessel login screen (greetd greeter)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -47,6 +47,8 @@ Requires:       /usr/bin/dbus-run-session
 Requires:       pam
 Requires(post): coreutils
 Requires(post): systemd
+# systemd-creds seals the keyring unlock of automatic sign-in (TPM2 or the host key).
+Requires:       systemd >= 250
 Requires:       tessel-keyboard
 Requires:       tessel-wallpapers
 Recommends:     at-spi2-core
@@ -91,6 +93,8 @@ install -Dm644 packaging/defaults/etc/tessel/login/appearance.json %{buildroot}%
 install -Dm644 packaging/defaults/etc/tessel/login/tessel-wc/rc.xml %{buildroot}%{_sysconfdir}/tessel/login/tessel-wc/rc.xml
 install -Dm755 packaging/defaults/etc/tessel/login/tessel-wc/autostart %{buildroot}%{_sysconfdir}/tessel/login/tessel-wc/autostart
 install -Dm644 packaging/defaults/usr/lib/systemd/system/tessel-login.service %{buildroot}%{_unitdir}/tessel-login.service
+# Sealed keyring unlocks of automatic sign-in (tessel-login-helper; read by pam_tessel_keyring).
+install -d -m700 %{buildroot}%{_sharedstatedir}/tessel/login
 
 %post
 # First install only, so a user's later choice is never undone by an update.
@@ -124,6 +128,12 @@ if [ "$1" -eq 0 ]; then
     systemctl --no-reload disable tessel-login.service >/dev/null 2>&1 || :
 fi
 
+%postun
+# Uninstalled: the sealed keyring unlocks of automatic sign-in go with it.
+if [ "$1" -eq 0 ]; then
+    rm -f %{_sharedstatedir}/tessel/login/keyring-unlock-*.cred %{_sharedstatedir}/tessel/login/.keyring-unlock-* || :
+fi
+
 %files
 %{tessel_libdir}/tessel-login
 %{tessel_libdir}/tessel-login-helper
@@ -141,8 +151,13 @@ fi
 %config(noreplace) %{_sysconfdir}/tessel/login/tessel-wc/rc.xml
 %config(noreplace) %{_sysconfdir}/tessel/login/tessel-wc/autostart
 %{_unitdir}/tessel-login.service
+%dir %{_sharedstatedir}/tessel
+%dir %attr(0700,root,root) %{_sharedstatedir}/tessel/login
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-23
+- Automatic sign-in can unlock the signed-in user's Tessel keyring: tessel-login-helper seals a keyring unlock secret with systemd-creds (TPM2 when present) in /var/lib/tessel/login
+
 * Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-22
 - tessel-login-helper can turn automatic sign-in on and off (greetd initial_session in tessel-config.toml)
 

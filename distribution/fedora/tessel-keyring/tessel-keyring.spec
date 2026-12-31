@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
+%{!?commit:%global commit 547fe0bbe7de5608ad76a9e40b8afdb4a08aa205}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-keyring
 Version:        0.1.0
-Release:        8%{?dist}
+Release:        9%{?dist}
 Summary:        Tessel saved passwords (Secret Service)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -38,6 +38,8 @@ BuildRequires:  systemd-rpm-macros
 
 Requires:       tessel-common >= %{version}
 Requires:       pam
+# pam_tessel_keyring runs systemd-creds to unseal the keyring unlock of automatic sign-in.
+Requires:       systemd >= 250
 Requires:       xdg-desktop-portal
 # The session starts the keyring; there is no D-Bus activation file.
 Requires:       tessel-session-startup >= 0.1.0-13
@@ -104,6 +106,9 @@ fi
 %{_libdir}/security/pam_tessel_keyring.so
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-9
+- Unlocks at automatic sign-in when set up in Global Settings > Login Screen (a machine-sealed unlock secret; the login password is never stored)
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-8
 - Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
 

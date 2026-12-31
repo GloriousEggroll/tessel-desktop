@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit fdc05030fed7a6cb55e533b481f68b80d3ee50fc}
+%{!?commit:%global commit 547fe0bbe7de5608ad76a9e40b8afdb4a08aa205}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-settings
 Version:        0.1.0
-Release:        75%{?dist}
+Release:        76%{?dist}
 Summary:        Tessel Global Settings and night light
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -124,6 +124,9 @@ chmod 644 %{buildroot}%{_datadir}/applications/org.tessel.DefaultApps.desktop
 %{_datadir}/applications/org.tessel.DefaultApps.desktop
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-76
+- Login Screen: automatic sign-in can unlock your keyring too (enter your password once)
+
 * Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-75
 - Back and Forward buttons, including back to search results; Login Screen: Sign in automatically
 
