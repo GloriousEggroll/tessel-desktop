@@ -667,6 +667,19 @@ output_prepare_enable(struct output *output, struct wlr_output_mode *mode)
 			/* is_client_request */ false)) {
 		wlr_log(WLR_INFO, "mode test failed for output %s",
 			wlr_output->name);
+		if (!wlr_output_renderer_can_draw(wlr_output)) {
+			/*
+			 * Issue #83: a monitor of a secondary GPU whose buffers
+			 * the renderer on the primary GPU can't draw. At startup
+			 * wlroots picks a renderer that can when such a monitor
+			 * is connected; one connected later waits for that.
+			 */
+			wlr_log(WLR_ERROR, "Output %s stays off: the renderer has no "
+				"buffer format its GPU can show. Sign out and in with it "
+				"connected to have tessel-wc pick a renderer that can, or set "
+				"WLR_RENDERER=gles2 in ~/.config/tessel-wc/environment.d/90-local.env",
+				wlr_output->name);
+		}
 		wlr_output_state_set_enabled(&output->pending, false);
 		return false;
 	}

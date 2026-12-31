@@ -14,4 +14,14 @@ struct wlr_renderer *renderer_autocreate_with_drm_fd(int drm_fd);
 const struct wlr_drm_format_set *wlr_renderer_get_render_formats(
 	struct wlr_renderer *renderer);
 
+/**
+ * Tessel (issue #83): whether a renderer with the render formats @render can
+ * draw a buffer that a display accepting @display can show, for one of the
+ * 32-bit RGB formats a compositor picks for an output's primary buffers. The
+ * format and one modifier must be in both sets, as output_pick_format()
+ * requires.
+ */
+bool renderer_formats_reach_display(const struct wlr_drm_format_set *render,
+	const struct wlr_drm_format_set *display);
+
 #endif

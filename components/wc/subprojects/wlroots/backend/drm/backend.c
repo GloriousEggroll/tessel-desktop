@@ -12,6 +12,7 @@
 #include "backend/drm/drm.h"
 #include "backend/drm/fb.h"
 #include "render/drm_format_set.h"
+#include "render/wlr_renderer.h"
 
 struct wlr_drm_backend *get_drm_backend_from_backend(
 		struct wlr_backend *wlr_backend) {
@@ -203,6 +204,38 @@ static bool init_mgpu_renderer(struct wlr_drm_backend *drm) {
 	drm->backend.features.timeline = drm->backend.features.timeline &&
 		drm->mgpu_renderer.wlr_rend->features.timeline;
 	return true;
+}
+
+bool drm_backend_has_connected_monitor(struct wlr_drm_backend *drm) {
+	drmModeRes *res = drmModeGetResources(drm->fd);
+	if (res == NULL) {
+		return false;
+	}
+	bool connected = false;
+	for (int i = 0; i < res->count_connectors && !connected; i++) {
+		// The state of the kernel's last probe: doesn't wake up monitors
+		drmModeConnector *conn =
+			drmModeGetConnectorCurrent(drm->fd, res->connectors[i]);
+		connected = conn != NULL && conn->connection == DRM_MODE_CONNECTED;
+		drmModeFreeConnector(conn);
+	}
+	drmModeFreeResources(res);
+	return connected;
+}
+
+bool drm_backend_shows_render_formats(struct wlr_drm_backend *drm,
+		const struct wlr_drm_format_set *render_formats) {
+	if (drm->mgpu_renderer.wlr_rend != NULL) {
+		return renderer_formats_reach_display(render_formats, &drm->mgpu_formats);
+	}
+	for (size_t i = 0; i < drm->num_crtcs; i++) {
+		struct wlr_drm_plane *primary = drm->crtcs[i].primary;
+		if (primary != NULL &&
+				renderer_formats_reach_display(render_formats, &primary->formats)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 struct wlr_backend *wlr_drm_backend_create(struct wlr_session *session,

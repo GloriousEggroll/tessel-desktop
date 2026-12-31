@@ -144,6 +144,20 @@ void wlr_output_lock_attach_render(struct wlr_output *output, bool lock) {
 		output->attach_render_locks);
 }
 
+bool wlr_output_renderer_can_draw(struct wlr_output *output) {
+	if (output->renderer == NULL || output->allocator == NULL) {
+		return false;
+	}
+	const struct wlr_drm_format_set *display_formats =
+		wlr_output_get_primary_formats(output, output->allocator->buffer_caps);
+	if (display_formats == NULL) {
+		// The output can display any format
+		return true;
+	}
+	return renderer_formats_reach_display(
+		wlr_renderer_get_render_formats(output->renderer), display_formats);
+}
+
 bool output_pick_format(struct wlr_output *output,
 		const struct wlr_drm_format_set *display_formats,
 		struct wlr_drm_format *format, uint32_t fmt) {

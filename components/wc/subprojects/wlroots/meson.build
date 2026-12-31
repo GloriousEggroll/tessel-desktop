@@ -225,6 +225,12 @@ if get_option('drm-tests') and features['drm-backend']
 		include_directories: wlr_inc,
 		c_args: ['-UNDEBUG'])
 	test('drm-connectors', drm_connectors_test)
+	# Tessel issue #83: the renderer choice for monitors of a secondary GPU
+	renderer_choice_test = executable('test-renderer-choice', 'tests/renderer_choice.c',
+		dependencies: wlroots,
+		include_directories: wlr_inc,
+		c_args: ['-UNDEBUG'])
+	test('renderer-choice', renderer_choice_test)
 endif
 
 if get_option('frame-timing-tests')

@@ -238,6 +238,20 @@ bool commit_drm_device(struct wlr_drm_backend *drm,
 int handle_drm_event(int fd, uint32_t mask, void *data);
 void destroy_drm_connector(struct wlr_drm_connector *conn);
 bool drm_connector_is_cursor_visible(struct wlr_drm_connector *conn);
+
+/**
+ * Tessel (issue #83): for the choice of the primary renderer. Whether a
+ * monitor is connected to this DRM device now, as the kernel last probed it.
+ */
+bool drm_backend_has_connected_monitor(struct wlr_drm_backend *drm);
+/**
+ * Tessel (issue #83): whether a primary renderer with these render formats can
+ * draw a buffer that the outputs of this secondary DRM device can show: the
+ * formats its multi-GPU renderer can import, or without one, those of its
+ * primary planes. What drm_connector_get_primary_formats() gives an output.
+ */
+bool drm_backend_shows_render_formats(struct wlr_drm_backend *drm,
+	const struct wlr_drm_format_set *render_formats);
 size_t drm_crtc_get_gamma_lut_size(struct wlr_drm_backend *drm,
 	struct wlr_drm_crtc *crtc);
 void drm_lease_destroy(struct wlr_drm_lease *lease);

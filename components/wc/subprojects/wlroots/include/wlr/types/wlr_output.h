@@ -361,6 +361,13 @@ void wlr_output_destroy_global(struct wlr_output *output);
 bool wlr_output_init_render(struct wlr_output *output,
 	struct wlr_allocator *allocator, struct wlr_renderer *renderer);
 /**
+ * Tessel (issue #83): whether the output's renderer can draw a primary buffer
+ * of one of the usual 8-bit RGB formats that the output can show. False on a
+ * monitor of a secondary GPU when the renderer on the primary GPU and that GPU
+ * have no buffer layout in common. Call after wlr_output_init_render().
+ */
+bool wlr_output_renderer_can_draw(struct wlr_output *output);
+/**
  * Returns the preferred mode for this output. If the output doesn't support
  * modes, returns NULL.
  */
