@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Lägg till genväg på skrivbordet",
   "Already on Desktop": "Redan på skrivbordet",
   "Could not add a desktop shortcut: {error}": "Det gick inte att lägga till en genväg på skrivbordet: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Högerklicka på ett program i dockan, fältet eller programmenyn och välj Lägg till genväg på skrivbordet för att lägga dess startare på skrivbordet."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Högerklicka på ett program i dockan, fältet eller programmenyn och välj Lägg till genväg på skrivbordet för att lägga dess startare på skrivbordet.",
+  "Automatic sign-in": "Automatisk inloggning",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Loggar in utan lösenord när datorn startar. När du loggar ut visas inloggningsskärmen.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Automatisk inloggning behöver Tessel Logins greetd-konfiguration, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Automatisk inloggning startar en session som inte är installerad eller som angavs utanför Inställningar.",
+  "Sign in automatically": "Logga in automatiskt",
+  "Session": "Session",
+  "Choose a local user account for automatic sign-in": "Välj ett lokalt användarkonto för automatisk inloggning",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Automatisk inloggning är på. Den gäller nästa gång datorn startar.",
+  "Automatic sign-in is off.": "Automatisk inloggning är av.",
+  "Sign in to a user account without a password when the computer starts.": "Logga in på ett användarkonto utan lösenord när datorn startar."
 }

@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Masaüstüne Kısayol Ekle",
   "Already on Desktop": "Zaten masaüstünde",
   "Could not add a desktop shortcut: {error}": "Masaüstü kısayolu eklenemedi: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Rıhtımda, çubukta veya uygulama menüsünde bir uygulamaya sağ tıklayın ve başlatıcısını masaüstüne koymak için Masaüstüne Kısayol Ekle'yi seçin."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Rıhtımda, çubukta veya uygulama menüsünde bir uygulamaya sağ tıklayın ve başlatıcısını masaüstüne koymak için Masaüstüne Kısayol Ekle'yi seçin.",
+  "Automatic sign-in": "Otomatik oturum açma",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Bilgisayar başladığında parola olmadan oturum açar. Oturumu kapatmak giriş ekranını gösterir.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Otomatik oturum açma için Tessel Login'in greetd yapılandırması gerekir, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Otomatik oturum açma, yüklü olmayan veya Ayarlar dışında belirlenmiş bir oturum başlatıyor.",
+  "Sign in automatically": "Otomatik olarak oturum aç",
+  "Session": "Oturum",
+  "Choose a local user account for automatic sign-in": "Otomatik oturum açma için yerel bir kullanıcı hesabı seçin",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Otomatik oturum açma açık. Bilgisayar bir sonraki başladığında geçerli olur.",
+  "Automatic sign-in is off.": "Otomatik oturum açma kapalı.",
+  "Sign in to a user account without a password when the computer starts.": "Bilgisayar başladığında bir kullanıcı hesabında parola olmadan oturum açın."
 }

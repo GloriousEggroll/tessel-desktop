@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Adicionar atalho no ambiente de trabalho",
   "Already on Desktop": "Já está no ambiente de trabalho",
   "Could not add a desktop shortcut: {error}": "Não foi possível adicionar o atalho no ambiente de trabalho: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Clique com o botão direito numa aplicação na doca, na barra ou no menu de aplicações e escolha Adicionar atalho no ambiente de trabalho para colocar o seu lançador no ambiente de trabalho."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Clique com o botão direito numa aplicação na doca, na barra ou no menu de aplicações e escolha Adicionar atalho no ambiente de trabalho para colocar o seu lançador no ambiente de trabalho.",
+  "Automatic sign-in": "Início de sessão automático",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Inicia sessão sem palavra-passe quando o computador arranca. Terminar a sessão mostra o ecrã de início de sessão.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "O início de sessão automático precisa da configuração do greetd do Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "O início de sessão automático inicia uma sessão que não está instalada ou que foi definida fora das Definições.",
+  "Sign in automatically": "Iniciar sessão automaticamente",
+  "Session": "Sessão",
+  "Choose a local user account for automatic sign-in": "Escolha uma conta de utilizador local para o início de sessão automático",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "O início de sessão automático está ativado. Aplica-se no próximo arranque do computador.",
+  "Automatic sign-in is off.": "O início de sessão automático está desativado.",
+  "Sign in to a user account without a password when the computer starts.": "Iniciar sessão numa conta de utilizador sem palavra-passe quando o computador arranca."
 }

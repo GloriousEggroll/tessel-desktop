@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Aggiungi collegamento sulla scrivania",
   "Already on Desktop": "Già sulla scrivania",
   "Could not add a desktop shortcut: {error}": "Impossibile aggiungere il collegamento sulla scrivania: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Fai clic destro su un'applicazione nel dock, nella barra o nel menu delle applicazioni e scegli Aggiungi collegamento sulla scrivania per mettere il suo lanciatore sulla scrivania."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Fai clic destro su un'applicazione nel dock, nella barra o nel menu delle applicazioni e scegli Aggiungi collegamento sulla scrivania per mettere il suo lanciatore sulla scrivania.",
+  "Automatic sign-in": "Accesso automatico",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Accede senza password all'avvio del computer. Disconnettendosi viene mostrata la schermata di accesso.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "L'accesso automatico richiede la configurazione greetd di Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "L'accesso automatico avvia una sessione non installata o impostata al di fuori delle Impostazioni.",
+  "Sign in automatically": "Accedi automaticamente",
+  "Session": "Sessione",
+  "Choose a local user account for automatic sign-in": "Scegli un account utente locale per l'accesso automatico",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "L'accesso automatico è attivo. Sarà applicato al prossimo avvio del computer.",
+  "Automatic sign-in is off.": "L'accesso automatico è disattivato.",
+  "Sign in to a user account without a password when the computer starts.": "Accedi a un account utente senza password all'avvio del computer."
 }

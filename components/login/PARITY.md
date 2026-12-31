@@ -28,6 +28,7 @@ measurements: `tests/measure.sh`.
 | users() (UID_MIN, shells, gecos, casefold sort) | yes (NSS via getpwent) | login_model::users_follow_python_rules |
 | Root helper: euid/argv refusal, 32768 limit, symlink refusal, exact keys, Python `==` on `expected`, from_dict errors, session check, realpath(strict) error texts, suffix, S_IROTH/S_IXOTH | yes; error strings diffed against Python | helper tests (9) + helper_cli (production binary, unprivileged) |
 | Helper output `json.dump(indent=2)`+`\n`, 0644, atomic, temp removed on failure | byte-identical | config_bytes_match_python_json_dump, writes_atomically_*, failed_replace_removes_the_temporary |
+| Automatic sign-in verb (Tessel addition, §6.3): `[initial_session]` on/off, other lines kept, user/session/shape refusals, symlink/dir/missing file, TOML + shell quoting | yes | helper autologin_on_and_off_keeps_the_rest_of_the_file, autologin_refuses_other_users_sessions_and_requests, autologin_session_commands_cannot_inject; `cargo test -p tessel-locking --lib login_autologin` (6); Global Settings desktop_headless login_settings_turn_automatic_sign_in_on_and_off |
 | Helper links no GTK | yes (glib/gio/libc only) | helper_cli::helper_does_not_link_gtk |
 | Fade (smoothstep, deadline+150 ms, cancel) | yes | ui success_fades_before_handoff_*, desktop_cover_* |
 | session_transition (2 windows, keyboard NONE, zone -1, ≤2 s, quit once) | yes | ui desktop_cover_expires_and_does_not_take_keyboard_focus |

@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Snelkoppeling op bureaublad maken",
   "Already on Desktop": "Al op het bureaublad",
   "Could not add a desktop shortcut: {error}": "Kan geen snelkoppeling op het bureaublad maken: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Klik met de rechtermuisknop op een toepassing in het dock, de balk of het toepassingenmenu en kies Snelkoppeling op bureaublad maken om de starter op het bureaublad te zetten."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Klik met de rechtermuisknop op een toepassing in het dock, de balk of het toepassingenmenu en kies Snelkoppeling op bureaublad maken om de starter op het bureaublad te zetten.",
+  "Automatic sign-in": "Automatisch aanmelden",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Meldt zonder wachtwoord aan wanneer de computer start. Na afmelden verschijnt het aanmeldscherm.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Automatisch aanmelden heeft de greetd-configuratie van Tessel Login nodig, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Automatisch aanmelden start een sessie die niet is geïnstalleerd of buiten Instellingen is ingesteld.",
+  "Sign in automatically": "Automatisch aanmelden",
+  "Session": "Sessie",
+  "Choose a local user account for automatic sign-in": "Kies een lokaal gebruikersaccount voor automatisch aanmelden",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Automatisch aanmelden staat aan. Het geldt de volgende keer dat de computer start.",
+  "Automatic sign-in is off.": "Automatisch aanmelden staat uit.",
+  "Sign in to a user account without a password when the computer starts.": "Zonder wachtwoord bij een gebruikersaccount aanmelden wanneer de computer start."
 }

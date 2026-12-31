@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Parancsikon hozzáadása az asztalhoz",
   "Already on Desktop": "Már az asztalon van",
   "Could not add a desktop shortcut: {error}": "Nem sikerült parancsikont hozzáadni az asztalhoz: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Kattintson jobb gombbal egy alkalmazásra a dokkon, a sávon vagy az alkalmazásmenüben, és válassza a Parancsikon hozzáadása az asztalhoz lehetőséget, hogy az indítója az asztalra kerüljön."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Kattintson jobb gombbal egy alkalmazásra a dokkon, a sávon vagy az alkalmazásmenüben, és válassza a Parancsikon hozzáadása az asztalhoz lehetőséget, hogy az indítója az asztalra kerüljön.",
+  "Automatic sign-in": "Automatikus bejelentkezés",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Jelszó nélkül bejelentkezik a számítógép indulásakor. Kijelentkezés után a bejelentkezési képernyő jelenik meg.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Az automatikus bejelentkezéshez a Tessel Login greetd-beállítása szükséges: {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Az automatikus bejelentkezés olyan munkamenetet indít, amely nincs telepítve, vagy a Beállításokon kívül adták meg.",
+  "Sign in automatically": "Automatikus bejelentkezés",
+  "Session": "Munkamenet",
+  "Choose a local user account for automatic sign-in": "Válasszon helyi felhasználói fiókot az automatikus bejelentkezéshez",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Az automatikus bejelentkezés be van kapcsolva. A számítógép következő indításakor lép életbe.",
+  "Automatic sign-in is off.": "Az automatikus bejelentkezés ki van kapcsolva.",
+  "Sign in to a user account without a password when the computer starts.": "Bejelentkezés egy felhasználói fiókba jelszó nélkül a számítógép indulásakor."
 }

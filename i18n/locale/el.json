@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Προσθήκη συντόμευσης στην επιφάνεια εργασίας",
   "Already on Desktop": "Υπάρχει ήδη στην επιφάνεια εργασίας",
   "Could not add a desktop shortcut: {error}": "Δεν ήταν δυνατή η προσθήκη συντόμευσης στην επιφάνεια εργασίας: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Κάντε δεξί κλικ σε μια εφαρμογή στο dock, στη γραμμή ή στο μενού εφαρμογών και επιλέξτε «Προσθήκη συντόμευσης στην επιφάνεια εργασίας» για να τοποθετήσετε τον εκκινητή της στην επιφάνεια εργασίας."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Κάντε δεξί κλικ σε μια εφαρμογή στο dock, στη γραμμή ή στο μενού εφαρμογών και επιλέξτε «Προσθήκη συντόμευσης στην επιφάνεια εργασίας» για να τοποθετήσετε τον εκκινητή της στην επιφάνεια εργασίας.",
+  "Automatic sign-in": "Αυτόματη σύνδεση",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Συνδέεται χωρίς κωδικό πρόσβασης όταν ξεκινά ο υπολογιστής. Η αποσύνδεση εμφανίζει την οθόνη σύνδεσης.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Η αυτόματη σύνδεση χρειάζεται τη ρύθμιση greetd του Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Η αυτόματη σύνδεση ξεκινά μια συνεδρία που δεν είναι εγκατεστημένη ή ορίστηκε εκτός των Ρυθμίσεων.",
+  "Sign in automatically": "Αυτόματη σύνδεση",
+  "Session": "Συνεδρία",
+  "Choose a local user account for automatic sign-in": "Επιλέξτε έναν τοπικό λογαριασμό χρήστη για αυτόματη σύνδεση",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Η αυτόματη σύνδεση είναι ενεργή. Ισχύει από την επόμενη εκκίνηση του υπολογιστή.",
+  "Automatic sign-in is off.": "Η αυτόματη σύνδεση είναι ανενεργή.",
+  "Sign in to a user account without a password when the computer starts.": "Σύνδεση σε λογαριασμό χρήστη χωρίς κωδικό πρόσβασης κατά την εκκίνηση του υπολογιστή."
 }

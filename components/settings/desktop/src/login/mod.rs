@@ -9,6 +9,10 @@
 //! `{"displays": …}`; it writes `/etc/tessel/login/displays.json`, which the
 //! login screen's compositor applies (`tessel-displays --login-screen`).
 //! "Reset to Automatic" sends `{"displays": null}`.
+//!
+//! "Sign in automatically" sends `{"autologin": {"user", "session"}}` (or
+//! `{"autologin": null}`); the helper writes greetd's `[initial_session]` in
+//! `/etc/greetd/tessel-config.toml`, which this page reads for the current state.
 /// Moved to the shared `tessel-locking` crate (wave 5).
 pub use tessel_locking::login_model as model;
 
@@ -25,6 +29,7 @@ use tessel_core::pyfmt::{json_dumps, JsonStyle};
 use tessel_core::tr;
 
 use model::{Appearance, Session, PLACEMENTS};
+use tessel_locking::login_autologin as autologin;
 use tessel_locking::login_displays;
 
 pub const HELPER_COMMAND: [&str; 2] = ["pkexec", tessel_core::system_program!("tessel-login-helper")];
@@ -41,7 +46,17 @@ pub struct LoginOptions {
     pub helper_command: Option<Vec<String>>,
     pub displays_path: Option<PathBuf>,
     pub layout_source: Option<LayoutSource>,
+    /// Tessel Login's greetd configuration (automatic sign-in).
+    pub greetd_config_path: Option<PathBuf>,
+    /// The passwd file the account choice comes from.
+    pub passwd_path: Option<PathBuf>,
+    /// The account chosen first (default: the signed-in user).
+    pub current_user: Option<String>,
 }
+
+/// The automatic sign-in that is saved: `(user, session ident)`; the ident is
+/// empty when the command is not one of an installed session.
+pub type AutoLoginChoice = Option<(String, String)>;
 
 /// What Displays saved: the first cfg.yaml the displays daemon would read, and
 /// the primary output it stored (CALLBACK_CMD block, else the tessel-wc
@@ -101,6 +116,13 @@ pub struct LoginSettings {
     pub reset_layout: gtk::Button,
     pub layout_state: gtk::Label,
     pub layout_status: gtk::Label,
+    pub autologin: gtk::Switch,
+    pub autologin_users: Vec<model::User>,
+    pub autologin_user: gtk::DropDown,
+    pub autologin_session: gtk::DropDown,
+    pub autologin_apply: gtk::Button,
+    pub autologin_status: gtk::Label,
+    pub autologin_saved: RefCell<AutoLoginChoice>,
     layout_source: LayoutSource,
     helper: Vec<String>,
 }
@@ -175,6 +197,55 @@ impl LoginSettings {
         root.append(&apply);
 
         root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let heading = gtk::Label::builder().label(tr!("Automatic sign-in")).xalign(0.0).build();
+        heading.add_css_class("heading");
+        root.append(&heading);
+        root.append(&gtk::Label::builder()
+            .label(tr!("Signs in without a password when the computer starts. Signing out shows the login screen."))
+            .xalign(0.0).wrap(true).build());
+        let greetd_path = options.greetd_config_path.clone().unwrap_or_else(|| PathBuf::from(autologin::GREETD_CONFIG));
+        let passwd = std::fs::read_to_string(options.passwd_path.clone().unwrap_or_else(|| PathBuf::from(autologin::PASSWD)))
+            .unwrap_or_default();
+        let autologin_users = autologin::local_users(&passwd);
+        let user_names: Vec<String> = autologin_users.iter()
+            .map(|u| if u.name == u.username { u.username.clone() } else { format!("{} ({})", u.name, u.username) }).collect();
+        let autologin_user = gtk::DropDown::from_strings(&user_names.iter().map(String::as_str).collect::<Vec<_>>());
+        let autologin_session = gtk::DropDown::from_strings(&session_names);
+        let current_user = options.current_user.clone().unwrap_or_else(|| glib::user_name().to_string_lossy().into_owned());
+        let autologin_status = gtk::Label::builder().xalign(0.0).wrap(true).build();
+        let (saved, installed) = match std::fs::read_to_string(&greetd_path) {
+            Ok(text) => match autologin::read(&text) {
+                Ok(value) => (value, true),
+                Err(error) => {
+                    autologin_status.set_text(&error);
+                    (None, true)
+                }
+            },
+            Err(_) => {
+                autologin_status.set_text(&tr!("Automatic sign-in needs Tessel Login's greetd configuration, {path}.",
+                                               path = greetd_path.display().to_string()));
+                (None, false)
+            }
+        };
+        let saved_session = saved.as_ref().and_then(|value| autologin::session_for(&value.command, &sessions)).map(|s| s.ident.clone());
+        if saved.is_some() && saved_session.is_none() {
+            autologin_status.set_text(&tr!("Automatic sign-in starts a session that is not installed or was set outside Settings."));
+        }
+        let user = saved.as_ref().map(|value| value.user.clone()).unwrap_or(current_user);
+        autologin_user.set_selected(autologin_users.iter().position(|u| u.username == user).unwrap_or(0) as u32);
+        let session_ident = saved_session.clone().unwrap_or_else(|| "tessel".into());
+        autologin_session.set_selected(sessions.iter().position(|s| s.ident == session_ident)
+            .or_else(|| sessions.iter().position(|s| s.ident == default_session)).unwrap_or(0) as u32);
+        let autologin_saved: AutoLoginChoice = saved.map(|value| (value.user, saved_session.unwrap_or_default()));
+        let autologin = gtk::Switch::builder().active(autologin_saved.is_some()).valign(gtk::Align::Center).sensitive(installed).build();
+        row("Sign in automatically", "autologin", autologin.upcast_ref(), &mut targets);
+        row("User", "autologin_user", autologin_user.upcast_ref(), &mut targets);
+        row("Session", "autologin_session", autologin_session.upcast_ref(), &mut targets);
+        root.append(&autologin_status);
+        let autologin_apply = gtk::Button::builder().label(tr!("Apply")).halign(gtk::Align::End).build();
+        root.append(&autologin_apply);
+
+        root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let heading = gtk::Label::builder().label(tr!("Displays on the login screen")).xalign(0.0).build();
         heading.add_css_class("heading");
         root.append(&heading);
@@ -201,8 +272,32 @@ impl LoginSettings {
             search_targets: RefCell::new(targets), original: RefCell::new(original), picture, placement, color, scales,
             idle, clock, sessions, session, status, apply: apply.clone(),
             use_layout: use_layout.clone(), reset_layout: reset_layout.clone(), layout_state, layout_status,
+            autologin: autologin.clone(), autologin_users, autologin_user: autologin_user.clone(),
+            autologin_session: autologin_session.clone(), autologin_apply: autologin_apply.clone(), autologin_status,
+            autologin_saved: RefCell::new(autologin_saved),
             layout_source: options.layout_source.unwrap_or_else(|| Rc::new(current_layout)),
             helper: options.helper_command.unwrap_or_else(|| HELPER_COMMAND.iter().map(|s| s.to_string()).collect()),
+        });
+        this.update_autologin();
+        let weak = Rc::downgrade(&this);
+        autologin.connect_active_notify(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.update_autologin();
+            }
+        });
+        for dropdown in [&autologin_user, &autologin_session] {
+            let weak = Rc::downgrade(&this);
+            dropdown.connect_selected_notify(move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.update_autologin();
+                }
+            });
+        }
+        let weak = Rc::downgrade(&this);
+        autologin_apply.connect_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.save_autologin();
+            }
         });
         let weak = Rc::downgrade(&this);
         use_layout.connect_clicked(move |_| {
@@ -315,6 +410,58 @@ impl LoginSettings {
                 Err(error) => status.set_text(&tessel_core::pyerr::python_error_text(&error)),
             }
         });
+    }
+
+    /// The automatic sign-in the controls ask for: `(user, session ident)`.
+    pub fn autologin_choice(&self) -> AutoLoginChoice {
+        if !self.autologin.is_active() {
+            return None;
+        }
+        let user = self.autologin_users.get(self.autologin_user.selected() as usize).map(|u| u.username.clone()).unwrap_or_default();
+        let session = self.sessions.get(self.autologin_session.selected() as usize).map(|s| s.ident.clone()).unwrap_or_default();
+        Some((user, session))
+    }
+
+    /// User and session only while the switch is on; Apply only for a change
+    /// that can be saved.
+    fn update_autologin(&self) {
+        let on = self.autologin.is_active();
+        self.autologin_user.set_sensitive(on && !self.autologin_users.is_empty());
+        self.autologin_session.set_sensitive(on && !self.sessions.is_empty());
+        let choice = self.autologin_choice();
+        let complete = choice.as_ref().is_none_or(|(user, session)| !user.is_empty() && !session.is_empty());
+        self.autologin_apply.set_sensitive(self.autologin.is_sensitive() && complete && choice != *self.autologin_saved.borrow());
+    }
+
+    /// Apply in "Automatic sign-in": greetd's `[initial_session]` through the helper.
+    pub fn save_autologin(self: &Rc<Self>) {
+        if self.busy.get() {
+            return;
+        }
+        let choice = self.autologin_choice();
+        let mut request = Map::new();
+        request.insert("autologin".into(), match &choice {
+            None => Value::Null,
+            Some((user, session)) => {
+                if user.is_empty() {
+                    self.autologin_status.set_text(&tr!("Choose a local user account for automatic sign-in"));
+                    return;
+                }
+                let mut value = Map::new();
+                value.insert("user".into(), user.clone().into());
+                value.insert("session".into(), session.clone().into());
+                Value::Object(value)
+            }
+        });
+        self.run_helper(request, self.autologin_status.clone(), Box::new(move |this| {
+            this.autologin_status.set_text(&if choice.is_some() {
+                tr!("Automatic sign-in is on. It applies the next time the computer starts.")
+            } else {
+                tr!("Automatic sign-in is off.")
+            });
+            this.autologin_saved.replace(choice);
+            this.update_autologin();
+        }));
     }
 
     /// "Use My Display Layout": the user's Displays layout and primary output.

@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "डेस्कटॉप शॉर्टकट जोड़ें",
   "Already on Desktop": "पहले से डेस्कटॉप पर है",
   "Could not add a desktop shortcut: {error}": "डेस्कटॉप शॉर्टकट नहीं जोड़ा जा सका: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "डॉक, बार या एप्लिकेशन मेनू में किसी एप्लिकेशन पर राइट-क्लिक करें और उसका लॉन्चर डेस्कटॉप पर रखने के लिए डेस्कटॉप शॉर्टकट जोड़ें चुनें।"
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "डॉक, बार या एप्लिकेशन मेनू में किसी एप्लिकेशन पर राइट-क्लिक करें और उसका लॉन्चर डेस्कटॉप पर रखने के लिए डेस्कटॉप शॉर्टकट जोड़ें चुनें।",
+  "Automatic sign-in": "स्वचालित साइन-इन",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "कंप्यूटर शुरू होने पर बिना पासवर्ड के साइन इन करता है। साइन आउट करने पर लॉगिन स्क्रीन दिखती है।",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "स्वचालित साइन-इन के लिए Tessel Login का greetd कॉन्फ़िगरेशन चाहिए, {path}।",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "स्वचालित साइन-इन ऐसा सत्र शुरू करता है जो इंस्टॉल नहीं है या सेटिंग्स के बाहर सेट किया गया था।",
+  "Sign in automatically": "स्वचालित रूप से साइन इन करें",
+  "Session": "सत्र",
+  "Choose a local user account for automatic sign-in": "स्वचालित साइन-इन के लिए एक स्थानीय उपयोगकर्ता खाता चुनें",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "स्वचालित साइन-इन चालू है। यह अगली बार कंप्यूटर शुरू होने पर लागू होगा।",
+  "Automatic sign-in is off.": "स्वचालित साइन-इन बंद है।",
+  "Sign in to a user account without a password when the computer starts.": "कंप्यूटर शुरू होने पर बिना पासवर्ड के किसी उपयोगकर्ता खाते में साइन इन करें।"
 }

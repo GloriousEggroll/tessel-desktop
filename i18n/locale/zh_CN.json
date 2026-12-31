@@ -3435,5 +3435,15 @@
   "Add Desktop Shortcut": "添加桌面快捷方式",
   "Already on Desktop": "已在桌面上",
   "Could not add a desktop shortcut: {error}": "无法添加桌面快捷方式：{error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "在程序坞、栏或应用程序菜单中右键单击应用程序，然后选择“添加桌面快捷方式”，即可将其启动器放到桌面上。"
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "在程序坞、栏或应用程序菜单中右键单击应用程序，然后选择“添加桌面快捷方式”，即可将其启动器放到桌面上。",
+  "Automatic sign-in": "自动登录",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "计算机启动时无需密码即可登录。注销后会显示登录屏幕。",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "自动登录需要 Tessel Login 的 greetd 配置：{path}。",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "自动登录会启动一个未安装或在设置之外设定的会话。",
+  "Sign in automatically": "自动登录",
+  "Session": "会话",
+  "Choose a local user account for automatic sign-in": "请选择用于自动登录的本地用户账户",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "自动登录已开启。将在下次启动计算机时生效。",
+  "Automatic sign-in is off.": "自动登录已关闭。",
+  "Sign in to a user account without a password when the computer starts.": "计算机启动时无需密码即可登录用户账户。"
 }

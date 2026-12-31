@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "إضافة اختصار على سطح المكتب",
   "Already on Desktop": "موجود على سطح المكتب",
   "Could not add a desktop shortcut: {error}": "تعذّرت إضافة اختصار على سطح المكتب: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "انقر بالزر الأيمن على تطبيق في المرسى أو الشريط أو قائمة التطبيقات واختر «إضافة اختصار على سطح المكتب» لوضع مشغّله على سطح المكتب."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "انقر بالزر الأيمن على تطبيق في المرسى أو الشريط أو قائمة التطبيقات واختر «إضافة اختصار على سطح المكتب» لوضع مشغّله على سطح المكتب.",
+  "Automatic sign-in": "تسجيل الدخول التلقائي",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "يسجّل الدخول دون كلمة مرور عند تشغيل الحاسوب. يؤدي تسجيل الخروج إلى إظهار شاشة تسجيل الدخول.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "يحتاج تسجيل الدخول التلقائي إلى إعداد greetd الخاص بـ Tessel Login، {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "يبدأ تسجيل الدخول التلقائي جلسة غير مثبّتة أو ضُبطت خارج الإعدادات.",
+  "Sign in automatically": "تسجيل الدخول تلقائيًا",
+  "Session": "الجلسة",
+  "Choose a local user account for automatic sign-in": "اختر حساب مستخدم محليًا لتسجيل الدخول التلقائي",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "تسجيل الدخول التلقائي مفعّل. يُطبَّق في المرة التالية التي يبدأ فيها الحاسوب.",
+  "Automatic sign-in is off.": "تسجيل الدخول التلقائي معطّل.",
+  "Sign in to a user account without a password when the computer starts.": "سجّل الدخول إلى حساب مستخدم دون كلمة مرور عند تشغيل الحاسوب."
 }

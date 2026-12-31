@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Lisää pikakuvake työpöydälle",
   "Already on Desktop": "Jo työpöydällä",
   "Could not add a desktop shortcut: {error}": "Pikakuvaketta ei voitu lisätä työpöydälle: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Napsauta sovellusta hiiren oikealla painikkeella telakassa, palkissa tai sovellusvalikossa ja valitse Lisää pikakuvake työpöydälle, niin sen käynnistin tulee työpöydälle."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Napsauta sovellusta hiiren oikealla painikkeella telakassa, palkissa tai sovellusvalikossa ja valitse Lisää pikakuvake työpöydälle, niin sen käynnistin tulee työpöydälle.",
+  "Automatic sign-in": "Automaattinen kirjautuminen",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Kirjautuu ilman salasanaa, kun tietokone käynnistyy. Uloskirjautuminen näyttää kirjautumisnäkymän.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Automaattinen kirjautuminen tarvitsee Tessel Loginin greetd-asetukset, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Automaattinen kirjautuminen käynnistää istunnon, jota ei ole asennettu tai joka on asetettu Asetusten ulkopuolella.",
+  "Sign in automatically": "Kirjaudu automaattisesti",
+  "Session": "Istunto",
+  "Choose a local user account for automatic sign-in": "Valitse paikallinen käyttäjätili automaattista kirjautumista varten",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Automaattinen kirjautuminen on käytössä. Se tulee voimaan, kun tietokone seuraavan kerran käynnistyy.",
+  "Automatic sign-in is off.": "Automaattinen kirjautuminen ei ole käytössä.",
+  "Sign in to a user account without a password when the computer starts.": "Kirjaudu käyttäjätilille ilman salasanaa, kun tietokone käynnistyy."
 }

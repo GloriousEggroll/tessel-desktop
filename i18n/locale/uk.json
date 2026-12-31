@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Додати ярлик на стільницю",
   "Already on Desktop": "Уже на стільниці",
   "Could not add a desktop shortcut: {error}": "Не вдалося додати ярлик на стільницю: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Клацніть правою кнопкою миші на програмі в доку, на панелі або в меню програм і виберіть «Додати ярлик на стільницю», щоб розмістити її засіб запуску на стільниці."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Клацніть правою кнопкою миші на програмі в доку, на панелі або в меню програм і виберіть «Додати ярлик на стільницю», щоб розмістити її засіб запуску на стільниці.",
+  "Automatic sign-in": "Автоматичний вхід",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Виконує вхід без пароля під час запуску комп'ютера. Після виходу з'являється екран входу.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Для автоматичного входу потрібна конфігурація greetd для Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Автоматичний вхід запускає сеанс, який не встановлено або який задано поза Параметрами.",
+  "Sign in automatically": "Входити автоматично",
+  "Session": "Сеанс",
+  "Choose a local user account for automatic sign-in": "Виберіть локальний обліковий запис для автоматичного входу",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Автоматичний вхід увімкнено. Він застосується під час наступного запуску комп'ютера.",
+  "Automatic sign-in is off.": "Автоматичний вхід вимкнено.",
+  "Sign in to a user account without a password when the computer starts.": "Вхід до облікового запису без пароля під час запуску комп'ютера."
 }

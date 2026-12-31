@@ -2696,6 +2696,7 @@ fn lock_tests(app: &gtk::Application) {
             config_path: Some(dir.join("missing-appearance.json")), session_roots: Some(vec![dir.clone()]),
             helper_command: Some(helper), displays_path: Some(dir.join("displays.json")),
             layout_source: Some(Rc::new(move || (cfg.to_owned(), Some("DP-2".to_owned())))),
+            ..Default::default()
         }).unwrap();
         show(&test_host, &page);
         let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
@@ -2727,6 +2728,114 @@ fn lock_tests(app: &gtk::Application) {
         assert_eq!(c.layout_state.text(), "Automatic: the login screen arranges the displays itself.");
         assert!(!c.reset_layout.is_sensitive());
         finish(&test_host, &page);
+    });
+
+    run("login_settings_turn_automatic_sign_in_on_and_off", || {
+        let dir = scratch("login-autologin");
+        let sessions = dir.join("sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        std::fs::write(sessions.join("tessel.desktop"), "[Desktop Entry]\nName=Tessel\nExec=sh\nDesktopNames=Tessel;wlroots\n").unwrap();
+        std::fs::write(sessions.join("other.desktop"), "[Desktop Entry]\nName=Other\nExec=true\n").unwrap();
+        let passwd = dir.join("passwd");
+        std::fs::write(&passwd, "root:x:0:0:root:/root:/bin/bash\nanna:x:1000:1000:Anna Example:/home/anna:/bin/bash\n\
+svc:x:1001:1001::/:/sbin/nologin\nzed:x:1002:1002::/home/zed:/bin/zsh\n").unwrap();
+        let greetd = dir.join("tessel-config.toml");
+        let packaged = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packaging/defaults/etc/greetd/tessel-config.toml")).unwrap();
+        std::fs::write(&greetd, &packaged).unwrap();
+        // The fake pkexec records the request and, like the helper would, never touches the file.
+        let fake = dir.join("pkexec");
+        let request = dir.join("request.json");
+        std::fs::write(&fake, format!("#!/bin/sh\necho \"$*\" > '{}/args'\ncat > '{}'\n[ -e '{}/fail' ] && {{ echo 'Not authorized' >&2; exit 1; }}\nexit 0\n",
+                                      dir.display(), request.display(), dir.display())).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut helper: Vec<String> = gs_desktop::login::HELPER_COMMAND.iter().map(|s| s.to_string()).collect();
+        helper[0] = fake.to_string_lossy().into_owned();
+        let lock_store = root().join("home/.config/tessel/tessel-lock.json");
+        let lock_before = std::fs::read(&lock_store).ok();
+        let options = |helper: Vec<String>| gs_desktop::login::LoginOptions {
+            config_path: Some(dir.join("missing-appearance.json")), session_roots: Some(vec![sessions.clone()]),
+            helper_command: Some(helper), displays_path: Some(dir.join("displays.json")), greetd_config_path: Some(greetd.clone()),
+            passwd_path: Some(passwd.clone()), current_user: Some("zed".into()), ..Default::default()
+        };
+        let (test_host, page_host) = host(app);
+        let page = gs_desktop::login::build_login_page(&page_host, options(helper.clone())).unwrap();
+        show(&test_host, &page);
+        let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
+        // Off as packaged; the signed-in user and the Tessel session are chosen.
+        assert!(!c.autologin.is_active() && c.autologin.is_sensitive());
+        assert_eq!(c.autologin_users.iter().map(|u| u.username.as_str()).collect::<Vec<_>>(), ["anna", "zed"]);
+        assert_eq!(c.autologin_user.selected(), 1);
+        assert_eq!(c.sessions[c.autologin_session.selected() as usize].ident, "tessel");
+        assert!(!c.autologin_user.is_sensitive() && !c.autologin_session.is_sensitive() && !c.autologin_apply.is_sensitive());
+        assert_eq!(c.autologin_status.text(), "");
+        c.autologin.set_active(true);
+        assert!(c.autologin_user.is_sensitive() && c.autologin_session.is_sensitive() && c.autologin_apply.is_sensitive());
+        c.autologin_user.set_selected(0);
+        // Refused by pkexec: the state stays off.
+        std::fs::write(dir.join("fail"), "").unwrap();
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(c.autologin_status.text(), "Not authorized");
+        assert_eq!(*c.autologin_saved.borrow(), None);
+        std::fs::remove_file(dir.join("fail")).unwrap();
+        c.autologin_status.set_text("");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(c.autologin_status.text(), "Automatic sign-in is on. It applies the next time the computer starts.");
+        assert_eq!(std::fs::read_to_string(dir.join("args")).unwrap().trim(), "/usr/local/lib/tessel/tessel-login-helper");
+        let sent: Value = serde_json::from_str(&std::fs::read_to_string(&request).unwrap()).unwrap();
+        assert_eq!(sent, json!({"autologin": {"user": "anna", "session": "tessel"}}));
+        assert!(!c.autologin_apply.is_sensitive(), "nothing left to apply");
+        assert_eq!(std::fs::read_to_string(&greetd).unwrap(), packaged, "only the helper writes greetd's configuration");
+        // Off again sends null.
+        c.autologin.set_active(false);
+        assert!(c.autologin_apply.is_sensitive());
+        c.autologin_status.set_text("");
+        c.autologin_apply.emit_clicked();
+        assert!(wait(|| !c.busy.get() && !c.autologin_status.text().is_empty()));
+        assert_eq!(c.autologin_status.text(), "Automatic sign-in is off.");
+        assert_eq!(std::fs::read_to_string(&request).unwrap(), "{\"autologin\": null}");
+        for key in ["autologin", "autologin_user", "autologin_session"] {
+            assert!(page.search_targets.borrow().contains_key(key), "{key}");
+        }
+        finish(&test_host, &page);
+        // What the helper writes is shown as the current state when the page opens again.
+        let other = c.sessions.iter().find(|s| s.ident == "other").unwrap().clone();
+        let on = tessel_locking::login_autologin::with_autologin(&packaged, Some(&tessel_locking::login_autologin::AutoLogin {
+            user: "anna".into(), command: tessel_locking::login_autologin::session_command(&other) })).unwrap();
+        std::fs::write(&greetd, &on).unwrap();
+        let (test_host, page_host) = host(app);
+        let page = gs_desktop::login::build_login_page(&page_host, options(helper.clone())).unwrap();
+        show(&test_host, &page);
+        let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
+        assert!(c.autologin.is_active());
+        assert_eq!(c.autologin_users[c.autologin_user.selected() as usize].username, "anna");
+        assert_eq!(c.sessions[c.autologin_session.selected() as usize].ident, "other");
+        assert_eq!(*c.autologin_saved.borrow(), Some(("anna".into(), "other".into())));
+        assert!(!c.autologin_apply.is_sensitive());
+        assert_eq!(c.autologin_status.text(), "");
+        finish(&test_host, &page);
+        // A command set by hand is shown as on, with a note; Apply rewrites it.
+        std::fs::write(&greetd, format!("{packaged}\n[initial_session]\ncommand = \"sway\"\nuser = \"anna\"\n")).unwrap();
+        let (test_host, page_host) = host(app);
+        let page = gs_desktop::login::build_login_page(&page_host, options(helper.clone())).unwrap();
+        show(&test_host, &page);
+        let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
+        assert!(c.autologin.is_active() && c.autologin_apply.is_sensitive());
+        assert_eq!(c.autologin_status.text(), "Automatic sign-in starts a session that is not installed or was set outside Settings.");
+        assert_eq!(c.sessions[c.autologin_session.selected() as usize].ident, "tessel");
+        finish(&test_host, &page);
+        // Without Tessel Login's greetd configuration the switch cannot be used.
+        std::fs::remove_file(&greetd).unwrap();
+        let (test_host, page_host) = host(app);
+        let page = gs_desktop::login::build_login_page(&page_host, options(helper)).unwrap();
+        show(&test_host, &page);
+        let c = page.controller::<gs_desktop::login::LoginSettings>().unwrap();
+        assert!(!c.autologin.is_sensitive() && !c.autologin_apply.is_sensitive());
+        assert_eq!(c.autologin_status.text(), format!("Automatic sign-in needs Tessel Login's greetd configuration, {}.", greetd.display()));
+        finish(&test_host, &page);
+        assert_eq!(std::fs::read(&lock_store).ok(), lock_before, "the lock screen's settings are not touched");
     });
 }
 

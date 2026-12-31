@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Legg til snarvei på skrivebordet",
   "Already on Desktop": "Allerede på skrivebordet",
   "Could not add a desktop shortcut: {error}": "Kunne ikke legge til en snarvei på skrivebordet: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Høyreklikk på et program i dokken, linjen eller programmenyen og velg Legg til snarvei på skrivebordet for å legge oppstarteren på skrivebordet."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Høyreklikk på et program i dokken, linjen eller programmenyen og velg Legg til snarvei på skrivebordet for å legge oppstarteren på skrivebordet.",
+  "Automatic sign-in": "Automatisk pålogging",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Logger på uten passord når datamaskinen starter. Når du logger av, vises påloggingsskjermen.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Automatisk pålogging trenger greetd-oppsettet til Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Automatisk pålogging starter en økt som ikke er installert eller som ble angitt utenfor Innstillinger.",
+  "Sign in automatically": "Logg på automatisk",
+  "Session": "Økt",
+  "Choose a local user account for automatic sign-in": "Velg en lokal brukerkonto for automatisk pålogging",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Automatisk pålogging er på. Det gjelder neste gang datamaskinen starter.",
+  "Automatic sign-in is off.": "Automatisk pålogging er av.",
+  "Sign in to a user account without a password when the computer starts.": "Logg på en brukerkonto uten passord når datamaskinen starter."
 }

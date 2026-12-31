@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Pridať odkaz na plochu",
   "Already on Desktop": "Už je na ploche",
   "Could not add a desktop shortcut: {error}": "Odkaz na plochu sa nepodarilo pridať: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Kliknite pravým tlačidlom na aplikáciu v doku, na lište alebo v ponuke aplikácií a vyberte Pridať odkaz na plochu, aby sa jej spúšťač objavil na ploche."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Kliknite pravým tlačidlom na aplikáciu v doku, na lište alebo v ponuke aplikácií a vyberte Pridať odkaz na plochu, aby sa jej spúšťač objavil na ploche.",
+  "Automatic sign-in": "Automatické prihlásenie",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Prihlási bez hesla pri spustení počítača. Po odhlásení sa zobrazí prihlasovacia obrazovka.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Automatické prihlásenie potrebuje konfiguráciu greetd pre Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Automatické prihlásenie spúšťa reláciu, ktorá nie je nainštalovaná alebo bola nastavená mimo Nastavení.",
+  "Sign in automatically": "Prihlásiť automaticky",
+  "Session": "Relácia",
+  "Choose a local user account for automatic sign-in": "Vyberte miestny používateľský účet na automatické prihlásenie",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Automatické prihlásenie je zapnuté. Prejaví sa pri ďalšom spustení počítača.",
+  "Automatic sign-in is off.": "Automatické prihlásenie je vypnuté.",
+  "Sign in to a user account without a password when the computer starts.": "Prihlásiť sa do používateľského účtu bez hesla pri spustení počítača."
 }

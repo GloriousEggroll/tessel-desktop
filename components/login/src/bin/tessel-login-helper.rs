@@ -14,6 +14,12 @@
 //! value is written to `/etc/tessel/login/displays.json` the same way.
 //! `{"displays": null}` removes that file (automatic layout).
 //!
+//! `{"autologin": {"user": <name>, "session": <ident>}}` turns automatic sign-in
+//! on: the user must be a local login account (`/etc/passwd`, uid >= 1000, a
+//! login shell) and the session an installed one; `/etc/greetd/tessel-config.toml`
+//! gets an `[initial_session]` with the greeter's command for that session.
+//! `{"autologin": null}` removes the section. Every other line of the file stays.
+//!
 //! This binary links only GLib/libc (no GTK) and has no environment or flag
 //! overrides; tests inject paths through `cfg(test)` code only.
 use std::ffi::OsStr;
@@ -36,6 +42,19 @@ use login_model::{default_session_roots, sessions, Appearance, CONFIG};
 #[allow(dead_code)]
 mod login_displays;
 use login_displays::DISPLAYS;
+#[path = "../../../../crates/locking/src/login_autologin.rs"]
+#[allow(dead_code)]
+mod login_autologin;
+use login_autologin::{AutoLogin, GREETD_CONFIG, PASSWD};
+
+/// The fixed destinations and inputs of the helper's verbs (production: [`Paths::system`]).
+struct Paths<'a> {
+    config: &'a Path,
+    displays: &'a Path,
+    greetd: &'a Path,
+    passwd: &'a Path,
+    roots: &'a [PathBuf],
+}
 
 const MAX_REQUEST: u64 = 32768;
 const FIELDS: [&str; 8] = ["picture", "placement", "background_color", "blur_strength", "transparency", "idle_seconds",
@@ -322,7 +341,8 @@ fn write_atomic(config: &Path, bytes: &[u8], prefix: &str) -> Result<(), String>
 /// Python's `main()`, with the destination and session roots as parameters.
 /// Production passes the fixed `/etc/tessel/login/appearance.json`, the system
 /// session roots and the real effective UID; only `cfg(test)` code passes others.
-fn run(config: &Path, displays: &Path, roots: &[PathBuf], euid: u32, argc: usize, stdin: &mut dyn Read) -> Result<(), String> {
+fn run(paths: &Paths, euid: u32, argc: usize, stdin: &mut dyn Read) -> Result<(), String> {
+    let (config, displays, roots) = (paths.config, paths.displays, paths.roots);
     if euid != 0 || argc != 1 {
         return Err("Administrator authorization is required".into());
     }
@@ -334,6 +354,9 @@ fn run(config: &Path, displays: &Path, roots: &[PathBuf], euid: u32, argc: usize
     if let Ok(Value::Object(data)) = serde_json::from_slice::<Value>(&raw) {
         if data.contains_key("displays") {
             return set_displays(displays, &data);
+        }
+        if data.contains_key("autologin") {
+            return set_autologin(paths.greetd, paths.passwd, roots, &data);
         }
     }
     if std::fs::symlink_metadata(config).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -376,12 +399,74 @@ fn set_displays(destination: &Path, data: &Map<String, Value>) -> Result<(), Str
     }
 }
 
+/// `{"autologin": {"user", "session"} | null}`: the checked `[initial_session]`
+/// for greetd, or none.
+fn validate_autologin_request(data: &Map<String, Value>, users: &[login_model::User], available: &[login_model::Session])
+    -> Result<Option<AutoLogin>, String> {
+    if data.len() != 1 {
+        return Err("Invalid automatic sign-in request".into());
+    }
+    let request = match &data["autologin"] {
+        Value::Null => return Ok(None),
+        Value::Object(request) if same_keys(request, &["user", "session"]) => request,
+        _ => return Err("Invalid automatic sign-in request".into()),
+    };
+    let (Some(user), Some(session)) = (request["user"].as_str(), request["session"].as_str()) else {
+        return Err("Invalid automatic sign-in request".into());
+    };
+    if !login_autologin::valid_username(user) || !users.iter().any(|u| u.username == user) {
+        return Err("Choose a local user account for automatic sign-in".into());
+    }
+    let Some(session) = available.iter().find(|s| s.ident == session) else {
+        return Err("Choose an installed Wayland session".into());
+    };
+    Ok(Some(AutoLogin { user: user.to_owned(), command: login_autologin::session_command(session) }))
+}
+
+/// Read a root-owned text file of at most `limit` bytes (never through a symlink).
+fn read_limited(path: &Path, limit: u64) -> Result<String, String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let bytes = path.as_os_str().as_bytes();
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(path)
+        .map_err(|e| io_error(&e, bytes))?;
+    let mut raw = Vec::new();
+    file.take(limit + 1).read_to_end(&mut raw).map_err(|e| io_error(&e, bytes))?;
+    if raw.len() as u64 > limit {
+        return Err(format!("{} is too large", path.display()));
+    }
+    String::from_utf8(raw).map_err(|_| format!("{} is not UTF-8 text", path.display()))
+}
+
+fn set_autologin(destination: &Path, passwd: &Path, roots: &[PathBuf], data: &Map<String, Value>) -> Result<(), String> {
+    if data.len() != 1 {
+        return Err("Invalid automatic sign-in request".into());
+    }
+    let users = if data["autologin"].is_null() { Vec::new() } else { login_autologin::local_users(&read_limited(passwd, 4 << 20)?) };
+    let value = validate_autologin_request(data, &users, &sessions(roots))?;
+    let bytes = destination.as_os_str().as_bytes();
+    match std::fs::symlink_metadata(destination) {
+        Ok(info) if info.file_type().is_symlink() => return Err("Refusing to replace a symbolic link".into()),
+        Ok(info) if !info.file_type().is_file() => return Err(os_error(libc::EISDIR, bytes)),
+        Ok(_) => {}
+        // Tessel Login's greetd configuration is installed by its package; never made up here.
+        Err(error) => return Err(io_error(&error, bytes)),
+    }
+    let text = read_limited(destination, login_autologin::MAX_BYTES)?;
+    let updated = login_autologin::with_autologin(&text, value.as_ref())?;
+    if updated == text {
+        return Ok(());
+    }
+    write_atomic(destination, updated.as_bytes(), ".tessel-config-")
+}
+
 fn main() {
     // SAFETY: geteuid has no preconditions.
     let euid = unsafe { libc::geteuid() };
     let argc = std::env::args_os().count();
-    if let Err(message) = run(Path::new(CONFIG), Path::new(DISPLAYS), &default_session_roots(), euid, argc,
-                              &mut std::io::stdin().lock()) {
+    let roots = default_session_roots();
+    let paths = Paths { config: Path::new(CONFIG), displays: Path::new(DISPLAYS), greetd: Path::new(GREETD_CONFIG),
+                        passwd: Path::new(PASSWD), roots: &roots };
+    if let Err(message) = run(&paths, euid, argc, &mut std::io::stdin().lock()) {
         let _ = writeln!(std::io::stderr(), "{message}");
         std::process::exit(1);
     }
@@ -396,6 +481,8 @@ mod tests {
         root: PathBuf,
         config: PathBuf,
         displays: PathBuf,
+        greetd: PathBuf,
+        passwd: PathBuf,
         roots: Vec<PathBuf>,
     }
 
@@ -407,13 +494,17 @@ mod tests {
             std::fs::create_dir_all(&sessions).unwrap();
             std::fs::write(sessions.join("tessel.desktop"), "[Desktop Entry]\nName=tessel\nExec=sh\n").unwrap();
             Fixture { config: root.join("etc/tessel/login/appearance.json"), displays: root.join("etc/tessel/login/displays.json"),
-                      roots: vec![sessions], root }
+                      greetd: root.join("etc/greetd/tessel-config.toml"), passwd: root.join("passwd"), roots: vec![sessions], root }
+        }
+
+        fn paths(&self) -> Paths<'_> {
+            Paths { config: &self.config, displays: &self.displays, greetd: &self.greetd, passwd: &self.passwd, roots: &self.roots }
         }
 
         /// The write path with an injected euid of 0 — this test process is
         /// unprivileged and only ever writes inside its own temporary directory.
         fn run(&self, request: &[u8]) -> Result<(), String> {
-            run(&self.config, &self.displays, &self.roots, 0, 1, &mut &request[..])
+            run(&self.paths(), 0, 1, &mut &request[..])
         }
     }
 
@@ -556,13 +647,17 @@ mod tests {
         let fixture = Fixture::new("refuse");
         let body = serde_json::to_vec(&request(Value::Object(Appearance::default().to_map()))).unwrap();
         for (euid, argc) in [(1000, 1), (0, 2), (1000, 2), (0, 0)] {
-            assert_eq!(run(&fixture.config, &fixture.displays, &fixture.roots, euid, argc, &mut &body[..]).unwrap_err(),
+            assert_eq!(run(&fixture.paths(), euid, argc, &mut &body[..]).unwrap_err(),
                        "Administrator authorization is required");
         }
         let layout = br#"{"displays": {"PRIMARY": "DP-1"}}"#;
         for (euid, argc) in [(1000, 1), (0, 2)] {
-            assert_eq!(run(&fixture.config, &fixture.displays, &fixture.roots, euid, argc, &mut &layout[..]).unwrap_err(),
+            assert_eq!(run(&fixture.paths(), euid, argc, &mut &layout[..]).unwrap_err(),
                        "Administrator authorization is required");
+        }
+        let autologin = br#"{"autologin": null}"#;
+        for (euid, argc) in [(1000, 1), (0, 2)] {
+            assert_eq!(run(&fixture.paths(), euid, argc, &mut &autologin[..]).unwrap_err(), "Administrator authorization is required");
         }
         assert!(!fixture.config.parent().unwrap().exists());
     }
@@ -701,6 +796,141 @@ mod tests {
         // An appearance-shaped request with a stray "displays" key is a displays request, and refused.
         let body = json!({"expected": {}, "appearance": {}, "displays": null});
         assert_eq!(fixture.run(&serde_json::to_vec(&body).unwrap()).unwrap_err(), "Invalid display layout request");
+    }
+
+    const GREETD: &str = include_str!("../../../../packaging/defaults/etc/greetd/tessel-config.toml");
+    const PASSWD_TEXT: &str = "root:x:0:0:root:/root:/bin/bash\nbin:x:1:1:bin:/bin:/sbin/nologin\n\
+anna:x:1000:1000:Anna:/home/anna:/bin/bash\nsvc:x:1001:1001::/var/svc:/usr/sbin/nologin\nlow:x:999:999::/:/bin/bash\n\
+nf:x:1002:1002::/:/bin/false\nnobody:x:65534:65534::/:/bin/bash\n";
+
+    impl Fixture {
+        fn autologin(name: &str) -> Fixture {
+            let fixture = Fixture::new(name);
+            std::fs::create_dir_all(fixture.greetd.parent().unwrap()).unwrap();
+            std::fs::write(&fixture.greetd, GREETD).unwrap();
+            std::fs::set_permissions(&fixture.greetd, std::fs::Permissions::from_mode(0o644)).unwrap();
+            std::fs::write(&fixture.passwd, PASSWD_TEXT).unwrap();
+            fixture
+        }
+
+        fn autologin_run(&self, request: Value) -> Result<(), String> {
+            self.run(&serde_json::to_vec(&request).unwrap())
+        }
+    }
+
+    fn tessel_command() -> String {
+        format!("/usr/bin/env XDG_SESSION_TYPE=wayland XDG_SESSION_DESKTOP=tessel XDG_CURRENT_DESKTOP=tessel DESKTOP_SESSION=tessel {} sh",
+                login_model::START_SESSION)
+    }
+
+    #[test]
+    fn autologin_on_and_off_keeps_the_rest_of_the_file() {
+        let fixture = Fixture::autologin("autologin");
+        fixture.autologin_run(json!({"autologin": {"user": "anna", "session": "tessel"}})).unwrap();
+        let written = std::fs::read_to_string(&fixture.greetd).unwrap();
+        assert_eq!(written, format!("{GREETD}\n[initial_session]\ncommand = \"{}\"\nuser = \"anna\"\n", tessel_command()));
+        assert_eq!(login_autologin::read(&written).unwrap(), Some(AutoLogin { user: "anna".into(), command: tessel_command() }));
+        assert_eq!(std::fs::metadata(&fixture.greetd).unwrap().mode() & 0o777, 0o644);
+        let directory = fixture.greetd.parent().unwrap();
+        assert_eq!(std::fs::read_dir(directory).unwrap().count(), 1, "no temporary left behind");
+        assert!(!fixture.config.exists() && !fixture.displays.exists(), "the appearance and displays files are not touched");
+        // Set again: nothing changes.
+        fixture.autologin_run(json!({"autologin": {"user": "anna", "session": "tessel"}})).unwrap();
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), written);
+        // Off gives back the packaged file byte for byte; a second off is fine.
+        fixture.autologin_run(json!({"autologin": null})).unwrap();
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), GREETD);
+        fixture.autologin_run(json!({"autologin": null})).unwrap();
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), GREETD);
+        assert_eq!(std::fs::metadata(&fixture.greetd).unwrap().mode() & 0o777, 0o644);
+        // An edited file keeps its comments and other settings.
+        let edited = format!("# kept\n{GREETD}\n# also kept\n[initial_session]\nservice = \"tessel-login\"\ncommand = \"sway\"\nuser = \"anna\"\n");
+        std::fs::write(&fixture.greetd, &edited).unwrap();
+        fixture.autologin_run(json!({"autologin": {"user": "anna", "session": "tessel"}})).unwrap();
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(),
+                   format!("# kept\n{GREETD}\n# also kept\n[initial_session]\ncommand = \"{}\"\nuser = \"anna\"\nservice = \"tessel-login\"\n", tessel_command()));
+        fixture.autologin_run(json!({"autologin": null})).unwrap();
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), format!("# kept\n{GREETD}\n# also kept\n"));
+    }
+
+    #[test]
+    fn autologin_refuses_other_users_sessions_and_requests() {
+        let fixture = Fixture::autologin("autologin-refused");
+        for (body, message) in [
+            (json!({"autologin": {"user": "root", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "bin", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "svc", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "nf", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "low", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "nobody", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "greetd", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "anna\"\ncommand = \"sh", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "anna\nuser = root", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "$(id)", "session": "tessel"}}), "Choose a local user account for automatic sign-in"),
+            (json!({"autologin": {"user": "anna", "session": "/bin/sh"}}), "Choose an installed Wayland session"),
+            (json!({"autologin": {"user": "anna", "session": "../sessions/tessel"}}), "Choose an installed Wayland session"),
+            (json!({"autologin": {"user": "anna", "session": "plasma"}}), "Choose an installed Wayland session"),
+            (json!({"autologin": {"user": "anna", "session": "tessel; reboot"}}), "Choose an installed Wayland session"),
+            (json!({"autologin": {"user": "anna"}}), "Invalid automatic sign-in request"),
+            (json!({"autologin": {"user": "anna", "session": "tessel", "command": "sh"}}), "Invalid automatic sign-in request"),
+            (json!({"autologin": {"user": 1000, "session": "tessel"}}), "Invalid automatic sign-in request"),
+            (json!({"autologin": true}), "Invalid automatic sign-in request"),
+            (json!({"autologin": "anna"}), "Invalid automatic sign-in request"),
+            (json!({"autologin": null, "user": "anna"}), "Invalid automatic sign-in request"),
+        ] {
+            assert_eq!(fixture.autologin_run(body.clone()).unwrap_err(), message, "{body}");
+            assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), GREETD, "{body}");
+        }
+        // No passwd: nobody can be chosen.
+        std::fs::remove_file(&fixture.passwd).unwrap();
+        assert!(fixture.autologin_run(json!({"autologin": {"user": "anna", "session": "tessel"}})).unwrap_err().starts_with("[Errno 2]"));
+        std::fs::write(&fixture.passwd, PASSWD_TEXT).unwrap();
+        // A symbolic link, a directory or a missing file is never replaced or made up.
+        let target = fixture.root.join("elsewhere.toml");
+        std::fs::write(&target, GREETD).unwrap();
+        std::fs::remove_file(&fixture.greetd).unwrap();
+        std::os::unix::fs::symlink(&target, &fixture.greetd).unwrap();
+        for body in [json!({"autologin": {"user": "anna", "session": "tessel"}}), json!({"autologin": null})] {
+            assert_eq!(fixture.autologin_run(body).unwrap_err(), "Refusing to replace a symbolic link");
+        }
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), GREETD);
+        std::fs::remove_file(&fixture.greetd).unwrap();
+        assert_eq!(fixture.autologin_run(json!({"autologin": {"user": "anna", "session": "tessel"}})).unwrap_err(),
+                   format!("[Errno 2] No such file or directory: '{}'", fixture.greetd.display()));
+        assert!(!fixture.greetd.exists());
+        std::fs::create_dir_all(fixture.greetd.join("busy")).unwrap();
+        assert_eq!(fixture.autologin_run(json!({"autologin": null})).unwrap_err(),
+                   format!("[Errno 21] Is a directory: '{}'", fixture.greetd.display()));
+        // A file it cannot edit safely is left alone.
+        std::fs::remove_dir_all(&fixture.greetd).unwrap();
+        let twice = format!("{GREETD}[initial_session]\ncommand = \"a\"\nuser = \"anna\"\n[initial_session]\ncommand = \"a\"\nuser = \"anna\"\n");
+        std::fs::write(&fixture.greetd, &twice).unwrap();
+        assert!(fixture.autologin_run(json!({"autologin": null})).unwrap_err().contains("more than one [initial_session]"));
+        assert_eq!(std::fs::read_to_string(&fixture.greetd).unwrap(), twice);
+    }
+
+    #[test]
+    fn autologin_session_commands_cannot_inject() {
+        let fixture = Fixture::autologin("autologin-inject");
+        // Desktop-file punctuation stays literal words for greetd's sh -c, and TOML quoting holds.
+        std::fs::write(fixture.roots[0].join("odd.desktop"),
+                       "[Desktop Entry]\nName=Odd\nExec=sh -c 'touch /nonexistent/owned; id' \"a\\\"b\" $(id) `id` x\\;y\nDesktopNames=K\"D;E\n").unwrap();
+        fixture.autologin_run(json!({"autologin": {"user": "anna", "session": "odd"}})).unwrap();
+        let written = std::fs::read_to_string(&fixture.greetd).unwrap();
+        let value = login_autologin::read(&written).unwrap().unwrap();
+        assert_eq!(value.user, "anna");
+        let words = login_model::shlex_split(&value.command).unwrap();
+        assert_eq!(words, ["/usr/bin/env", "XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=odd", "XDG_CURRENT_DESKTOP=K\"D:E",
+                           "DESKTOP_SESSION=odd", login_model::START_SESSION, "sh", "-c", "touch /nonexistent/owned; id", "a\"b",
+                           "$(id)", "`id`", "x;y"]);
+        assert_eq!(written.lines().filter(|l| l.starts_with("user = ")).count(), 2, "only the greeter's and the initial session's");
+        assert_eq!(written.lines().filter(|l| l.starts_with('[')).count(), 4);
+        // The command really is literal for sh: run it with sh's own word splitting, stopping before anything executes.
+        let probe = value.command.replacen("/usr/bin/env", "printf '%s\\n'", 1);
+        let output = std::process::Command::new("/bin/sh").args(["-c", &probe]).output().unwrap();
+        assert_eq!(String::from_utf8(output.stdout).unwrap().lines().collect::<Vec<_>>(), words[1..]);
+        assert!(!Path::new("/nonexistent/owned").exists());
     }
 
     #[test]

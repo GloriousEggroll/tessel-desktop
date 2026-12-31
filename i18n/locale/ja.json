@@ -3435,5 +3435,15 @@
   "Add Desktop Shortcut": "デスクトップにショートカットを追加",
   "Already on Desktop": "デスクトップに追加済み",
   "Could not add a desktop shortcut: {error}": "デスクトップにショートカットを追加できませんでした: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "ドック、バー、またはアプリケーションメニューでアプリケーションを右クリックし、「デスクトップにショートカットを追加」を選ぶと、そのランチャーがデスクトップに置かれます。"
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "ドック、バー、またはアプリケーションメニューでアプリケーションを右クリックし、「デスクトップにショートカットを追加」を選ぶと、そのランチャーがデスクトップに置かれます。",
+  "Automatic sign-in": "自動サインイン",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "コンピューターの起動時にパスワードなしでサインインします。サインアウトするとログイン画面が表示されます。",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "自動サインインには Tessel Login の greetd 設定 ({path}) が必要です。",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "自動サインインは、インストールされていないか設定アプリ以外で設定されたセッションを開始します。",
+  "Sign in automatically": "自動的にサインイン",
+  "Session": "セッション",
+  "Choose a local user account for automatic sign-in": "自動サインインに使うローカルユーザーアカウントを選んでください",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "自動サインインはオンです。次にコンピューターを起動したときに適用されます。",
+  "Automatic sign-in is off.": "自動サインインはオフです。",
+  "Sign in to a user account without a password when the computer starts.": "コンピューターの起動時にパスワードなしでユーザーアカウントにサインインします。"
 }

@@ -3586,5 +3586,15 @@
   "Add Desktop Shortcut": "Añadir acceso directo al escritorio",
   "Already on Desktop": "Ya está en el escritorio",
   "Could not add a desktop shortcut: {error}": "No se pudo añadir el acceso directo al escritorio: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Haga clic derecho en una aplicación del dock, la barra o el menú de aplicaciones y elija Añadir acceso directo al escritorio para poner su lanzador en el escritorio."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Haga clic derecho en una aplicación del dock, la barra o el menú de aplicaciones y elija Añadir acceso directo al escritorio para poner su lanzador en el escritorio.",
+  "Automatic sign-in": "Inicio de sesión automático",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Inicia sesión sin contraseña al arrancar el equipo. Al cerrar la sesión se muestra la pantalla de inicio de sesión.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "El inicio de sesión automático necesita la configuración de greetd de Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "El inicio de sesión automático inicia una sesión que no está instalada o que se configuró fuera de Configuración.",
+  "Sign in automatically": "Iniciar sesión automáticamente",
+  "Session": "Sesión",
+  "Choose a local user account for automatic sign-in": "Elija una cuenta de usuario local para el inicio de sesión automático",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "El inicio de sesión automático está activado. Se aplicará la próxima vez que arranque el equipo.",
+  "Automatic sign-in is off.": "El inicio de sesión automático está desactivado.",
+  "Sign in to a user account without a password when the computer starts.": "Iniciar sesión en una cuenta de usuario sin contraseña al arrancar el equipo."
 }

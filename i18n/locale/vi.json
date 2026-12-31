@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Thêm lối tắt ra màn hình nền",
   "Already on Desktop": "Đã có trên màn hình nền",
   "Could not add a desktop shortcut: {error}": "Không thể thêm lối tắt ra màn hình nền: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Nhấp chuột phải vào một ứng dụng trên dock, thanh hoặc menu ứng dụng và chọn Thêm lối tắt ra màn hình nền để đặt trình khởi chạy của nó lên màn hình nền."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Nhấp chuột phải vào một ứng dụng trên dock, thanh hoặc menu ứng dụng và chọn Thêm lối tắt ra màn hình nền để đặt trình khởi chạy của nó lên màn hình nền.",
+  "Automatic sign-in": "Tự động đăng nhập",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Đăng nhập không cần mật khẩu khi máy tính khởi động. Đăng xuất sẽ hiện màn hình đăng nhập.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Tự động đăng nhập cần cấu hình greetd của Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Tự động đăng nhập khởi chạy một phiên chưa được cài đặt hoặc đã được đặt bên ngoài Cài đặt.",
+  "Sign in automatically": "Tự động đăng nhập",
+  "Session": "Phiên",
+  "Choose a local user account for automatic sign-in": "Chọn một tài khoản người dùng cục bộ để tự động đăng nhập",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Tự động đăng nhập đang bật. Thay đổi có hiệu lực vào lần khởi động máy tính tiếp theo.",
+  "Automatic sign-in is off.": "Tự động đăng nhập đang tắt.",
+  "Sign in to a user account without a password when the computer starts.": "Đăng nhập vào tài khoản người dùng không cần mật khẩu khi máy tính khởi động."
 }

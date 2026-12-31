@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "เพิ่มทางลัดบนเดสก์ท็อป",
   "Already on Desktop": "อยู่บนเดสก์ท็อปแล้ว",
   "Could not add a desktop shortcut: {error}": "ไม่สามารถเพิ่มทางลัดบนเดสก์ท็อปได้: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "คลิกขวาที่แอปพลิเคชันในด็อก แถบ หรือเมนูแอปพลิเคชัน แล้วเลือก เพิ่มทางลัดบนเดสก์ท็อป เพื่อวางตัวเรียกใช้ของแอปไว้บนเดสก์ท็อป"
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "คลิกขวาที่แอปพลิเคชันในด็อก แถบ หรือเมนูแอปพลิเคชัน แล้วเลือก เพิ่มทางลัดบนเดสก์ท็อป เพื่อวางตัวเรียกใช้ของแอปไว้บนเดสก์ท็อป",
+  "Automatic sign-in": "ลงชื่อเข้าใช้อัตโนมัติ",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "ลงชื่อเข้าใช้โดยไม่ต้องใช้รหัสผ่านเมื่อคอมพิวเตอร์เริ่มทำงาน การออกจากระบบจะแสดงหน้าจอเข้าสู่ระบบ",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "การลงชื่อเข้าใช้อัตโนมัติต้องใช้การกำหนดค่า greetd ของ Tessel Login, {path}",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "การลงชื่อเข้าใช้อัตโนมัติเริ่มเซสชันที่ไม่ได้ติดตั้งหรือถูกตั้งค่านอกการตั้งค่า",
+  "Sign in automatically": "ลงชื่อเข้าใช้โดยอัตโนมัติ",
+  "Session": "เซสชัน",
+  "Choose a local user account for automatic sign-in": "เลือกบัญชีผู้ใช้ภายในเครื่องสำหรับการลงชื่อเข้าใช้อัตโนมัติ",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "เปิดการลงชื่อเข้าใช้อัตโนมัติแล้ว จะมีผลเมื่อคอมพิวเตอร์เริ่มทำงานครั้งถัดไป",
+  "Automatic sign-in is off.": "ปิดการลงชื่อเข้าใช้อัตโนมัติแล้ว",
+  "Sign in to a user account without a password when the computer starts.": "ลงชื่อเข้าใช้บัญชีผู้ใช้โดยไม่ต้องใช้รหัสผ่านเมื่อคอมพิวเตอร์เริ่มทำงาน"
 }

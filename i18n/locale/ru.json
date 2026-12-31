@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Добавить ярлык на рабочий стол",
   "Already on Desktop": "Уже на рабочем столе",
   "Could not add a desktop shortcut: {error}": "Не удалось добавить ярлык на рабочий стол: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Щёлкните правой кнопкой мыши по приложению в доке, на панели или в меню приложений и выберите «Добавить ярлык на рабочий стол», чтобы поместить его значок запуска на рабочий стол."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Щёлкните правой кнопкой мыши по приложению в доке, на панели или в меню приложений и выберите «Добавить ярлык на рабочий стол», чтобы поместить его значок запуска на рабочий стол.",
+  "Automatic sign-in": "Автоматический вход",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Выполняет вход без пароля при запуске компьютера. После выхода появляется экран входа.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "Для автоматического входа нужна конфигурация greetd для Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "Автоматический вход запускает сеанс, который не установлен или был задан вне Параметров.",
+  "Sign in automatically": "Входить автоматически",
+  "Session": "Сеанс",
+  "Choose a local user account for automatic sign-in": "Выберите локальную учётную запись для автоматического входа",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "Автоматический вход включён. Он применится при следующем запуске компьютера.",
+  "Automatic sign-in is off.": "Автоматический вход выключен.",
+  "Sign in to a user account without a password when the computer starts.": "Вход в учётную запись без пароля при запуске компьютера."
 }

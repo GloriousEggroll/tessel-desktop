@@ -3256,5 +3256,15 @@
   "Add Desktop Shortcut": "Adicionar atalho na área de trabalho",
   "Already on Desktop": "Já está na área de trabalho",
   "Could not add a desktop shortcut: {error}": "Não foi possível adicionar o atalho na área de trabalho: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Clique com o botão direito em um aplicativo na doca, na barra ou no menu de aplicativos e escolha Adicionar atalho na área de trabalho para colocar o lançador dele na área de trabalho."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Clique com o botão direito em um aplicativo na doca, na barra ou no menu de aplicativos e escolha Adicionar atalho na área de trabalho para colocar o lançador dele na área de trabalho.",
+  "Automatic sign-in": "Login automático",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Entra sem senha quando o computador é ligado. Ao sair, a tela de login é exibida.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "O login automático precisa da configuração do greetd do Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "O login automático inicia uma sessão que não está instalada ou foi definida fora das Configurações.",
+  "Sign in automatically": "Entrar automaticamente",
+  "Session": "Sessão",
+  "Choose a local user account for automatic sign-in": "Escolha uma conta de usuário local para o login automático",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "O login automático está ativado. Ele vale a partir da próxima vez que o computador for ligado.",
+  "Automatic sign-in is off.": "O login automático está desativado.",
+  "Sign in to a user account without a password when the computer starts.": "Entrar em uma conta de usuário sem senha quando o computador é ligado."
 }

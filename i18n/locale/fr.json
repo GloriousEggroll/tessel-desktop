@@ -3586,5 +3586,15 @@
   "Add Desktop Shortcut": "Ajouter un raccourci sur le bureau",
   "Already on Desktop": "Déjà sur le bureau",
   "Could not add a desktop shortcut: {error}": "Impossible d’ajouter un raccourci sur le bureau : {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Faites un clic droit sur une application dans le dock, la barre ou le menu des applications et choisissez Ajouter un raccourci sur le bureau pour placer son lanceur sur le bureau."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Faites un clic droit sur une application dans le dock, la barre ou le menu des applications et choisissez Ajouter un raccourci sur le bureau pour placer son lanceur sur le bureau.",
+  "Automatic sign-in": "Connexion automatique",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "Ouvre la session sans mot de passe au démarrage de l'ordinateur. La déconnexion affiche l'écran de connexion.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "La connexion automatique nécessite la configuration greetd de Tessel Login, {path}.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "La connexion automatique démarre une session qui n'est pas installée ou qui a été définie en dehors des Paramètres.",
+  "Sign in automatically": "Se connecter automatiquement",
+  "Session": "Session",
+  "Choose a local user account for automatic sign-in": "Choisissez un compte utilisateur local pour la connexion automatique",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "La connexion automatique est activée. Elle s'applique au prochain démarrage de l'ordinateur.",
+  "Automatic sign-in is off.": "La connexion automatique est désactivée.",
+  "Sign in to a user account without a password when the computer starts.": "Ouvrir une session utilisateur sans mot de passe au démarrage de l'ordinateur."
 }

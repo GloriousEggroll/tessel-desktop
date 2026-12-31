@@ -3435,5 +3435,15 @@
   "Add Desktop Shortcut": "바탕 화면에 바로 가기 추가",
   "Already on Desktop": "이미 바탕 화면에 있음",
   "Could not add a desktop shortcut: {error}": "바탕 화면 바로 가기를 추가할 수 없습니다: {error}",
-  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "독, 막대 또는 응용 프로그램 메뉴에서 응용 프로그램을 마우스 오른쪽 버튼으로 클릭하고 바탕 화면에 바로 가기 추가를 선택하면 실행기가 바탕 화면에 놓입니다."
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "독, 막대 또는 응용 프로그램 메뉴에서 응용 프로그램을 마우스 오른쪽 버튼으로 클릭하고 바탕 화면에 바로 가기 추가를 선택하면 실행기가 바탕 화면에 놓입니다.",
+  "Automatic sign-in": "자동 로그인",
+  "Signs in without a password when the computer starts. Signing out shows the login screen.": "컴퓨터가 시작될 때 암호 없이 로그인합니다. 로그아웃하면 로그인 화면이 표시됩니다.",
+  "Automatic sign-in needs Tessel Login's greetd configuration, {path}.": "자동 로그인에는 Tessel Login의 greetd 구성({path})이 필요합니다.",
+  "Automatic sign-in starts a session that is not installed or was set outside Settings.": "자동 로그인이 설치되지 않았거나 설정 밖에서 지정된 세션을 시작합니다.",
+  "Sign in automatically": "자동으로 로그인",
+  "Session": "세션",
+  "Choose a local user account for automatic sign-in": "자동 로그인에 사용할 로컬 사용자 계정을 선택하세요",
+  "Automatic sign-in is on. It applies the next time the computer starts.": "자동 로그인이 켜져 있습니다. 다음에 컴퓨터를 시작할 때 적용됩니다.",
+  "Automatic sign-in is off.": "자동 로그인이 꺼져 있습니다.",
+  "Sign in to a user account without a password when the computer starts.": "컴퓨터가 시작될 때 암호 없이 사용자 계정에 로그인합니다."
 }
