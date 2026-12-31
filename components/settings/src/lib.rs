@@ -2,6 +2,7 @@
 //! sidebar, search, CLI); pages live in gs-applets, gs-desktop and gs-system.
 pub mod app;
 pub mod cli;
+pub mod history;
 pub mod search;
 pub mod window;
 

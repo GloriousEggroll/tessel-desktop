@@ -10,6 +10,7 @@ use gtk::{gdk, gio, glib, pango};
 use tessel_core::tr;
 use tessel_gtk::utils::{headerbar, image, key_controller};
 
+use crate::history::{History, Place};
 use crate::search::{normalize, SearchIndex, Section};
 
 pub const SECTIONS: &[Section] = &[
@@ -109,6 +110,14 @@ pub struct Inner {
     spotlight_source: RefCell<Option<glib::SourceId>>,
     highlight_source: RefCell<Option<glib::SourceId>>,
     pub highlight: RefCell<Option<gtk::Widget>>,
+    /// The header bar's Back and Forward buttons.
+    pub back_button: gtk::Button,
+    pub forward_button: gtk::Button,
+    /// Pages and search results visited, for Back and Forward.
+    history: RefCell<History>,
+    /// Back or Forward is showing a place: what that shows is not a visit.
+    restoring: Cell<bool>,
+    scroll_source: RefCell<Option<glib::SourceId>>,
     page_factory: PageFactory,
     style_close: RefCell<Option<Box<dyn Fn()>>>,
 }
@@ -168,7 +177,16 @@ impl GlobalSettingsWindow {
         let window = gtk::ApplicationWindow::builder().application(application).title(tr!("Settings")).build();
         window.set_default_size(1090, 810);
         window.set_size_request(830, 580);
-        window.set_titlebar(Some(&headerbar(&tr!("Settings"))));
+        let header = headerbar(&tr!("Settings"));
+        let back_button = navigation_button("go-previous-symbolic", &tr!("Back"));
+        let forward_button = navigation_button("go-next-symbolic", &tr!("Forward"));
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        buttons.add_css_class("linked");
+        buttons.add_css_class("settings-history");
+        buttons.append(&back_button);
+        buttons.append(&forward_button);
+        header.pack_start(&buttons);
+        window.set_titlebar(Some(&header));
         let style_close = install(&window);
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         window.set_child(Some(&root));
@@ -252,6 +270,11 @@ impl GlobalSettingsWindow {
             spotlight_source: RefCell::new(None),
             highlight_source: RefCell::new(None),
             highlight: RefCell::new(None),
+            back_button: back_button.clone(),
+            forward_button: forward_button.clone(),
+            history: RefCell::new(History::default()),
+            restoring: Cell::new(false),
+            scroll_source: RefCell::new(None),
             page_factory: page_factory.unwrap_or_else(|| Rc::new(default_page)),
             style_close: RefCell::new(Some(Box::new(style_close))),
         });
@@ -276,6 +299,30 @@ impl GlobalSettingsWindow {
             let _ = &w;
             if get_k().is_some_and(|this| this.key(key, state)) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
         });
+        // Alt+Left / Alt+Right and the Back/Forward keys, after the focused
+        // widget had its chance at them.
+        let get_n = get.clone();
+        key_controller(&window, false, move |_c, key, _code, state| {
+            if get_n().is_some_and(|this| this.navigation_key(key, state)) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        });
+        // Mouse buttons 8 (back) and 9 (forward).
+        for (button, back) in [(8u32, true), (9, false)] {
+            let gesture = gtk::GestureClick::builder().button(button).build();
+            let get_m = get.clone();
+            gesture.connect_pressed(move |gesture, _, x, y| {
+                let Some(this) = get_m() else { return };
+                if this.mouse_button_is_input(x, y) {
+                    return;
+                }
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                if back { this.go_back() } else { this.go_forward() }
+            });
+            window.add_controller(gesture);
+        }
+        let get_b = get.clone();
+        back_button.connect_clicked(move |_| if let Some(this) = get_b() { this.go_back() });
+        let get_f = get.clone();
+        forward_button.connect_clicked(move |_| if let Some(this) = get_f() { this.go_forward() });
         let w = with.clone();
         search.connect_search_changed(move |_| w(&|this| this.search_changed()));
         let w = with.clone();
@@ -392,10 +439,13 @@ impl GlobalSettingsWindow {
         self.search_empty.set_visible(results.is_empty());
         self.search_scroll.set_visible(!results.is_empty());
         self.stack.set_visible_child_name("__search__");
+        self.visit(Place::Search { text: self.search.text().to_string(), scroll: 0.0, selected: None });
     }
 
     fn leave_search(&self, restore: bool) -> bool {
         let active = self.search_active.get();
+        // Back returns to these results as they are now.
+        self.remember_search();
         self.search_active.set(false);
         self.search_query.borrow_mut().clear();
         self.search_updating.set(true);
@@ -409,6 +459,11 @@ impl GlobalSettingsWindow {
                         page.activate();
                     }
                 }
+            }
+            if active && !self.restoring.get() {
+                // Cleared, not left for a result: no entry for it.
+                self.history.borrow_mut().abandon_search(self.current_section().map(Place::Page));
+                self.update_navigation_buttons();
             }
         }
         active
@@ -619,6 +674,7 @@ impl GlobalSettingsWindow {
                     page.activate();
                 }
             }
+            self.visit(Place::Page(section));
             return;
         }
         self.clear_highlight();
@@ -644,6 +700,7 @@ impl GlobalSettingsWindow {
         if let Some(page) = self.page(&section) {
             page.activate();
         }
+        self.visit(Place::Page(section));
     }
 
     /// Give pages built by other components the shared page header.
@@ -756,6 +813,9 @@ impl GlobalSettingsWindow {
             return;
         }
         self.clear_highlight();
+        if let Some(id) = self.scroll_source.borrow_mut().take() {
+            tessel_core::glib_compat::source_remove(id);
+        }
         let pages: Vec<(String, Rc<SettingsPage>)> = self.pages.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         for (_key, page) in self.opened_order(pages) {
             page.close();
@@ -775,4 +835,158 @@ impl GlobalSettingsWindow {
     }
 
     pub fn search_active(&self) -> bool { self.search_active.get() }
+
+    /// The user went to `place` (not Back/Forward showing it).
+    fn visit(&self, place: Place) {
+        if self.restoring.get() {
+            return;
+        }
+        self.history.borrow_mut().visit(place);
+        self.update_navigation_buttons();
+    }
+
+    /// Keep the shown results' query, scroll position and selection in
+    /// their history entry.
+    fn remember_search(&self) {
+        if !self.search_active.get() {
+            return;
+        }
+        let text = self.search.text().to_string();
+        let value = self.search_scroll.vadjustment().value();
+        let row = self.search_results.selected_row().map(|row| row.index());
+        if let Some(Place::Search { text: t, scroll, selected }) = self.history.borrow_mut().current_mut() {
+            *t = text;
+            *scroll = value;
+            *selected = row;
+        }
+    }
+
+    fn update_navigation_buttons(&self) {
+        let (back, forward) = {
+            let history = self.history.borrow();
+            (history.can_go_back(), history.can_go_forward())
+        };
+        self.back_button.set_sensitive(back);
+        self.forward_button.set_sensitive(forward);
+    }
+
+    pub fn can_go_back(&self) -> bool { self.history.borrow().can_go_back() }
+    pub fn can_go_forward(&self) -> bool { self.history.borrow().can_go_forward() }
+
+    /// Back: the previous page, or the search results a result was opened from.
+    pub fn go_back(&self) {
+        if self.closed.get() {
+            return;
+        }
+        self.remember_search();
+        let place = self.history.borrow_mut().go_back();
+        if let Some(place) = place {
+            self.show_place(place);
+        }
+        self.update_navigation_buttons();
+    }
+
+    /// Forward: undo a Back.
+    pub fn go_forward(&self) {
+        if self.closed.get() {
+            return;
+        }
+        self.remember_search();
+        let place = self.history.borrow_mut().go_forward();
+        if let Some(place) = place {
+            self.show_place(place);
+        }
+        self.update_navigation_buttons();
+    }
+
+    fn show_place(&self, place: Place) {
+        self.restoring.set(true);
+        match place {
+            Place::Page(section) => {
+                if let Err(error) = self.show_section(&section) {
+                    eprintln!("tessel-settings: {error}");
+                }
+            }
+            Place::Search { text, scroll, selected } => {
+                self.clear_highlight();
+                // Rebuild the results even when the query is the one shown.
+                self.search_query.borrow_mut().clear();
+                self.search_updating.set(true);
+                self.search.set_text(&text);
+                self.search.set_position(-1);
+                self.search_updating.set(false);
+                self.search_changed();
+                if let Some(row) = selected.and_then(|index| self.search_results.row_at_index(index)) {
+                    self.search_results.select_row(Some(&row));
+                }
+                // GtkSearchEntry focuses its text without selecting it.
+                self.search.grab_focus();
+                self.restore_search_scroll(scroll, 0);
+            }
+        }
+        self.restoring.set(false);
+    }
+
+    /// The rebuilt results get their size at the next layout: set the scroll
+    /// position once the list is tall enough for it.
+    fn restore_search_scroll(&self, value: f64, attempt: u32) {
+        if let Some(id) = self.scroll_source.borrow_mut().take() {
+            tessel_core::glib_compat::source_remove(id);
+        }
+        if !self.search_active.get() || self.closed.get() {
+            return;
+        }
+        let adjustment = self.search_scroll.vadjustment();
+        let reachable = adjustment.upper() - adjustment.page_size() >= value;
+        if attempt > 0 && (reachable || attempt >= 20) {
+            adjustment.set_value(value.min(adjustment.upper() - adjustment.page_size()).max(adjustment.lower()));
+            return;
+        }
+        let this = Rc::downgrade(&self.0);
+        let id = glib::timeout_add_local(std::time::Duration::from_millis(25), move || {
+            if let Some(inner) = this.upgrade() {
+                inner.scroll_source.borrow_mut().take();
+                GlobalSettingsWindow(inner).restore_search_scroll(value, attempt + 1);
+            }
+            glib::ControlFlow::Break
+        });
+        *self.scroll_source.borrow_mut() = Some(id);
+    }
+
+    /// Alt+Left / Alt+Right and the keyboard's Back/Forward keys.
+    pub fn navigation_key(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
+        let others = gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK | gdk::ModifierType::SUPER_MASK;
+        let alt = state.contains(gdk::ModifierType::ALT_MASK) && !state.intersects(others);
+        let back = match key {
+            gdk::Key::Left | gdk::Key::KP_Left if alt => true,
+            gdk::Key::Right | gdk::Key::KP_Right if alt => false,
+            gdk::Key::Back => true,
+            gdk::Key::Forward => false,
+            _ => return false,
+        };
+        if back { self.go_back() } else { self.go_forward() }
+        true
+    }
+
+    /// Mouse & Touchpad's button test area reports every button, back and
+    /// forward included: pressing them there must not leave the page.
+    fn mouse_button_is_input(&self, x: f64, y: f64) -> bool {
+        let mut widget = self.window.pick(x, y, gtk::PickFlags::DEFAULT);
+        while let Some(item) = widget {
+            if item.has_css_class("input-test") {
+                return true;
+            }
+            widget = item.parent();
+        }
+        false
+    }
+}
+
+fn navigation_button(icon: &str, label: &str) -> gtk::Button {
+    let button = gtk::Button::from_icon_name(icon);
+    button.set_tooltip_text(Some(label));
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button.set_focus_on_click(false);
+    button.set_sensitive(false);
+    button
 }

@@ -888,6 +888,182 @@ fn snap_editor_opens_full_screen_on_the_requested_or_pointer_screen() {
     settle(0.1);
 }
 
+fn sidebar_row(f: &Fixture, section: &str) -> gtk::ListBoxRow {
+    f.window.rows.borrow()[section].clone()
+}
+
+fn sidebar_section(f: &Fixture) -> Option<String> {
+    f.window.navigation.selected_row().and_then(|row| tags::get_str(&row, "section"))
+}
+
+/// Search, open a result, Back: the same results with the query, scroll
+/// position and selection; Forward: the page again.
+fn back_returns_from_a_result_to_the_search_results() {
+    let f = fixture(true);
+    assert!(!f.window.back_button.is_sensitive() && !f.window.forward_button.is_sensitive());
+    assert_eq!(f.window.back_button.icon_name().as_deref(), Some("go-previous-symbolic"));
+    assert_eq!(f.window.forward_button.icon_name().as_deref(), Some("go-next-symbolic"));
+    assert_eq!(f.window.back_button.tooltip_text().as_deref(), Some("Back"));
+    assert_eq!(f.window.forward_button.tooltip_text().as_deref(), Some("Forward"));
+    search(&f, "screen");
+    let results = rows(&f);
+    assert!(results.len() > 10, "{} results", results.len());
+    assert!(f.window.back_button.is_sensitive() && !f.window.forward_button.is_sensitive());
+    let adjustment = f.window.search_scroll.vadjustment();
+    let room = adjustment.upper() - adjustment.page_size();
+    assert!(room > 60.0, "results do not scroll: {room}");
+    let wanted = (room / 2.0).floor();
+    adjustment.set_value(wanted);
+    let pick = (results.len() / 2..results.len()).find(|i| row_setting(&f, &results[*i]).0 != "audio").expect("a result off Audio");
+    let row = results[pick].clone();
+    let (section, _) = row_setting(&f, &row);
+    f.window.search_results.select_row(Some(&row));
+    f.window.search_results.emit_by_name::<()>("row-activated", &[&row]);
+    settle(0.3);
+    assert_eq!(f.window.current_section().as_deref(), Some(section));
+    assert_eq!(f.window.stack.visible_child_name().as_deref(), Some(section));
+    assert_eq!(f.window.search.text(), "");
+    assert!(f.window.back_button.is_sensitive() && !f.window.forward_button.is_sensitive());
+
+    f.window.back_button.emit_clicked();
+    settle(0.4);
+    assert!(f.window.search_active());
+    assert_eq!(f.window.stack.visible_child_name().as_deref(), Some("__search__"));
+    assert_eq!(f.window.search.text(), "screen");
+    assert_eq!(rows(&f).len(), results.len());
+    assert_eq!(f.window.search_results.selected_row().map(|r| r.index()), Some(pick as i32));
+    let value = f.window.search_scroll.vadjustment().value();
+    assert!((value - wanted).abs() < 1.0, "scroll {value}, wanted {wanted}");
+    assert!(f.window.back_button.is_sensitive() && f.window.forward_button.is_sensitive());
+    // The page under the results is deactivated again, as for a typed search.
+    assert_eq!(count(&f.events, "deactivate", section), 1);
+
+    assert!(f.window.navigation_key(gdk::Key::Right, gdk::ModifierType::ALT_MASK));
+    settle(0.3);
+    assert!(!f.window.search_active());
+    assert_eq!(f.window.current_section().as_deref(), Some(section));
+    assert_eq!(f.window.stack.visible_child_name().as_deref(), Some(section));
+    assert_eq!(sidebar_section(&f).as_deref(), Some(section));
+    assert_eq!(f.window.search.text(), "");
+    assert!(!f.window.forward_button.is_sensitive());
+    assert_eq!(count(&f.events, "create", section), 1);
+
+    // Back twice: the results, then the page the search started on.
+    f.window.go_back();
+    settle(0.2);
+    assert_eq!(f.window.search.text(), "screen");
+    assert!(f.window.navigation_key(gdk::Key::Left, gdk::ModifierType::ALT_MASK));
+    settle(0.2);
+    assert!(!f.window.search_active());
+    assert_eq!(f.window.current_section().as_deref(), Some("audio"));
+    assert_eq!(f.window.stack.visible_child_name().as_deref(), Some("audio"));
+    assert_eq!(sidebar_section(&f).as_deref(), Some("audio"));
+    assert_eq!(f.window.search.text(), "");
+    assert!(!f.window.back_button.is_sensitive() && f.window.forward_button.is_sensitive());
+    // Plain Left, and Ctrl+Alt+Left, are not Back.
+    assert!(!f.window.navigation_key(gdk::Key::Left, gdk::ModifierType::empty()));
+    assert!(!f.window.navigation_key(gdk::Key::Left, gdk::ModifierType::ALT_MASK | gdk::ModifierType::CONTROL_MASK));
+}
+
+/// Sidebar pages are in the history, the sidebar follows Back and Forward,
+/// a new page after Back drops what was ahead, and a cleared search leaves
+/// no entry.
+fn sidebar_pages_are_in_the_history_and_forward_is_dropped() {
+    let f = fixture(false);
+    for section in ["network", "power", "weather"] {
+        f.window.navigation.select_row(Some(&sidebar_row(&f, section)));
+    }
+    assert_eq!(f.window.current_section().as_deref(), Some("weather"));
+    f.window.go_back();
+    assert_eq!(f.window.current_section().as_deref(), Some("power"));
+    assert_eq!(sidebar_section(&f).as_deref(), Some("power"));
+    f.window.go_back();
+    assert_eq!(f.window.current_section().as_deref(), Some("network"));
+    assert_eq!(f.window.stack.visible_child_name().as_deref(), Some("network"));
+    assert!(f.window.can_go_back() && f.window.can_go_forward());
+    // Forward is dropped by going somewhere new.
+    f.window.navigation.select_row(Some(&sidebar_row(&f, "language")));
+    assert!(!f.window.can_go_forward() && !f.window.forward_button.is_sensitive());
+    f.window.go_back();
+    assert_eq!(f.window.current_section().as_deref(), Some("network"));
+    f.window.go_back();
+    assert_eq!(f.window.current_section().as_deref(), Some("audio"));
+    assert!(!f.window.back_button.is_sensitive());
+    f.window.go_back();
+    assert_eq!(f.window.current_section().as_deref(), Some("audio"));
+    f.window.go_forward();
+    f.window.go_forward();
+    assert_eq!(f.window.current_section().as_deref(), Some("language"));
+    assert!(!f.window.forward_button.is_sensitive());
+    // Showing the shown page again adds nothing.
+    f.window.show_section("language").unwrap();
+    f.window.go_back();
+    assert_eq!(f.window.current_section().as_deref(), Some("network"));
+    f.window.go_forward();
+    // A search cleared with Escape leaves no entry.
+    search(&f, "volume");
+    assert!(f.window.key(gdk::Key::Escape, gdk::ModifierType::empty()));
+    assert_eq!(f.window.stack.visible_child_name().as_deref(), Some("language"));
+    f.window.go_back();
+    assert_eq!(f.window.current_section().as_deref(), Some("network"));
+    // Back to results, then Escape: the result page ahead is dropped.
+    f.window.go_forward();
+    search(&f, "volume");
+    let first = rows(&f)[0].clone();
+    let (section, _) = row_setting(&f, &first);
+    f.window.search_results.emit_by_name::<()>("row-activated", &[&first]);
+    settle(0.1);
+    assert_eq!(f.window.current_section().as_deref(), Some(section));
+    f.window.go_back();
+    assert!(f.window.search_active());
+    assert!(f.window.can_go_forward());
+    assert!(f.window.key(gdk::Key::Escape, gdk::ModifierType::empty()));
+    assert!(!f.window.can_go_forward());
+    assert_eq!(f.window.current_section().as_deref(), Some(section));
+    // Deep links (--section) are visits too.
+    f.window.show_setting("weather", "location");
+    settle(0.1);
+    assert_eq!(f.window.current_section().as_deref(), Some("weather"));
+    f.window.go_back();
+    assert_eq!(f.window.current_section().as_deref(), Some(section));
+}
+
+/// Real Alt+Left / Alt+Right through the compositor, with a page's control
+/// focused (the spotlight focuses it), reach the window's history.
+fn alt_arrow_keys_go_back_and_forward() {
+    // A keyboard on the seat (wtype -s keeps its virtual keyboard), so the window gets keyboard focus.
+    let mut keyboard = std::process::Command::new("wtype").args(["-s", "20000"]).spawn()
+        .expect("wtype (target/gest/tools) on PATH");
+    settle(0.3);
+    let f = fixture(true);
+    search(&f, "Do Not Disturb");
+    f.window.search.emit_by_name::<()>("activate", &[]);
+    settle(0.4);
+    assert_eq!(f.window.current_section().as_deref(), Some("notifications"));
+    let control = f.controls.borrow()["notifications"].clone();
+    assert_eq!(gtk::prelude::GtkWindowExt::focus(&f.window.window).as_ref(), Some(control.upcast_ref::<gtk::Widget>()));
+    let keys = |key: &str| assert!(std::process::Command::new("wtype").args(["-M", "alt", "-k", key, "-m", "alt"]).status()
+        .expect("wtype (target/gest/tools) on PATH").success(), "wtype alt+{key}");
+    // Keyboard focus from the compositor, for the keys below.
+    let end = Instant::now() + Duration::from_secs(3);
+    while !f.window.window.is_active() && Instant::now() < end {
+        settle(0.05);
+    }
+    assert!(f.window.window.is_active(), "the window never got keyboard focus");
+    keys("Left");
+    settle(0.4);
+    assert!(f.window.search_active(), "Alt+Left did not go back to the results");
+    assert_eq!(f.window.search.text(), "Do Not Disturb");
+    assert!(!control.is_active(), "Alt+Left must not toggle the focused control");
+    keys("Right");
+    settle(0.4);
+    assert!(!f.window.search_active());
+    assert_eq!(f.window.stack.visible_child_name().as_deref(), Some("notifications"));
+    drop(f);
+    let _ = keyboard.kill();
+    let _ = keyboard.wait();
+}
+
 fn main() {
     if std::env::var("GS_HEADLESS").as_deref() != Ok("1") {
         eprintln!("shell_headless: run through tests/run_headless.sh (private compositor only); skipping");
@@ -911,6 +1087,9 @@ fn main() {
         ("search_preserves_busy_page_close_guard", search_preserves_busy_page_close_guard),
         ("audio_result_reveals_nested_audio_page", audio_result_reveals_nested_audio_page),
         ("repeated_launch_focuses_and_routes_section_in_existing_window", repeated_launch_focuses_and_routes_section_in_existing_window),
+        ("back_returns_from_a_result_to_the_search_results", back_returns_from_a_result_to_the_search_results),
+        ("sidebar_pages_are_in_the_history_and_forward_is_dropped", sidebar_pages_are_in_the_history_and_forward_is_dropped),
+        ("alt_arrow_keys_go_back_and_forward", alt_arrow_keys_go_back_and_forward),
         #[cfg(feature = "pages")]
         ("startup_apps_section_is_in_the_sidebar_and_opens", startup_apps_section_is_in_the_sidebar_and_opens),
         #[cfg(feature = "pages")]
