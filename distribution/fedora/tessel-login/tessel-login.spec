@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
+%{!?commit:%global commit fdc05030fed7a6cb55e533b481f68b80d3ee50fc}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-login
 Version:        0.1.0
-Release:        21%{?dist}
+Release:        22%{?dist}
 Summary:        Tessel login screen (greetd greeter)
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -143,6 +143,9 @@ fi
 %{_unitdir}/tessel-login.service
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-22
+- tessel-login-helper can turn automatic sign-in on and off (greetd initial_session in tessel-config.toml)
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-21
 - Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
 
