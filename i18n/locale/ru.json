@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Переводить воспроизводящие приложения на новое устройство по умолчанию",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Когда вы выбираете новое устройство вывода или ввода по умолчанию, приложения, которые воспроизводят или записывают звук, переходят на него, в том числе те, которые вы перенесли на другое устройство. Приложения, записывающие выход или другое приложение, остаются на месте.",
   "Could not save the setting for moving apps: {error}": "Не удалось сохранить настройку перевода приложений: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Когда вы выбираете новое устройство вывода или ввода по умолчанию, приложения, которые воспроизводят или записывают звук, переходят на него."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Когда вы выбираете новое устройство вывода или ввода по умолчанию, приложения, которые воспроизводят или записывают звук, переходят на него.",
+  "Add Desktop Shortcut": "Добавить ярлык на рабочий стол",
+  "Already on Desktop": "Уже на рабочем столе",
+  "Could not add a desktop shortcut: {error}": "Не удалось добавить ярлык на рабочий стол: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Щёлкните правой кнопкой мыши по приложению в доке, на панели или в меню приложений и выберите «Добавить ярлык на рабочий стол», чтобы поместить его значок запуска на рабочий стол."
 }

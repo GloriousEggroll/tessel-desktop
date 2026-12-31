@@ -1149,6 +1149,11 @@ impl MenuHost for DockSurface {
             app.catalog_changed();
         }
     }
+    fn report_error(&self, message: &str) {
+        if let Some(app) = self.app() {
+            app.show_error(message);
+        }
+    }
     fn session_action(&self, action: &str) {
         if let Some(app) = self.app() {
             app.session_action(action);

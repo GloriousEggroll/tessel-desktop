@@ -2436,7 +2436,8 @@ fn launcher_properties_and_restore(monitor: &gdk::Monitor) -> Result<(), String>
         }
     };
     let rows: Vec<(String, bool)> = buttons(&popover).iter().map(|b| (b.label().unwrap_or_default().to_string(), b.is_sensitive())).collect();
-    ensure!(rows == [("Remove from Favorites".to_owned(), true), ("Unpin from dock".to_owned(), true), ("Properties".to_owned(), true)], "{rows:?}");
+    ensure!(rows == [("Remove from Favorites".to_owned(), true), ("Unpin from dock".to_owned(), true), ("Add Desktop Shortcut".to_owned(), true),
+                     ("Properties".to_owned(), true)], "{rows:?}");
     grim("app-menu-tile-menu.png");
     buttons(&popover).into_iter().find(|b| b.label().as_deref() == Some("Properties")).unwrap().emit_clicked();
     settle(0.4);
@@ -2525,6 +2526,72 @@ fn launcher_properties_and_restore(monitor: &gdk::Monitor) -> Result<(), String>
     Ok(())
 }
 
+// ---- Add Desktop Shortcut ---------------------------------------------------------
+
+const SHORTCUT_ID: &str = "org.example.Shortcut.desktop";
+const SHORTCUT_TEXT: &str = "[Desktop Entry]\nType=Application\nName=Shortcut Example\nExec=shortcut-example %U\nIcon=applications-games\n";
+
+/// The private desktop folder main() names in the private user-dirs.dirs.
+fn shortcut_desktop_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("Schreibtisch")
+}
+
+/// Right click on an application tile → Add Desktop Shortcut copies its
+/// .desktop file (contents, mode 0755) into the XDG desktop folder (made when
+/// missing); the row then reads Already on Desktop and does nothing. An entry
+/// without a desktop file has no such row.
+fn tile_menu_adds_a_desktop_shortcut(monitor: &gdk::Monitor) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let desktop = shortcut_desktop_dir();
+    ensure!(tessel_dock::core::desktop_shortcut::desktop_dir() == desktop, "the private desktop folder: {:?}",
+            tessel_dock::core::desktop_shortcut::desktop_dir());
+    ensure!(!desktop.starts_with(glib::home_dir()), "never the real desktop: {desktop:?}");
+    let _ = std::fs::remove_dir_all(&desktop);
+    let source = std::env::temp_dir().join("shortcut-apps").join(SHORTCUT_ID);
+    std::fs::create_dir_all(source.parent().unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(&source, SHORTCUT_TEXT).map_err(|e| e.to_string())?;
+    std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o644)).map_err(|e| e.to_string())?;
+    let mut infos = base_catalog();
+    let mut data = info(SHORTCUT_ID, "Shortcut Example", "Game;", "");
+    data.filename = Some(source.to_string_lossy().into_owned());
+    infos.push(data);
+    let fake = fake(monitor, infos);
+    let w = open_all(&fake)?;
+    let rows = |id: &str| -> Result<Vec<(String, bool)>, String> {
+        let menu = fake.menu().open_tile_menu(&tile(&w, id)?, id).ok_or_else(|| format!("no tile menu for {id} (menu open: {})", fake.menu().is_open()))?;
+        let rows = buttons(&menu).iter().map(|b| (b.label().unwrap_or_default().to_string(), b.is_sensitive())).collect();
+        menu.popdown();
+        Ok(rows)
+    };
+    let without = rows("files.desktop")?;
+    ensure!(!without.iter().any(|(t, _)| t.contains("Desktop")), "no desktop file, no row: {without:?}");
+    ensure!(rows(SHORTCUT_ID)? == [("Add to Favorites".to_owned(), true), ("Pin to dock".to_owned(), true),
+                                   ("Add Desktop Shortcut".to_owned(), true), ("Properties".to_owned(), true)], "{:?}", rows(SHORTCUT_ID));
+    let menu = fake.menu().open_tile_menu(&tile(&w, SHORTCUT_ID)?, SHORTCUT_ID).ok_or("no tile menu to click")?;
+    settle(0.2);
+    grim("app-menu-desktop-shortcut.png");
+    buttons(&menu).into_iter().find(|b| b.label().as_deref() == Some("Add Desktop Shortcut")).ok_or("no row")?.emit_clicked();
+    settle(0.2);
+    let copy = desktop.join(SHORTCUT_ID);
+    ensure!(std::fs::read_to_string(&copy).map_err(|e| format!("no copy at {copy:?}: {e}"))? == SHORTCUT_TEXT, "the contents");
+    let meta = std::fs::symlink_metadata(&copy).map_err(|e| e.to_string())?;
+    ensure!(meta.file_type().is_file() && meta.permissions().mode() & 0o777 == 0o755, "a file, mode {:o}", meta.permissions().mode());
+    ensure!(std::fs::metadata(&source).map_err(|e| e.to_string())?.permissions().mode() & 0o777 == 0o644, "the source stays");
+    ensure!(fake.menu().is_open(), "the application menu stays open");
+    ensure!(rows(SHORTCUT_ID)?[2] == ("Already on Desktop".to_owned(), false), "{:?}", rows(SHORTCUT_ID));
+    ensure!(std::fs::read_dir(&desktop).map_err(|e| e.to_string())?.count() == 1, "one copy");
+    // A different launcher of that name already there: the copy takes the next name.
+    std::fs::write(&copy, "[Desktop Entry]\nType=Application\nName=Mine\nExec=mine\n").map_err(|e| e.to_string())?;
+    let menu = fake.menu().open_tile_menu(&tile(&w, SHORTCUT_ID)?, SHORTCUT_ID).ok_or("no tile menu after the name clash")?;
+    settle(0.1);
+    buttons(&menu).into_iter().find(|b| b.label().as_deref() == Some("Add Desktop Shortcut")).ok_or("no row after the change")?.emit_clicked();
+    settle(0.2);
+    ensure!(std::fs::read_to_string(desktop.join("org.example.Shortcut-2.desktop")).ok().as_deref() == Some(SHORTCUT_TEXT), "name-2");
+    ensure!(std::fs::read_to_string(&copy).map_err(|e| e.to_string())?.contains("Name=Mine"), "the other launcher stays");
+    fake.menu().close();
+    Ok(())
+}
+
 fn main() {
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
     if std::env::var("TESSEL_DOCK_F1_HEADLESS").as_deref() != Ok("1") || runtime == "/run/user/1000" || std::env::var("WAYLAND_DISPLAY").is_err() {
@@ -2534,6 +2601,11 @@ fn main() {
     // A private system data folder first: the Properties case's "system" entry.
     let system_dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     std::env::set_var("XDG_DATA_DIRS", format!("{}:{system_dirs}", props_system_dir().display()));
+    // The desktop folder: private, named the way xdg-user-dirs does (HOME is the real one here).
+    let config_home = glib::user_config_dir();
+    assert!(std::env::var_os("XDG_CONFIG_HOME").is_some() && !config_home.starts_with(glib::home_dir().join(".config")), "private XDG_CONFIG_HOME only: {config_home:?}");
+    std::fs::create_dir_all(&config_home).unwrap();
+    std::fs::write(config_home.join("user-dirs.dirs"), format!("XDG_DESKTOP_DIR=\"{}\"\n", shortcut_desktop_dir().display())).unwrap();
     tessel_core::i18n::initialize();
     gtk::init().expect("gtk");
     let display = gdk::Display::default().unwrap();
@@ -2578,6 +2650,7 @@ fn main() {
         ("preview_tile_menu_move", Box::new({ let m = m.clone(); move || preview_tile_menu_move(&m) })),
         ("preview_names_windows_without_entries", Box::new({ let m = m.clone(); move || preview_names_windows_without_entries(&m) })),
         ("launcher_properties_and_restore", Box::new({ let m = m.clone(); move || launcher_properties_and_restore(&m) })),
+        ("tile_menu_adds_a_desktop_shortcut", Box::new({ let m = m.clone(); move || tile_menu_adds_a_desktop_shortcut(&m) })),
     ];
     let mut failed = 0;
     let mut ran = 0;

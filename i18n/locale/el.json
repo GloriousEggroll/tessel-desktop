@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Μεταφορά των εφαρμογών που παίζουν στη νέα προεπιλεγμένη συσκευή",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Όταν επιλέγετε νέα προεπιλεγμένη συσκευή εξόδου ή εισόδου, οι εφαρμογές που αναπαράγουν ή ηχογραφούν μεταφέρονται σε αυτήν, ακόμη και όσες είχατε μεταφέρει σε άλλη συσκευή. Οι εφαρμογές που ηχογραφούν μια έξοδο ή άλλη εφαρμογή μένουν εκεί που είναι.",
   "Could not save the setting for moving apps: {error}": "Δεν ήταν δυνατή η αποθήκευση της ρύθμισης μεταφοράς εφαρμογών: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Όταν επιλέγετε νέα προεπιλεγμένη συσκευή εξόδου ή εισόδου, οι εφαρμογές που αναπαράγουν ή ηχογραφούν μεταφέρονται σε αυτήν."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Όταν επιλέγετε νέα προεπιλεγμένη συσκευή εξόδου ή εισόδου, οι εφαρμογές που αναπαράγουν ή ηχογραφούν μεταφέρονται σε αυτήν.",
+  "Add Desktop Shortcut": "Προσθήκη συντόμευσης στην επιφάνεια εργασίας",
+  "Already on Desktop": "Υπάρχει ήδη στην επιφάνεια εργασίας",
+  "Could not add a desktop shortcut: {error}": "Δεν ήταν δυνατή η προσθήκη συντόμευσης στην επιφάνεια εργασίας: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Κάντε δεξί κλικ σε μια εφαρμογή στο dock, στη γραμμή ή στο μενού εφαρμογών και επιλέξτε «Προσθήκη συντόμευσης στην επιφάνεια εργασίας» για να τοποθετήσετε τον εκκινητή της στην επιφάνεια εργασίας."
 }

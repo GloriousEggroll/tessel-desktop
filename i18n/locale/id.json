@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Pindahkan aplikasi yang sedang memutar ke perangkat bawaan baru",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Saat Anda memilih perangkat output atau input bawaan yang baru, aplikasi yang sedang memutar atau merekam pindah ke perangkat itu, termasuk aplikasi yang pernah Anda pindahkan ke perangkat lain. Aplikasi yang merekam output atau aplikasi lain tetap di tempatnya.",
   "Could not save the setting for moving apps: {error}": "Tidak dapat menyimpan pengaturan pemindahan aplikasi: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Saat Anda memilih perangkat output atau input bawaan yang baru, aplikasi yang sedang memutar atau merekam pindah ke perangkat itu."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Saat Anda memilih perangkat output atau input bawaan yang baru, aplikasi yang sedang memutar atau merekam pindah ke perangkat itu.",
+  "Add Desktop Shortcut": "Tambahkan Pintasan Desktop",
+  "Already on Desktop": "Sudah ada di Desktop",
+  "Could not add a desktop shortcut: {error}": "Tidak dapat menambahkan pintasan desktop: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Klik kanan aplikasi di dok, bilah, atau menu aplikasi, lalu pilih Tambahkan Pintasan Desktop untuk menaruh peluncurnya di desktop."
 }

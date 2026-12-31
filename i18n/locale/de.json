@@ -3582,5 +3582,9 @@
   "Move playing apps to the new default device": "Wiedergebende Apps auf das neue Standardgerät verschieben",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Wenn Sie ein neues Standard-Ausgabe- oder -Eingabegerät wählen, wechseln Apps, die gerade wiedergeben oder aufnehmen, dorthin, auch Apps, die Sie auf ein anderes Gerät verschoben haben. Apps, die eine Ausgabe oder eine andere App aufnehmen, bleiben, wo sie sind.",
   "Could not save the setting for moving apps: {error}": "Die Einstellung zum Verschieben von Apps konnte nicht gespeichert werden: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Wenn Sie ein neues Standard-Ausgabe- oder -Eingabegerät wählen, wechseln Apps, die gerade wiedergeben oder aufnehmen, dorthin."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Wenn Sie ein neues Standard-Ausgabe- oder -Eingabegerät wählen, wechseln Apps, die gerade wiedergeben oder aufnehmen, dorthin.",
+  "Add Desktop Shortcut": "Verknüpfung auf dem Schreibtisch erstellen",
+  "Already on Desktop": "Bereits auf dem Schreibtisch",
+  "Could not add a desktop shortcut: {error}": "Die Verknüpfung auf dem Schreibtisch konnte nicht erstellt werden: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Klicken Sie mit der rechten Maustaste auf eine Anwendung im Dock, in der Leiste oder im Anwendungsmenü und wählen Sie „Verknüpfung auf dem Schreibtisch erstellen“, um ihren Starter auf den Schreibtisch zu legen."
 }

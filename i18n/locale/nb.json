@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Flytt apper som spiller av til den nye standardenheten",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Når du velger en ny standardenhet for utdata eller inndata, flyttes apper som spiller av eller tar opp til den, også apper du har flyttet til en annen enhet. Apper som tar opp en utgang eller en annen app, blir der de er.",
   "Could not save the setting for moving apps: {error}": "Kunne ikke lagre innstillingen for flytting av apper: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Når du velger en ny standardenhet for utdata eller inndata, flyttes apper som spiller av eller tar opp til den."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Når du velger en ny standardenhet for utdata eller inndata, flyttes apper som spiller av eller tar opp til den.",
+  "Add Desktop Shortcut": "Legg til snarvei på skrivebordet",
+  "Already on Desktop": "Allerede på skrivebordet",
+  "Could not add a desktop shortcut: {error}": "Kunne ikke legge til en snarvei på skrivebordet: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Høyreklikk på et program i dokken, linjen eller programmenyen og velg Legg til snarvei på skrivebordet for å legge oppstarteren på skrivebordet."
 }

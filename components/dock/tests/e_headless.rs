@@ -1832,6 +1832,110 @@ fn sized_bars_reserve_exactly_their_height() -> Result<(), String> {
     Ok(())
 }
 
+/// The text lines of a context menu that `region` shows (compared with
+/// `before`, the same region without it): (top, bottom) of each run of rows
+/// holding text, inside the menu's border, from the top. Every menu row is a
+/// one-line button, so there is one run per row.
+fn menu_text_rows(region: &str, before: &[u8]) -> Result<(usize, usize, Vec<(usize, usize)>), String> {
+    let (x0, y0, x1, y1) = changed_box(region, before, (1, 1, 0, 0))?;
+    let data = frame(region);
+    let (width, _, pixels) = ppm(&data).ok_or("no frame")?;
+    let at = |x: usize, y: usize| { let i = (y * width + x) * 3; [pixels[i], pixels[i + 1], pixels[i + 2]] };
+    let (left, right, top, bottom) = (x0 + 14, x1.saturating_sub(14), y0 + 6, y1.saturating_sub(6));
+    ensure!(right > left + 20 && bottom > top + 20, "menu box too small: {x0},{y0} {x1},{y1}");
+    // The menu's background: its most common colour.
+    let mut counts: std::collections::HashMap<[u8; 3], usize> = std::collections::HashMap::new();
+    for y in top..bottom {
+        for x in left..right {
+            *counts.entry(at(x, y)).or_default() += 1;
+        }
+    }
+    let background = counts.into_iter().max_by_key(|(_, n)| *n).map(|(c, _)| c).ok_or("empty menu")?;
+    let text = |y: usize| (left..right).any(|x| at(x, y).iter().zip(background).any(|(a, b)| a.abs_diff(b) > 60));
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for y in top..bottom {
+        if !text(y) {
+            continue;
+        }
+        match runs.last_mut() {
+            Some(run) if y <= run.1 + 2 => run.1 = y,
+            _ => runs.push((y, y)),
+        }
+    }
+    Ok((x0, x1, runs))
+}
+
+/// Right click on a pinned application and on a running one in the real dock
+/// → Add Desktop Shortcut (the third row) copies its .desktop file, contents
+/// and mode 0755, into the XDG desktop folder of the dock's HOME (named in
+/// user-dirs.dirs, made when missing). Shots go to `$TMPDIR/proof-shortcut`.
+fn item_menus_add_desktop_shortcuts() -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let out = root().join("proof-shortcut");
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let observer = Observer::new()?;
+    let visibility: serde_json::Map<String, Value> = tessel_dock::core::config::GROUPS.iter()
+        .map(|(g, _)| (g.to_string(), Value::from(*g == "pinned" || *g == "running"))).collect();
+    // The running case: a window of this process, its app ID named by a desktop file.
+    let window = gtk_window(&observer, "Shortcut target", |_| {})?;
+    let app_id = observer.window("Shortcut target").map(|w| w.app_id).unwrap_or_default();
+    ensure!(!app_id.is_empty(), "the test window has no app ID");
+    // One button in the middle of the dock at a time: the window is shown only for its case.
+    window.set_visible(false);
+    ensure!(wait_for(5.0, || observer.window("Shortcut target").is_none()), "the test window stayed");
+    let cases = [("pinned", "org.example.Pinned.desktop".to_owned(), serde_json::json!(["org.example.Pinned.desktop"])),
+                 ("running", format!("{app_id}.desktop"), serde_json::json!([]))];
+    for (name, file, pins) in cases {
+        let text = format!("[Desktop Entry]\nType=Application\nName=Shortcut {name}\nExec=true\nIcon=firefox\n");
+        let dock = Dock::start_with(&format!("shortcut-{name}"), serde_json::json!({"mode": "dock", "monitor": "HEADLESS-1", "pins": pins,
+            "group_visibility": visibility}), |home| {
+            let apps = home.join(".local/share/applications");
+            std::fs::create_dir_all(&apps).unwrap();
+            std::fs::write(apps.join(&file), &text).unwrap();
+            std::fs::set_permissions(apps.join(&file), std::fs::Permissions::from_mode(0o644)).unwrap();
+            std::fs::write(home.join(".config/user-dirs.dirs"), "XDG_DESKTOP_DIR=\"$HOME/Schreibtisch\"\n").unwrap();
+        })?;
+        let desktop = dock.home.join("Schreibtisch");
+        ensure!(!desktop.exists(), "{name}: the desktop folder exists before");
+        if name == "running" {
+            window.present();
+            ensure!(wait_for(5.0, || observer.window("Shortcut target").is_some()), "the test window never came back");
+            settle(0.8);
+        }
+        let region = format!("{},{} 600x420", H1 + 340, 720 - 50 - 420);
+        pointer(H1 + 640, 300);
+        settle(0.3);
+        pointer(H1 + 640, 676);
+        settle(0.8);
+        let before = frame(&region);
+        click("right");
+        ensure!(wait_for(3.0, || frame(&region) != before), "{name}: the right click opened no menu: {}", dock.log());
+        settle(0.6);
+        let _ = Command::new("grim").args(["-g", H1_REGION]).arg(out.join(format!("{name}-menu.png"))).status();
+        let (x0, x1, rows) = menu_text_rows(&region, &before)?;
+        // Pinned: Launch, Unpin, Add Desktop Shortcut, Move earlier, Move later, Dock settings.
+        // Running: Launch, Pin, Add Desktop Shortcut, Close All, Move to … ▸, Dock settings.
+        ensure!(rows.len() >= 5, "{name}: menu rows {rows:?}");
+        let (top, bottom) = rows[2];
+        let (x, y) = (H1 + 340 + ((x0 + x1) / 2) as i32, 720 - 50 - 420 + ((top + bottom) / 2) as i32);
+        pointer(x, y);
+        settle(0.3);
+        click("left");
+        let copy = desktop.join(&file);
+        ensure!(wait_for(3.0, || copy.is_file()), "{name}: no shortcut at {copy:?} after a click at {x},{y} (rows {rows:?}): {}", dock.log());
+        ensure!(std::fs::read_to_string(&copy).map_err(|e| e.to_string())? == text, "{name}: contents");
+        let meta = std::fs::symlink_metadata(&copy).map_err(|e| e.to_string())?;
+        ensure!(meta.file_type().is_file() && meta.permissions().mode() & 0o777 == 0o755, "{name}: mode {:o}", meta.permissions().mode());
+        let saved = read_json(&dock.home.join(".config/tessel/dock/config.json")).map(|c| c["pins"].clone()).unwrap_or_default();
+        ensure!(saved == pins, "{name}: the click changed the pins: {saved}");
+        pointer(H1 + 640, 676);
+        ensure!(wait_for(3.0, || frame(&region) == before), "{name}: the menu stayed open");
+        dock.stop()?;
+    }
+    window.destroy();
+    Ok(())
+}
+
 fn main() {
     if std::env::var("TESSEL_DOCK_E_HEADLESS").as_deref() != Ok("1") {
         eprintln!("e_headless: skipped (run tests/run_e_headless.sh)");
@@ -1880,6 +1984,7 @@ fn main() {
         ("tray_icon_sizes_apply_live_and_never_thicken_the_panel", tray_icon_sizes_apply_live_and_never_thicken_the_panel),
         ("chosen_colors_publish_while_matching_is_off", chosen_colors_publish_while_matching_is_off),
         ("sized_bars_reserve_exactly_their_height", sized_bars_reserve_exactly_their_height),
+        ("item_menus_add_desktop_shortcuts", item_menus_add_desktop_shortcuts),
     ];
     let mut failed = 0;
     for (name, test) in tests {

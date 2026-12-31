@@ -3431,5 +3431,9 @@
   "Move playing apps to the new default device": "将正在播放的应用移到新的默认设备",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "选择新的默认输出或输入设备后，正在播放或录音的应用会移到该设备，包括你曾移到其他设备的应用。录制某个输出或其他应用的应用保持不变。",
   "Could not save the setting for moving apps: {error}": "无法保存移动应用的设置：{error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "选择新的默认输出或输入设备后，正在播放或录音的应用会移到该设备。"
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "选择新的默认输出或输入设备后，正在播放或录音的应用会移到该设备。",
+  "Add Desktop Shortcut": "添加桌面快捷方式",
+  "Already on Desktop": "已在桌面上",
+  "Could not add a desktop shortcut: {error}": "无法添加桌面快捷方式：{error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "在程序坞、栏或应用程序菜单中右键单击应用程序，然后选择“添加桌面快捷方式”，即可将其启动器放到桌面上。"
 }

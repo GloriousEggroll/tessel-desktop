@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "نقل التطبيقات قيد التشغيل إلى الجهاز الافتراضي الجديد",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "عند اختيار جهاز إخراج أو إدخال افتراضي جديد، تنتقل إليه التطبيقات التي تشغّل الصوت أو تسجّله، بما فيها التطبيقات التي نقلتها إلى جهاز آخر. أما التطبيقات التي تسجّل جهاز إخراج أو تطبيقًا آخر فتبقى كما هي.",
   "Could not save the setting for moving apps: {error}": "تعذّر حفظ إعداد نقل التطبيقات: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "عند اختيار جهاز إخراج أو إدخال افتراضي جديد، تنتقل إليه التطبيقات التي تشغّل الصوت أو تسجّله."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "عند اختيار جهاز إخراج أو إدخال افتراضي جديد، تنتقل إليه التطبيقات التي تشغّل الصوت أو تسجّله.",
+  "Add Desktop Shortcut": "إضافة اختصار على سطح المكتب",
+  "Already on Desktop": "موجود على سطح المكتب",
+  "Could not add a desktop shortcut: {error}": "تعذّرت إضافة اختصار على سطح المكتب: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "انقر بالزر الأيمن على تطبيق في المرسى أو الشريط أو قائمة التطبيقات واختر «إضافة اختصار على سطح المكتب» لوضع مشغّله على سطح المكتب."
 }

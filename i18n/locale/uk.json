@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Переводити застосунки, що відтворюють звук, на новий типовий пристрій",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Коли ви вибираєте новий типовий пристрій виведення або введення, застосунки, що відтворюють або записують звук, переходять на нього, зокрема ті, які ви перенесли на інший пристрій. Застосунки, що записують вихід або інший застосунок, залишаються на місці.",
   "Could not save the setting for moving apps: {error}": "Не вдалося зберегти налаштування перенесення застосунків: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Коли ви вибираєте новий типовий пристрій виведення або введення, застосунки, що відтворюють або записують звук, переходять на нього."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Коли ви вибираєте новий типовий пристрій виведення або введення, застосунки, що відтворюють або записують звук, переходять на нього.",
+  "Add Desktop Shortcut": "Додати ярлик на стільницю",
+  "Already on Desktop": "Уже на стільниці",
+  "Could not add a desktop shortcut: {error}": "Не вдалося додати ярлик на стільницю: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Клацніть правою кнопкою миші на програмі в доку, на панелі або в меню програм і виберіть «Додати ярлик на стільницю», щоб розмістити її засіб запуску на стільниці."
 }

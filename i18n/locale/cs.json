@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Přesunout přehrávající aplikace na nové výchozí zařízení",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Když zvolíte nové výchozí výstupní nebo vstupní zařízení, aplikace, které přehrávají nebo nahrávají, se na něj přesunou, včetně aplikací, které jste přesunuli na jiné zařízení. Aplikace, které nahrávají výstup nebo jinou aplikaci, zůstanou, kde jsou.",
   "Could not save the setting for moving apps: {error}": "Nastavení přesouvání aplikací nelze uložit: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Když zvolíte nové výchozí výstupní nebo vstupní zařízení, aplikace, které přehrávají nebo nahrávají, se na něj přesunou."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Když zvolíte nové výchozí výstupní nebo vstupní zařízení, aplikace, které přehrávají nebo nahrávají, se na něj přesunou.",
+  "Add Desktop Shortcut": "Přidat zástupce na plochu",
+  "Already on Desktop": "Již na ploše",
+  "Could not add a desktop shortcut: {error}": "Zástupce na plochu nelze přidat: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Klikněte pravým tlačítkem na aplikaci v doku, liště nebo nabídce aplikací a zvolte Přidat zástupce na plochu, aby se její spouštěč objevil na ploše."
 }

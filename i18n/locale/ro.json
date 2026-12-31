@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Mută aplicațiile care redau pe noul dispozitiv implicit",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Când alegeți un nou dispozitiv de ieșire sau de intrare implicit, aplicațiile care redau sau înregistrează trec pe el, inclusiv cele pe care le-ați mutat pe alt dispozitiv. Aplicațiile care înregistrează o ieșire sau altă aplicație rămân unde sunt.",
   "Could not save the setting for moving apps: {error}": "Setarea pentru mutarea aplicațiilor nu a putut fi salvată: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Când alegeți un nou dispozitiv de ieșire sau de intrare implicit, aplicațiile care redau sau înregistrează trec pe el."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Când alegeți un nou dispozitiv de ieșire sau de intrare implicit, aplicațiile care redau sau înregistrează trec pe el.",
+  "Add Desktop Shortcut": "Adaugă scurtătură pe desktop",
+  "Already on Desktop": "Deja pe desktop",
+  "Could not add a desktop shortcut: {error}": "Nu s-a putut adăuga scurtătura pe desktop: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Faceți clic dreapta pe o aplicație din dock, din bară sau din meniul de aplicații și alegeți Adaugă scurtătură pe desktop pentru a-i pune lansatorul pe desktop."
 }

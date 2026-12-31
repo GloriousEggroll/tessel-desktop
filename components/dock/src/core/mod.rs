@@ -30,9 +30,12 @@
 //! - [`window_icons`] — `WindowIcons`: when to ask tessel-wc for a window's own
 //!   icon (`Fetched`, `SIZE`, `RETRIES`).
 //! - [`window_recency`] — `WindowRecency`: which window was used last.
+//! - [`desktop_shortcut`] — Add Desktop Shortcut: `desktop_dir`, `source_file`,
+//!   `existing_copy`, `add_shortcut`, `mark_trusted`.
 
 pub mod app_catalog;
 pub mod config;
+pub mod desktop_shortcut;
 pub mod focused_title;
 pub mod group_layout;
 pub mod model;

@@ -329,6 +329,38 @@ pub enum MenuItem {
     Sub(String, Vec<MenuItem>),
 }
 
+/// The "Add Desktop Shortcut" row of an application whose entry has a real
+/// .desktop file (`filename`, GDesktopAppInfo's); `None` without one (a
+/// window no desktop file matched). When an identical copy is already in the
+/// desktop folder the row reads "Already on Desktop" and does nothing.
+/// Choosing the row copies the file there ([`desktop_shortcut::add_shortcut`])
+/// and marks it trusted; a failure goes to the log and to `report`.
+///
+/// [`desktop_shortcut::add_shortcut`]: crate::core::desktop_shortcut::add_shortcut
+pub fn desktop_shortcut_row(filename: &str, report: std::rc::Rc<dyn Fn(&str)>) -> Option<MenuRow> {
+    use crate::core::desktop_shortcut as shortcut;
+    let source = shortcut::source_file(filename)?;
+    if shortcut::existing_copy(&source, &shortcut::desktop_dir()).is_some() {
+        return Some((tessel_core::tr!("Already on Desktop"), None));
+    }
+    let action: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
+        let dir = shortcut::desktop_dir();
+        match shortcut::add_shortcut(&source, &dir) {
+            Ok(added) => {
+                if let shortcut::Added::Copied(path) = &added {
+                    shortcut::mark_trusted(path);
+                }
+                eprintln!("tessel-dock: desktop shortcut for {} at {}", source.display(), added.path().display());
+            }
+            Err(error) => {
+                eprintln!("tessel-dock: could not add a desktop shortcut for {} in {}: {error}", source.display(), dir.display());
+                report(&tessel_core::tr!("Could not add a desktop shortcut: {error}", error = error.to_string()));
+            }
+        }
+    });
+    Some((tessel_core::tr!("Add Desktop Shortcut"), Some(action)))
+}
+
 /// The dock's right-click menu (`popup_menu`): an autohiding popover without
 /// an arrow on `anchor`, opening away from the dock `edge`, classes
 /// `popup_class` and `tessel-dock-context-menu`, one button per row. A row

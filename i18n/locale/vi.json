@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Chuyển các ứng dụng đang phát sang thiết bị mặc định mới",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Khi bạn chọn thiết bị đầu ra hoặc đầu vào mặc định mới, các ứng dụng đang phát hoặc ghi âm sẽ chuyển sang thiết bị đó, kể cả những ứng dụng bạn đã chuyển sang thiết bị khác. Các ứng dụng ghi một đầu ra hoặc một ứng dụng khác vẫn giữ nguyên.",
   "Could not save the setting for moving apps: {error}": "Không thể lưu cài đặt chuyển ứng dụng: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Khi bạn chọn thiết bị đầu ra hoặc đầu vào mặc định mới, các ứng dụng đang phát hoặc ghi âm sẽ chuyển sang thiết bị đó."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Khi bạn chọn thiết bị đầu ra hoặc đầu vào mặc định mới, các ứng dụng đang phát hoặc ghi âm sẽ chuyển sang thiết bị đó.",
+  "Add Desktop Shortcut": "Thêm lối tắt ra màn hình nền",
+  "Already on Desktop": "Đã có trên màn hình nền",
+  "Could not add a desktop shortcut: {error}": "Không thể thêm lối tắt ra màn hình nền: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Nhấp chuột phải vào một ứng dụng trên dock, thanh hoặc menu ứng dụng và chọn Thêm lối tắt ra màn hình nền để đặt trình khởi chạy của nó lên màn hình nền."
 }

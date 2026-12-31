@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Flytta appar som spelar upp till den nya standardenheten",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "När du väljer en ny standardenhet för utdata eller indata flyttas appar som spelar upp eller spelar in till den, även appar som du har flyttat till en annan enhet. Appar som spelar in en utgång eller en annan app stannar där de är.",
   "Could not save the setting for moving apps: {error}": "Det gick inte att spara inställningen för att flytta appar: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "När du väljer en ny standardenhet för utdata eller indata flyttas appar som spelar upp eller spelar in till den."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "När du väljer en ny standardenhet för utdata eller indata flyttas appar som spelar upp eller spelar in till den.",
+  "Add Desktop Shortcut": "Lägg till genväg på skrivbordet",
+  "Already on Desktop": "Redan på skrivbordet",
+  "Could not add a desktop shortcut: {error}": "Det gick inte att lägga till en genväg på skrivbordet: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Högerklicka på ett program i dockan, fältet eller programmenyn och välj Lägg till genväg på skrivbordet för att lägga dess startare på skrivbordet."
 }

@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Mover as aplicações em reprodução para o novo dispositivo predefinido",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Quando escolhe um novo dispositivo de saída ou de entrada predefinido, as aplicações que estão a reproduzir ou a gravar passam para ele, incluindo as que tinha movido para outro dispositivo. As aplicações que gravam uma saída ou outra aplicação ficam onde estão.",
   "Could not save the setting for moving apps: {error}": "Não foi possível guardar a definição para mover aplicações: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Quando escolhe um novo dispositivo de saída ou de entrada predefinido, as aplicações que estão a reproduzir ou a gravar passam para ele."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Quando escolhe um novo dispositivo de saída ou de entrada predefinido, as aplicações que estão a reproduzir ou a gravar passam para ele.",
+  "Add Desktop Shortcut": "Adicionar atalho no ambiente de trabalho",
+  "Already on Desktop": "Já está no ambiente de trabalho",
+  "Could not add a desktop shortcut: {error}": "Não foi possível adicionar o atalho no ambiente de trabalho: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Clique com o botão direito numa aplicação na doca, na barra ou no menu de aplicações e escolha Adicionar atalho no ambiente de trabalho para colocar o seu lançador no ambiente de trabalho."
 }

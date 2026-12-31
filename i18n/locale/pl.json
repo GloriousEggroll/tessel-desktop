@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Przenoś odtwarzające aplikacje na nowe urządzenie domyślne",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Gdy wybierzesz nowe domyślne urządzenie wyjściowe lub wejściowe, aplikacje, które odtwarzają lub nagrywają dźwięk, przejdą na nie, także te, które przeniesiono na inne urządzenie. Aplikacje nagrywające wyjście lub inną aplikację pozostaną bez zmian.",
   "Could not save the setting for moving apps: {error}": "Nie można zapisać ustawienia przenoszenia aplikacji: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Gdy wybierzesz nowe domyślne urządzenie wyjściowe lub wejściowe, aplikacje, które odtwarzają lub nagrywają dźwięk, przejdą na nie."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Gdy wybierzesz nowe domyślne urządzenie wyjściowe lub wejściowe, aplikacje, które odtwarzają lub nagrywają dźwięk, przejdą na nie.",
+  "Add Desktop Shortcut": "Dodaj skrót na pulpicie",
+  "Already on Desktop": "Już na pulpicie",
+  "Could not add a desktop shortcut: {error}": "Nie można dodać skrótu na pulpicie: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Kliknij prawym przyciskiem myszy aplikację w doku, na pasku lub w menu aplikacji i wybierz Dodaj skrót na pulpicie, aby umieścić jej aktywator na pulpicie."
 }

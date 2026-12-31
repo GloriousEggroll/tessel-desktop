@@ -633,6 +633,9 @@ impl DockSurface {
             let id = entry.id.clone();
             let title = if item.pinned { tr!("Unpin application") } else { tr!("Pin application") };
             entries.push((title, self.action(move |dock| if let Some(app) = dock.app() { app.toggle_pin(&id) })));
+            let weak = self.app.clone();
+            let report: Rc<dyn Fn(&str)> = Rc::new(move |message| if let Some(app) = weak.upgrade() { app.show_error(message) });
+            entries.extend(crate::ui::app_menu::popup::desktop_shortcut_row(&entry.filename, report));
         } else if item.pinned {
             let id = item.desktop_id();
             entries.push((tr!("Remove missing application pin"), self.action(move |dock| {

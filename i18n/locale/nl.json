@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Spelende apps naar het nieuwe standaardapparaat verplaatsen",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Als je een nieuw standaard uitvoer- of invoerapparaat kiest, gaan apps die afspelen of opnemen daarheen, ook apps die je naar een ander apparaat hebt verplaatst. Apps die een uitvoer of een andere app opnemen, blijven waar ze zijn.",
   "Could not save the setting for moving apps: {error}": "De instelling voor het verplaatsen van apps kon niet worden opgeslagen: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Als je een nieuw standaard uitvoer- of invoerapparaat kiest, gaan apps die afspelen of opnemen daarheen."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Als je een nieuw standaard uitvoer- of invoerapparaat kiest, gaan apps die afspelen of opnemen daarheen.",
+  "Add Desktop Shortcut": "Snelkoppeling op bureaublad maken",
+  "Already on Desktop": "Al op het bureaublad",
+  "Could not add a desktop shortcut: {error}": "Kan geen snelkoppeling op het bureaublad maken: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Klik met de rechtermuisknop op een toepassing in het dock, de balk of het toepassingenmenu en kies Snelkoppeling op bureaublad maken om de starter op het bureaublad te zetten."
 }

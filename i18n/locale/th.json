@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "ย้ายแอปที่กำลังเล่นไปยังอุปกรณ์เริ่มต้นใหม่",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "เมื่อคุณเลือกอุปกรณ์เอาต์พุตหรืออินพุตเริ่มต้นใหม่ แอปที่กำลังเล่นหรือบันทึกเสียงจะย้ายไปยังอุปกรณ์นั้น รวมถึงแอปที่คุณเคยย้ายไปยังอุปกรณ์อื่น แอปที่บันทึกเอาต์พุตหรือแอปอื่นจะอยู่ที่เดิม",
   "Could not save the setting for moving apps: {error}": "ไม่สามารถบันทึกการตั้งค่าการย้ายแอป: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "เมื่อคุณเลือกอุปกรณ์เอาต์พุตหรืออินพุตเริ่มต้นใหม่ แอปที่กำลังเล่นหรือบันทึกเสียงจะย้ายไปยังอุปกรณ์นั้น"
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "เมื่อคุณเลือกอุปกรณ์เอาต์พุตหรืออินพุตเริ่มต้นใหม่ แอปที่กำลังเล่นหรือบันทึกเสียงจะย้ายไปยังอุปกรณ์นั้น",
+  "Add Desktop Shortcut": "เพิ่มทางลัดบนเดสก์ท็อป",
+  "Already on Desktop": "อยู่บนเดสก์ท็อปแล้ว",
+  "Could not add a desktop shortcut: {error}": "ไม่สามารถเพิ่มทางลัดบนเดสก์ท็อปได้: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "คลิกขวาที่แอปพลิเคชันในด็อก แถบ หรือเมนูแอปพลิเคชัน แล้วเลือก เพิ่มทางลัดบนเดสก์ท็อป เพื่อวางตัวเรียกใช้ของแอปไว้บนเดสก์ท็อป"
 }

@@ -96,6 +96,10 @@ pub trait MenuHost: PopupHost {
     /// A launcher was edited or restored from its Properties: reload the
     /// application catalog now (the file monitor may lag behind).
     fn launcher_changed(&self, _desktop_id: &str) {}
+    /// A menu action failed (Add Desktop Shortcut): `self.app.show_error`.
+    fn report_error(&self, message: &str) {
+        eprintln!("tessel-dock: {message}");
+    }
     /// `self.app.show_settings()`.
     fn show_settings(&self);
     /// Run one of [`SESSION_ACTIONS`], chosen in the menu's bottom row.
@@ -356,8 +360,9 @@ impl AppMenu {
     }
 
     /// The right-click menu of an application tile: Add to / Remove from
-    /// Favorites (the star's), Pin to / Unpin from dock and Properties (when
-    /// the entry has a file). Returns the open popover.
+    /// Favorites (the star's), Pin to / Unpin from dock, Add Desktop Shortcut
+    /// (when the entry has a .desktop file; [`popup::desktop_shortcut_row`])
+    /// and Properties (when the entry has a file). Returns the open popover.
     pub fn open_tile_menu(&self, anchor: &gtk::Widget, desktop_id: &str) -> Option<gtk::Popover> {
         let state = self.state.borrow().clone()?;
         let host = self.host.upgrade()?;
@@ -388,11 +393,15 @@ impl AppMenu {
                 });
             }
         });
-        let rows: Vec<popup::MenuRow> = vec![
+        let filename = host.catalog().borrow().get(desktop_id).map(|e| e.filename.clone()).unwrap_or_default();
+        let weak_host = self.host.clone();
+        let report: Rc<dyn Fn(&str)> = Rc::new(move |message| if let Some(host) = weak_host.upgrade() { host.report_error(message) });
+        let mut rows: Vec<popup::MenuRow> = vec![
             (if favorite { tr!("Remove from Favorites") } else { tr!("Add to Favorites") }, Some(change(false))),
             (if pinned { tr!("Unpin from dock") } else { tr!("Pin to dock") }, Some(change(true))),
-            (tr!("Properties"), has_file.then_some(properties)),
         ];
+        rows.extend(popup::desktop_shortcut_row(&filename, report));
+        rows.push((tr!("Properties"), has_file.then_some(properties)));
         let menu = popup::context_popover(anchor, &host.popup_class(), &host.edge(), rows);
         menu.connect_closed(popup::unparent_later);
         menu.popup();

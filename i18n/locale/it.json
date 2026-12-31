@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Sposta le app in riproduzione sul nuovo dispositivo predefinito",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Quando scegli un nuovo dispositivo di uscita o di ingresso predefinito, le app che stanno riproducendo o registrando passano a esso, comprese quelle che avevi spostato su un altro dispositivo. Le app che registrano un'uscita o un'altra app restano dove sono.",
   "Could not save the setting for moving apps: {error}": "Impossibile salvare l'impostazione per lo spostamento delle app: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Quando scegli un nuovo dispositivo di uscita o di ingresso predefinito, le app che stanno riproducendo o registrando passano a esso."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Quando scegli un nuovo dispositivo di uscita o di ingresso predefinito, le app che stanno riproducendo o registrando passano a esso.",
+  "Add Desktop Shortcut": "Aggiungi collegamento sulla scrivania",
+  "Already on Desktop": "Già sulla scrivania",
+  "Could not add a desktop shortcut: {error}": "Impossibile aggiungere il collegamento sulla scrivania: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Fai clic destro su un'applicazione nel dock, nella barra o nel menu delle applicazioni e scegli Aggiungi collegamento sulla scrivania per mettere il suo lanciatore sulla scrivania."
 }

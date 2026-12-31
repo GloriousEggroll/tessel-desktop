@@ -3431,5 +3431,9 @@
   "Move playing apps to the new default device": "再生中のアプリを新しい既定のデバイスに移動",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "新しい既定の出力デバイスまたは入力デバイスを選ぶと、再生中や録音中のアプリはそのデバイスに移動します。別のデバイスに移動したアプリも含まれます。出力や別のアプリを録音しているアプリはそのままです。",
   "Could not save the setting for moving apps: {error}": "アプリ移動の設定を保存できませんでした: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "新しい既定の出力デバイスまたは入力デバイスを選ぶと、再生中や録音中のアプリはそのデバイスに移動します。"
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "新しい既定の出力デバイスまたは入力デバイスを選ぶと、再生中や録音中のアプリはそのデバイスに移動します。",
+  "Add Desktop Shortcut": "デスクトップにショートカットを追加",
+  "Already on Desktop": "デスクトップに追加済み",
+  "Could not add a desktop shortcut: {error}": "デスクトップにショートカットを追加できませんでした: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "ドック、バー、またはアプリケーションメニューでアプリケーションを右クリックし、「デスクトップにショートカットを追加」を選ぶと、そのランチャーがデスクトップに置かれます。"
 }

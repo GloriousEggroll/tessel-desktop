@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Çalan uygulamaları yeni varsayılan aygıta taşı",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Yeni bir varsayılan çıkış veya giriş aygıtı seçtiğinizde, çalan ya da kayıt yapan uygulamalar, başka bir aygıta taşıdıklarınız da dahil, bu aygıta geçer. Bir çıkışı veya başka bir uygulamayı kaydeden uygulamalar olduğu yerde kalır.",
   "Could not save the setting for moving apps: {error}": "Uygulamaları taşıma ayarı kaydedilemedi: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Yeni bir varsayılan çıkış veya giriş aygıtı seçtiğinizde, çalan ya da kayıt yapan uygulamalar bu aygıta geçer."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Yeni bir varsayılan çıkış veya giriş aygıtı seçtiğinizde, çalan ya da kayıt yapan uygulamalar bu aygıta geçer.",
+  "Add Desktop Shortcut": "Masaüstüne Kısayol Ekle",
+  "Already on Desktop": "Zaten masaüstünde",
+  "Could not add a desktop shortcut: {error}": "Masaüstü kısayolu eklenemedi: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Rıhtımda, çubukta veya uygulama menüsünde bir uygulamaya sağ tıklayın ve başlatıcısını masaüstüne koymak için Masaüstüne Kısayol Ekle'yi seçin."
 }

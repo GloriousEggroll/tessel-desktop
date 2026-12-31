@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "העברת יישומים שמנגנים להתקן ברירת המחדל החדש",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "כשבוחרים התקן פלט או קלט חדש כברירת מחדל, יישומים שמנגנים או מקליטים עוברים אליו, כולל יישומים שהעברת להתקן אחר. יישומים שמקליטים פלט או יישום אחר נשארים במקומם.",
   "Could not save the setting for moving apps: {error}": "לא ניתן לשמור את הגדרת העברת היישומים: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "כשבוחרים התקן פלט או קלט חדש כברירת מחדל, יישומים שמנגנים או מקליטים עוברים אליו."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "כשבוחרים התקן פלט או קלט חדש כברירת מחדל, יישומים שמנגנים או מקליטים עוברים אליו.",
+  "Add Desktop Shortcut": "הוספת קיצור דרך לשולחן העבודה",
+  "Already on Desktop": "כבר בשולחן העבודה",
+  "Could not add a desktop shortcut: {error}": "לא ניתן להוסיף קיצור דרך לשולחן העבודה: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "יש ללחוץ לחיצה ימנית על יישום במעגן, בסרגל או בתפריט היישומים ולבחור „הוספת קיצור דרך לשולחן העבודה” כדי להציב את המשגר שלו על שולחן העבודה."
 }

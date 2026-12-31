@@ -1402,5 +1402,9 @@
   "Move playing apps to the new default device": "Move playing apps to the new default device",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.",
   "Could not save the setting for moving apps: {error}": "Could not save the setting for moving apps: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "When you choose a new default output or input device, apps that are playing or recording move to it."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "When you choose a new default output or input device, apps that are playing or recording move to it.",
+  "Add Desktop Shortcut": "Add Desktop Shortcut",
+  "Already on Desktop": "Already on Desktop",
+  "Could not add a desktop shortcut: {error}": "Could not add a desktop shortcut: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop."
 }

@@ -3431,5 +3431,9 @@
   "Move playing apps to the new default device": "재생 중인 앱을 새 기본 장치로 이동",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "새 기본 출력 또는 입력 장치를 선택하면 재생 또는 녹음 중인 앱이 그 장치로 이동하며, 다른 장치로 옮겼던 앱도 포함됩니다. 출력이나 다른 앱을 녹음하는 앱은 그대로 유지됩니다.",
   "Could not save the setting for moving apps: {error}": "앱 이동 설정을 저장할 수 없습니다: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "새 기본 출력 또는 입력 장치를 선택하면 재생 또는 녹음 중인 앱이 그 장치로 이동합니다."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "새 기본 출력 또는 입력 장치를 선택하면 재생 또는 녹음 중인 앱이 그 장치로 이동합니다.",
+  "Add Desktop Shortcut": "바탕 화면에 바로 가기 추가",
+  "Already on Desktop": "이미 바탕 화면에 있음",
+  "Could not add a desktop shortcut: {error}": "바탕 화면 바로 가기를 추가할 수 없습니다: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "독, 막대 또는 응용 프로그램 메뉴에서 응용 프로그램을 마우스 오른쪽 버튼으로 클릭하고 바탕 화면에 바로 가기 추가를 선택하면 실행기가 바탕 화면에 놓입니다."
 }

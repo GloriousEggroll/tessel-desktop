@@ -3252,5 +3252,9 @@
   "Move playing apps to the new default device": "Siirrä toistavat sovellukset uuteen oletuslaitteeseen",
   "When you choose a new default output or input device, apps that are playing or recording move to it, including apps you moved to another device. Apps that record an output or another app stay where they are.": "Kun valitset uuden oletuslähtö- tai -tulolaitteen, toistavat tai tallentavat sovellukset siirtyvät siihen, myös sovellukset, jotka olet siirtänyt toiseen laitteeseen. Sovellukset, jotka tallentavat lähtöä tai toista sovellusta, pysyvät paikallaan.",
   "Could not save the setting for moving apps: {error}": "Sovellusten siirtämisen asetusta ei voitu tallentaa: {error}",
-  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Kun valitset uuden oletuslähtö- tai -tulolaitteen, toistavat tai tallentavat sovellukset siirtyvät siihen."
+  "When you choose a new default output or input device, apps that are playing or recording move to it.": "Kun valitset uuden oletuslähtö- tai -tulolaitteen, toistavat tai tallentavat sovellukset siirtyvät siihen.",
+  "Add Desktop Shortcut": "Lisää pikakuvake työpöydälle",
+  "Already on Desktop": "Jo työpöydällä",
+  "Could not add a desktop shortcut: {error}": "Pikakuvaketta ei voitu lisätä työpöydälle: {error}",
+  "Right-click an application in the dock, the bar or the application menu and choose Add Desktop Shortcut to put its launcher on the desktop.": "Napsauta sovellusta hiiren oikealla painikkeella telakassa, palkissa tai sovellusvalikossa ja valitse Lisää pikakuvake työpöydälle, niin sen käynnistin tulee työpöydälle."
 }
