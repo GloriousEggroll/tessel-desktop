@@ -7,12 +7,12 @@
 # Sources come from GitHub: the commit this package is built from, and the
 # vendored crates for that commit's Cargo.lock (see README.md, "Sources").
 # build.sh overrides both to build the working tree.
-%{!?commit:%global commit e6ee2f3223c42ef6c39f30aabff3a98510fe79a6}
+%{!?commit:%global commit 413d5ff0f839b6405c05e398f1f31da473cf985a}
 %{!?vendorlock:%global vendorlock 5bc8d264974d}
 
 Name:           tessel-lock
 Version:        0.1.0
-Release:        10%{?dist}
+Release:        11%{?dist}
 Summary:        Tessel secure screen lock
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -93,6 +93,9 @@ done
 %config(noreplace) %{_sysconfdir}/pam.d/tessel-lock-fingerprint
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-11
+- Optional Unlock without a password (set in Global Settings > Lock Screen)
+
 * Mon Dec 28 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-10
 - Keeps GTK 4's built-in theme when the system GTK theme is adw-gtk3, so Tessel's look does not change
 

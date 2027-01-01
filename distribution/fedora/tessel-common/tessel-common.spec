@@ -10,7 +10,7 @@
 
 Name:           tessel-common
 Version:        0.1.0
-Release:        57%{?dist}
+Release:        58%{?dist}
 Summary:        Tessel desktop: translations, logo and system defaults
 License:        GPL-3.0-or-later
 URL:            https://github.com/GloriousEggroll/tessel-desktop
@@ -68,6 +68,9 @@ glib-compile-schemas %{_datadir}/glib-2.0/schemas >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/security/tessel-login-faillock.conf
 
 %changelog
+* Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-58
+- Translations for Unlock without a password
+
 * Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.1.0-57
 - Translations for keyring unlock at automatic sign-in
 
