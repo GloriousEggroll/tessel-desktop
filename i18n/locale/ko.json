@@ -3451,5 +3451,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "암호를 입력하면 키링도 자동으로 잠금 해제됩니다. 입력하지 않으면 로그인 후 앱이 암호를 묻습니다.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "이 계정의 키링은 소유자가 로그인하여 여기에 암호를 입력할 때까지 잠긴 상태로 유지됩니다.",
   "The password does not open your keyring.": "이 암호로는 키링을 열 수 없습니다.",
-  "Your keyring is made the first time you sign in with your password.": "키링은 암호로 처음 로그인할 때 만들어집니다."
+  "Your keyring is made the first time you sign in with your password.": "키링은 암호로 처음 로그인할 때 만들어집니다.",
+  "Unlock without a password": "암호 없이 잠금 해제",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "이 컴퓨터 앞에 있는 누구나 잠금을 해제할 수 있습니다. 잠금 화면은 계속 데스크톱을 가립니다."
 }

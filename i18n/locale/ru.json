@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Введите пароль, чтобы связка ключей тоже разблокировалась автоматически. Иначе приложения запросят его после входа.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Связка ключей этой учётной записи остаётся заблокированной, пока её владелец не войдёт и не введёт здесь свой пароль.",
   "The password does not open your keyring.": "Этот пароль не открывает вашу связку ключей.",
-  "Your keyring is made the first time you sign in with your password.": "Связка ключей создаётся при первом входе с паролем."
+  "Your keyring is made the first time you sign in with your password.": "Связка ключей создаётся при первом входе с паролем.",
+  "Unlock without a password": "Разблокировка без пароля",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Любой, кто находится за этим компьютером, может его разблокировать. Экран блокировки по-прежнему скрывает рабочий стол."
 }

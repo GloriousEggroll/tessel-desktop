@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "ป้อนรหัสผ่านเพื่อให้พวงกุญแจของคุณปลดล็อกโดยอัตโนมัติด้วย มิฉะนั้นแอปจะขอรหัสผ่านหลังจากลงชื่อเข้าใช้",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "พวงกุญแจของบัญชีนี้จะยังคงล็อกอยู่จนกว่าเจ้าของจะลงชื่อเข้าใช้และป้อนรหัสผ่านที่นี่",
   "The password does not open your keyring.": "รหัสผ่านนี้เปิดพวงกุญแจของคุณไม่ได้",
-  "Your keyring is made the first time you sign in with your password.": "พวงกุญแจของคุณจะถูกสร้างเมื่อคุณลงชื่อเข้าใช้ด้วยรหัสผ่านเป็นครั้งแรก"
+  "Your keyring is made the first time you sign in with your password.": "พวงกุญแจของคุณจะถูกสร้างเมื่อคุณลงชื่อเข้าใช้ด้วยรหัสผ่านเป็นครั้งแรก",
+  "Unlock without a password": "ปลดล็อกโดยไม่ต้องใช้รหัสผ่าน",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "ทุกคนที่อยู่ที่คอมพิวเตอร์เครื่องนี้สามารถปลดล็อกได้ หน้าจอล็อกยังคงซ่อนเดสก์ท็อปของคุณ"
 }

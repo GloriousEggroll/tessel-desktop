@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Voer uw wachtwoord in om ook uw sleutelbos automatisch te ontgrendelen. Anders vragen apps erom nadat u bent aangemeld.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "De sleutelbos van dit account blijft vergrendeld tot de eigenaar zich aanmeldt en hier zijn of haar wachtwoord invoert.",
   "The password does not open your keyring.": "Dit wachtwoord opent uw sleutelbos niet.",
-  "Your keyring is made the first time you sign in with your password.": "Uw sleutelbos wordt aangemaakt wanneer u zich voor het eerst met uw wachtwoord aanmeldt."
+  "Your keyring is made the first time you sign in with your password.": "Uw sleutelbos wordt aangemaakt wanneer u zich voor het eerst met uw wachtwoord aanmeldt.",
+  "Unlock without a password": "Ontgrendelen zonder wachtwoord",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Iedereen bij deze computer kan hem ontgrendelen. Het vergrendelscherm verbergt uw bureaublad nog steeds."
 }

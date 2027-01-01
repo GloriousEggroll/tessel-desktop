@@ -337,6 +337,119 @@ fn passwordless_account_unlocks_with_enter_or_unlock() {
     finish(f);
 }
 
+/// Lock Screen setting "Unlock without a password" on: locked as usual, no
+/// password field, and the first key or click only reveals the login. Then
+/// Enter, the Unlock button or a click on the panel unlocks through the normal
+/// unlock path, without any PAM transaction (password or fingerprint).
+fn setup_unlock_without_password(name: &str) -> Fixture {
+    let dir = folder(name);
+    std::fs::write(dir.join("lock.json"), "{\"unlock_without_password\": true}\n").unwrap();
+    // An account that has a password: the setting alone decides.
+    let (app, store) = application_full(&dir, false, false, None);
+    CURRENT.with(|c| *c.borrow_mut() = Some(app.clone()));
+    app.application.activate();
+    assert!(wait(3.0, || app.is_locked() && app.windows.borrow().len() == 2), "locked with two lock surfaces");
+    settle(0.3);
+    Fixture { app, store, dir }
+}
+
+fn unlock_without_password_skips_pam() {
+    // Enter.
+    let f = setup_unlock_without_password("pwless-enter");
+    let app = &f.app;
+    let before = created().len();
+    assert!(app.unlock_without_password.get() && app.passwordless.get());
+    assert!(!app.login_visible.get(), "the lock screen starts on the wallpaper as before");
+    for window in app.window_list() {
+        assert!(!window.password_field.get_visible(), "no password field");
+        assert!(!window.show_password.is_drawable(), "no reveal button");
+    }
+    // A PasswordMode answer or a PAM prompt cannot bring the field back.
+    app.set_passwordless(false);
+    assert!(app.passwordless.get());
+    assert!(app.window_list().iter().all(|w| !w.password_field.get_visible()));
+    // Changing the file while locked applies from the next lock.
+    update(&f.store, json!({"unlock_without_password": false}));
+    app.tick_windows();
+    assert!(app.unlock_without_password.get());
+    let window = first(app);
+    assert!(window.key(None, gdk::Key::Return), "Enter is handled");
+    settle(0.4);
+    assert!(app.is_locked(), "the first key only reveals the login");
+    assert!(app.login_visible.get());
+    window.key(None, gdk::Key::a);
+    assert!(app.is_locked(), "typing does not unlock");
+    assert!(window.key(None, gdk::Key::Return));
+    assert!(wait(3.0, || !app.is_locked()), "Enter unlocks");
+    assert!(app.authorized.get());
+    assert_eq!(created().len(), before, "no PAM transaction at all");
+    assert!(app.current_auth().is_none() && app.current_fingerprint().is_none());
+    finish(f);
+    settle(0.3);
+
+    // The Unlock button.
+    let f = setup_unlock_without_password("pwless-button");
+    let app = &f.app;
+    let before = created().len();
+    let window = first(app);
+    window.unlock_button.emit_clicked();
+    assert!(app.is_locked(), "Unlock is not reachable before the login is revealed");
+    wake(app);
+    window.unlock_button.emit_clicked();
+    assert!(wait(3.0, || !app.is_locked()), "Unlock unlocks");
+    assert_eq!(created().len(), before, "no PAM transaction at all");
+    finish(f);
+    settle(0.3);
+
+    // A real pointer: moving reveals the login, a click on the panel unlocks.
+    let f = setup_unlock_without_password("pwless-click");
+    let app = &f.app;
+    let before = created().len();
+    let window = first(app);
+    wake(app);
+    settle(0.6);
+    let centre = |widget: &gtk::Widget, target: &gtk::Widget| {
+        let b = widget.compute_bounds(target).expect("bounds");
+        (b.x() as f64 + b.width() as f64 / 2.0, b.y() as f64 + b.height() as f64 / 2.0)
+    };
+    let root: gtk::Widget = window.root.clone().upcast();
+    let (ux, uy) = centre(window.user.upcast_ref(), &root);
+    assert!(window.panel_at(ux, uy), "the user name is on the panel");
+    let (bx, by) = centre(window.unlock_button.upcast_ref(), &root);
+    assert!(!window.panel_at(bx, by), "a button keeps its own action");
+    let geometry = window.monitor.geometry();
+    let (x, y) = centre(window.user.upcast_ref(), window.window.upcast_ref());
+    run("wlrctl", &["pointer", "move", "-100000", "-100000"]);
+    run("wlrctl", &["pointer", "move", &(geometry.x() as f64 + x).round().to_string(), &(geometry.y() as f64 + y).round().to_string()]);
+    settle(0.3);
+    assert!(app.is_locked() && app.login_visible.get());
+    run("wlrctl", &["pointer", "click"]);
+    assert!(wait(3.0, || !app.is_locked()), "a click on the panel unlocks");
+    assert_eq!(created().len(), before, "no PAM transaction at all");
+    finish(f);
+    settle(0.3);
+
+    // Off (the default): Enter still goes through PAM and a failure keeps the lock.
+    let f = setup("pwless-off");
+    let app = &f.app;
+    assert!(!app.unlock_without_password.get() && !app.passwordless.get());
+    wake(app);
+    let window = first(app);
+    assert!(window.password_field.get_visible());
+    window.entry.set_text("fixture");
+    window.submit();
+    let auth = app.current_auth().expect("Enter starts PAM");
+    assert_eq!(*fake(&auth).responses.borrow(), ["fixture"]);
+    fake(&auth).done(false);
+    assert!(app.is_locked(), "PAM failure keeps the lock");
+    app.ready();
+    window.unlock_button.emit_clicked();
+    assert!(app.is_locked(), "an empty Unlock starts PAM, it does not unlock");
+    assert!(app.current_auth().is_some());
+    app.cancel_authentication();
+    finish(f);
+}
+
 fn print_screen_does_not_reveal_login_or_type_password() {
     let f = setup("print");
     assert!(!f.app.login_visible.get());
@@ -1345,6 +1458,7 @@ fn main() {
         ("revealed_password_never_reaches_the_clipboard", revealed_password_never_reaches_the_clipboard),
         ("failure_cancellation_stale_success_and_valid_authentication", failure_cancellation_stale_success_and_valid_authentication),
         ("passwordless_account_unlocks_with_enter_or_unlock", passwordless_account_unlocks_with_enter_or_unlock),
+        ("unlock_without_password_skips_pam", unlock_without_password_skips_pam),
         ("print_screen_does_not_reveal_login_or_type_password", print_screen_does_not_reveal_login_or_type_password),
         ("starts_with_wallpaper_and_native_input_works_on_either_monitor", starts_with_wallpaper_and_native_input_works_on_either_monitor),
         ("typing_opens_the_password_on_the_primary_output", typing_opens_the_password_on_the_primary_output),

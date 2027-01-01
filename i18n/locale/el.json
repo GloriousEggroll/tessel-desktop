@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Εισαγάγετε τον κωδικό σας για να ξεκλειδώνεται αυτόματα και το μπρελόκ κλειδιών σας. Διαφορετικά οι εφαρμογές θα τον ζητούν μετά τη σύνδεση.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Το μπρελόκ κλειδιών αυτού του λογαριασμού μένει κλειδωμένο μέχρι ο κάτοχός του να συνδεθεί και να εισαγάγει εδώ τον κωδικό του.",
   "The password does not open your keyring.": "Ο κωδικός δεν ξεκλειδώνει το μπρελόκ κλειδιών σας.",
-  "Your keyring is made the first time you sign in with your password.": "Το μπρελόκ κλειδιών σας δημιουργείται την πρώτη φορά που συνδέεστε με τον κωδικό σας."
+  "Your keyring is made the first time you sign in with your password.": "Το μπρελόκ κλειδιών σας δημιουργείται την πρώτη φορά που συνδέεστε με τον κωδικό σας.",
+  "Unlock without a password": "Ξεκλείδωμα χωρίς κωδικό πρόσβασης",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Οποιοσδήποτε σε αυτόν τον υπολογιστή μπορεί να τον ξεκλειδώσει. Η οθόνη κλειδώματος εξακολουθεί να κρύβει την επιφάνεια εργασίας σας."
 }

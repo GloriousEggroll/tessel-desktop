@@ -3602,5 +3602,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Escribe tu contraseña para desbloquear también tu depósito de claves automáticamente. Si no, las aplicaciones te la pedirán después de iniciar sesión.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "El depósito de claves de esta cuenta sigue bloqueado hasta que su propietario inicie sesión y escriba aquí su contraseña.",
   "The password does not open your keyring.": "La contraseña no abre tu depósito de claves.",
-  "Your keyring is made the first time you sign in with your password.": "Tu depósito de claves se crea la primera vez que inicias sesión con tu contraseña."
+  "Your keyring is made the first time you sign in with your password.": "Tu depósito de claves se crea la primera vez que inicias sesión con tu contraseña.",
+  "Unlock without a password": "Desbloquear sin contraseña",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Cualquiera que esté en este equipo puede desbloquearlo. La pantalla de bloqueo sigue ocultando su escritorio."
 }

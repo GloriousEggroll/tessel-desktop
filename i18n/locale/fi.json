@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Kirjoita salasanasi, niin myös avainnippusi avataan automaattisesti. Muuten sovellukset kysyvät sitä kirjautumisen jälkeen.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Tämän tilin avainnippu pysyy lukittuna, kunnes sen omistaja kirjautuu sisään ja kirjoittaa salasanansa tähän.",
   "The password does not open your keyring.": "Salasana ei avaa avainnippuasi.",
-  "Your keyring is made the first time you sign in with your password.": "Avainnippusi luodaan, kun kirjaudut ensimmäisen kerran salasanallasi."
+  "Your keyring is made the first time you sign in with your password.": "Avainnippusi luodaan, kun kirjaudut ensimmäisen kerran salasanallasi.",
+  "Unlock without a password": "Avaa lukitus ilman salasanaa",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Kuka tahansa tämän tietokoneen ääressä voi avata sen lukituksen. Lukitusnäyttö piilottaa silti työpöytäsi."
 }

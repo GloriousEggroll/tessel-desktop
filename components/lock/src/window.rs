@@ -542,7 +542,23 @@ impl LockWindow {
         if hidden {
             // A mouse/touch wake cannot also activate an action sliding in.
             gesture.set_state(gtk::EventSequenceState::Claimed);
+        } else if app.unlock_without_password.get() && matches!(gesture.current_button(), 0 | 1) && self.panel_at(x, y) {
+            // "Unlock without a password": a click or tap on the revealed panel unlocks.
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            self.submit();
         }
+    }
+
+    /// The point is on the revealed sign-in panel (avatar, name, status), not
+    /// on one of its buttons (Unlock, Sleep, Switch user, keyboard…), which
+    /// keep their own action.
+    pub fn panel_at(&self, x: f64, y: f64) -> bool {
+        let inside = self.panel.is_mapped() && self.panel.compute_bounds(&self.root).is_some_and(|b| {
+            let (bx, by, bw, bh) = (b.x() as f64, b.y() as f64, b.width() as f64, b.height() as f64);
+            bx <= x && x < bx + bw && by <= y && y < by + bh
+        });
+        inside && !self.root.pick(x, y, gtk::PickFlags::DEFAULT)
+            .is_some_and(|w| w.is::<gtk::Button>() || w.ancestor(gtk::Button::static_type()).is_some())
     }
 
     fn pointer_scroll(&self) -> bool {

@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Indtast din adgangskode for også at låse din nøglering op automatisk. Ellers beder programmer om den, når du er logget ind.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Denne kontos nøglering forbliver låst, indtil ejeren logger ind og indtaster sin adgangskode her.",
   "The password does not open your keyring.": "Adgangskoden låser ikke din nøglering op.",
-  "Your keyring is made the first time you sign in with your password.": "Din nøglering oprettes første gang, du logger ind med din adgangskode."
+  "Your keyring is made the first time you sign in with your password.": "Din nøglering oprettes første gang, du logger ind med din adgangskode.",
+  "Unlock without a password": "Lås op uden adgangskode",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Alle ved denne computer kan låse den op. Låseskærmen skjuler stadig dit skrivebord."
 }

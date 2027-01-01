@@ -3602,5 +3602,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Saisissez votre mot de passe pour déverrouiller aussi votre trousseau automatiquement. Sinon, les applications le demanderont après la connexion.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Le trousseau de ce compte reste verrouillé jusqu’à ce que son propriétaire se connecte et saisisse ici son mot de passe.",
   "The password does not open your keyring.": "Ce mot de passe n’ouvre pas votre trousseau.",
-  "Your keyring is made the first time you sign in with your password.": "Votre trousseau est créé la première fois que vous vous connectez avec votre mot de passe."
+  "Your keyring is made the first time you sign in with your password.": "Votre trousseau est créé la première fois que vous vous connectez avec votre mot de passe.",
+  "Unlock without a password": "Déverrouiller sans mot de passe",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "N’importe qui devant cet ordinateur peut le déverrouiller. L’écran de verrouillage masque toujours votre bureau."
 }

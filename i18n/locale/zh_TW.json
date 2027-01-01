@@ -3451,5 +3451,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "輸入密碼即可讓鑰匙圈也自動解鎖。否則，登入後應用程式會要求輸入密碼。",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "此帳號的鑰匙圈會保持鎖定，直到其擁有者登入並在此輸入密碼。",
   "The password does not open your keyring.": "此密碼無法開啟您的鑰匙圈。",
-  "Your keyring is made the first time you sign in with your password.": "您的鑰匙圈會在您首次以密碼登入時建立。"
+  "Your keyring is made the first time you sign in with your password.": "您的鑰匙圈會在您首次以密碼登入時建立。",
+  "Unlock without a password": "不需密碼即可解鎖",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "在這台電腦前的任何人都能解鎖。鎖定畫面仍會隱藏您的桌面。"
 }

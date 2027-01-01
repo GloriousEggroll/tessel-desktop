@@ -2,10 +2,12 @@
 //! lifecycle, authentication state machine, fingerprint transaction, system
 //! actions and the 1 s tick.
 //!
-//! SECURITY: `SessionLock::unlock` is called in exactly two places in this
-//! file: `completed()` (password PAM success) and `fingerprint_completed()`
-//! (fingerprint PAM success). Shutdown, close requests, Escape, signals,
-//! errors and Drop never unlock (contracts/tessel-lock.md §9).
+//! SECURITY: `SessionLock::unlock` is called in exactly three places in this
+//! file: `completed()` (password PAM success), `fingerprint_completed()`
+//! (fingerprint PAM success) and `unlock_without_authentication()` (the
+//! user turned on "Unlock without a password": an explicit Enter, Unlock or
+//! panel click, no PAM). Shutdown, close requests, Escape, signals, errors
+//! and Drop never unlock (contracts/tessel-lock.md §9).
 use crate::auth::{AuthFactory, Authentication, Callbacks, Transaction};
 use crate::fingerprint::FingerprintDetector;
 use crate::palette::PaletteState;
@@ -132,6 +134,11 @@ pub struct App {
     /// (PAM still decides: tessel-lock-pam lets pam_unix accept it with nullok).
     pub passwordless: Cell<bool>,
     passwordless_known: Option<bool>,
+    /// Lock Screen setting "Unlock without a password" (`unlock_without_password`),
+    /// read once when this process starts to lock; a later change of the file
+    /// applies from the next lock. On: the passwordless UI, and Enter, Unlock or
+    /// a click on the revealed panel unlocks without any PAM transaction.
+    pub unlock_without_password: Cell<bool>,
     pub primary: Option<String>,
     system_bus: RefCell<Option<gio::DBusConnection>>,
     capture_started: Cell<f64>,
@@ -150,6 +157,7 @@ impl App {
         let application = gtk::Application::new(Some(id), gio::ApplicationFlags::NON_UNIQUE);
         // Broken appearance must never prevent locking.
         let config = options.store.load().unwrap_or_default();
+        let unlock_without_password = config.unlock_without_password;
         let has_assistant = options.has_assistant.unwrap_or_else(home_assistant_installed);
         let voice_log = (has_assistant && config.show_voice).then(|| VoiceLog::new(&config.voice_log));
         let app = Rc::new_cyclic(|weak: &Weak<App>| {
@@ -176,7 +184,8 @@ impl App {
                 fingerprint_failures: 0.into(), fingerprint_started: 0.0.into(), fingerprint_restart: RefCell::new(None),
                 fingerprint_policy: RefCell::new(options.fingerprint_policy),
                 password_only_policy: RefCell::new(options.password_only_policy),
-                passwordless: Cell::new(options.passwordless.unwrap_or(false)), passwordless_known: options.passwordless,
+                passwordless: Cell::new(options.passwordless.unwrap_or(false) || unlock_without_password),
+                passwordless_known: options.passwordless, unlock_without_password: Cell::new(unlock_without_password),
                 primary: options.primary,
                 system_bus: RefCell::new(None), capture_started: monotonic().into(), capture_requests: 0.into(),
                 next_id: 1.into(), style: RefCell::new(None), shut_down: false.into(), activated: false.into(),
@@ -257,7 +266,8 @@ impl App {
         if !self.preview {
             self.load_actions();
         }
-        if self.passwordless_known.is_none() {
+        // Without a password prompt the account's PasswordMode does not matter.
+        if self.passwordless_known.is_none() && !self.unlock_without_password.get() {
             self.query_password_mode();
         }
     }
@@ -287,6 +297,8 @@ impl App {
 
     /// Show or hide the password field on every lock surface.
     pub fn set_passwordless(&self, value: bool) {
+        // "Unlock without a password" never brings the field back.
+        let value = value || self.unlock_without_password.get();
         self.passwordless.set(value);
         for window in self.window_list() {
             window.apply_passwordless(value);
@@ -320,7 +332,10 @@ impl App {
         self.locked.set(true);
         let pause = self.config.borrow().pause_media;
         self.media.start(pause);
-        self.start_fingerprint();
+        // No fingerprint transaction either: Enter or Unlock is enough.
+        if !self.unlock_without_password.get() {
+            self.start_fingerprint();
+        }
         crate::notify::ready();
     }
 
@@ -480,6 +495,11 @@ impl App {
         if self.preview || !self.locked.get() || !self.login_visible.get() || self.retry.borrow().is_some() {
             return;
         }
+        if self.unlock_without_password.get() {
+            drop(text);
+            self.unlock_without_authentication();
+            return;
+        }
         let current = self.auth.borrow().clone();
         if let Some((_, auth)) = current {
             let same_window = self.auth_window.borrow().as_ref().is_some_and(|w| same(w, window));
@@ -548,7 +568,8 @@ impl App {
             return;
         };
         // PAM asks after all (a password was set since): show the field again.
-        if self.passwordless.get() {
+        // (Never with "Unlock without a password": no password transaction runs then.)
+        if self.passwordless.get() && !self.unlock_without_password.get() {
             self.set_passwordless(false);
         }
         window.set_prompt(message);
@@ -603,6 +624,32 @@ impl App {
             if let Some(old) = self.retry.replace(Some(source)) {
                 old.remove();
             }
+        }
+    }
+
+    /// "Unlock without a password": the same unlock and teardown as a PAM
+    /// success (ext-session-lock unlock → `unlocked` → quit → shutdown), with
+    /// no PAM transaction at all. Only reached from `authenticate` (Enter, the
+    /// Unlock button, or a click on the revealed panel) while locked.
+    fn unlock_without_authentication(&self) {
+        if self.preview || !self.locked.get() || self.authorized.get() || !self.unlock_without_password.get() {
+            return;
+        }
+        self.held_submit.borrow_mut().take();
+        let auth = self.auth.borrow_mut().take();
+        self.auth_window.borrow_mut().take();
+        self.clear_initial();
+        if let Some((_, auth)) = auth {
+            auth.cancel();
+        }
+        self.fingerprint_cancel();
+        for window in self.window_list() {
+            window.entry.set_text("");
+        }
+        self.authorized.set(true);
+        let lock = self.lock.borrow().clone();
+        if let Some(lock) = lock {
+            lock.unlock(); // SECURITY: the user's own "Unlock without a password" setting only.
         }
     }
 

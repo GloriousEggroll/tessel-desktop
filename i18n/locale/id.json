@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Masukkan kata sandi Anda agar ring kunci Anda juga dibuka secara otomatis. Jika tidak, aplikasi akan memintanya setelah Anda masuk.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Ring kunci akun ini tetap terkunci sampai pemiliknya masuk dan memasukkan kata sandinya di sini.",
   "The password does not open your keyring.": "Kata sandi tidak membuka ring kunci Anda.",
-  "Your keyring is made the first time you sign in with your password.": "Ring kunci Anda dibuat saat pertama kali Anda masuk dengan kata sandi."
+  "Your keyring is made the first time you sign in with your password.": "Ring kunci Anda dibuat saat pertama kali Anda masuk dengan kata sandi.",
+  "Unlock without a password": "Buka kunci tanpa kata sandi",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Siapa pun di komputer ini dapat membuka kuncinya. Layar kunci tetap menyembunyikan desktop Anda."
 }

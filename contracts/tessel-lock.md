@@ -81,7 +81,9 @@ Installer refuses while the lock unit is active, never starts the locker, runs `
   `unlocked` → quit. Then `lock()`.
 - **`unlock()` is called only from** `_completed(auth, True)` (password transaction, current `auth`,
   `locked`, not preview) and `_fingerprint_completed(auth, True)` (current fingerprint auth,
-  `locked`, not preview, not already authorized). Never from shutdown, close-request, Escape,
+  `locked`, not preview, not already authorized), and (Tessel addition) `unlock_without_authentication()`
+  (the user's `unlock_without_password` setting, `locked`, not preview, not already authorized, the
+  login revealed; see §3a). Never from shutdown, close-request, Escape,
   signals, errors or Drop. `do_shutdown` cancels auth, closes everything, does **not** unlock.
 - Window `close-request` returns True (ignored). Monitor removal destroys only that window.
 - Upstream finding (gtk4-layer-shell `src/gtk4-session-lock.c`, main, 2026-10): the instance class
@@ -113,6 +115,25 @@ Installer refuses while the lock unit is active, never starts the locker, runs `
 - `cancel_authentication()`: drop auth, zero initial secret, cancel helper, re-enable (unless retry
   pending), clear every entry, password toggles off, visibility off, PASSWORD purpose, prompt reset,
   status '' (preview: `Preview — your session is not locked.`).
+
+## 3a. Unlock without a password (Tessel addition)
+- Lock config key `unlock_without_password` (bool, default `false`) in the lock screen config
+  (`tessel_locking::config::LockConfig`, `$XDG_CONFIG_HOME/tessel/lock-screen.json`). Written only by
+  Global Settings → Lock Screen → Automatic locking → "Unlock without a password". tessel-login,
+  the login screen and automatic sign-in neither read nor write it. A missing key or file is `false`;
+  a non-bool value makes the file invalid (defaults are used, so the password is asked).
+- Read once, in `App::new`, when tessel-lock starts to lock. The 1 s config reload does not change it;
+  a change applies from the next lock.
+- On: locking is unchanged (ext-session-lock, every output covered, starts on the wallpaper, the
+  first key/motion/click only reveals the login). The passwordless UI is used (no password field,
+  no eye toggle, Unlock has the focus) whatever the account's PasswordMode; AccountsService is not
+  queried and `set_passwordless(false)` cannot bring the field back. No fingerprint transaction is
+  started. With the login revealed, Enter, the Unlock button, or a primary click/tap on the sign-in
+  panel (`LockWindow::panel_at`: inside the panel, not on one of its buttons) calls `authenticate`,
+  which does not start `tessel-lock-pam`: it cancels any transaction, clears entries, sets
+  `authorized` and calls `unlock()`; `unlocked` → quit → the same shutdown as after PAM success.
+  The keyring is not touched (the lock screen never locks or unlocks it).
+- Off: unchanged (accounts without a password still go through PAM with nullok, §3).
 
 ## 4. Fingerprint (lock_fingerprint.py, lock_screen.py:679-752)
 - Only if not preview and `/etc/pam.d/tessel-lock-fingerprint` is a file. Detection on the **system bus**:
@@ -210,7 +231,7 @@ Installer refuses while the lock unit is active, never starts the locker, runs `
 ## 8. Files
 | Path | Use |
 |---|---|
-| `$XDG_CONFIG_HOME/tessel/tessel-lock.json` | appearance config (tessel-locking::config), polled each second |
+| `$XDG_CONFIG_HOME/tessel/tessel-lock.json` | appearance config (tessel-locking::config; `ConfigStore` path `lock-screen.json`), polled each second; `unlock_without_password` is read once at lock time (§3a) |
 | `$XDG_CONFIG_HOME/tessel/clock.json` | 12/24 h (suite_core::clock) |
 | `$XDG_CONFIG_HOME/tessel-shell/wallpapers.json` | desktop wallpaper per connector (mode `desktop`); a missing file or a connector with no entry shows the default wallpaper made for the screen's shape (`desktop_wallpaper(monitor, size)` → `tessel_core::wallpaper::Defaults`: the first installed candidate of `/etc/tessel/default-wallpapers` or `/usr/share/tessel/default-wallpapers`, else Slate; packaging/defaults/README.md). Mode `picture` swaps a Slate render or a KDE package's `<W>x<H>` picture for its sibling nearest the screen's shape (`render_for_screen`) |
 | `~/.config/tessel-dock/palette.json` via PaletteClient | dock palette |
@@ -219,7 +240,10 @@ Installer refuses while the lock unit is active, never starts the locker, runs `
 | tessel-weather config/cache | read-only (tessel-locking) |
 
 ## 9. Threat model
-1. **Lock bypass.** The only call sites of `unlock()` are the two PAM-success completions (§2). A
+1. **Lock bypass.** The only call sites of `unlock()` are the two PAM-success completions (§2) and,
+   only while the user's own `unlock_without_password` setting is on (§3a), the explicit
+   Enter/Unlock/panel-click path. That setting is in the user's own 0600 config: anyone able to
+   write it can already run code as the user. A
    success requires: the `(5,"ok")` packet **and** helper exit status 0 (within 5 s) **and** the
    transaction being the current one (not cancelled, not stale) **and** `locked && !preview`.
    Closing windows, Escape, idle hide, SIGTERM/SIGINT, D-Bus errors, monitor removal, shutdown and

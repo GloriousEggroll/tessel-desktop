@@ -2628,11 +2628,31 @@ fn lock_tests(app: &gtk::Application) {
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("lock-screen.json")).unwrap()).unwrap();
         assert_eq!((saved["wallpaper_mode"].clone(), saved["background_color"].clone(), saved["blur"].clone()),
                    (json!("color"), json!("#123456"), json!(false)));
+        // "Unlock without a password": off by default, written on Apply, read back on reopening.
+        assert!(!c.unlock_without_password.is_active());
+        assert_eq!(saved["unlock_without_password"], json!(false));
+        c.unlock_without_password.set_active(true);
+        c.save.emit_clicked();
+        assert_eq!(c.status.text(), "Lock screen settings saved.");
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("lock-screen.json")).unwrap()).unwrap();
+        assert_eq!((saved["unlock_without_password"].clone(), saved["background_color"].clone()), (json!(true), json!("#123456")));
+        assert!(gs_desktop::lock::config::ConfigStore::new(Some(dir.join("lock-screen.json"))).load().unwrap().unlock_without_password);
+        let reopened = gs_desktop::lock::LockSettings::new(&host, gs_desktop::lock::LockOptions {
+            store_path: Some(dir.join("lock-screen.json")),
+            power_factory: Some(Rc::new(|changed| Rc::new(FakePower { ready: Cell::new(false), state: RefCell::default(),
+                calls: RefCell::default(), changed, closed: Cell::new(false) }) as Rc<dyn gs_desktop::lock::power::LockPower>)),
+            assistant_detector: Some(Rc::new(|| false)), weather_location: Some(Rc::new(|| None)), ..Default::default() }).unwrap();
+        assert!(reopened.unlock_without_password.is_active());
+        reopened.close();
+        c.unlock_without_password.set_active(false);
+        c.save.emit_clicked();
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("lock-screen.json")).unwrap()).unwrap();
+        assert_eq!(saved["unlock_without_password"], json!(false));
         c.color.set_text("bad");
         c.save.emit_clicked();
         assert_eq!(c.status.text(), "Background color must be a six-digit hex color, such as #161820.");
         for key in ["wallpaper", "blur", "transparency", "automatic", "weather", "forecast", "pause_media", "media", "battery",
-                    "notifications", "notification_names"] {
+                    "notifications", "notification_names", "unlock_without_password"] {
             assert!(page.search_targets.borrow().contains_key(key), "{key}");
         }
         page.close();

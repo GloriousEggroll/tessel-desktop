@@ -40,6 +40,11 @@ pub struct LockConfig {
     /// Count only ("3 new notifications"); names are opt-in, content never shown.
     pub show_notifications: bool,
     pub notification_app_names: bool,
+    /// Enter, Unlock or a click on the revealed sign-in panel unlocks without
+    /// asking PAM. The lock screen still covers the desktop. tessel-lock reads
+    /// it once, when it locks. Only Global Settings writes it (never
+    /// tessel-login or automatic sign-in).
+    pub unlock_without_password: bool,
 }
 
 impl Default for LockConfig {
@@ -50,13 +55,14 @@ impl Default for LockConfig {
             transparency_enabled: true, transparency: 5, blur: true, blur_strength: 50, show_assistant_name: true,
             show_voice: true, assistant_name: "Kasumi".into(), voice_log: "~/.hermes/logs/agent.log".into(),
             show_weather: false, show_forecast: false, pause_media: false, show_media: true, show_battery: true,
-            show_notifications: true, notification_app_names: false,
+            show_notifications: true, notification_app_names: false, unlock_without_password: false,
         }
     }
 }
 
-const BOOL_FIELDS: [&str; 12] = ["follow_appearance", "transparency_enabled", "blur", "show_assistant_name", "show_voice",
-    "show_weather", "show_forecast", "pause_media", "show_media", "show_battery", "show_notifications", "notification_app_names"];
+const BOOL_FIELDS: [&str; 13] = ["follow_appearance", "transparency_enabled", "blur", "show_assistant_name", "show_voice",
+    "show_weather", "show_forecast", "pause_media", "show_media", "show_battery", "show_notifications", "notification_app_names",
+    "unlock_without_password"];
 
 fn is_int(value: &Value) -> bool {
     matches!(value, Value::Number(n) if n.is_i64() || n.is_u64())
@@ -86,7 +92,7 @@ impl LockConfig {
         map.insert("assistant_name".into(), self.assistant_name.clone().into());
         map.insert("voice_log".into(), self.voice_log.clone().into());
         for key in ["show_weather", "show_forecast", "pause_media", "show_media", "show_battery", "show_notifications",
-                    "notification_app_names"] {
+                    "notification_app_names", "unlock_without_password"] {
             map.insert(key.into(), self.flag(key).into());
         }
         map
@@ -106,6 +112,7 @@ impl LockConfig {
             "show_battery" => self.show_battery,
             "show_notifications" => self.show_notifications,
             "notification_app_names" => self.notification_app_names,
+            "unlock_without_password" => self.unlock_without_password,
             _ => false,
         }
     }
@@ -162,6 +169,7 @@ impl LockConfig {
             show_weather: flag("show_weather"), show_forecast: flag("show_forecast"), pause_media: flag("pause_media"),
             show_media: flag("show_media"), show_battery: flag("show_battery"),
             show_notifications: flag("show_notifications"), notification_app_names: flag("notification_app_names"),
+            unlock_without_password: flag("unlock_without_password"),
         })
     }
 }
@@ -334,10 +342,37 @@ mod tests {
         let text = std::fs::read_to_string(&store.path).unwrap();
         assert!(text.starts_with("{\n  \"wallpaper_mode\": \"desktop\",\n  \"picture\": \"\",\n  \"slideshow\": [\n    \"/x.png\"\n  ],\n"));
         assert!(text.contains("\"assistant_name\": \"\\u00dcn\\u00ef\""));
-        assert!(text.ends_with("\"notification_app_names\": false\n}\n"));
+        assert!(text.ends_with("\"notification_app_names\": false,\n  \"unlock_without_password\": false\n}\n"));
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(std::fs::metadata(&store.path).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(store.load().unwrap().assistant_name, "Ünï");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unlock_without_password_is_off_by_default_and_round_trips() {
+        assert!(!LockConfig::default().unlock_without_password);
+        // Files written before the option existed keep asking for the password.
+        assert!(!LockConfig::parse(&json!({"show_battery": false})).unwrap().unlock_without_password);
+        assert!(LockConfig::parse(&json!({"unlock_without_password": true})).unwrap().unlock_without_password);
+        for value in [json!(1), json!("true"), json!(null)] {
+            assert_eq!(LockConfig::parse(&json!({"unlock_without_password": value})).unwrap_err(), "Invalid lock screen toggle.");
+        }
+        let dir = std::env::temp_dir().join(format!("gs-lock-pwless-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = ConfigStore::new(Some(dir.join("tessel/lock-screen.json")));
+        let mut changes = Map::new();
+        changes.insert("unlock_without_password".into(), json!(true));
+        assert!(store.update(&changes).unwrap().unlock_without_password);
+        assert!(std::fs::read_to_string(&store.path).unwrap().contains("\"unlock_without_password\": true\n}"));
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded, LockConfig { unlock_without_password: true, ..LockConfig::default() });
+        // Other changes keep it.
+        let mut changes = Map::new();
+        changes.insert("show_battery".into(), json!(false));
+        assert!(store.update(&changes).unwrap().unlock_without_password);
+        changes.insert("unlock_without_password".into(), json!(false));
+        assert!(!store.update(&changes).unwrap().unlock_without_password);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

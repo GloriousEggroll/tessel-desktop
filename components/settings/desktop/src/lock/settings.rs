@@ -89,6 +89,7 @@ pub struct LockSettings {
     pub show_battery: gtk::Switch,
     pub show_notifications: gtk::Switch,
     pub notification_names: gtk::Switch,
+    pub unlock_without_password: gtk::Switch,
     pub delay: gtk::SpinButton,
     pub power_status: gtk::Label,
     pub status: gtk::Label,
@@ -258,6 +259,10 @@ impl LockSettings {
         let power_status = label("", Some("subtitle"));
         policy.append(&power_status);
         policy.append(&label("Keep Awake and active idle inhibitors block automatic locking. Manual locking and locking before sleep remain available.", Some("subtitle")));
+        // Lock screen only: the login screen and automatic sign-in never change it.
+        let unlock_without_password = switch(config.unlock_without_password);
+        policy.append(&row("Unlock without a password", &unlock_without_password));
+        policy.append(&label("Anyone at this computer can unlock it. The lock screen still hides your desktop.", Some("subtitle")));
         let status = label("", Some("subtitle"));
         root.append(&status);
         let actions = gtk::Box::builder().orientation(gtk::Orientation::Horizontal).spacing(8).halign(gtk::Align::End).build();
@@ -274,7 +279,8 @@ impl LockSettings {
                               ("weather", weather_card.clone().upcast()), ("forecast", weather_card.clone().upcast()),
                               ("pause_media", pause_media.clone().upcast()), ("media", show_media.clone().upcast()),
                               ("battery", show_battery.clone().upcast()), ("notifications", show_notifications.clone().upcast()),
-                              ("notification_names", notification_names.clone().upcast())] {
+                              ("notification_names", notification_names.clone().upcast()),
+                              ("unlock_without_password", unlock_without_password.clone().upcast())] {
             targets.insert(key.into(), widget);
         }
         let this = Rc::new(Self {
@@ -287,7 +293,7 @@ impl LockSettings {
             transparent, transparency, blur, strength, assistant, show_name, name, show_voice, weather_card,
             weather_location_label, weather_options, show_weather, show_forecast, pause_media, show_media, status_card,
             show_battery, show_notifications: show_notifications.clone(), notification_names: notification_names.clone(),
-            delay, power_status, status, preview: preview.clone(), save: save.clone(), search_targets: RefCell::new(targets),
+            unlock_without_password, delay, power_status, status, preview: preview.clone(), save: save.clone(), search_targets: RefCell::new(targets),
             power: RefCell::new(None),
         });
         let weak = Rc::downgrade(&this);
@@ -486,6 +492,7 @@ impl LockSettings {
             changes.insert("show_battery".into(), self.show_battery.is_active().into());
             changes.insert("show_notifications".into(), self.show_notifications.is_active().into());
             changes.insert("notification_app_names".into(), self.notification_names.is_active().into());
+            changes.insert("unlock_without_password".into(), self.unlock_without_password.is_active().into());
             self.store.update(&changes)?;
             Ok(settings)
         })();

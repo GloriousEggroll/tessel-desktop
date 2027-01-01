@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Zadejte heslo, aby se automaticky odemkla i vaše klíčenka. Jinak si o něj aplikace řeknou po přihlášení.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Klíčenka tohoto účtu zůstane zamčená, dokud se jeho vlastník nepřihlásí a nezadá zde své heslo.",
   "The password does not open your keyring.": "Toto heslo vaši klíčenku neodemyká.",
-  "Your keyring is made the first time you sign in with your password.": "Vaše klíčenka se vytvoří při prvním přihlášení heslem."
+  "Your keyring is made the first time you sign in with your password.": "Vaše klíčenka se vytvoří při prvním přihlášení heslem.",
+  "Unlock without a password": "Odemknout bez hesla",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Odemknout ho může kdokoli u tohoto počítače. Zamykací obrazovka stále skrývá vaši plochu."
 }

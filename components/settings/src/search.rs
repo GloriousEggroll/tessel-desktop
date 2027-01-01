@@ -65,6 +65,7 @@ pub static SETTINGS: &[Setting] = &[
     Setting { section: "lock", key: "blur", title: "Lock screen blur", detail: "Follow application appearance or choose a separate blur strength.", keywords: "lock screen blur frost strength", labels: &[], target: "", subpage: "" },
     Setting { section: "lock", key: "transparency", title: "Lock screen transparency", detail: "Adjust the sign-in panel transparency.", keywords: "lock screen opacity transparent", labels: &[], target: "", subpage: "" },
     Setting { section: "lock", key: "automatic", title: "Automatic locking", detail: "Set the idle delay; Keep Awake and idle inhibitors block automatic locking.", keywords: "lock screen timeout idle seconds security", labels: &[], target: "", subpage: "" },
+    Setting { section: "lock", key: "unlock_without_password", title: "Unlock without a password", detail: "Anyone at this computer can unlock it. The lock screen still hides your desktop.", keywords: "lock screen unlock no password without password passwordless skip password auto unlock automatic unlock auto login autologin press enter click", labels: &["Unlock without a password"], target: "unlock_without_password", subpage: "" },
     Setting { section: "lock", key: "weather", title: "Lock screen weather", detail: "Show current conditions for the location saved in Weather settings.", keywords: "lock screen current weather location temperature", labels: &[], target: "", subpage: "" },
     Setting { section: "lock", key: "forecast", title: "Lock screen forecast", detail: "Show or hide the seven-day forecast on the lock screen.", keywords: "lock screen weather forecast 7 day seven days", labels: &[], target: "", subpage: "" },
     Setting { section: "lock", key: "pause_media", title: "Pause media when locking", detail: "Pause current playback or let it continue when the screen locks.", keywords: "lock screen media music video playback pause continue", labels: &[], target: "", subpage: "" },
@@ -542,6 +543,11 @@ mod tests {
                       "unlock keyring automatically", "autologin keyring"] {
             assert!(keys(&index, query).contains(&("login", "autologin")), "{query}");
         }
+        for query in ["unlock without password", "lock screen no password", "passwordless lock", "skip password", "auto unlock",
+                      "auto login", "lock screen passwordless", "unlock without a password"] {
+            assert!(keys(&index, query).contains(&("lock", "unlock_without_password")), "{query}: {:?}", keys(&index, query));
+        }
+        assert_eq!(keys(&index, "Unlock without a password")[0], ("lock", "unlock_without_password"));
         assert_eq!(keys(&index, "Login screen displays")[0], ("login", "login_displays"));
         for query in ["custom shortcut", "add keybinding", "hotkey", "launch program", "shortcut to open an app"] {
             assert!(keys(&index, query).contains(&("shortcuts", "shortcuts-custom")), "{query}");

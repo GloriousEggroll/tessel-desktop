@@ -3602,5 +3602,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Geben Sie Ihr Passwort ein, damit auch Ihr Schlüsselbund automatisch entsperrt wird. Sonst fragen Anwendungen nach der Anmeldung danach.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Der Schlüsselbund dieses Kontos bleibt gesperrt, bis sich sein Besitzer anmeldet und hier sein Passwort eingibt.",
   "The password does not open your keyring.": "Das Passwort entsperrt Ihren Schlüsselbund nicht.",
-  "Your keyring is made the first time you sign in with your password.": "Ihr Schlüsselbund wird bei der ersten Anmeldung mit Ihrem Passwort angelegt."
+  "Your keyring is made the first time you sign in with your password.": "Ihr Schlüsselbund wird bei der ersten Anmeldung mit Ihrem Passwort angelegt.",
+  "Unlock without a password": "Ohne Passwort entsperren",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Jeder an diesem Computer kann ihn entsperren. Der Sperrbildschirm verbirgt weiterhin Ihren Desktop."
 }

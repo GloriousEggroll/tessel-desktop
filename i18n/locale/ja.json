@@ -3451,5 +3451,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "パスワードを入力すると、キーリングも自動的にロック解除されます。入力しない場合は、サインイン後にアプリがパスワードを求めます。",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "このアカウントのキーリングは、所有者がサインインしてここでパスワードを入力するまでロックされたままです。",
   "The password does not open your keyring.": "このパスワードではキーリングを開けません。",
-  "Your keyring is made the first time you sign in with your password.": "キーリングは、パスワードで初めてサインインしたときに作成されます。"
+  "Your keyring is made the first time you sign in with your password.": "キーリングは、パスワードで初めてサインインしたときに作成されます。",
+  "Unlock without a password": "パスワードなしでロック解除",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "このコンピューターの前にいる人は誰でもロックを解除できます。ロック画面は引き続きデスクトップを隠します。"
 }

@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Nhập mật khẩu để chùm chìa khóa của bạn cũng được mở khóa tự động. Nếu không, các ứng dụng sẽ hỏi mật khẩu sau khi bạn đăng nhập.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Chùm chìa khóa của tài khoản này vẫn bị khóa cho đến khi chủ tài khoản đăng nhập và nhập mật khẩu tại đây.",
   "The password does not open your keyring.": "Mật khẩu này không mở được chùm chìa khóa của bạn.",
-  "Your keyring is made the first time you sign in with your password.": "Chùm chìa khóa của bạn được tạo lần đầu bạn đăng nhập bằng mật khẩu."
+  "Your keyring is made the first time you sign in with your password.": "Chùm chìa khóa của bạn được tạo lần đầu bạn đăng nhập bằng mật khẩu.",
+  "Unlock without a password": "Mở khóa không cần mật khẩu",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Bất kỳ ai ở máy tính này đều có thể mở khóa. Màn hình khóa vẫn che màn hình nền của bạn."
 }

@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Digite sua senha para desbloquear também o chaveiro automaticamente. Caso contrário, os aplicativos vão pedi-la depois que você entrar.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "O chaveiro desta conta fica bloqueado até que o dono entre e digite a senha dele aqui.",
   "The password does not open your keyring.": "A senha não abre seu chaveiro.",
-  "Your keyring is made the first time you sign in with your password.": "Seu chaveiro é criado na primeira vez que você entra com sua senha."
+  "Your keyring is made the first time you sign in with your password.": "Seu chaveiro é criado na primeira vez que você entra com sua senha.",
+  "Unlock without a password": "Desbloquear sem senha",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Qualquer pessoa neste computador pode desbloqueá-lo. A tela de bloqueio continua ocultando sua área de trabalho."
 }

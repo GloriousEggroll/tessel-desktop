@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "أدخل كلمة مرورك لفتح حلقة مفاتيحك تلقائيًا أيضًا. وإلا فستطلبها التطبيقات بعد تسجيل الدخول.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "تبقى حلقة مفاتيح هذا الحساب مقفلة حتى يسجّل صاحبه الدخول ويُدخل كلمة مروره هنا.",
   "The password does not open your keyring.": "كلمة المرور هذه لا تفتح حلقة مفاتيحك.",
-  "Your keyring is made the first time you sign in with your password.": "تُنشأ حلقة مفاتيحك في أول مرة تسجّل فيها الدخول بكلمة مرورك."
+  "Your keyring is made the first time you sign in with your password.": "تُنشأ حلقة مفاتيحك في أول مرة تسجّل فيها الدخول بكلمة مرورك.",
+  "Unlock without a password": "فتح القفل دون كلمة مرور",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "يمكن لأي شخص أمام هذا الحاسوب فتح قفله. تظل شاشة القفل تخفي سطح المكتب."
 }

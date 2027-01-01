@@ -3451,5 +3451,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "输入密码即可让密钥环也自动解锁。否则，登录后应用会要求输入密码。",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "此账户的密钥环会保持锁定，直到其所有者登录并在此处输入密码。",
   "The password does not open your keyring.": "该密码无法打开您的密钥环。",
-  "Your keyring is made the first time you sign in with your password.": "您的密钥环会在您首次用密码登录时创建。"
+  "Your keyring is made the first time you sign in with your password.": "您的密钥环会在您首次用密码登录时创建。",
+  "Unlock without a password": "无需密码即可解锁",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "在这台电脑前的任何人都能解锁。锁屏仍会隐藏您的桌面。"
 }

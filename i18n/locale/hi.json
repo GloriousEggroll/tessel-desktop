@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "अपनी कीरिंग को भी अपने आप अनलॉक करने के लिए अपना पासवर्ड दर्ज करें। नहीं तो साइन इन के बाद ऐप्स इसे माँगेंगे।",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "इस खाते की कीरिंग तब तक लॉक रहती है जब तक उसका स्वामी साइन इन करके यहाँ अपना पासवर्ड दर्ज नहीं करता।",
   "The password does not open your keyring.": "यह पासवर्ड आपकी कीरिंग नहीं खोलता।",
-  "Your keyring is made the first time you sign in with your password.": "आपकी कीरिंग पहली बार अपने पासवर्ड से साइन इन करने पर बनती है।"
+  "Your keyring is made the first time you sign in with your password.": "आपकी कीरिंग पहली बार अपने पासवर्ड से साइन इन करने पर बनती है।",
+  "Unlock without a password": "पासवर्ड के बिना अनलॉक करें",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "इस कंप्यूटर पर मौजूद कोई भी इसे अनलॉक कर सकता है। लॉक स्क्रीन अब भी आपका डेस्कटॉप छिपाती है।"
 }

@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Wpisz hasło, aby również baza kluczy była odblokowywana automatycznie. W przeciwnym razie aplikacje poproszą o nie po zalogowaniu.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "Baza kluczy tego konta pozostaje zablokowana, dopóki jej właściciel się nie zaloguje i nie wpisze tutaj swojego hasła.",
   "The password does not open your keyring.": "To hasło nie otwiera Twojej bazy kluczy.",
-  "Your keyring is made the first time you sign in with your password.": "Baza kluczy jest tworzona przy pierwszym logowaniu hasłem."
+  "Your keyring is made the first time you sign in with your password.": "Baza kluczy jest tworzona przy pierwszym logowaniu hasłem.",
+  "Unlock without a password": "Odblokuj bez hasła",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Każdy przy tym komputerze może go odblokować. Ekran blokady nadal ukrywa pulpit."
 }

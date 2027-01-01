@@ -3272,5 +3272,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "יש להזין את הסיסמה כדי שגם צרור המפתחות שלך ייפתח אוטומטית. אחרת יישומים יבקשו אותה לאחר הכניסה.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "צרור המפתחות של חשבון זה נשאר נעול עד שבעליו נכנס ומזין כאן את הסיסמה שלו.",
   "The password does not open your keyring.": "הסיסמה אינה פותחת את צרור המפתחות שלך.",
-  "Your keyring is made the first time you sign in with your password.": "צרור המפתחות שלך נוצר בפעם הראשונה שנכנסים עם הסיסמה."
+  "Your keyring is made the first time you sign in with your password.": "צרור המפתחות שלך נוצר בפעם הראשונה שנכנסים עם הסיסמה.",
+  "Unlock without a password": "ביטול נעילה ללא סיסמה",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "כל מי שנמצא ליד המחשב הזה יכול לבטל את נעילתו. מסך הנעילה עדיין מסתיר את שולחן העבודה שלך."
 }

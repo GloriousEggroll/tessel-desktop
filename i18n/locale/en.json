@@ -1423,5 +1423,7 @@
   "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.": "Enter your password to unlock your keyring automatically too. Otherwise apps ask for it after signing in.",
   "This account's keyring stays locked until its owner signs in and enters their password here.": "This account's keyring stays locked until its owner signs in and enters their password here.",
   "The password does not open your keyring.": "The password does not open your keyring.",
-  "Your keyring is made the first time you sign in with your password.": "Your keyring is made the first time you sign in with your password."
+  "Your keyring is made the first time you sign in with your password.": "Your keyring is made the first time you sign in with your password.",
+  "Unlock without a password": "Unlock without a password",
+  "Anyone at this computer can unlock it. The lock screen still hides your desktop.": "Anyone at this computer can unlock it. The lock screen still hides your desktop."
 }
