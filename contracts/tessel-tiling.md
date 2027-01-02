@@ -43,6 +43,14 @@ Status must import no GTK (watch is long-running inside tessel-dock).
 - Reply JSON: `{"version":1,"ready":true,"compositor_pid":N,"enabled":B,"parking_supported":true,"tile_bounds_supported":true,"outline_supported":true,"outline_enabled":B,"error":"…","windows":[…],"capture_output_supported":true,"capture_output":{x,y,width,height}|null}`. `windows` entries (only for `windows`): `id,active,tiled,visible,output(id_bit),x,y,width,height,fullscreen,minimized,outlined,parked,current{x,y,width,height},workarea{x,y,width,height}`.
 - Each `windows` entry also has `wants_attention` (bool): the window asked for the focus and `<focusStealingPrevention>`
   refused it; false again once focused. Absent from older tessel-wc.
+- Each `windows` entry also has `pid` (integer): the process of the window's client — `wl_client_get_credentials` of a
+  Wayland window's client, the X11 window's `_NET_WM_PID` (wlr_xwayland_surface pid) for XWayland windows, never the
+  Xwayland server's pid; `0` when unknown (an X11 window without `_NET_WM_PID`). And `xwayland` (bool): true for
+  XWayland (X11) windows. Both absent from older tessel-wc (treat as pid 0 / unknown). The socket is 0600 and only
+  answers the same uid (`SCM_CREDENTIALS`), so the pids and titles are visible to the user's own processes only.
+  Consumer: GPU Screen Recorder UI (gsr-ui, Nobara patch, `CompositorIpc::TESSEL`) names replay folders after the
+  `active` window's title/pid. It binds an autobound abstract reply address instead of a mkdtemp path: the server
+  replies to any bound sender address of the same uid.
 - From tessel-wc 0.20.2-1 every reply also has `"positions_supported":true`, and each `windows` entry adds `app_id` (what
   `<windowRule identifier>` matches: app_id, or WM_CLASS for XWayland; ≤128 bytes, "" unknown), `title` (≤96 bytes, cut on
   a UTF-8 boundary; emptied rather than dropping the reply near the 60000-byte limit), `type_normal` (matches

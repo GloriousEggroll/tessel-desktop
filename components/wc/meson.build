@@ -319,6 +319,20 @@ if dep_cmocka.found() and have_x11_focus_test
     is_parallel: false, timeout: 240)
 endif
 
+# The X11 stacking order and focus that X11 programs read. See t/x11-stacking/run.sh.
+if dep_cmocka.found() and have_x11_focus_test
+  test('x11-stacking', find_program('t/x11-stacking/run.sh'),
+    args: [labwc_exe, dnd_switch_client, x11_focus_wine_window, x11_stacking_probe],
+    is_parallel: false, timeout: 120)
+endif
+
+# The "pid" and "xwayland" of the control socket's "windows" entries. See t/window-pid/run.sh.
+if dep_cmocka.found() and have_x11_focus_test
+  test('window-pid', find_program('t/window-pid/run.sh'),
+    args: [labwc_exe, dnd_switch_client, x11_focus_wine_window],
+    is_parallel: false, timeout: 90)
+endif
+
 # _NET_WM_SYNC_REQUEST of X11 windows (issue #131). See t/xsync/run.sh.
 if dep_cmocka.found() and have_xsync_test
   test('xsync', find_program('t/xsync/run.sh'),

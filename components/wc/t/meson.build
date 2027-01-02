@@ -329,6 +329,13 @@ if have_x11_focus_test
     sources: 'x11-focus/wine-window.c',
     dependencies: [x11_focus_x11],
   )
+  # What X11 programs (GPU Screen Recorder) see of the stacking and focus.
+  # See x11-stacking/run.sh.
+  x11_stacking_probe = executable(
+    'x11-probe',
+    sources: 'x11-stacking/x11-probe.c',
+    dependencies: [x11_focus_x11],
+  )
 endif
 
 # Issue #131: _NET_WM_SYNC_REQUEST of X11 windows. See xsync/run.sh.

@@ -520,6 +520,16 @@ contracts/tessel-tiling.md. Test: `t/icon/run.sh` (meson test `window-icon`, ski
 Xwayland): an X11 window with WM_CLASS `battle.net.exe` sets 128 and 16 px icons, changes them and
 removes them; the replies' PNGs are decoded and checked.
 
+## Window processes
+
+Every entry of the tiling socket's `windows` reply carries `"pid"` (the client's process:
+`wl_client_get_credentials` for Wayland windows, `_NET_WM_PID` for X11 windows, never Xwayland's
+own; `0` when unknown) and `"xwayland"` (true for X11 windows), through `view->impl->get_pid`.
+GPU Screen Recorder UI (Nobara's patch) reads the active entry's title and pid to name replays
+after the game, as it does with hyprctl/swaymsg/niri. The socket is 0600 and answers only the
+same uid. Format: contracts/tessel-tiling.md. Test: `t/window-pid/run.sh` (meson test
+`window-pid`, skipped without Xwayland).
+
 ## Title bars (issue #75; not in upstream labwc)
 
 - `<titlebar><layout>` takes `above`: keep the window above the others (`ToggleAlwaysOnTop`), with

@@ -922,6 +922,13 @@ static struct wlr_box natural_place(struct view *v, struct record *r) {
 static const char *workspace_of(struct view *v) {
     return v->workspace && v->workspace->name ? v->workspace->name : "";
 }
+static bool view_is_xwayland(struct view *v) {
+#if HAVE_XWAYLAND
+    return v->type == LAB_XWAYLAND_VIEW;
+#else
+    (void)v; return false;
+#endif
+}
 static void put_windows(FILE *stream, bool titles) {
     struct view *v; bool first = true;
     wl_list_for_each(v, &server.views, link) {
@@ -944,7 +951,10 @@ static void put_windows(FILE *stream, bool titles) {
         fprintf(stream, ",\"maximized\":%s,\"place\":{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d},\"workspace\":",
             v->maximized == VIEW_AXIS_BOTH ? "true" : "false", place.x, place.y, place.width, place.height);
         put_string(stream, workspace_of(v), 128);
-        fprintf(stream, ",\"wants_attention\":%s}", v->wants_attention ? "true" : "false");
+        /* The client's process (X11: _NET_WM_PID), 0 when unknown */
+        pid_t pid = v->impl->get_pid ? v->impl->get_pid(v) : -1;
+        fprintf(stream, ",\"wants_attention\":%s,\"pid\":%ld,\"xwayland\":%s}", v->wants_attention ? "true" : "false",
+            (long)(pid > 0 ? pid : 0), view_is_xwayland(v) ? "true" : "false");
     }
 }
 /* A window moves to another output (view_send_to_output): the boxes it gets
