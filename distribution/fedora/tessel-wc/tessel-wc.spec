@@ -3,11 +3,11 @@
 # static subproject, wlroots 0.20.2); see components/wc/TESSEL.md.
 # It shares no file, configuration directory or environment variable with labwc,
 # so both can be installed and used side by side.
-%{!?commit:%global commit 06059e443aae65324204962989270816586fabf7}
+%{!?commit:%global commit 46bbd08f5f846a1f2fddf749cb66626b66236289}
 
 Name:           tessel-wc
 Version:        0.20.2
-Release:        34%{?dist}
+Release:        35%{?dist}
 Summary:        The Tessel desktop's Wayland compositor
 
 License:        GPL-2.0-only AND MIT
@@ -139,6 +139,9 @@ cd ../..
 %{_userunitdir}/tessel-wc-session.target
 
 %changelog
+* Sat Jan 02 2027 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-35
+- The control socket's window list includes each window's pid and whether it is X11 (for GPU Screen Recorder replay folders)
+
 * Thu Dec 31 2026 GloriousEggroll <tcrider84@gmail.com> - 0.20.2-34
 - Fix the x11-focus test failing on slow builders (the test client slept on a queued focus event)
 
